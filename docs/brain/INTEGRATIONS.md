@@ -1,0 +1,16 @@
+# Active integration choices
+
+| Provider | MVP use | Boundary |
+| --- | --- | --- |
+| Jupiter Swap API V2 | Only approved direct swap execution provider | Mainnet-only. Offline mocked contract tests in development; restricted manual Mainnet staging canaries before production |
+| xStocks Public Assets API | Issuer identity, asset status, deployments | Development/Stage APIs are Devnet; Production API is Mainnet; reconcile exact mint, network, Token Program and decimals |
+| Privy | Authentication, embedded and linked external wallets | Verify server-side identity, wallet ownership and signing authorization; first perform version/security feasibility spike |
+| Solana RPC | Token and balance reads, transaction inspection/simulation/finality | RPC cluster and genesis checks; no Devnet/Mainnet mixing |
+| TradingView widgets | Informational charts | Not a source for executable prices or settlement evidence |
+
+## Jupiter transaction invariants
+`/order` → independent backend validation/inspection → explicit user-wallet signing → `/execute` → persisted states and on-chain finalized reconciliation. Validate programs, top-level/inner instructions/CPI, accounts, V0 Address Lookup Tables, signer, payer, mint, net economic effects, slippage, price impact, limits and all third-party/network fees. Reject unknown behavior.
+
+**No fee charged by DeBro in initial MVP:** do not implement Jupiter `referralAccount`, `referralFee`, fee accounts, monetization configuration or sponsor fees. The user pays applicable external fees; inspect amounts and payer. Initial guardrails: USD 1,000 per transaction / USD 5,000 per day, backend-enforced; user-editable slippage/impact within approved limits. Solana V0 only.
+
+No direct second liquidity/execution provider, xChange/Jito/escrow, gas sponsorship, or generic provider router for the MVP. Internal routers returned by Jupiter are permitted *only when each concrete transaction passes review*.
