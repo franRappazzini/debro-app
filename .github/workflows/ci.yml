@@ -1,0 +1,137 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [development, staging, main]
+  push:
+    branches: [development, staging, main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  foundation:
+    name: Brain and documentation
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate foundation documents
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+
+          required = [
+              "README.md",
+              "AGENTS.md",
+              "docs/GITHUB_WORKFLOW.md",
+              "docs/brain/README.md",
+              "docs/brain/PROJECT_CONTEXT.md",
+              "docs/brain/ARCHITECTURE.md",
+              "docs/brain/PRODUCT_DESIGN.md",
+              "docs/brain/INTEGRATIONS.md",
+              "docs/brain/ROADMAP.md",
+              "docs/brain/OPEN_DECISIONS.md",
+              "docs/security/SECURITY_RULES.md",
+          ]
+          for name in required:
+              path = Path(name)
+              assert path.is_file() and path.stat().st_size > 0, f"Missing/empty required document: {name}"
+          for path in Path(".").rglob("*.md"):
+              if ".git" in path.parts or "node_modules" in path.parts:
+                  continue
+              body = path.read_text(encoding="utf-8")
+              assert not any(line.endswith((" ", "\t")) for line in body.splitlines()), f"Trailing whitespace: {path}"
+              assert body.endswith("\n"), f"Missing final newline: {path}"
+          print("Foundation documentation valid")
+          PY
+
+  quality:
+    name: Lint, typecheck, tests, build and audit
+    runs-on: ubuntu-latest
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Detect application bootstrap
+        id: app
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -f package.json ]; then
+            test -s package-lock.json || { echo "A committed package-lock.json is required"; exit 1; }
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "No package.json yet: application checks are not applicable to this documentation-only bootstrap."
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.app.outputs.exists == 'true'
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install reproducibly
+        if: steps.app.outputs.exists == 'true'
+        run: npm ci
+      - name: Lint
+        if: steps.app.outputs.exists == 'true'
+        run: npm run lint
+      - name: Typecheck
+        if: steps.app.outputs.exists == 'true'
+        run: npm run typecheck
+      - name: Unit tests
+        if: steps.app.outputs.exists == 'true'
+        run: npm test
+      - name: Production build
+        if: steps.app.outputs.exists == 'true'
+        run: npm run build
+      - name: Dependency audit
+        if: steps.app.outputs.exists == 'true'
+        run: npm audit --audit-level=high
+
+  merge-development:
+    name: Auto-merge safe internal PRs to development
+    needs: [foundation, quality]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'development' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge same validated revision, except governance changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Governance/security policy changes must be merged manually by the Human Owner.
+          files="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
+          while IFS= read -r file; do
+            case "$file" in
+              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*)
+                echo "::notice::Manual merge required for governance-sensitive file: $file"
+                exit 0
+                ;;
+            esac
+          done <<< "$files"
+
+          current_head="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha')"
+          if [ "$current_head" != "$EXPECTED_HEAD" ]; then
+            echo "PR head changed during CI; refusing stale merge."
+            exit 1
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch --match-head-commit "$EXPECTED_HEAD"

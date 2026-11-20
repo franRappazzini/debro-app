@@ -1,0 +1,25 @@
+# DeBro — Agent Operating Contract
+
+You are working in the new `debro-app` repository. **Do not reuse or migrate code from archived `debro-web`.** Work in small, independently testable increments.
+
+## Read before changing code
+1. [Brain index](docs/brain/README.md), then only the topic files relevant to the task.
+2. [Security rules](docs/security/SECURITY_RULES.md).
+3. [GitHub workflow](docs/GITHUB_WORKFLOW.md).
+
+## Working agreement
+- One scoped task per feature branch and PR targeting **`development`**. Include goal, acceptance criteria, evidence and explicitly excluded scope. Avoid unnecessary agents, layers, scaffolding or abstractions.
+- Implement, run checks, inspect failures and report actual results. Prefer a separate reviewer when available, especially for security, financial and authentication changes.
+- CI may **automatically merge internal PRs into `development`** after checks pass, subject to its file safety gate. Do not bypass failed checks or change a workflow merely to make a PR pass.
+- **NEVER directly push or merge into `staging` or `main`.** Never create or trigger staging/production deployment, configure public domains, enable Mainnet execution or move money without explicit Human Owner authorization. This rule applies even if GitHub technically permits the action.
+- The Human Owner manages GitHub branch settings, domains, production releases and Mainnet canary authorizations. There are intentionally no assumed server-enforced branch protections.
+- Do not add, change or leak production secrets; never store user private keys. Development must not submit transactions to Mainnet.
+- If a task encounters an unavailable capability, uncertainty about funds/authority, security issue or unclear decision, stop the affected operation and report the blocker. Never silently work around a gate.
+- Notion contains human-approved product and architecture decisions; these curated GitHub documents are the operational instructions. Report meaningful conflicts instead of assuming older documents are authoritative.
+
+## Current MVP invariants
+- English-only launch UI with **i18n foundation from day one**; initial display currency USD.
+- Solana Devnet development; **Jupiter V2 executes only on Solana Mainnet**. Use offline fixtures in development. Staging Mainnet is separately authorized, wallet-isolated and execution-default-off.
+- DeBro charges **no proprietary commission** in the initial MVP: no Jupiter referral account/fee integration, no fee configuration UI. External network/provider fees still require validation.
+- Privy authentication and wallets; exact-mint-verified xStocks assets; TradingView for informational charts; Jupiter as the only direct trading integration.
+- No speculative multi-provider architecture, fee sponsorship, direct alternative trade provider, xChange/Jito/escrow, privileged custody or automated production trading.
