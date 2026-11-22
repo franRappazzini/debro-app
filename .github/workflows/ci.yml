@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [development, staging, main]
+    branches: [development, staging, main, dev3]
   push:
-    branches: [development, staging, main]
+    branches: [development, staging, main, dev3]
   workflow_dispatch:
 
 permissions:
@@ -102,7 +102,8 @@ jobs:
       github.event_name == 'pull_request' &&
       github.event.pull_request.base.ref == 'development' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
-      github.event.pull_request.draft == false
+      github.event.pull_request.draft == false &&
+      !contains(github.event.pull_request.head.ref, 'dev3')
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -129,7 +130,65 @@ jobs:
             esac
           done <<< "$files"
 
-          current_head="$(gh api "repos/$REPO/pulls/$PR_NUMBER" --jq '.head.sha')"
+          current_pr="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
+          current_base="$(jq -r '.base.ref' <<< "$current_pr")"
+          current_ref="$(jq -r '.head.ref' <<< "$current_pr")"
+          current_head="$(jq -r '.head.sha' <<< "$current_pr")"
+          if [ "$current_base" != "development" ] ||
+             [[ "${current_ref,,}" == *dev3* ]]; then
+            echo "::error::PR base or head no longer eligible for development auto-merge."
+            exit 1
+          fi
+          if [ "$current_head" != "$EXPECTED_HEAD" ]; then
+            echo "PR head changed during CI; refusing stale merge."
+            exit 1
+          fi
+          gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch --match-head-commit "$EXPECTED_HEAD"
+
+  merge-dev3:
+    name: Auto-merge safe internal dev3 PRs to dev3
+    needs: [foundation, quality]
+    if: >-
+      github.event_name == 'pull_request' &&
+      github.event.pull_request.base.ref == 'dev3' &&
+      startsWith(github.event.pull_request.head.ref, 'dev3/') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Merge same validated revision into dev3, except governance changes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          REPO: ${{ github.repository }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          # Governance/security changes must be merged manually.
+          files="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
+          while IFS= read -r file; do
+            case "$file" in
+              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*)
+                echo "::notice::Manual merge required for governance-sensitive file: $file"
+                exit 0
+                ;;
+            esac
+          done <<< "$files"
+
+          # Re-check the live PR: its base/head can change after checks started.
+          current_pr="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
+          current_base="$(jq -r '.base.ref' <<< "$current_pr")"
+          current_ref="$(jq -r '.head.ref' <<< "$current_pr")"
+          current_head="$(jq -r '.head.sha' <<< "$current_pr")"
+          if [ "$current_base" != "dev3" ] || [[ "$current_ref" != dev3/* ]]; then
+            echo "::error::PR base or head no longer eligible for dev3 auto-merge."
+            exit 1
+          fi
           if [ "$current_head" != "$EXPECTED_HEAD" ]; then
             echo "PR head changed during CI; refusing stale merge."
             exit 1
