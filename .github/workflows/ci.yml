@@ -151,7 +151,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.base.ref == 'dev3' &&
-      startsWith(github.event.pull_request.head.ref, 'dev3/') &&
+      startsWith(github.event.pull_request.head.ref, 'dev3-') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -185,7 +185,7 @@ jobs:
           current_base="$(jq -r '.base.ref' <<< "$current_pr")"
           current_ref="$(jq -r '.head.ref' <<< "$current_pr")"
           current_head="$(jq -r '.head.sha' <<< "$current_pr")"
-          if [ "$current_base" != "dev3" ] || [[ "$current_ref" != dev3/* ]]; then
+          if [ "$current_base" != "dev3" ] || [[ "$current_ref" != dev3-* ]]; then
             echo "::error::PR base or head no longer eligible for dev3 auto-merge."
             exit 1
           fi
