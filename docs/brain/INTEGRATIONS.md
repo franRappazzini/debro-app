@@ -4,7 +4,7 @@
 | --- | --- | --- |
 | Jupiter Swap API V2 | Only approved direct swap execution provider | Mainnet-only. Offline mocked contract tests in development; restricted manual Mainnet staging canaries before production |
 | xStocks Public Assets API | Issuer identity, asset status, deployments | Development/Stage APIs are Devnet; Production API is Mainnet; reconcile exact mint, network, Token Program and decimals |
-| Privy | Exclusive authentication/session/wallet provider | Official React and Node SDKs through concrete adapters; [temporary development exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) requires manual governance merge before integration; runtime/live-session validation remains required |
+| Privy | Exclusive authentication/session/wallet provider | Official React and Node SDKs through concrete adapters; [temporary development exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) manually merged in PR #30; email/Google login, server checks and official recovery are covered in [authentication evidence](../evidence/privy-auth/README.md); wallet signing remains excluded |
 | Solana RPC | Token and balance reads, transaction inspection/simulation/finality | RPC cluster and genesis checks; no Devnet/Mainnet mixing |
 | TradingView widgets | Informational charts | Not a source for executable prices or settlement evidence |
 

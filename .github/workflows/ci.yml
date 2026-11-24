@@ -90,7 +90,15 @@ jobs:
         run: npm test
       - name: Production build
         if: steps.app.outputs.exists == 'true'
+        env:
+          # Synthetic app only: no Privy credentials or external login in CI.
+          NEXT_PUBLIC_PRIVY_APP_ID: coffline00000000000000000
+          NEXT_PUBLIC_PRIVY_CLIENT_ID: ""
+          PRIVY_APP_SECRET: synthetic-not-a-secret
         run: npm run build
+      - name: Offline authentication HTTP verification
+        if: steps.app.outputs.exists == 'true'
+        run: node scripts/check-auth-http.mjs --skip-build
       - name: Dependency audit
         if: steps.app.outputs.exists == 'true'
         env:

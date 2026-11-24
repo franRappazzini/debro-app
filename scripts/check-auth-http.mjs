@@ -1,0 +1,112 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { setTimeout as pause } from "node:timers/promises";
+
+// Build with synthetic env so this test never handles the Owner's credentials.
+const appId = "coffline00000000000000000";
+const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+const publicJwk = { ...keys.publicKey.export({ format: "jwk" }), kid: "offline", alg: "ES256", use: "sig" };
+const env = {
+  ...process.env,
+  NEXT_PUBLIC_PRIVY_APP_ID: appId,
+  NEXT_PUBLIC_PRIVY_CLIENT_ID: "",
+  PRIVY_APP_SECRET: "synthetic-not-a-secret",
+  DEBRO_OFFLINE_PUBLIC_JWK: JSON.stringify(publicJwk),
+  NEXT_TELEMETRY_DISABLED: "1",
+};
+const next = fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url));
+const preload = fileURLToPath(new URL("./auth-fixtures/offline-jwks.mjs", import.meta.url));
+
+async function build() {
+  const process = spawn(globalThis.process.execPath, [next, "build"], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let output = "";
+  process.stdout.on("data", value => { output += value; });
+  process.stderr.on("data", value => { output += value; });
+  const code = await new Promise(resolve => process.on("exit", resolve));
+  assert.equal(code, 0, `Synthetic build failed: ${output}`);
+}
+if (!process.argv.includes("--skip-build")) await build();
+
+const port = 3199;
+const origin = `http://127.0.0.1:${port}`;
+const server = spawn(process.execPath, ["--import", preload, next, "start", "--hostname", "127.0.0.1", "--port", String(port)], { env, stdio: ["ignore", "pipe", "pipe"] });
+// Deliberately do not print server logs, cookies or synthetic tokens.
+server.stdout.resume();
+server.stderr.resume();
+const now = Math.floor(Date.now() / 1000);
+const encode = value => Buffer.from(JSON.stringify(value)).toString("base64url");
+function token(claims = {}, key = keys.privateKey) {
+  const input = `${encode({ alg: "ES256", typ: "JWT", kid: "offline" })}.${encode({
+    aud: appId, iss: "privy.io", sub: "did:privy:offline-a", sid: "offline-a", iat: now, exp: now + 300, ...claims,
+  })}`;
+  return `${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
+}
+let passed = 0;
+try {
+  let ready = false;
+  for (let attempt = 0; attempt < 100; attempt++) {
+    if (server.exitCode !== null) throw new Error("Offline server exited before becoming ready (port may already be in use)");
+    try { ready = (await fetch(origin + "/api/auth/session")).status === 401; } catch { /* starting */ }
+    if (ready) break;
+    await pause(200);
+  }
+  assert.ok(ready, "Offline server must start with configured authentication");
+  const a = token();
+  const b = token({ sub: "did:privy:offline-b", sid: "offline-b" });
+  const bad = [undefined, "malformed", token({ exp: now - 5 }), token({ aud: "wrong-app" }), token({ iss: "wrong-issuer" }), token({ sid: undefined }), token({}, generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey)];
+  const request = (path, cookie, headers = {}) => fetch(origin + path + (headers.RSC ? "?_rsc" : ""), { redirect: "manual", headers: { ...(cookie ? { Cookie: `privy-token=${cookie}` } : {}), ...headers } });
+  for (const value of bad) {
+    const response = await request("/api/auth/session", value);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("cache-control"), /no-store/u);
+    assert.deepEqual(await response.json(), { error: "unauthorized" });
+    passed++;
+  }
+  for (const [value, expected] of [[a, "did:privy:offline-a"], [b, "did:privy:offline-b"], [a, "did:privy:offline-a"]]) {
+    const response = await request("/api/auth/session", value);
+    assert.equal(response.status, 200);
+    assert.deepEqual(await response.json(), { user: { id: expected }, expiresAt: now + 300 });
+    assert.match(response.headers.get("cache-control"), /no-store/u);
+    passed++;
+  }
+  assert.equal((await request("/api/auth/session", a, { Authorization: "Bearer malformed" })).status, 401);
+  assert.equal((await request("/api/auth/session", undefined, { Authorization: `Bearer ${b}` })).status, 200);
+  passed += 2;
+  const routes = ["/design-preview", "/design-preview/discover", "/design-preview/portfolio", "/design-preview/assets/apple"];
+  for (const path of routes) {
+    for (const headers of [{}, { RSC: "1" }]) {
+      for (const value of [undefined, "malformed", token({ exp: now - 5 })]) {
+        const response = await request(path, value, headers);
+        const body = await response.text();
+        assert.ok(new URL(response.headers.get("location") || response.headers.get("x-nextjs-redirect") || "/", origin).pathname === "/login" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body), `${path}: denied response status=${response.status} rsc=${Boolean(headers.RSC)} location=${response.headers.get("location")} length=${body.length}`);
+        for (const privateMarker of ["Estimated xStock holdings value", "broker-home", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-"]) {
+          assert.ok(!body.includes(privateMarker), `${path}: denied response leaked brokerage content`);
+        }
+        assert.match(response.headers.get("cache-control"), /no-store/u);
+        passed++;
+      }
+      for (const [value, expected, other] of [[a, "did:privy:offline-a", "did:privy:offline-b"], [b, "did:privy:offline-b", "did:privy:offline-a"]]) {
+        const response = await request(path, value, headers);
+        const body = await response.text();
+        assert.ok(body.includes(expected), `${path}: verified identity missing`);
+        assert.ok(!body.includes(other), `${path}: another identity leaked`);
+        assert.ok(!body.includes("NEXT_REDIRECT"), `${path}: valid request redirected`);
+        assert.match(response.headers.get("cache-control"), /no-store/u);
+        passed++;
+      }
+    }
+  }
+  for (const path of ["/", "/login"]) {
+    const response = await request(path, a);
+    const body = await response.text();
+    assert.ok(response.headers.get("location") === "/design-preview" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body));
+    assert.ok(!body.includes("Welcome to DeBro"), "Returning verified user must not receive the login card");
+    passed++;
+  }
+  console.log(`${passed} offline HTTP checks passed against the built application: official SDK verification, HTML/RSC authorization, API isolation and neutral redirects. No live sessions or external services used.`);
+} finally {
+  server.kill("SIGTERM");
+  await new Promise(resolve => { if (server.exitCode !== null) resolve(); else server.on("exit", resolve); });
+}

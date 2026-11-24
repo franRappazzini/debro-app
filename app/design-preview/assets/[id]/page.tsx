@@ -1,3 +1,6 @@
+import { Suspense } from "react";
+import { requireIdentity } from "@/lib/auth/server";
+import AuthStatus from "@/app/auth/status";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Image from "next/image";
@@ -8,13 +11,18 @@ import BackButton from "../../back-button";
 import ChartPanel from "../../chart-panel";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
   const { id } = await params;
+  await requireIdentity(`/design-preview/assets/${id}`);
   const asset = brokerAssets.find(asset => asset.id === id);
   const { t } = getI18n();
   return { title: `${asset?.name ?? t("broker.asset.missing")} | ${t("brand.name")}` };
 }
 export function generateStaticParams() { return brokerAssets.map(asset => ({ id: asset.id })); }
-export default async function AssetDetail({ params }: { params: Promise<{ id: string }> }) {
+export default function AssetDetail(props: { params: Promise<{ id: string }> }) {
+  return <Suspense fallback={<AuthStatus />}><ProtectedAssetDetail {...props} /></Suspense>;
+}
+async function ProtectedAssetDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
+  await requireIdentity(`/design-preview/assets/${id}`);
   const asset = brokerAssets.find(asset => asset.id === id);
   const details = instrumentDetails.find(details => details.id === id);
   if (!asset || !details) notFound();

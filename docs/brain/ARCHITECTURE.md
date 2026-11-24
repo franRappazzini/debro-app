@@ -47,10 +47,15 @@ deprecated `@privy-io/server-auth`. Unsupported requirements must be reported.
   session to bypass the provider's refresh limitations.
 
 [Phase 1B.1 remediation](../spikes/phase-1b1/README.md) retains historical
-peer-selection and security evidence. The Owner now authorizes a temporary
-[development-only Zod exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md),
-subject to manual merge of the governance PR before integration. The prepared
-branch uses root Kit 8.6.0; it must not be described as the earlier Kit 5 candidate.
-Combined SDK runtime/hydration, live sessions and the current peer graph remain
-unvalidated. Official server-only checks are historical evidence, not proof of
-client integration. No Phase 2B work needs repeating.
+peer-selection and security evidence. The Owner manually merged the temporary
+[development-only Zod exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) in
+[PR #30](https://github.com/franRappazzini/debro-app/pull/30). The next authentication
+slice uses official SDK adapters, request-time server checks on every brokerage
+page/RSC and API, and neutral client recovery through Privy cookies. Email and
+Google are Owner-approved. See [authentication evidence](../evidence/privy-auth/README.md)
+for actual test coverage and live-validation limits.
+
+The prepared branch uses root Kit 8.6.0, which does not satisfy Node SDK 0.42.0's
+optional Kit 5 peer. Authentication verification/build tests do not validate Kit
+wallet/signer interoperability. No signing, transaction, balance or Mainnet work
+is enabled, and no dependency peer overrides have been added.

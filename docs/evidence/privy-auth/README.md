@@ -1,0 +1,94 @@
+# Privy login-first authentication
+
+Work for [Issue #31](https://github.com/franRappazzini/debro-app/issues/31), based on
+`development` after Owner manual merge of governance PR #30 (`f34ccfe6`). Dependency
+preparation is preserved; no Phase 2B implementation is repeated.
+
+## Behavior and boundaries
+
+- Official React provider permits email and Google, Solana-only wallet UI, automatic
+  Solana embedded-wallet creation for users without wallets and no Ethereum wallet
+  creation. External Solana chain is explicitly Devnet. No signing, balances,
+  RPC, Jupiter, trading, funding or Mainnet execution code is added.
+- `/` and `/login` are public login/recovery entries. Privy owns login, persistence,
+  token refresh, OAuth callbacks and logout. Unresolved sessions show a neutral
+  state. A valid server-verified cookie redirects to the broker without rendering
+  the login card. Callback parameters are consumed by the SDK on the public entry;
+  they do not grant access to protected data.
+- Each `/design-preview` page and asset metadata verifies the SDK's `privy-token`
+  cookie independently, before its RSC content is returned. The layout separately
+  verifies its shell. Cookie presence, client readiness and routing are insufficient.
+  Request reads sit behind Suspense; neither identity nor authorization is cached
+  across requests. The server adapter returns only user ID, session ID and expiry.
+- `GET /api/auth/session` independently verifies cookie or explicit bearer with
+  the official Node SDK. A supplied invalid bearer does not fall back to a cookie.
+  Returns only the current user's ID and expiry, `401` for unauthorized and `503`
+  for missing configuration, always `private, no-store`. No supplied user ID is trusted.
+- The account avatar opens sign-out controls. Logout hides the workspace immediately,
+  calls Privy's logout and discards the entire document/router state. Failure keeps
+  private UI hidden and offers retry. Client identity changes, expiry, focus and
+  periodic session checks trigger recovery. BFCache documents are hidden on pagehide
+  and reloaded on restoration. The existing broker UI and demo holdings remain intact.
+- No DeBro token issuance, custom JWT verifier, refresh service, separate session,
+  token cookie writer, provider router, signing adapter or user database is introduced.
+  Built-in crypto signs synthetic test input only; all verification uses the SDK.
+
+## Configuration and live testing
+
+The Owner reports `.env.local` and Vercel environment configuration complete and
+confirmed that the app's original “Don Descuento” branding belongs to the isolated
+DeBro development app. Only public app/client identifiers reach the React provider;
+`PRIVY_APP_SECRET` remains server-only. No environment files, secrets, passwords,
+OTPs, access tokens or user records are printed or committed. No agent Dashboard
+access, domain changes or deployment occurred. The approved original white logo
+uses a navy surface in the app and SDK modal; its SVG geometry is unchanged.
+
+Initial live email/Google initialization failed before authentication. Status-only
+diagnosis found OAuth init returning 403 with an allowed-origin error. The Owner
+added `http://localhost:3100` to the allowed origins and the local app was reloaded.
+No Dashboard access or credential workaround was used. Live retry is pending.
+
+Live mailbox/Google steps must be performed by the Owner in the local app. Do not
+paste codes or credentials into chat. Login/logout/restoration and both interactive
+methods remain pending until recorded below; offline assertions are not live evidence.
+
+## Validation
+
+Node 26.13.1 / npm 11.20.0:
+
+| Check | Actual result |
+| --- | --- |
+| Lint | Pass |
+| Typecheck | Pass |
+| Unit tests | 44 pass, including official SDK identity/invalid/expired token verification, concurrent-user isolation, safe recovery destinations and login/wallet configuration |
+| Production build with Owner-managed local configuration | Pass; provider SSR and client hydration work on Next 16.4.6 / React 19.3.0 |
+| Built-app offline HTTP suite | 54 pass: unauthorized/invalid/expired/wrong-app/wrong-issuer/wrong-key/missing-session APIs; cookie/bearer precedence; no-store; protected HTML/RSC; alternating users; returning-user redirects with no login card |
+| Local unauthenticated browser | Login card and official modal hydrate; email and Google controls present; no brokerage content |
+| Development audit | Exactly 12 approved high findings accepted; zero unrelated findings; policy/expiry unchanged |
+| GitHub CI | Pending PR run |
+| Live email / Google / logout / restored session | Owner interactive steps pending |
+
+Run `npm test` for unit checks. `npm run test:auth:http` builds with **synthetic**
+app credentials, starts an isolated loopback server on port 3199 and intercepts
+only that fixture's public JWKS. All external fixture-server fetches are blocked.
+The application has no fixture import, key override or test-mode authorization
+branch. Tests exercise the real compiled server and SDK. The HTTP suite replaces
+`.next` with a synthetic build: run `npm run build` before restarting the ordinary
+local app. CI builds with the synthetic variables then uses `--skip-build` for
+this suite, with no real Privy credentials. Existing lint/type/tests/build/audit
+checks remain enabled. Workflow changes require Owner review and manual merge.
+
+## Limits
+
+SDK 0.42.0 verifies app, signature, issuer, expiry and session claims but does not
+return/enforce `app_client_id`. This slice claims app-level authorization only,
+using an isolated app; it does not promise per-client server isolation. Privy owns
+refresh/revocation semantics. Local logout is not proof of immediate revocation of
+an already-issued access token; it can remain valid until provider expiry. No
+longer-lived application session is created to hide this limitation.
+
+The prepared Kit 8 root / Node SDK Kit 5 optional peer mismatch remains, alongside
+existing ESLint plugin peer warnings. Auth-path runtime tests do not certify wallet
+SDK interoperability. No forced installs, peer overrides or package changes are
+made. The approved Zod advisory remains present and is temporarily accepted only
+in development. No clean-audit, production-readiness or financial-execution claim.
