@@ -1,0 +1,144 @@
+{
+  "advisory": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+  "expiresAt": "2026-12-24T00:00:00Z",
+  "findings": {
+    "@coinbase/cdp-sdk": {
+      "severity": "high",
+      "via": [
+        "abitype",
+        "zod"
+      ],
+      "nodes": {
+        "node_modules/@coinbase/cdp-sdk": "1.62.0"
+      }
+    },
+    "@privy-io/react-auth": {
+      "severity": "high",
+      "via": [
+        "@walletconnect/ethereum-provider"
+      ],
+      "nodes": {
+        "node_modules/@privy-io/react-auth": "3.52.1"
+      }
+    },
+    "@reown/appkit": {
+      "severity": "high",
+      "via": [
+        "@reown/appkit-controllers",
+        "@reown/appkit-pay",
+        "@reown/appkit-scaffold-ui",
+        "@reown/appkit-ui",
+        "@reown/appkit-utils",
+        "@reown/appkit-wallet"
+      ],
+      "nodes": {
+        "node_modules/@reown/appkit": "1.8.19"
+      }
+    },
+    "@reown/appkit-controllers": {
+      "severity": "high",
+      "via": [
+        "@reown/appkit-wallet"
+      ],
+      "nodes": {
+        "node_modules/@reown/appkit-controllers": "1.8.19"
+      }
+    },
+    "@reown/appkit-pay": {
+      "severity": "high",
+      "via": [
+        "@reown/appkit-controllers",
+        "@reown/appkit-ui",
+        "@reown/appkit-utils"
+      ],
+      "nodes": {
+        "node_modules/@reown/appkit-pay": "1.8.19"
+      }
+    },
+    "@reown/appkit-scaffold-ui": {
+      "severity": "high",
+      "via": [
+        "@reown/appkit-controllers",
+        "@reown/appkit-pay",
+        "@reown/appkit-ui",
+        "@reown/appkit-utils",
+        "@reown/appkit-wallet"
+      ],
+      "nodes": {
+        "node_modules/@reown/appkit-scaffold-ui": "1.8.19"
+      }
+    },
+    "@reown/appkit-ui": {
+      "severity": "high",
+      "via": [
+        "@reown/appkit-controllers",
+        "@reown/appkit-wallet"
+      ],
+      "nodes": {
+        "node_modules/@reown/appkit-ui": "1.8.19"
+      }
+    },
+    "@reown/appkit-utils": {
+      "severity": "high",
+      "via": [
+        "@reown/appkit-controllers",
+        "@reown/appkit-wallet"
+      ],
+      "nodes": {
+        "node_modules/@reown/appkit-utils": "1.8.19"
+      }
+    },
+    "@reown/appkit-wallet": {
+      "severity": "high",
+      "via": [
+        "zod"
+      ],
+      "nodes": {
+        "node_modules/@reown/appkit-wallet": "1.8.19"
+      }
+    },
+    "@walletconnect/ethereum-provider": {
+      "severity": "high",
+      "via": [
+        "@reown/appkit"
+      ],
+      "nodes": {
+        "node_modules/@walletconnect/ethereum-provider": "2.26.0"
+      }
+    },
+    "abitype": {
+      "severity": "high",
+      "via": [
+        "zod"
+      ],
+      "nodes": {
+        "node_modules/@coinbase/cdp-sdk/node_modules/abitype": "1.0.6"
+      }
+    },
+    "zod": {
+      "severity": "high",
+      "via": [
+        {
+          "source": 1243066,
+          "name": "zod",
+          "dependency": "zod",
+          "title": "Zod can exhaust memory while validating oversized constrained collections",
+          "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<4.6.6"
+        }
+      ],
+      "nodes": {
+        "node_modules/@coinbase/cdp-sdk/node_modules/zod": "3.25.76",
+        "node_modules/@reown/appkit-wallet/node_modules/zod": "3.22.4"
+      }
+    }
+  }
+}

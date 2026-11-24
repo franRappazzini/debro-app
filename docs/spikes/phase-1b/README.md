@@ -1,5 +1,7 @@
 # Phase 1B — Privy compatibility and SSR feasibility
 
+> Historical evidence: the subsequent [Owner-authorized development exception](../../security/PRIVY_DEVELOPMENT_EXCEPTION.md) supersedes the Zod-only NO-GO recommendation after manual governance merge. Original results below remain unchanged; they do not validate the prepared app graph or live authentication.
+
 Historical evidence. [Phase 1B.1](../phase-1b1/README.md) supersedes dependency
 remediation status. Privy is mandatory and exclusive; only its official React/Node
 SDKs and supported persistence, refresh, logout and verification APIs are approved.

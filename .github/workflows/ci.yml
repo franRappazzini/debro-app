@@ -93,7 +93,11 @@ jobs:
         run: npm run build
       - name: Dependency audit
         if: steps.app.outputs.exists == 'true'
-        run: npm audit --audit-level=high
+        env:
+          # Only normal development checks may use the Owner-reviewed exception.
+          # dev3, staging, main and other dispatch refs retain a strict audit.
+          DEBRO_AUDIT_CONTEXT: ${{ ((github.event_name == 'pull_request' && github.base_ref == 'development' && !contains(github.head_ref, 'dev3')) || (github.event_name != 'pull_request' && github.ref == 'refs/heads/development')) && 'development' || 'strict' }}
+        run: node scripts/security/audit.mjs
 
   merge-development:
     name: Auto-merge safe internal PRs to development
@@ -123,7 +127,7 @@ jobs:
           files="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
           while IFS= read -r file; do
             case "$file" in
-              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*)
+              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*|scripts/security/*|tests/security/*)
                 echo "::notice::Manual merge required for governance-sensitive file: $file"
                 exit 0
                 ;;
@@ -173,7 +177,7 @@ jobs:
           files="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
           while IFS= read -r file; do
             case "$file" in
-              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*)
+              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*|scripts/security/*|tests/security/*)
                 echo "::notice::Manual merge required for governance-sensitive file: $file"
                 exit 0
                 ;;
