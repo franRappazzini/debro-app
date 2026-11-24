@@ -1,0 +1,14 @@
+{
+  "name": "privy-official-sdk-repro",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "@privy-io/react-auth": "3.52.1",
+    "@privy-io/node": "0.42.0",
+    "react": "19.3.0",
+    "react-dom": "19.3.0"
+  },
+  "devDependencies": {
+    "typescript": "5.9.3"
+  }
+}

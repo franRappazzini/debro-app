@@ -1,5 +1,9 @@
 # Phase 1B — Privy compatibility and SSR feasibility
 
+Historical evidence. [Phase 1B.1](../phase-1b1/README.md) supersedes dependency
+remediation status. Privy is mandatory and exclusive; only its official React/Node
+SDKs and supported persistence, refresh, logout and verification APIs are approved.
+
 Reviewed 2026-11-24 UTC for [Issue #13](https://github.com/franRappazzini/debro-app/issues/13).
 Application baseline: Next.js 16.4.6, React/React DOM 19.3.0, TypeScript 5.9.3,
 Node.js 26.13.1 LTS, npm 11.20.0. The offline fixture ran on macOS arm64; it is
@@ -118,8 +122,9 @@ Access tokens are ES256 JWTs; verify signature, issuer, app audience and expiry
 on the server. `verifyAccessToken` returns session/user identifiers and timestamps.
 The installed SDK source pins ES256 and requires iat/exp/sid/sub; it performs no
 live revocation lookup. A copied, unexpired JWT can still verify after logout.
-Restricted app clients need additional checking of **verified** `app_client_id`
-claims; decoding without signature verification is insufficient. The
+Restricted app clients require an officially supported enforcement method from
+Privy; the tested helper does not enforce or return `app_client_id`. Do not add an
+independent verifier to fill that gap. The
 [access-token guide](https://docs.privy.io/authentication/user-authentication/access-tokens)
 contains an inconsistent “Ed25519” key description; the executed SDK uses P-256.
 Its synchronous cookie examples also need `await` under installed Next.js.
@@ -150,8 +155,8 @@ Thus no login flash is architecturally feasible, but fully authenticated SSR for
 an expired access token on the first request is not guaranteed by Privy.
 
 [Logout](https://docs.privy.io/authentication/user-authentication/logout) provides
-async logout and success/error callbacks. Future DeBro logout must also end any
-DeBro session, discard user query/router state and force fresh server authorization.
+async logout and success/error callbacks. Future DeBro logout must use Privy logout,
+discard user query/router state and force fresh official server authorization.
 Immediate invalidation of copied access tokens needs an explicit revocation strategy;
 client logout alone must not be claimed to provide it. Live logout, multi-tab,
 refresh rotation/failure, browser restart, cookie flags and SDK hydration were **not
@@ -175,11 +180,11 @@ implemented by this spike. See [the Brain architecture](../../brain/ARCHITECTURE
   bodies redirect only after the session state is resolved. APIs return 401 for
   invalid/missing credentials and 403 for insufficient authorization; Server Actions
   independently authorize. Layout/client/Proxy checks are not the sole gate.
-- Native Privy HttpOnly cookies are a candidate, subject to owner-controlled setup.
-  Any DeBro-issued session cookie would be a separate security design requiring
-  HttpOnly, Secure, appropriate SameSite/path/expiry, CSRF/Origin validation for
-  mutations, rotation, revocation and logout tests; it is not a shortcut around
-  Privy's refresh restrictions. No token copies in URLs, logs or client DTOs.
+- Use Privy's officially supported cookie/session mechanisms with owner-controlled
+  setup. DeBro does not implement replacement sessions, custom refresh-token handling
+  or independent JWT verification. Application adapters delegate verification to the
+  official Node SDK. Report unsupported behavior to Privy. No token copies in URLs,
+  logs or client DTOs.
 
 The installed Next.js guides
 [authentication](https://nextjs.org/docs/app/guides/authentication),

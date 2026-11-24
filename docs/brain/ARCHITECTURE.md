@@ -21,6 +21,13 @@ Development may test Solana-native modules and deterministic Jupiter response/tr
 
 ## Approved identity direction — login-first broker
 
+Privy is mandatory and exclusive for authentication, sessions and wallets. Use
+`@privy-io/react-auth` on the client and `@privy-io/node` for server identity/session
+verification, through their officially supported APIs. Internal adapters delegate
+to those SDKs; they do not implement another authentication provider, independent
+JWT verifier, refresh-token mechanism or replacement session system. Do not use the
+deprecated `@privy-io/server-auth`. Unsupported requirements must be reported.
+
 - Users authenticate before accessing the broker. A returning user with server-verified
   access authority receives authenticated server content without a login-screen flash.
   An unresolved/refreshing session shows a neutral state and exposes no private data.
@@ -39,7 +46,9 @@ Development may test Solana-native modules and deterministic Jupiter response/tr
   immediate token revocation from local logout or mint a longer-lived application
   session to bypass the provider's refresh limitations.
 
-[Phase 1B evidence](../spikes/phase-1b/README.md): current latest Privy React 3.52.0 /
-Node 0.42.0 pair is **NO-GO for integration** due to a reproduced peer conflict and
-high-severity client dependency findings. Safe isolated server verification/Next SSR
-checks passed; real SDK hydration and live session behavior remain untested.
+[Phase 1B.1 remediation](../spikes/phase-1b1/README.md): explicit root Kit 5.5.1
+resolves the current official SDK peer graph with nested Kit 8 under CDP. Integration
+remains **NO-GO** because mandatory transitive Zod 3 copies still carry high findings.
+Official server SDK checks passed in isolation; combined SDK runtime/hydration and
+live session behavior remain blocked or untested. [Phase 1B](../spikes/phase-1b/README.md)
+retains the original server/SSR evidence.

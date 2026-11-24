@@ -1,0 +1,1443 @@
+{
+  "reviewedAt": "2026-11-24 UTC",
+  "runtime": {
+    "node": "26.13.1",
+    "npm": "11.20.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "typescript": "5.9.3",
+    "platform": "darwin arm64"
+  },
+  "selectedPackages": {
+    "@privy-io/react-auth": {
+      "latestStableTag": "3.52.1",
+      "versions": {
+        "3.52.0": {
+          "released": "2026-11-17T23:16:30.641Z",
+          "dependencies": {
+            "jose": "^4.15.5",
+            "mipd": "^0.0.7",
+            "viem": "2.57.17",
+            "ofetch": "^1.3.4",
+            "qrcode": "^1.5.1",
+            "stylis": "^4.3.4",
+            "zustand": "^5.0.4",
+            "@x402/evm": "^2.30.0",
+            "js-cookie": "^3.0.5",
+            "@x402/core": "^2.30.0",
+            "tinycolor2": "^1.6.0",
+            "@scure/base": "^1.2.5",
+            "pino-pretty": "^10.0.0",
+            "lucide-react": "^0.554.0",
+            "eventemitter3": "^5.0.1",
+            "@base-ui/react": "^1.6.0",
+            "@privy-io/urls": "0.0.6",
+            "@stripe/crypto": ">=1.1.3",
+            "@privy-io/popup": "0.0.6",
+            "@heroicons/react": "^2.2.0",
+            "@privy-io/chains": "1.0.0",
+            "@privy-io/routes": "0.5.2",
+            "@base-org/account": "^1.1.0",
+            "@headlessui/react": "^2.2.0",
+            "styled-components": "^6.1.13",
+            "@floating-ui/react": "^0.26.22",
+            "@privy-io/api-base": "2.1.1",
+            "@privy-io/encoding": "0.4.0",
+            "@privy-io/ethereum": "0.2.7",
+            "@privy-io/api-types": "0.25.0",
+            "react-device-detect": "^2.2.2",
+            "@coinbase/wallet-sdk": "4.3.2",
+            "@wallet-standard/app": "^1.0.1",
+            "@privy-io/js-sdk-core": "0.80.0",
+            "fast-password-entropy": "^1.1.1",
+            "@simplewebauthn/browser": "^13.2.2",
+            "@tanstack/react-virtual": "^3.13.10",
+            "@hcaptcha/react-hcaptcha": "^1.14.0",
+            "@marsidev/react-turnstile": "^1.3.1",
+            "secure-password-utilities": "^0.2.1",
+            "@privy-io/are-addresses-equal": "0.0.18",
+            "@walletconnect/ethereum-provider": "2.26.0",
+            "@walletconnect/universal-provider": "2.26.0"
+          },
+          "optionalDependencies": {},
+          "peers": {
+            "react": "^18 || ^19",
+            "react-dom": "^18 || ^19",
+            "@solana/kit": ">=3.0.3",
+            "permissionless": "^0.2.47",
+            "@solana-program/memo": ">=0.8.0",
+            "@solana-program/token": ">=0.6.0",
+            "@solana-program/system": ">=0.8.0",
+            "@farcaster/mini-app-solana": "^1.0.0",
+            "@abstract-foundation/agw-client": "^1.0.0"
+          },
+          "optionalPeers": {
+            "@solana/kit": {
+              "optional": true
+            },
+            "permissionless": {
+              "optional": true
+            },
+            "@solana-program/memo": {
+              "optional": true
+            },
+            "@solana-program/token": {
+              "optional": true
+            },
+            "@solana-program/system": {
+              "optional": true
+            },
+            "@farcaster/mini-app-solana": {
+              "optional": true
+            },
+            "@abstract-foundation/agw-client": {
+              "optional": true
+            }
+          },
+          "publisher": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "35a63d1c-bd11-4f2a-8656-87005c6da26e"
+            }
+          },
+          "integrity": "sha512-zRX/9BvlXi+qf5OnoOSZqtcqkchNZZvde+p/hRndgjcLybgsOE3xhrwwn6UdNsbCQsK+ov1NtHALjlRKYDNNIw==",
+          "provenance": null,
+          "deprecated": null,
+          "lifecycle": {}
+        },
+        "3.52.1": {
+          "released": "2026-11-24T01:57:50.693Z",
+          "dependencies": {
+            "jose": "^4.15.5",
+            "mipd": "^0.0.7",
+            "viem": "2.57.17",
+            "ofetch": "^1.3.4",
+            "qrcode": "^1.5.1",
+            "stylis": "^4.3.4",
+            "zustand": "^5.0.4",
+            "@x402/evm": "^2.30.0",
+            "js-cookie": "^3.0.5",
+            "@x402/core": "^2.30.0",
+            "tinycolor2": "^1.6.0",
+            "@scure/base": "^1.2.5",
+            "pino-pretty": "^10.0.0",
+            "lucide-react": "^0.554.0",
+            "eventemitter3": "^5.0.1",
+            "@base-ui/react": "^1.6.0",
+            "@privy-io/urls": "0.0.6",
+            "@stripe/crypto": ">=1.1.3",
+            "@privy-io/popup": "0.0.6",
+            "@heroicons/react": "^2.2.0",
+            "@privy-io/chains": "1.0.0",
+            "@privy-io/routes": "0.5.3",
+            "@base-org/account": "^1.1.0",
+            "@headlessui/react": "^2.2.0",
+            "styled-components": "^6.6.0",
+            "@floating-ui/react": "^0.26.22",
+            "@privy-io/api-base": "2.1.1",
+            "@privy-io/encoding": "0.4.0",
+            "@privy-io/ethereum": "0.2.7",
+            "@privy-io/api-types": "0.25.0",
+            "react-device-detect": "^2.2.2",
+            "@coinbase/wallet-sdk": "4.3.2",
+            "@wallet-standard/app": "^1.0.1",
+            "@privy-io/js-sdk-core": "0.81.0",
+            "fast-password-entropy": "^1.1.1",
+            "@simplewebauthn/browser": "^13.2.2",
+            "@tanstack/react-virtual": "^3.13.10",
+            "@hcaptcha/react-hcaptcha": "^1.14.0",
+            "@marsidev/react-turnstile": "^1.3.1",
+            "secure-password-utilities": "^0.2.1",
+            "@privy-io/are-addresses-equal": "0.0.18",
+            "@walletconnect/ethereum-provider": "2.26.0",
+            "@walletconnect/universal-provider": "2.26.0"
+          },
+          "optionalDependencies": {},
+          "peers": {
+            "react": "^18 || ^19",
+            "react-dom": "^18 || ^19",
+            "@solana/kit": ">=3.0.3",
+            "permissionless": "^0.2.47",
+            "@solana-program/memo": ">=0.8.0",
+            "@solana-program/token": ">=0.6.0",
+            "@solana-program/system": ">=0.8.0",
+            "@farcaster/mini-app-solana": "^1.0.0",
+            "@abstract-foundation/agw-client": "^1.0.0"
+          },
+          "optionalPeers": {
+            "@solana/kit": {
+              "optional": true
+            },
+            "permissionless": {
+              "optional": true
+            },
+            "@solana-program/memo": {
+              "optional": true
+            },
+            "@solana-program/token": {
+              "optional": true
+            },
+            "@solana-program/system": {
+              "optional": true
+            },
+            "@farcaster/mini-app-solana": {
+              "optional": true
+            },
+            "@abstract-foundation/agw-client": {
+              "optional": true
+            }
+          },
+          "publisher": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "35a63d1c-bd11-4f2a-8656-87005c6da26e"
+            }
+          },
+          "integrity": "sha512-+I3mRHHYmqOQNqOt2Uinn3jDuoJxr37uKWfUQKdiKM8iecdnOQQTrwLtsxDyslpKg9trNn8HAaV/W4wBzB7wag==",
+          "provenance": null,
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "@privy-io/node": {
+      "latestStableTag": "0.42.0",
+      "versions": {
+        "0.42.0": {
+          "released": "2026-11-20T19:22:16.562Z",
+          "dependencies": {
+            "jose": "^6.1.0",
+            "svix": "^1.92.2",
+            "lru-cache": "^11.1.0",
+            "@hpke/core": "^1.7.5",
+            "@scure/base": "^1.2.5",
+            "canonicalize": "^2.1.0",
+            "@noble/curves": "^1.9.7",
+            "@noble/hashes": "^1.8.0",
+            "@hpke/chacha20poly1305": "^1.7.1"
+          },
+          "optionalDependencies": {},
+          "peers": {
+            "viem": "^2.44.2",
+            "@x402/evm": "^2.28.0",
+            "@x402/svm": "^2.28.0",
+            "@x402/core": "^2.28.0",
+            "@solana/kit": "^5.1.0",
+            "@x402/fetch": "^2.28.0"
+          },
+          "optionalPeers": {
+            "viem": {
+              "optional": true
+            },
+            "@x402/evm": {
+              "optional": true
+            },
+            "@x402/svm": {
+              "optional": true
+            },
+            "@x402/core": {
+              "optional": true
+            },
+            "@solana/kit": {
+              "optional": true
+            },
+            "@x402/fetch": {
+              "optional": true
+            }
+          },
+          "publisher": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "be5293a4-d3c8-45f4-b89e-6885ae20fb3f"
+            }
+          },
+          "integrity": "sha512-l5PtTskKnyyVKOFa0PCSJhTZKh1C1l8CnIL5HoFhVOEefQTauS0ylqPobnJR63NKMh4KvwmJxzL7BpS5yfm2sA==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@privy-io%2fnode@0.42.0",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "@solana/kit": {
+      "latestStableTag": "8.6.0",
+      "versions": {
+        "5.5.1": {
+          "released": "2026-01-28T12:08:15.288Z",
+          "dependencies": {
+            "@solana/rpc": "5.5.1",
+            "@solana/keys": "5.5.1",
+            "@solana/codecs": "5.5.1",
+            "@solana/errors": "5.5.1",
+            "@solana/rpc-api": "5.5.1",
+            "@solana/signers": "5.5.1",
+            "@solana/sysvars": "5.5.1",
+            "@solana/accounts": "5.5.1",
+            "@solana/programs": "5.5.1",
+            "@solana/addresses": "5.5.1",
+            "@solana/rpc-types": "5.5.1",
+            "@solana/functional": "5.5.1",
+            "@solana/plugin-core": "5.5.1",
+            "@solana/instructions": "5.5.1",
+            "@solana/transactions": "5.5.1",
+            "@solana/rpc-spec-types": "5.5.1",
+            "@solana/rpc-parsed-types": "5.5.1",
+            "@solana/instruction-plans": "5.5.1",
+            "@solana/offchain-messages": "5.5.1",
+            "@solana/rpc-subscriptions": "5.5.1",
+            "@solana/transaction-messages": "5.5.1",
+            "@solana/transaction-confirmation": "5.5.1"
+          },
+          "optionalDependencies": {},
+          "peers": {
+            "typescript": "^5.0.0"
+          },
+          "optionalPeers": {
+            "typescript": {
+              "optional": true
+            }
+          },
+          "publisher": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "oidc:f8bd0a00-016c-4487-b3e8-0d68c14af0e5"
+            }
+          },
+          "integrity": "sha512-irKUGiV2yRoyf+4eGQ/ZeCRxa43yjFEL1DUI5B0DkcfZw3cr0VJtVJnrG8OtVF01vT0OUfYOcUn6zJW5TROHvQ==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@solana%2fkit@5.5.1",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        },
+        "8.6.0": {
+          "released": "2026-10-28T20:02:03.258Z",
+          "dependencies": {
+            "@solana/rpc": "8.6.0",
+            "@solana/keys": "8.6.0",
+            "@solana/codecs": "8.6.0",
+            "@solana/errors": "8.6.0",
+            "@solana/rpc-api": "8.6.0",
+            "@solana/signers": "8.6.0",
+            "@solana/sysvars": "8.6.0",
+            "@solana/accounts": "8.6.0",
+            "@solana/programs": "8.6.0",
+            "@solana/promises": "8.6.0",
+            "@solana/addresses": "8.6.0",
+            "@solana/rpc-types": "8.6.0",
+            "@solana/functional": "8.6.0",
+            "@solana/plugin-core": "8.6.0",
+            "@solana/instructions": "8.6.0",
+            "@solana/subscribable": "8.6.0",
+            "@solana/transactions": "8.6.0",
+            "@solana/rpc-spec-types": "8.6.0",
+            "@solana/rpc-parsed-types": "8.6.0",
+            "@solana/instruction-plans": "8.6.0",
+            "@solana/offchain-messages": "8.6.0",
+            "@solana/plugin-interfaces": "8.6.0",
+            "@solana/rpc-subscriptions": "8.6.0",
+            "@solana/program-client-core": "8.6.0",
+            "@solana/transaction-messages": "8.6.0",
+            "@solana/transaction-confirmation": "8.6.0",
+            "@solana/transaction-introspection": "8.6.0"
+          },
+          "optionalDependencies": {},
+          "peers": {
+            "typescript": ">=5.4.0"
+          },
+          "optionalPeers": {
+            "typescript": {
+              "optional": true
+            }
+          },
+          "publisher": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "f8bd0a00-016c-4487-b3e8-0d68c14af0e5"
+            }
+          },
+          "integrity": "sha512-UaigU+LiTzkU237FxfiJhxufvEfb1J02djJOnGpSz1GAjZtbZ8oc4EkQ1bS4sHewSRyR9RUk6yhBb5bLHG0w4w==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@solana%2fkit@8.6.0",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "@solana-program/memo": {
+      "latestStableTag": "0.16.0",
+      "versions": {
+        "0.10.0": {
+          "released": "2025-11-05T11:52:55.317Z",
+          "dependencies": {},
+          "optionalDependencies": {},
+          "peers": {
+            "@solana/kit": "^5.0"
+          },
+          "optionalPeers": {},
+          "publisher": {
+            "name": "joncinque",
+            "email": "me@jonc.dev"
+          },
+          "integrity": "sha512-1FvQFenL3lzl5SpxhWV4QJCOLU/nvAOXGXjKjS7dprvG+0u971xoanApN7bM/a4NFZolp6S+lP2xVl6vTVIxbg==",
+          "provenance": null,
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "@solana-program/system": {
+      "latestStableTag": "0.16.0",
+      "versions": {
+        "0.10.0": {
+          "released": "2025-11-05T11:17:58.615Z",
+          "dependencies": {},
+          "optionalDependencies": {},
+          "peers": {
+            "@solana/kit": "^5.0"
+          },
+          "optionalPeers": {},
+          "publisher": {
+            "name": "solana-devs",
+            "email": "npm@solana.org"
+          },
+          "integrity": "sha512-Go+LOEZmqmNlfr+Gjy5ZWAdY5HbYzk2RBewD9QinEU/bBSzpFfzqDRT55JjFRBGJUvMgf3C2vfXEGT4i8DSI4g==",
+          "provenance": null,
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "@solana-program/token": {
+      "latestStableTag": "0.18.0",
+      "versions": {
+        "0.9.0": {
+          "released": "2025-11-20T13:51:44.294Z",
+          "dependencies": {},
+          "optionalDependencies": {},
+          "peers": {
+            "@solana/kit": "^5.0"
+          },
+          "optionalPeers": {},
+          "publisher": {
+            "name": "solana-devs",
+            "email": "npm@solana.org"
+          },
+          "integrity": "sha512-vnZxndd4ED4Fc56sw93cWZ2djEeeOFxtaPS8SPf5+a+JZjKA/EnKqzbE1y04FuMhIVrLERQ8uR8H2h72eZzlsA==",
+          "provenance": null,
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "@reown/appkit-wallet": {
+      "latestStableTag": "2.0.0",
+      "versions": {
+        "1.8.19": {
+          "released": "2026-03-04T13:05:03.925Z",
+          "dependencies": {
+            "zod": "3.22.4",
+            "@reown/appkit-common": "1.8.19",
+            "@walletconnect/logger": "3.0.2",
+            "@reown/appkit-polyfills": "1.8.19"
+          },
+          "optionalDependencies": {},
+          "peers": {},
+          "optionalPeers": {},
+          "publisher": {
+            "name": "reown-npm-org",
+            "email": "npm-org@reown.com"
+          },
+          "integrity": "sha512-NVdIKceUhkXYtsG32925ctmVn0QJFNyDlr+mWheMLCEZ/IUPn+6aA53vTVaSUquhyeFxUXtrCOh3ln6v1tup5w==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@reown%2fappkit-wallet@1.8.19",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        },
+        "1.8.24": {
+          "released": "2026-09-16T13:01:37.604Z",
+          "dependencies": {
+            "zod": "3.22.4",
+            "@reown/appkit-common": "1.8.24",
+            "@walletconnect/logger": "3.0.2",
+            "@reown/appkit-polyfills": "1.8.24"
+          },
+          "optionalDependencies": {},
+          "peers": {},
+          "optionalPeers": {},
+          "publisher": {
+            "name": "reown-npm-org",
+            "email": "npm-org@reown.com"
+          },
+          "integrity": "sha512-MgJ5H25m7PgHwPzzv5nKnzdrMI6F+9zU3oIYsIWT/I/h4EfnN2COt+WuI7uX2Z2J2pWyHi0uDrysRgHU7DPAOw==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@reown%2fappkit-wallet@1.8.24",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        },
+        "2.0.0": {
+          "released": "2026-11-16T13:40:15.891Z",
+          "dependencies": {
+            "zod": "3.22.4",
+            "@reown/appkit-common": "2.0.0",
+            "@walletconnect/logger": "3.0.2",
+            "@reown/appkit-polyfills": "2.0.0"
+          },
+          "optionalDependencies": {},
+          "peers": {},
+          "optionalPeers": {},
+          "publisher": {
+            "name": "reown-npm-org",
+            "email": "npm-org@reown.com"
+          },
+          "integrity": "sha512-KcR6SlvYNpZgqo0xZwSI/gpdeFT00OsQ66KQRUOb6Usfy9x2wvFMvcM+ob5KZs/Y2w+QgL++gHH0KlWZ60W89g==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@reown%2fappkit-wallet@2.0.0",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "@walletconnect/ethereum-provider": {
+      "latestStableTag": "2.26.0",
+      "versions": {
+        "2.26.0": {
+          "released": "2026-10-08T07:20:54.403Z",
+          "dependencies": {
+            "events": "3.3.0",
+            "@reown/appkit": "1.8.19",
+            "@walletconnect/types": "2.26.0",
+            "@walletconnect/utils": "2.26.0",
+            "@walletconnect/jsonrpc-types": "1.0.4",
+            "@walletconnect/keyvaluestorage": "1.1.1",
+            "@walletconnect/universal-provider": "2.26.0"
+          },
+          "optionalDependencies": {},
+          "peers": {},
+          "optionalPeers": {},
+          "publisher": {
+            "name": "reown-npm-org",
+            "email": "npm-org@reown.com"
+          },
+          "integrity": "sha512-C6Ld+Gv1OurPYvAbFGXRuvthIp4datYqDlmRGjWRWXkkIerijo05vwrH5cGNj9bK93FSfGScqaL2Ig2LvX3QhQ==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@walletconnect%2fethereum-provider@2.26.0",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "@coinbase/cdp-sdk": {
+      "latestStableTag": "1.62.0",
+      "versions": {
+        "1.62.0": {
+          "released": "2026-11-10T21:44:16.065Z",
+          "dependencies": {
+            "md5": "^2.3.0",
+            "zod": "^3.25.76",
+            "bs58": "^6.0.0",
+            "jose": "^6.2.0",
+            "viem": "^2.47.0",
+            "axios": "^1.18.0",
+            "abitype": "1.0.6",
+            "uncrypto": "^0.1.3",
+            "@solana/kit": "^8.6.0",
+            "axios-retry": "^4.5.0",
+            "@solana-program/token": "^0.16.0",
+            "@solana-program/system": "^0.16.0"
+          },
+          "optionalDependencies": {},
+          "peers": {
+            "@x402/evm": "^2.29.0",
+            "@x402/svm": "^2.29.0",
+            "@x402/core": "^2.29.0",
+            "@x402/extensions": "^2.29.0"
+          },
+          "optionalPeers": {
+            "@x402/evm": {
+              "optional": true
+            },
+            "@x402/svm": {
+              "optional": true
+            },
+            "@x402/core": {
+              "optional": true
+            },
+            "@x402/extensions": {
+              "optional": true
+            }
+          },
+          "publisher": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "4b07acaf-dbb3-44b7-b502-eefd749d0e3d"
+            }
+          },
+          "integrity": "sha512-i25CM7YkheI4bIUUfdEl1ZFl8OhPtlr6HsOULSSPrOOetEEIo6KC81vr3RmrhejwYLzC9GSbVbfxy2pxgjPIXQ==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/@coinbase%2fcdp-sdk@1.62.0",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "abitype": {
+      "latestStableTag": "1.3.0",
+      "versions": {
+        "1.0.6": {
+          "released": "2024-08-06T15:45:28.822Z",
+          "dependencies": {},
+          "optionalDependencies": {},
+          "peers": {
+            "zod": "^3 >=3.22.0",
+            "typescript": ">=5.0.4"
+          },
+          "optionalPeers": {
+            "zod": {
+              "optional": true
+            },
+            "typescript": {
+              "optional": true
+            }
+          },
+          "publisher": {
+            "name": "awkweb",
+            "email": "tom@meagher.co"
+          },
+          "integrity": "sha512-MMSqYh4+C/aVqI2RQaWqbvI4Kxo5cQV40WQ4QFtDnNzCkqChm8MuENhElmynZlO0qUy/ObkEUaXtKqYnx1Kp3A==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/abitype@1.0.6",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        },
+        "1.3.0": {
+          "released": "2026-07-16T18:33:29.616Z",
+          "dependencies": {},
+          "optionalDependencies": {},
+          "peers": {
+            "typescript": ">=5.0.4",
+            "zod": "^3.22.0 || ^4.0.0"
+          },
+          "optionalPeers": {
+            "typescript": {
+              "optional": true
+            },
+            "zod": {
+              "optional": true
+            }
+          },
+          "publisher": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "oidc:5688dbe8-1e9c-4794-b0d2-b1c030ddf642"
+            }
+          },
+          "integrity": "sha512-fk6Te+bojIFrMvMZrnOO+SxCB+RUksTGOzq/60ZRvs1L+BVzvi2bqt9L3W/17ZLdZsyM1FuYf65P5nlmoiH1Bg==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/abitype@1.3.0",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    },
+    "zod": {
+      "latestStableTag": "4.6.7",
+      "versions": {
+        "3.25.76": {
+          "released": "2025-07-08T09:10:18.684Z",
+          "dependencies": {},
+          "optionalDependencies": {},
+          "peers": {},
+          "optionalPeers": {},
+          "publisher": {
+            "name": "colinhacks",
+            "actor": {
+              "name": "colinhacks",
+              "type": "user",
+              "email": "colinmcd94@gmail.com"
+            },
+            "email": "colinmcd94@gmail.com"
+          },
+          "integrity": "sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/zod@3.25.76",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        },
+        "4.6.7": {
+          "released": "2026-10-12T16:29:37.778Z",
+          "dependencies": {},
+          "optionalDependencies": {},
+          "peers": {},
+          "optionalPeers": {},
+          "publisher": {
+            "name": "GitHub Actions",
+            "email": "npm-oidc-no-reply@github.com",
+            "trustedPublisher": {
+              "id": "github",
+              "oidcConfigId": "2c623b3d-2ab5-41e7-98ff-d422dea31fec"
+            },
+            "approver": {
+              "name": "colinhacks",
+              "email": "colinmcd94@gmail.com"
+            }
+          },
+          "integrity": "sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==",
+          "provenance": {
+            "url": "https://registry.npmjs.org/-/npm/v1/attestations/zod@4.6.7",
+            "provenance": {
+              "predicateType": "https://slsa.dev/provenance/v1"
+            }
+          },
+          "deprecated": null,
+          "lifecycle": {}
+        }
+      }
+    }
+  },
+  "experiments": {
+    "baseline": {
+      "manifest": {
+        "name": "debro-privy-remediation",
+        "version": "0.0.0",
+        "private": true,
+        "type": "module",
+        "dependencies": {
+          "next": "16.4.6",
+          "react": "19.3.0",
+          "react-dom": "19.3.0",
+          "@privy-io/react-auth": "3.52.0",
+          "@privy-io/node": "0.42.0"
+        },
+        "devDependencies": {
+          "typescript": "5.9.3",
+          "@types/node": "26.6.6",
+          "@types/react": "19.3.0",
+          "@types/react-dom": "19.3.0"
+        }
+      },
+      "resolutionCommand": "npm install --package-lock-only --ignore-scripts --strict-peer-deps",
+      "resolutionExit": 1,
+      "installed": false,
+      "error": "npm error code ERESOLVE\nnpm error ERESOLVE could not resolve\nnpm error\nnpm error While resolving: @privy-io/node@0.42.0\nnpm error Found: @solana/kit@8.6.0\nnpm error node_modules/@solana/kit\nnpm error   peerOptional @solana/kit@\">=3.0.3\" from @privy-io/react-auth@3.52.0\nnpm error   node_modules/@privy-io/react-auth\nnpm error     @privy-io/react-auth@\"3.52.0\" from the root project\nnpm error   @solana/kit@\"^8.6.0\" from @coinbase/cdp-sdk@1.62.0\nnpm error   node_modules/@coinbase/cdp-sdk\nnpm error     @coinbase/cdp-sdk@\"^1.0.0\" from @base-org/account@2.4.0\nnpm error     node_modules/@reown/appkit-utils/node_modules/@base-org/account\nnpm error       optional @base-org/account@\"2.4.0\" from @reown/appkit-utils@1.8.19\nnpm error       node_modules/@reown/appkit-utils\nnpm error         @reown/appkit-utils@\"1.8.19\" from @reown/appkit@1.8.19\nnpm error         node_modules/@reown/appkit\nnpm error         2 more (@reown/appkit-pay, @reown/appkit-scaffold-ui)\nnpm error   2 more (@solana-program/system, @solana-program/token)\nnpm error\nnpm error Could not resolve dependency:\nnpm error peerOptional @solana/kit@\"^5.1.0\" from @privy-io/node@0.42.0\nnpm error node_modules/@privy-io/node\nnpm error   @privy-io/node@\"0.42.0\" from the root project\nnpm error\nnpm error Conflicting peer dependency: @solana/kit@5.5.1\nnpm error node_modules/@solana/kit\nnpm error   peerOptional @solana/kit@\"^5.1.0\" from @privy-io/node@0.42.0\nnpm error   node_modules/@privy-io/node\nnpm error     @privy-io/node@\"0.42.0\" from the root project\nnpm error\nnpm error Fix the upstream dependency conflict, or retry this command with --no-strict-peer-deps, --force, or --legacy-peer-deps to accept an incorrect (and potentially broken) dependency resolution.\nnpm error\nnpm error"
+    },
+    "latest": {
+      "manifest": {
+        "name": "debro-privy-remediation",
+        "version": "0.0.0",
+        "private": true,
+        "type": "module",
+        "dependencies": {
+          "next": "16.4.6",
+          "react": "19.3.0",
+          "react-dom": "19.3.0",
+          "@privy-io/react-auth": "3.52.1",
+          "@privy-io/node": "0.42.0"
+        },
+        "devDependencies": {
+          "typescript": "5.9.3",
+          "@types/node": "26.6.6",
+          "@types/react": "19.3.0",
+          "@types/react-dom": "19.3.0"
+        }
+      },
+      "resolutionCommand": "npm install --package-lock-only --ignore-scripts --strict-peer-deps",
+      "resolutionExit": 1,
+      "installed": false,
+      "error": "npm error code ERESOLVE\nnpm error ERESOLVE could not resolve\nnpm error\nnpm error While resolving: @privy-io/node@0.42.0\nnpm error Found: @solana/kit@8.6.0\nnpm error node_modules/@solana/kit\nnpm error   peerOptional @solana/kit@\">=3.0.3\" from @privy-io/react-auth@3.52.1\nnpm error   node_modules/@privy-io/react-auth\nnpm error     @privy-io/react-auth@\"3.52.1\" from the root project\nnpm error   @solana/kit@\"^8.6.0\" from @coinbase/cdp-sdk@1.62.0\nnpm error   node_modules/@coinbase/cdp-sdk\nnpm error     @coinbase/cdp-sdk@\"^1.0.0\" from @base-org/account@2.4.0\nnpm error     node_modules/@reown/appkit-utils/node_modules/@base-org/account\nnpm error       optional @base-org/account@\"2.4.0\" from @reown/appkit-utils@1.8.19\nnpm error       node_modules/@reown/appkit-utils\nnpm error         @reown/appkit-utils@\"1.8.19\" from @reown/appkit@1.8.19\nnpm error         node_modules/@reown/appkit\nnpm error         2 more (@reown/appkit-pay, @reown/appkit-scaffold-ui)\nnpm error   2 more (@solana-program/system, @solana-program/token)\nnpm error\nnpm error Could not resolve dependency:\nnpm error peerOptional @solana/kit@\"^5.1.0\" from @privy-io/node@0.42.0\nnpm error node_modules/@privy-io/node\nnpm error   @privy-io/node@\"0.42.0\" from the root project\nnpm error\nnpm error Conflicting peer dependency: @solana/kit@5.5.1\nnpm error node_modules/@solana/kit\nnpm error   peerOptional @solana/kit@\"^5.1.0\" from @privy-io/node@0.42.0\nnpm error   node_modules/@privy-io/node\nnpm error     @privy-io/node@\"0.42.0\" from the root project\nnpm error\nnpm error Fix the upstream dependency conflict, or retry this command with --no-strict-peer-deps, --force, or --legacy-peer-deps to accept an incorrect (and potentially broken) dependency resolution.\nnpm error\nnpm error"
+    },
+    "kit5": {
+      "manifest": {
+        "name": "debro-privy-remediation",
+        "version": "0.0.0",
+        "private": true,
+        "type": "module",
+        "dependencies": {
+          "next": "16.4.6",
+          "react": "19.3.0",
+          "react-dom": "19.3.0",
+          "@privy-io/react-auth": "3.52.1",
+          "@privy-io/node": "0.42.0",
+          "@solana/kit": "5.5.1"
+        },
+        "devDependencies": {
+          "typescript": "5.9.3",
+          "@types/node": "26.6.6",
+          "@types/react": "19.3.0",
+          "@types/react-dom": "19.3.0"
+        }
+      },
+      "resolutionCommand": "npm install --package-lock-only --ignore-scripts --strict-peer-deps",
+      "resolutionExit": 0,
+      "installed": false,
+      "lockSha256": "4f5eb789714d9b5b28a93d0b954e1265e18b66970ad3bad19f00d4ea62df44ce",
+      "lockedDependencyCount": 560,
+      "audit": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 12,
+        "critical": 0,
+        "total": 12
+      },
+      "rootAdvisories": [
+        {
+          "source": 1243066,
+          "name": "zod",
+          "dependency": "zod",
+          "title": "Zod can exhaust memory while validating oversized constrained collections",
+          "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<4.6.6"
+        }
+      ],
+      "vulnerableNodes": {
+        "abitype": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/abitype"
+        ],
+        "zod": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/zod",
+          "node_modules/zod"
+        ]
+      },
+      "kitAndProgramAndZodCopies": {
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/system": {
+          "version": "0.16.0",
+          "peers": {
+            "@solana/kit": "^8.5.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/token": {
+          "version": "0.16.1",
+          "peers": {
+            "@solana/kit": "^8.0.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/token/node_modules/@solana-program/system": {
+          "version": "0.14.1",
+          "peers": {
+            "@solana/kit": "^8.0.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana/kit": {
+          "version": "8.6.0",
+          "peers": {
+            "typescript": ">=5.4.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/zod": {
+          "version": "3.25.76",
+          "peers": {}
+        },
+        "node_modules/@solana/kit": {
+          "version": "5.5.1",
+          "peers": {
+            "typescript": "^5.0.0"
+          }
+        },
+        "node_modules/@x402/core/node_modules/zod": {
+          "version": "4.6.7",
+          "peers": {}
+        },
+        "node_modules/@x402/evm/node_modules/zod": {
+          "version": "4.6.7",
+          "peers": {}
+        },
+        "node_modules/zod": {
+          "version": "3.22.4",
+          "peers": {}
+        }
+      },
+      "lifecyclePackages": {
+        "node_modules/@reown/appkit": {
+          "version": "1.8.19"
+        }
+      },
+      "deprecatedPackages": {
+        "node_modules/@safe-global/safe-gateway-typescript-sdk": {
+          "version": "3.23.1",
+          "reason": "Package no longer supported. Contact Support at https://www.npmjs.com/support for more info."
+        },
+        "node_modules/axios-retry": {
+          "version": "4.5.0",
+          "reason": "axios-retry is no longer maintained. See https://github.com/softonic/axios-retry for alternatives."
+        }
+      },
+      "virtualNpmLsExit": 0,
+      "auditHighGateExit": 1,
+      "npmCiDryRunExit": 0
+    },
+    "kit5-dedupe": {
+      "manifest": {
+        "name": "debro-privy-remediation",
+        "version": "0.0.0",
+        "private": true,
+        "type": "module",
+        "dependencies": {
+          "next": "16.4.6",
+          "react": "19.3.0",
+          "react-dom": "19.3.0",
+          "@privy-io/react-auth": "3.52.1",
+          "@privy-io/node": "0.42.0",
+          "@solana/kit": "5.5.1"
+        },
+        "devDependencies": {
+          "typescript": "5.9.3",
+          "@types/node": "26.6.6",
+          "@types/react": "19.3.0",
+          "@types/react-dom": "19.3.0"
+        }
+      },
+      "resolutionCommand": "npm install --package-lock-only --ignore-scripts --strict-peer-deps --prefer-dedupe",
+      "resolutionExit": 0,
+      "installed": false,
+      "lockSha256": "b4a0256059ae54c362ceed81717d77566bec09efac29a6e9083e716e5463fb20",
+      "lockedDependencyCount": 547,
+      "audit": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 12,
+        "critical": 0,
+        "total": 12
+      },
+      "rootAdvisories": [
+        {
+          "source": 1243066,
+          "name": "zod",
+          "dependency": "zod",
+          "title": "Zod can exhaust memory while validating oversized constrained collections",
+          "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<4.6.6"
+        }
+      ],
+      "vulnerableNodes": {
+        "abitype": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/abitype"
+        ],
+        "zod": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/zod",
+          "node_modules/zod"
+        ]
+      },
+      "kitAndProgramAndZodCopies": {
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/system": {
+          "version": "0.16.0",
+          "peers": {
+            "@solana/kit": "^8.5.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/token": {
+          "version": "0.16.1",
+          "peers": {
+            "@solana/kit": "^8.0.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/token/node_modules/@solana-program/system": {
+          "version": "0.14.1",
+          "peers": {
+            "@solana/kit": "^8.0.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana/kit": {
+          "version": "8.6.0",
+          "peers": {
+            "typescript": ">=5.4.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/zod": {
+          "version": "3.25.76",
+          "peers": {}
+        },
+        "node_modules/@solana/kit": {
+          "version": "5.5.1",
+          "peers": {
+            "typescript": "^5.0.0"
+          }
+        },
+        "node_modules/@x402/core/node_modules/zod": {
+          "version": "4.6.7",
+          "peers": {}
+        },
+        "node_modules/@x402/evm/node_modules/zod": {
+          "version": "4.6.7",
+          "peers": {}
+        },
+        "node_modules/zod": {
+          "version": "3.22.4",
+          "peers": {}
+        }
+      },
+      "lifecyclePackages": {
+        "node_modules/@reown/appkit": {
+          "version": "1.8.19"
+        }
+      },
+      "deprecatedPackages": {
+        "node_modules/@safe-global/safe-gateway-typescript-sdk": {
+          "version": "3.23.1",
+          "reason": "Package no longer supported. Contact Support at https://www.npmjs.com/support for more info."
+        },
+        "node_modules/axios-retry": {
+          "version": "4.5.0",
+          "reason": "axios-retry is no longer maintained. See https://github.com/softonic/axios-retry for alternatives."
+        }
+      },
+      "virtualNpmLsExit": 0,
+      "auditHighGateExit": 1
+    },
+    "kit5-zod4": {
+      "manifest": {
+        "name": "debro-privy-remediation",
+        "version": "0.0.0",
+        "private": true,
+        "type": "module",
+        "dependencies": {
+          "next": "16.4.6",
+          "react": "19.3.0",
+          "react-dom": "19.3.0",
+          "@privy-io/react-auth": "3.52.1",
+          "@privy-io/node": "0.42.0",
+          "@solana/kit": "5.5.1",
+          "zod": "4.6.7"
+        },
+        "devDependencies": {
+          "typescript": "5.9.3",
+          "@types/node": "26.6.6",
+          "@types/react": "19.3.0",
+          "@types/react-dom": "19.3.0"
+        }
+      },
+      "resolutionCommand": "npm install --package-lock-only --ignore-scripts --strict-peer-deps",
+      "resolutionExit": 0,
+      "installed": false,
+      "lockSha256": "54afd07c44e2ba0704c5e31767369246bbd77112dd0a8dad15d6c644c6cc7581",
+      "lockedDependencyCount": 559,
+      "audit": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 12,
+        "critical": 0,
+        "total": 12
+      },
+      "rootAdvisories": [
+        {
+          "source": 1243066,
+          "name": "zod",
+          "dependency": "zod",
+          "title": "Zod can exhaust memory while validating oversized constrained collections",
+          "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<4.6.6"
+        }
+      ],
+      "vulnerableNodes": {
+        "abitype": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/abitype"
+        ],
+        "zod": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/zod",
+          "node_modules/@reown/appkit-wallet/node_modules/zod"
+        ]
+      },
+      "kitAndProgramAndZodCopies": {
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/system": {
+          "version": "0.16.0",
+          "peers": {
+            "@solana/kit": "^8.5.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/token": {
+          "version": "0.16.1",
+          "peers": {
+            "@solana/kit": "^8.0.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/token/node_modules/@solana-program/system": {
+          "version": "0.14.1",
+          "peers": {
+            "@solana/kit": "^8.0.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana/kit": {
+          "version": "8.6.0",
+          "peers": {
+            "typescript": ">=5.4.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/zod": {
+          "version": "3.25.76",
+          "peers": {}
+        },
+        "node_modules/@reown/appkit-wallet/node_modules/zod": {
+          "version": "3.22.4",
+          "peers": {}
+        },
+        "node_modules/@solana/kit": {
+          "version": "5.5.1",
+          "peers": {
+            "typescript": "^5.0.0"
+          }
+        },
+        "node_modules/zod": {
+          "version": "4.6.7",
+          "peers": {}
+        }
+      },
+      "lifecyclePackages": {
+        "node_modules/@reown/appkit": {
+          "version": "1.8.19"
+        }
+      },
+      "deprecatedPackages": {
+        "node_modules/@safe-global/safe-gateway-typescript-sdk": {
+          "version": "3.23.1",
+          "reason": "Package no longer supported. Contact Support at https://www.npmjs.com/support for more info."
+        },
+        "node_modules/axios-retry": {
+          "version": "4.5.0",
+          "reason": "axios-retry is no longer maintained. See https://github.com/softonic/axios-retry for alternatives."
+        }
+      },
+      "virtualNpmLsExit": 0,
+      "auditHighGateExit": 1
+    },
+    "kit5-programs": {
+      "manifest": {
+        "name": "debro-privy-remediation",
+        "version": "0.0.0",
+        "private": true,
+        "type": "module",
+        "dependencies": {
+          "next": "16.4.6",
+          "react": "19.3.0",
+          "react-dom": "19.3.0",
+          "@privy-io/react-auth": "3.52.1",
+          "@privy-io/node": "0.42.0",
+          "@solana/kit": "5.5.1",
+          "@solana-program/memo": "0.10.0",
+          "@solana-program/system": "0.10.0",
+          "@solana-program/token": "0.9.0"
+        },
+        "devDependencies": {
+          "typescript": "5.9.3",
+          "@types/node": "26.6.6",
+          "@types/react": "19.3.0",
+          "@types/react-dom": "19.3.0"
+        }
+      },
+      "resolutionCommand": "npm install --package-lock-only --ignore-scripts --strict-peer-deps",
+      "resolutionExit": 0,
+      "installed": false,
+      "lockSha256": "f0c43a2c2240f0e89c004222d57fdedf768047015a0e93967efd0f5e371ad58b",
+      "lockedDependencyCount": 563,
+      "audit": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 12,
+        "critical": 0,
+        "total": 12
+      },
+      "rootAdvisories": [
+        {
+          "source": 1243066,
+          "name": "zod",
+          "dependency": "zod",
+          "title": "Zod can exhaust memory while validating oversized constrained collections",
+          "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+          "severity": "high",
+          "cwe": [
+            "CWE-770"
+          ],
+          "cvss": {
+            "score": 7.5,
+            "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+          },
+          "range": "<4.6.6"
+        }
+      ],
+      "vulnerableNodes": {
+        "abitype": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/abitype"
+        ],
+        "zod": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/zod",
+          "node_modules/zod"
+        ]
+      },
+      "kitAndProgramAndZodCopies": {
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/system": {
+          "version": "0.16.0",
+          "peers": {
+            "@solana/kit": "^8.5.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/token": {
+          "version": "0.16.1",
+          "peers": {
+            "@solana/kit": "^8.0.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana-program/token/node_modules/@solana-program/system": {
+          "version": "0.14.1",
+          "peers": {
+            "@solana/kit": "^8.0.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/@solana/kit": {
+          "version": "8.6.0",
+          "peers": {
+            "typescript": ">=5.4.0"
+          }
+        },
+        "node_modules/@coinbase/cdp-sdk/node_modules/zod": {
+          "version": "3.25.76",
+          "peers": {}
+        },
+        "node_modules/@solana-program/memo": {
+          "version": "0.10.0",
+          "peers": {
+            "@solana/kit": "^5.0"
+          }
+        },
+        "node_modules/@solana-program/system": {
+          "version": "0.10.0",
+          "peers": {
+            "@solana/kit": "^5.0"
+          }
+        },
+        "node_modules/@solana-program/token": {
+          "version": "0.9.0",
+          "peers": {
+            "@solana/kit": "^5.0"
+          }
+        },
+        "node_modules/@solana/kit": {
+          "version": "5.5.1",
+          "peers": {
+            "typescript": "^5.0.0"
+          }
+        },
+        "node_modules/@x402/core/node_modules/zod": {
+          "version": "4.6.7",
+          "peers": {}
+        },
+        "node_modules/@x402/evm/node_modules/zod": {
+          "version": "4.6.7",
+          "peers": {}
+        },
+        "node_modules/zod": {
+          "version": "3.22.4",
+          "peers": {}
+        }
+      },
+      "lifecyclePackages": {
+        "node_modules/@reown/appkit": {
+          "version": "1.8.19"
+        }
+      },
+      "deprecatedPackages": {
+        "node_modules/@safe-global/safe-gateway-typescript-sdk": {
+          "version": "3.23.1",
+          "reason": "Package no longer supported. Contact Support at https://www.npmjs.com/support for more info."
+        },
+        "node_modules/axios-retry": {
+          "version": "4.5.0",
+          "reason": "axios-retry is no longer maintained. See https://github.com/softonic/axios-retry for alternatives."
+        }
+      },
+      "virtualNpmLsExit": 0,
+      "auditHighGateExit": 1,
+      "npmCiDryRunExit": 0
+    }
+  },
+  "compatibleUpdateAttempt": {
+    "command": "npm update --package-lock-only --ignore-scripts --strict-peer-deps",
+    "resolutionExit": 0,
+    "auditAfter": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 12,
+      "critical": 0,
+      "total": 12
+    }
+  },
+  "serverOnly": {
+    "manifestAndLock": "../phase-1b/server.package.json and server.lock.json reused unchanged",
+    "audit": {
+      "info": 0,
+      "low": 0,
+      "moderate": 0,
+      "high": 0,
+      "critical": 0,
+      "total": 0
+    },
+    "strictNpmCiExit": 0,
+    "registrySignaturesVerified": 42,
+    "attestationsVerified": 27,
+    "officialVerificationChecks": 8,
+    "strictApiTypecheckExit": 0,
+    "directIndependentVerifierImports": false
+  },
+  "minimumReproducer": {
+    "minimal-failure": {
+      "manifest": {
+        "name": "privy-official-sdk-repro",
+        "version": "0.0.0",
+        "private": true,
+        "dependencies": {
+          "@privy-io/react-auth": "3.52.1",
+          "@privy-io/node": "0.42.0",
+          "react": "19.3.0",
+          "react-dom": "19.3.0"
+        },
+        "devDependencies": {
+          "typescript": "5.9.3"
+        }
+      },
+      "resolutionExit": 1,
+      "installed": false
+    },
+    "minimal-kit5": {
+      "manifest": {
+        "name": "privy-official-sdk-repro",
+        "version": "0.0.0",
+        "private": true,
+        "dependencies": {
+          "@privy-io/react-auth": "3.52.1",
+          "@privy-io/node": "0.42.0",
+          "react": "19.3.0",
+          "react-dom": "19.3.0",
+          "@solana/kit": "5.5.1"
+        },
+        "devDependencies": {
+          "typescript": "5.9.3"
+        }
+      },
+      "resolutionExit": 0,
+      "installed": false
+    }
+  },
+  "upstream": [
+    {
+      "url": "https://github.com/reown-com/appkit/issues/5828",
+      "state": "open"
+    },
+    {
+      "url": "https://github.com/reown-com/appkit/pull/5830",
+      "state": "open",
+      "merged": false
+    },
+    {
+      "url": "https://github.com/coinbase/cdp-sdk/issues/863",
+      "state": "open"
+    },
+    {
+      "url": "https://github.com/coinbase/cdp-sdk/pull/867",
+      "state": "open",
+      "merged": false,
+      "scope": "Only CDP Zod range changes; exact abitype1.0.6 remains"
+    }
+  ],
+  "independentReview": {
+    "sixCaseDriver": "accepted; all six reproduced",
+    "resolvedCandidates": {
+      "strictResolutionExit": 0,
+      "virtualPeerTreeExit": 0,
+      "ciDryRunExit": 0,
+      "auditExit": 1,
+      "high": 12,
+      "critical": 0,
+      "installed": false
+    },
+    "safeServer": {
+      "auditHigh": 0,
+      "auditCritical": 0,
+      "verificationChecks": 8,
+      "strictApiTypecheckExit": 0
+    },
+    "correctionsRequired": false
+  }
+}
