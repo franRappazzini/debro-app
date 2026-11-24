@@ -1,0 +1,98 @@
+"use client";
+
+import { createContext, useContext, useEffect, useState } from "react";
+import { usePrivy } from "@privy-io/react-auth";
+import { usePathname } from "next/navigation";
+import { getI18n } from "@/lib/i18n/index.mts";
+import { loginDestination } from "@/lib/auth/navigation.mts";
+import AuthStatus from "./status";
+
+const AccountContext = createContext<{ logout: () => Promise<void>; busy: boolean; failed: boolean } | null>(null);
+
+export function useBrokerAccount() {
+  const account = useContext(AccountContext);
+  if (!account) throw new Error("Broker account requires a verified session");
+  return account;
+}
+
+export default function BrokerSession({ userId, initialExpiresAt, children }: { userId: string; initialExpiresAt: number; children: React.ReactNode }) {
+  const { ready, authenticated, user, getAccessToken, logout } = usePrivy();
+  const pathname = usePathname();
+  const [closing, setClosing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [rechecking, setRechecking] = useState(false);
+  const [expiresAt, setExpiresAt] = useState(initialExpiresAt);
+  const mismatch = ready && (!authenticated || user?.id !== userId);
+
+  useEffect(() => {
+    if (mismatch) window.location.replace(loginDestination(pathname));
+  }, [mismatch, pathname]);
+
+  useEffect(() => {
+    const timeout = window.setTimeout(() => {
+      setUnavailable(true);
+      window.location.replace(loginDestination(pathname));
+    }, Math.max(0, expiresAt * 1000 - Date.now()));
+    return () => window.clearTimeout(timeout);
+  }, [expiresAt, pathname]);
+
+  useEffect(() => {
+    if (!ready || mismatch || closing) return;
+    let cancelled = false;
+    let checking = false;
+    async function check() {
+      if (checking) return;
+      checking = true;
+      try {
+        await getAccessToken(); // Official SDK owns persistence and refresh.
+        const response = await fetch("/api/auth/session", { cache: "no-store", credentials: "same-origin" });
+        const identity = response.ok ? await response.json() : null;
+        if (cancelled) return;
+        if (response.status === 401 || (response.ok && identity?.user?.id !== userId)) {
+          setUnavailable(true);
+          window.location.replace(loginDestination(pathname));
+        } else {
+          setUnavailable(!response.ok);
+          if (response.ok) setExpiresAt(identity.expiresAt);
+        }
+      } catch {
+        if (!cancelled) setUnavailable(true);
+      } finally {
+        checking = false;
+        if (!cancelled) setRechecking(false);
+      }
+    }
+    // A page restored from the browser's document cache must reauthorize. Hide
+    // the document before it can be cached; reload it on a BFCache restoration.
+    const hide = () => { document.documentElement.style.visibility = "hidden"; };
+    const restore = (event: PageTransitionEvent) => { if (event.persisted) window.location.reload(); };
+    const focus = () => { setRechecking(true); void check(); };
+    const interval = window.setInterval(() => { void check(); }, 60_000);
+    window.addEventListener("focus", focus);
+    window.addEventListener("pagehide", hide);
+    window.addEventListener("pageshow", restore);
+    void check();
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", focus);
+      window.removeEventListener("pagehide", hide);
+      window.removeEventListener("pageshow", restore);
+    };
+  }, [ready, mismatch, closing, getAccessToken, userId, pathname]);
+
+  const signOut = async () => {
+    setClosing(true); // Remove protected content immediately, even if logout fails.
+    setFailed(false);
+    try {
+      await logout();
+      window.location.replace("/login"); // Discard the complete router/client state.
+    } catch { setFailed(true); }
+  };
+
+  if (failed) return <main id="main-content" className="auth-status"><p role="alert">{getI18n().t("auth.logoutError")}</p><button onClick={() => void signOut()}>{getI18n().t("auth.retry")}</button></main>;
+  if (mismatch || closing || rechecking) return <AuthStatus />;
+  if (unavailable) return <main id="main-content" className="auth-status"><p role="alert">{getI18n().t("auth.error")}</p><a href={loginDestination(pathname)}>{getI18n().t("auth.retry")}</a></main>;
+  return <AccountContext value={{ logout: signOut, busy: closing, failed }}>{children}</AccountContext>;
+}

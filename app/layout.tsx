@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { getI18n } from "@/lib/i18n/index.mts";
 import "./globals.css";
+import "./auth/auth.css";
+import AuthProvider from "./auth/provider";
 
 export function generateMetadata(): Metadata {
   const { t } = getI18n();
@@ -19,7 +21,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <a className="skip-link" href="#main-content">
           {t("accessibility.skipToContent")}
         </a>
-        {children}
+        <AuthProvider>{children}</AuthProvider>
       </body>
     </html>
   );

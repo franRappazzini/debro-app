@@ -1,0 +1,18 @@
+import { PrivyClient, type PrivyClientOptions } from "@privy-io/node";
+
+export type Identity = { userId: string; sessionId: string; expiresAt: number };
+
+/** A narrow boundary around Privy's official verification, with no app session. */
+export function createIdentityVerifier(options: PrivyClientOptions) {
+  const sdk = new PrivyClient({ maxRetries: 0, timeout: 10_000, ...options });
+  return async (accessToken: string | undefined): Promise<Identity | null> => {
+    if (!accessToken || accessToken.length > 16_384) return null;
+    try {
+      const result = await sdk.utils().auth().verifyAccessToken(accessToken);
+      return { userId: result.user_id, sessionId: result.session_id, expiresAt: result.expiration };
+    } catch {
+      // Fail closed. SDK errors can contain tokens/request details: never log them.
+      return null;
+    }
+  };
+}

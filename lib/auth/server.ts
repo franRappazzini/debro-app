@@ -1,0 +1,33 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { redirect } from "next/navigation";
+import { createIdentityVerifier } from "./identity.mts";
+import { loginDestination } from "./navigation.mts";
+
+let verify: ReturnType<typeof createIdentityVerifier> | undefined;
+
+export function authenticationConfigured() {
+  return Boolean(process.env.NEXT_PUBLIC_PRIVY_APP_ID && process.env.PRIVY_APP_SECRET);
+}
+
+export async function verifyIdentity(token: string | undefined) {
+  if (!token) return null;
+  if (!authenticationConfigured()) throw new Error("Authentication configuration unavailable");
+  verify ??= createIdentityVerifier({
+    appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!,
+    appSecret: process.env.PRIVY_APP_SECRET!,
+  });
+  return verify(token);
+}
+
+// Request-time only. Do not cache sessions, identities or tokens across requests.
+export async function requestIdentity() {
+  const store = await cookies();
+  return verifyIdentity(store.get("privy-token")?.value);
+}
+
+export async function requireIdentity(destination: string) {
+  const identity = await requestIdentity();
+  if (!identity) redirect(loginDestination(destination));
+  return identity;
+}

@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import test from "node:test";
+import { createIdentityVerifier } from "../lib/auth/identity.mts";
+import { brokerDestination, loginDestination } from "../lib/auth/navigation.mts";
+import { privyConfig } from "../app/auth/config.mts";
+
+const keys = generateKeyPairSync("ec", { namedCurve: "prime256v1" });
+const appId = "debro-offline-auth-test";
+const verify = createIdentityVerifier({
+  appId, appSecret: "synthetic-not-a-secret",
+  jwtVerificationKey: keys.publicKey.export({ type: "spki", format: "pem" }).toString(),
+});
+const now = Math.floor(Date.now() / 1000);
+function token(claims = {}, key = keys.privateKey) {
+  const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
+  const input = `${encode({ alg: "ES256", typ: "JWT" })}.${encode({
+    aud: appId, iss: "privy.io", sub: "did:privy:synthetic-a", sid: "session-a", iat: now, exp: now + 300, ...claims,
+  })}`;
+  // Only creates synthetic test input. Verification is entirely the official SDK.
+  return `${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
+}
+
+test("official Node adapter verifies identity and rejects invalid/expired sessions", async () => {
+  assert.deepEqual(await verify(token()), { userId: "did:privy:synthetic-a", sessionId: "session-a", expiresAt: now + 300 });
+  for (const value of [undefined, "malformed", "x".repeat(16_385),
+    token({ exp: now - 5 }), token({ aud: "another-app" }), token({ iss: "another-issuer" }),
+    token({ nbf: now + 300 }), token({ sid: undefined }),
+    token({}, generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey)]) {
+    assert.equal(await verify(value), null);
+  }
+});
+
+test("concurrent users and repeated requests do not share identity or session state", async () => {
+  const values = [token(), token({ sub: "did:privy:synthetic-b", sid: "session-b" }), undefined, token()];
+  const identities = await Promise.all(values.map(verify));
+  assert.deepEqual(identities.map(value => value?.userId ?? null), ["did:privy:synthetic-a", "did:privy:synthetic-b", null, "did:privy:synthetic-a"]);
+  assert.equal(identities[1]?.sessionId, "session-b");
+});
+
+test("recovery destinations reject external URLs, traversal and callback/token propagation", () => {
+  for (const value of ["https://attacker.invalid", "//attacker.invalid", "/\\attacker.invalid", "/design-preview/../login", "/design-preview%2fportfolio", ["/design-preview/portfolio"], null]) {
+    assert.equal(brokerDestination(value), "/design-preview");
+  }
+  assert.equal(brokerDestination("/design-preview/portfolio"), "/design-preview/portfolio");
+  assert.equal(brokerDestination("/design-preview/assets/apple"), "/design-preview/assets/apple");
+  assert.equal(brokerDestination("/design-preview/discover?token=never-propagate"), "/design-preview/discover");
+  assert.equal(loginDestination("//attacker.invalid"), "/login?next=%2Fdesign-preview");
+});
+
+test("client configuration restricts login methods and wallet chain", () => {
+  assert.deepEqual(privyConfig.loginMethods, ["email", "google", "wallet"]);
+  assert.equal(privyConfig.appearance.walletChainType, "solana-only");
+  assert.ok(privyConfig.appearance.walletList.includes("detected_solana_wallets"));
+  assert.ok(privyConfig.appearance.walletList.includes("wallet_connect"));
+  for (const ethereumEntry of ["metamask", "coinbase_wallet", "detected_ethereum_wallets", "wallet_connect_qr"]) {
+    assert.ok(!(privyConfig.appearance.walletList as string[]).includes(ethereumEntry));
+  }
+  assert.equal(privyConfig.embeddedWallets.ethereum.createOnLogin, "off");
+  assert.equal(privyConfig.externalWallets.solana.chain, "solana:devnet");
+});
