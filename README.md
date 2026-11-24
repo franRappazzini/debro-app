@@ -14,4 +14,57 @@ This private repository is the implementation workspace. Start with [AGENTS.md](
 - `staging`: human-controlled release candidates on Solana Mainnet, with execution disabled by default.
 - `main`: human-controlled production releases.
 
-No auto-deployments, database environments, authentication, or live trading have been configured in this initial documentation package.
+Vercel Git deployments are configured only for `development`, `staging`, and `main`. Agents work through feature PRs to `development`; staging/production releases and environments remain Human Owner controlled.
+
+## Local development
+
+Use Node.js 26 LTS and the committed npm lockfile:
+
+```sh
+npm ci
+npm run dev
+```
+
+The validation commands match CI: `npm run lint`, `npm run typecheck`, `npm test`,
+`npm run build`, and `npm audit --audit-level=high`. Tests use Node's built-in test
+runner and native TypeScript stripping; no test framework or transpiler is required.
+`.mts` utility/test imports use explicit extensions, enabled for typechecking by
+`allowImportingTsExtensions` with `noEmit`.
+
+ESLint 10 is supported by Next.js 16.4.6. Its bundled React, import and accessibility
+plugins still declare older ESLint peer ranges, as documented in the installed
+Next.js ESLint guide. Reproducible installation and lint pass without bypass flags;
+`npm ls --all` currently reports those peer-range mismatches. ESLint 9 is EOL.
+
+## Localization foundation
+
+`lib/i18n/catalogs/en.mts` is the English source catalog. Components and metadata
+use `getI18n()` and stable `t("home.title")` keys, including accessibility copy.
+The launch locale is `en`; unsupported locale requests resolve to English. Locale
+routing, detection and a language picker are deferred until another language ships.
+
+To add a language, provide the same keys in a catalog, register it in `catalogs`,
+and choose its locale at the `getI18n` boundary. Components keep the same message
+keys. `createI18n` supports testing a catalog independently. All registered catalogs
+are checked by `npm test` for missing/unknown keys, empty or incorrectly shaped
+messages, and invalid plural forms/placeholders. TypeScript rejects unknown keys
+and use of plural messages without a count.
+
+Plain messages contain text. Plural messages contain the locale's cardinal
+categories plus `other`, each with `{count}`; call
+`plural("accessibility.itemCount", count)`. Native `Intl.PluralRules` chooses the
+form and formats the count. This deliberately small API does not parse ICU message
+syntax or HTML. Missing/invalid translated messages fall back to the full English
+message and English plural rules; unknown runtime keys return the catalog's generic
+unavailable message. Catalog validation still fails CI for incomplete translations.
+
+Use `number`, `currency`, and `date` for locale-aware display. Currency defaults to
+USD; an explicit currency changes formatting only and performs no conversion. Dates
+default to UTC for consistent rendering; provide `timeZone` explicitly when needed.
+These helpers format values; they do not validate financial inputs.
+
+The homepage is a server-rendered development placeholder with the approved navy
+color and plain DeBro name. The original approved logo SVGs are not in this repo;
+obtain them before implementing Phase 2 brand artwork. System fonts avoid an
+external font download during builds. No authentication, wallets or trading are
+implemented. Existing Vercel Git branch configuration remains unchanged.
