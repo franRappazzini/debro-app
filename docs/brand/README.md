@@ -6,7 +6,7 @@ These three files are the **original Human Owner-approved SVG sources**, supplie
 | --- | --- | --- | --- |
 | [`debro-icon.svg`](../../public/brand/debro-icon.svg) | Compact brand mark / future favicon and avatar | `0 0 1024 1024` | `2af9e893444443f24c15f6360b82d523889a5c660c6f7515abdca690e8aa16b1` |
 | [`debro-logo.svg`](../../public/brand/debro-logo.svg) | Primary horizontal wordmark, navigation and headers | `0 0 2521.63 470.32` | `c2d5ee80bb4f19c6bfab4916b42988eb4edb9cfef72da0662403436df810d131` |
-| [`debro-logo-vertical.svg`](../../public/brand/debro-logo-vertical.svg) | Centered or vertical brand compositions | `0 0 772.49 752.19` | `6e9b30df1227e7e3b5b7fcd290317e3192704c7f4f5286de10545` |
+| [`debro-logo-vertical.svg`](../../public/brand/debro-logo-vertical.svg) | Centered or vertical brand compositions | `0 0 772.49 752.19` | `6e9b30df1227e7e3b5b7fcd290317e3192704c7e945d07d4f7c4f5286de10545` |
 
 ## Usage
 
