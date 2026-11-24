@@ -46,7 +46,11 @@ uses a navy surface in the app and SDK modal; its SVG geometry is unchanged.
 Initial live email/Google initialization failed before authentication. Status-only
 diagnosis found OAuth init returning 403 with an allowed-origin error. The Owner
 added `http://localhost:3100` to the allowed origins and the local app was reloaded.
-No Dashboard access or credential workaround was used. Live retry is pending.
+No Dashboard access or credential workaround was used. A subsequent retry still
+returned `403 invalid_origin`. A presence-only configuration check found the exact
+`NEXT_PUBLIC_PRIVY_CLIENT_ID` key unset locally: the build used the default client,
+while the Owner had allowed the origin on a specific client. The Owner was asked
+to set that public identifier securely; live validation remains pending.
 
 Live mailbox/Google steps must be performed by the Owner in the local app. Do not
 paste codes or credentials into chat. Login/logout/restoration and both interactive
@@ -65,7 +69,7 @@ Node 26.13.1 / npm 11.20.0:
 | Built-app offline HTTP suite | 54 pass: unauthorized/invalid/expired/wrong-app/wrong-issuer/wrong-key/missing-session APIs; cookie/bearer precedence; no-store; protected HTML/RSC; alternating users; returning-user redirects with no login card |
 | Local unauthenticated browser | Login card and official modal hydrate; email and Google controls present; no brokerage content |
 | Development audit | Exactly 12 approved high findings accepted; zero unrelated findings; policy/expiry unchanged |
-| GitHub CI | Pending PR run |
+| GitHub CI | [Pass on initial implementation](https://github.com/franRappazzini/debro-app/actions/runs/45470394318), including all 54 offline HTTP checks |
 | Live email / Google / logout / restored session | Owner interactive steps pending |
 
 Run `npm test` for unit checks. `npm run test:auth:http` builds with **synthetic**
@@ -77,6 +81,13 @@ branch. Tests exercise the real compiled server and SDK. The HTTP suite replaces
 local app. CI builds with the synthetic variables then uses `--skip-build` for
 this suite, with no real Privy credentials. Existing lint/type/tests/build/audit
 checks remain enabled. Workflow changes require Owner review and manual merge.
+
+## Visual evidence
+
+Inspected the login layout at [1280×900](login-desktop.png) and
+[390×844](login-mobile.png): approved mark visible, no clipping or horizontal
+overflow, readable copy and complete primary action. Screenshots contain only
+the public login card, with no account data or login inputs.
 
 ## Limits
 
