@@ -1,0 +1,499 @@
+[
+  {
+    "id": "apple",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/apple-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:AAPLXUSD",
+      "type": "spot",
+      "description": "AAPLX / U. S. Dollar",
+      "base_currency": "AAPLX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/AAPLXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "NASDAQ:AAPL",
+      "type": "stock",
+      "description": "Apple Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-AAPL/"
+    }
+  },
+  {
+    "id": "nvidia",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/nvidia-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:NVDAXUSD",
+      "type": "spot",
+      "description": "NVDAX / U. S. Dollar",
+      "base_currency": "NVDAX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NVDAXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "NASDAQ:NVDA",
+      "type": "stock",
+      "description": "NVIDIA Corporation",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-NVDA/"
+    }
+  },
+  {
+    "id": "tesla",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/tesla-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:TSLAXUSD",
+      "type": "spot",
+      "description": "TSLAX / U. S. Dollar",
+      "base_currency": "TSLAX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/TSLAXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "NASDAQ:TSLA",
+      "type": "stock",
+      "description": "Tesla, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-TSLA/"
+    }
+  },
+  {
+    "id": "3m",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/3m-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:MMM",
+      "type": "stock",
+      "description": "3M Company",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-MMM/"
+    }
+  },
+  {
+    "id": "abbott",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/abbott-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:ABTXUSD",
+      "type": "spot",
+      "description": "ABTX / U. S. Dollar",
+      "base_currency": "ABTX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/ABTXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "NYSE:ABT",
+      "type": "stock",
+      "description": "Abbott Laboratories",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-ABT/"
+    }
+  },
+  {
+    "id": "abbvie",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/abbvie-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:ABBVXUSD",
+      "type": "spot",
+      "description": "ABBVX / U. S. Dollar",
+      "base_currency": "ABBVX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/ABBVXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "NYSE:ABBV",
+      "type": "stock",
+      "description": "AbbVie, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-ABBV/"
+    }
+  },
+  {
+    "id": "accenture",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/accenture-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:ACNXUSD",
+      "type": "spot",
+      "description": "ACNX / U. S. Dollar",
+      "base_currency": "ACNX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/ACNXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "NYSE:ACN",
+      "type": "stock",
+      "description": "Accenture Plc Class A",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-ACN/"
+    }
+  },
+  {
+    "id": "adobe",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/adobe-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:ADBEXUSD",
+      "type": "spot",
+      "description": "ADBEX / U. S. Dollar",
+      "base_currency": "ADBEX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/ADBEXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "NASDAQ:ADBE",
+      "type": "stock",
+      "description": "Adobe Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/nasdaq-ADBE/"
+    }
+  },
+  {
+    "id": "airbnb",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/airbnb-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NASDAQ:ABNB",
+      "type": "stock",
+      "description": "Airbnb, Inc. Class A",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-ABNB/"
+    }
+  },
+  {
+    "id": "alibaba",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/alibaba-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:BABA",
+      "type": "dr",
+      "description": "Alibaba Group Holding Limited Sponsored ADR",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-BABA/"
+    }
+  },
+  {
+    "id": "affirm",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/affirm-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NASDAQ:AFRM",
+      "type": "stock",
+      "description": "Affirm Holdings, Inc. Class A",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-AFRM/"
+    }
+  },
+  {
+    "id": "aflac",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/aflac-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:AFL",
+      "type": "stock",
+      "description": "Aflac Incorporated",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-AFL/"
+    }
+  },
+  {
+    "id": "agco",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/agco-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:AGCO",
+      "type": "stock",
+      "description": "AGCO Corporation",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-AGCO/"
+    }
+  },
+  {
+    "id": "agilent-technologies",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/agilent-technologies-xstock",
+    "token": {
+      "pro_symbol": "CRYPTO:AXUSD",
+      "type": "spot",
+      "description": "AurusX",
+      "base_currency": "AX",
+      "accepted": false,
+      "source": null
+    },
+    "underlying": {
+      "pro_symbol": "NYSE:A",
+      "type": "stock",
+      "description": "Agilent Technologies, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-A/"
+    }
+  },
+  {
+    "id": "akamai-technologies",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/akamai-technologies-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NASDAQ:AKAM",
+      "type": "stock",
+      "description": "Akamai Technologies, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-AKAM/"
+    }
+  },
+  {
+    "id": "alaska-air",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/alaska-air-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:ALK",
+      "type": "stock",
+      "description": "Alaska Air Group, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-ALK/"
+    }
+  },
+  {
+    "id": "albemarle",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/albemarle-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:ALB",
+      "type": "stock",
+      "description": "Albemarle Corporation",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-ALB/"
+    }
+  },
+  {
+    "id": "alcoa",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/alcoa-xstock",
+    "token": {
+      "pro_symbol": "CRYPTO:AAXUSD",
+      "type": "spot",
+      "description": "Academic Labs",
+      "base_currency": "AAX",
+      "accepted": false,
+      "source": null
+    },
+    "underlying": {
+      "pro_symbol": "NYSE:AA",
+      "type": "stock",
+      "description": "Alcoa Corporation",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-AA/"
+    }
+  },
+  {
+    "id": "align-technology",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/align-technology-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NASDAQ:ALGN",
+      "type": "stock",
+      "description": "Align Technology, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-ALGN/"
+    }
+  },
+  {
+    "id": "allegion",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/allegion-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:ALLE",
+      "type": "stock",
+      "description": "Allegion Public Limited Company",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-ALLE/"
+    }
+  },
+  {
+    "id": "alliant-energy",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/alliant-energy-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NASDAQ:LNT",
+      "type": "stock",
+      "description": "Alliant Energy Corporation",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-LNT/"
+    }
+  },
+  {
+    "id": "aecom",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/aecom-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:ACM",
+      "type": "stock",
+      "description": "AECOM",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-ACM/"
+    }
+  },
+  {
+    "id": "aerovironment",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/aerovironment-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NASDAQ:AVAV",
+      "type": "stock",
+      "description": "AeroVironment, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-AVAV/"
+    }
+  },
+  {
+    "id": "aaon",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/aaon-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NASDAQ:AAON",
+      "type": "stock",
+      "description": "AAON, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-AAON/"
+    }
+  },
+  {
+    "id": "acuity",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/acuity-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:AYI",
+      "type": "stock",
+      "description": "Acuity Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-AYI/"
+    }
+  },
+  {
+    "id": "agnc-investment",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/agnc-investment-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NASDAQ:AGNC",
+      "type": "stock",
+      "description": "AGNC Investment Corp.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-AGNC/"
+    }
+  },
+  {
+    "id": "adt",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/adt-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:ADT",
+      "type": "stock",
+      "description": "ADT, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-ADT/"
+    }
+  },
+  {
+    "id": "air-products-and-chemicals",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/air-products-and-chemicals-xstock",
+    "token": null,
+    "underlying": {
+      "pro_symbol": "NYSE:APD",
+      "type": "stock",
+      "description": "Air Products and Chemicals, Inc.",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NYSE-APD/"
+    }
+  },
+  {
+    "id": "nasdaq",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/nasdaq-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:QQQXUSD",
+      "type": "spot",
+      "description": "QQQX / U. S. Dollar",
+      "base_currency": "QQQX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/QQQXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "NASDAQ:QQQ",
+      "type": "fund",
+      "description": "Invesco QQQ Trust Series I",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/NASDAQ-QQQ/"
+    }
+  },
+  {
+    "id": "sp500",
+    "reviewedOn": "2026-11-24",
+    "issuer": "https://assets.backed.fi/products/sp500-xstock",
+    "token": {
+      "pro_symbol": "KRAKEN:SPYXUSD",
+      "type": "spot",
+      "description": "SPYX / U. S. Dollar",
+      "base_currency": "SPYX",
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/SPYXUSD/?exchange=KRAKEN"
+    },
+    "underlying": {
+      "pro_symbol": "AMEX:SPY",
+      "type": "fund",
+      "description": "State Street SPDR S&P 500 ETF",
+      "base_currency": null,
+      "accepted": true,
+      "source": "https://www.tradingview.com/symbols/AMEX-SPY/"
+    }
+  }
+]

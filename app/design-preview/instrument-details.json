@@ -1,0 +1,527 @@
+[
+  {
+    "id": "apple",
+    "issuerUrl": "https://assets.backed.fi/products/apple-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1436219187",
+    "underlyingIsin": "US0378331005",
+    "solanaMintMainnet": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:AAPLXUSD",
+      "url": "https://www.tradingview.com/symbols/AAPLXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "AAPLX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "NASDAQ:AAPL",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-AAPL/",
+      "kind": "underlying",
+      "description": "Apple Inc."
+    }
+  },
+  {
+    "id": "nvidia",
+    "issuerUrl": "https://assets.backed.fi/products/nvidia-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1436219195",
+    "underlyingIsin": "US67066G1040",
+    "solanaMintMainnet": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:NVDAXUSD",
+      "url": "https://www.tradingview.com/symbols/NVDAXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "NVDAX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "NASDAQ:NVDA",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-NVDA/",
+      "kind": "underlying",
+      "description": "NVIDIA Corporation"
+    }
+  },
+  {
+    "id": "tesla",
+    "issuerUrl": "https://assets.backed.fi/products/tesla-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1436219252",
+    "underlyingIsin": "US88160R1014",
+    "solanaMintMainnet": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:TSLAXUSD",
+      "url": "https://www.tradingview.com/symbols/TSLAXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "TSLAX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "NASDAQ:TSLA",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-TSLA/",
+      "kind": "underlying",
+      "description": "Tesla, Inc."
+    }
+  },
+  {
+    "id": "3m",
+    "issuerUrl": "https://assets.backed.fi/products/3m-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580493067",
+    "underlyingIsin": "US88579Y1010",
+    "solanaMintMainnet": "XsTEo8W2L8JprN57bmJgatDT84z57ReJYizr5f32BfP",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:MMM",
+      "url": "https://www.tradingview.com/symbols/NYSE-MMM/",
+      "kind": "underlying",
+      "description": "3M Company"
+    }
+  },
+  {
+    "id": "abbott",
+    "issuerUrl": "https://assets.backed.fi/products/abbott-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1436219518",
+    "underlyingIsin": "US0028241000",
+    "solanaMintMainnet": "XsHtf5RpxsQ7jeJ9ivNewouZKJHbPxhPoEy6yYvULr7",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:ABTXUSD",
+      "url": "https://www.tradingview.com/symbols/ABTXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "ABTX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "NYSE:ABT",
+      "url": "https://www.tradingview.com/symbols/NYSE-ABT/",
+      "kind": "underlying",
+      "description": "Abbott Laboratories"
+    }
+  },
+  {
+    "id": "abbvie",
+    "issuerUrl": "https://assets.backed.fi/products/abbvie-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1436219393",
+    "underlyingIsin": "US00287Y1091",
+    "solanaMintMainnet": "XswbinNKyPmzTa5CskMbCPvMW6G5CMnZXZEeQSSQoie",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:ABBVXUSD",
+      "url": "https://www.tradingview.com/symbols/ABBVXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "ABBVX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "NYSE:ABBV",
+      "url": "https://www.tradingview.com/symbols/NYSE-ABBV/",
+      "kind": "underlying",
+      "description": "AbbVie, Inc."
+    }
+  },
+  {
+    "id": "accenture",
+    "issuerUrl": "https://assets.backed.fi/products/accenture-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1436219617",
+    "underlyingIsin": "IE00B4BNMY34",
+    "solanaMintMainnet": "Xs5UJzmCRQ8DWZjskExdSQDnbE6iLkRu2jjrRAB1JSU",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:ACNXUSD",
+      "url": "https://www.tradingview.com/symbols/ACNXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "ACNX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "NYSE:ACN",
+      "url": "https://www.tradingview.com/symbols/NYSE-ACN/",
+      "kind": "underlying",
+      "description": "Accenture Plc Class A"
+    }
+  },
+  {
+    "id": "adobe",
+    "issuerUrl": "https://assets.backed.fi/products/adobe-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1473121098",
+    "underlyingIsin": "US00724F1012",
+    "solanaMintMainnet": "XsDZMGEU8zadWFCkTtPBoPWYcUX3JHVmghnwf2Mve2q",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:ADBEXUSD",
+      "url": "https://www.tradingview.com/symbols/ADBEXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "ADBEX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "NASDAQ:ADBE",
+      "url": "https://www.tradingview.com/symbols/nasdaq-ADBE/",
+      "kind": "underlying",
+      "description": "Adobe Inc."
+    }
+  },
+  {
+    "id": "airbnb",
+    "issuerUrl": "https://assets.backed.fi/products/airbnb-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580493646",
+    "underlyingIsin": "US0090661010",
+    "solanaMintMainnet": "XscSc1zjbVizEnhCzzehJ9fzztm3WRKdn9pjmriKDuN",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NASDAQ:ABNB",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-ABNB/",
+      "kind": "underlying",
+      "description": "Airbnb, Inc. Class A"
+    }
+  },
+  {
+    "id": "alibaba",
+    "issuerUrl": "https://assets.backed.fi/products/alibaba-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588664941",
+    "underlyingIsin": "US01609W1027",
+    "solanaMintMainnet": "XsJBX1kSf58ymLVKFSm2MkbLtsPiVRMWTvkvF7TSiVT",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:BABA",
+      "url": "https://www.tradingview.com/symbols/NYSE-BABA/",
+      "kind": "underlying",
+      "description": "Alibaba Group Holding Limited Sponsored ADR"
+    }
+  },
+  {
+    "id": "affirm",
+    "issuerUrl": "https://assets.backed.fi/products/affirm-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588660782",
+    "underlyingIsin": "US00827B1061",
+    "solanaMintMainnet": "XsKfV36es7HHpJFKrDqaaXSFC1dwsrwLit4N67JH5LV",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NASDAQ:AFRM",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-AFRM/",
+      "kind": "underlying",
+      "description": "Affirm Holdings, Inc. Class A"
+    }
+  },
+  {
+    "id": "aflac",
+    "issuerUrl": "https://assets.backed.fi/products/aflac-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580493737",
+    "underlyingIsin": "US0010551028",
+    "solanaMintMainnet": "XsQ2JJPzG5EMvkRPSshA1mmpVvGPKBNYQmvuEnzpJhZ",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:AFL",
+      "url": "https://www.tradingview.com/symbols/NYSE-AFL/",
+      "kind": "underlying",
+      "description": "Aflac Incorporated"
+    }
+  },
+  {
+    "id": "agco",
+    "issuerUrl": "https://assets.backed.fi/products/agco-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588662838",
+    "underlyingIsin": "US0010841023",
+    "solanaMintMainnet": "Xsm1hzi4P7XehWBnG9CLKG7eWC1ssJjobd3hnYXuREK",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:AGCO",
+      "url": "https://www.tradingview.com/symbols/NYSE-AGCO/",
+      "kind": "underlying",
+      "description": "AGCO Corporation"
+    }
+  },
+  {
+    "id": "agilent-technologies",
+    "issuerUrl": "https://assets.backed.fi/products/agilent-technologies-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580494313",
+    "underlyingIsin": "US00846U1016",
+    "solanaMintMainnet": "Xs5drDwMFxkcChq5cU49EX2oTQUVWQ64qsSL5bVQoS3",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:A",
+      "url": "https://www.tradingview.com/symbols/NYSE-A/",
+      "kind": "underlying",
+      "description": "Agilent Technologies, Inc."
+    }
+  },
+  {
+    "id": "akamai-technologies",
+    "issuerUrl": "https://assets.backed.fi/products/akamai-technologies-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580495682",
+    "underlyingIsin": "US00971T1016",
+    "solanaMintMainnet": "XsJW9EhZBVQawVj1aGFweU2LwQjZCvyHVYb3vXq8s99",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NASDAQ:AKAM",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-AKAM/",
+      "kind": "underlying",
+      "description": "Akamai Technologies, Inc."
+    }
+  },
+  {
+    "id": "alaska-air",
+    "issuerUrl": "https://assets.backed.fi/products/alaska-air-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588663984",
+    "underlyingIsin": "US0116591092",
+    "solanaMintMainnet": "XsJ8inhc3J9kSWv436iEpfjiXUqULAP4oLMHzitGaz9",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:ALK",
+      "url": "https://www.tradingview.com/symbols/NYSE-ALK/",
+      "kind": "underlying",
+      "description": "Alaska Air Group, Inc."
+    }
+  },
+  {
+    "id": "albemarle",
+    "issuerUrl": "https://assets.backed.fi/products/albemarle-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580495674",
+    "underlyingIsin": "US0126531013",
+    "solanaMintMainnet": "XsGea4488p7ydWQTQMYxtvCXDJiAJwgt4HsoKiKrGa3",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:ALB",
+      "url": "https://www.tradingview.com/symbols/NYSE-ALB/",
+      "kind": "underlying",
+      "description": "Albemarle Corporation"
+    }
+  },
+  {
+    "id": "alcoa",
+    "issuerUrl": "https://assets.backed.fi/products/alcoa-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580495955",
+    "underlyingIsin": "US0138721065",
+    "solanaMintMainnet": "Xs2XDRGh6AhivmYgaVa8woDGKGccR1WnnGnw9vqSWD9",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:AA",
+      "url": "https://www.tradingview.com/symbols/NYSE-AA/",
+      "kind": "underlying",
+      "description": "Alcoa Corporation"
+    }
+  },
+  {
+    "id": "align-technology",
+    "issuerUrl": "https://assets.backed.fi/products/align-technology-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580496839",
+    "underlyingIsin": "US0162551016",
+    "solanaMintMainnet": "XsmMYEkQRXZ9CodFfqGEwNvtqVZdsDLHoYqPVm2EpHX",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NASDAQ:ALGN",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-ALGN/",
+      "kind": "underlying",
+      "description": "Align Technology, Inc."
+    }
+  },
+  {
+    "id": "allegion",
+    "issuerUrl": "https://assets.backed.fi/products/allegion-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588664727",
+    "underlyingIsin": "IE00BFRT3W74",
+    "solanaMintMainnet": "Xs8oye9cvsGBCLRdGsKXK4RhaPT6oAqrsUqvBiGw2rG",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:ALLE",
+      "url": "https://www.tradingview.com/symbols/NYSE-ALLE/",
+      "kind": "underlying",
+      "description": "Allegion Public Limited Company"
+    }
+  },
+  {
+    "id": "alliant-energy",
+    "issuerUrl": "https://assets.backed.fi/products/alliant-energy-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580495740",
+    "underlyingIsin": "US0188021085",
+    "solanaMintMainnet": "Xs1WFZQyEwCZwEyZHRxTzd2KoEoa6MVfv2aZeAc2HXK",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NASDAQ:LNT",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-LNT/",
+      "kind": "underlying",
+      "description": "Alliant Energy Corporation"
+    }
+  },
+  {
+    "id": "aecom",
+    "issuerUrl": "https://assets.backed.fi/products/aecom-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588662564",
+    "underlyingIsin": "US00766T1007",
+    "solanaMintMainnet": "XssarKB8ahSVAexNm3dNnyY6NuJvEwTvajSiwuuGvXJ",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:ACM",
+      "url": "https://www.tradingview.com/symbols/NYSE-ACM/",
+      "kind": "underlying",
+      "description": "AECOM"
+    }
+  },
+  {
+    "id": "aerovironment",
+    "issuerUrl": "https://assets.backed.fi/products/aerovironment-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588662606",
+    "underlyingIsin": "US0080731088",
+    "solanaMintMainnet": "XsBBTUAnNsSfXLAF9bte8S3947fyf4z5SFBqBGHxR5K",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NASDAQ:AVAV",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-AVAV/",
+      "kind": "underlying",
+      "description": "AeroVironment, Inc."
+    }
+  },
+  {
+    "id": "aaon",
+    "issuerUrl": "https://assets.backed.fi/products/aaon-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588663190",
+    "underlyingIsin": "US0003602069",
+    "solanaMintMainnet": "XsvFzSYaLgkoB2iHQiSMhf6e5bVcRThJZvRPiySbhjq",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NASDAQ:AAON",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-AAON/",
+      "kind": "underlying",
+      "description": "AAON, Inc."
+    }
+  },
+  {
+    "id": "acuity",
+    "issuerUrl": "https://assets.backed.fi/products/acuity-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588661889",
+    "underlyingIsin": "US00508Y1029",
+    "solanaMintMainnet": "Xs9QXjNBvN1fahbG5yF2WAFTk56cfpijbG4i5CZTtHX",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:AYI",
+      "url": "https://www.tradingview.com/symbols/NYSE-AYI/",
+      "kind": "underlying",
+      "description": "Acuity Inc."
+    }
+  },
+  {
+    "id": "agnc-investment",
+    "issuerUrl": "https://assets.backed.fi/products/agnc-investment-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588661244",
+    "underlyingIsin": "US00123Q1040",
+    "solanaMintMainnet": "XsycyYwi9Kekp26jyGg3x5Fo1JDRr3XnTJmVaf5CRUb",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NASDAQ:AGNC",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-AGNC/",
+      "kind": "underlying",
+      "description": "AGNC Investment Corp."
+    }
+  },
+  {
+    "id": "adt",
+    "issuerUrl": "https://assets.backed.fi/products/adt-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1588663687",
+    "underlyingIsin": "US00090Q1031",
+    "solanaMintMainnet": "XsS5AVn1okkChsV6por4o4bNck5zVfdn3Gt2E4DXdAF",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:ADT",
+      "url": "https://www.tradingview.com/symbols/NYSE-ADT/",
+      "kind": "underlying",
+      "description": "ADT, Inc."
+    }
+  },
+  {
+    "id": "air-products-and-chemicals",
+    "issuerUrl": "https://assets.backed.fi/products/air-products-and-chemicals-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1580493521",
+    "underlyingIsin": "US0091581068",
+    "solanaMintMainnet": "XsdeDQyocwoXYq4rvm3eAxN4uDUqww78i9nKLABhp6h",
+    "tradingHours": null,
+    "tokenChart": null,
+    "underlyingChart": {
+      "symbol": "NYSE:APD",
+      "url": "https://www.tradingview.com/symbols/NYSE-APD/",
+      "kind": "underlying",
+      "description": "Air Products and Chemicals, Inc."
+    }
+  },
+  {
+    "id": "nasdaq",
+    "issuerUrl": "https://assets.backed.fi/products/nasdaq-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1436219724",
+    "underlyingIsin": "US46090E1038",
+    "solanaMintMainnet": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:QQQXUSD",
+      "url": "https://www.tradingview.com/symbols/QQQXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "QQQX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "NASDAQ:QQQ",
+      "url": "https://www.tradingview.com/symbols/NASDAQ-QQQ/",
+      "kind": "underlying",
+      "description": "Invesco QQQ Trust Series I"
+    }
+  },
+  {
+    "id": "sp500",
+    "issuerUrl": "https://assets.backed.fi/products/sp500-xstock",
+    "reviewedOn": "2026-11-24",
+    "tokenIsin": "CH1436219716",
+    "underlyingIsin": "US78462F1030",
+    "solanaMintMainnet": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "tradingHours": null,
+    "tokenChart": {
+      "symbol": "KRAKEN:SPYXUSD",
+      "url": "https://www.tradingview.com/symbols/SPYXUSD/?exchange=KRAKEN",
+      "kind": "token",
+      "description": "SPYX / U. S. Dollar"
+    },
+    "underlyingChart": {
+      "symbol": "AMEX:SPY",
+      "url": "https://www.tradingview.com/symbols/AMEX-SPY/",
+      "kind": "underlying",
+      "description": "State Street SPDR S&P 500 ETF"
+    }
+  }
+]

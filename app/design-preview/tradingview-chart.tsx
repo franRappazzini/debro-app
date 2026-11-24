@@ -1,0 +1,73 @@
+"use client";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { getI18n } from "@/lib/i18n/index.mts";
+import { chartOptions, type ChartReference } from "./chart-data.mts";
+export default function TradingViewChart({ chart }: { chart: ChartReference }) {
+  const { t, locale } = useMemo(() => getI18n(), []);
+  const host = useRef<HTMLDivElement>(null);
+  const [attempt, setAttempt] = useState(0);
+  const [status, setStatus] = useState<"loading" | "embedded" | "error">("loading");
+  useEffect(() => {
+    const container = host.current;
+    if (!container) return;
+    let disposed = false;
+    let frame: HTMLIFrameElement | null = null;
+    const widget = document.createElement("div");
+    widget.className = "tradingview-widget-container__widget";
+    widget.style.cssText = "height:calc(100% - 32px);width:100%";
+    const copyright = document.createElement("div");
+    copyright.className = "tradingview-widget-copyright";
+    const link = document.createElement("a");
+    link.href = chart.url;
+    link.target = "_blank";
+    link.rel = "noopener nofollow";
+    link.textContent = `${chart.symbol} ${t("broker.chart.attribution")}`;
+    copyright.append(link);
+    const script = document.createElement("script");
+    script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
+    script.async = true;
+    script.textContent = JSON.stringify(chartOptions(chart.symbol, locale));
+    function fail() {
+      if (disposed) return;
+      observer.disconnect();
+      window.clearTimeout(timeout);
+      frame?.removeEventListener("load", loaded);
+      container?.replaceChildren();
+      setStatus("error");
+    }
+    function loaded() {
+      if (disposed) return;
+      window.clearTimeout(timeout);
+      // An iframe load confirms the embed only, never price/data availability.
+      setStatus("embedded");
+    }
+    const observer = new MutationObserver(() => {
+      const next = container.querySelector("iframe");
+      if (next && next !== frame) {
+        frame = next;
+        frame.title = `${t("broker.chart.frame")}: ${chart.symbol}`;
+        frame.addEventListener("load", loaded, { once: true });
+      }
+    });
+    const timeout = window.setTimeout(fail, 20000);
+    script.addEventListener("error", fail);
+    observer.observe(container, { childList: true, subtree: true });
+    container.replaceChildren(widget, copyright, script);
+    return () => {
+      disposed = true;
+      observer.disconnect();
+      window.clearTimeout(timeout);
+      frame?.removeEventListener("load", loaded);
+      script.removeEventListener("error", fail);
+      container.replaceChildren();
+    };
+  }, [attempt, chart.symbol, chart.url, locale, t]);
+  return <>
+    <div className="broker-chartFrame" aria-busy={status === "loading"}>
+      <div ref={host} className="tradingview-widget-container broker-widgetHost" />
+      {status === "loading" && <div className="broker-chartState" role="status"><div className="broker-skeleton broker-chartSkeleton" aria-hidden="true" /><p>{t("broker.chart.loading")}</p></div>}
+      {status === "error" && <div className="broker-chartState" role="status"><p>{t("broker.chart.error")}</p><button className="broker-back" onClick={() => { setStatus("loading"); setAttempt(attempt + 1); }}>{t("broker.retry")}</button></div>}
+    </div>
+    <a className="broker-chartLink" href={chart.url} target="_blank" rel="noopener nofollow">{t("broker.chart.link")} <span aria-hidden="true">↗</span></a>
+  </>;
+}
