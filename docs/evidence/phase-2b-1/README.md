@@ -1,6 +1,6 @@
 # Phase 2B.1 — navigation, search and Home
 
-Status: awaiting Human Owner visual approval. PR remains draft; stages 2–4 begin after approval.
+Status: approved by the Human Owner in chat on 2026-11-24. PR #22 merged into development before stage 2 began.
 
 ## Review
 
@@ -33,4 +33,4 @@ Discover, Portfolio and Asset Detail currently provide minimal connected destina
 
 These checks use Orca's desktop browser with mobile viewport emulation. Physical iOS/Android keyboards and assistive technologies have not been tested; dynamic viewport sizing, safe-area spacing and a native modal with explicit keyboard containment are implemented. Expanded chart behavior is outside this PR.
 
-Approval requested: header/logo scale, Home composition and density, mobile navigation, and desktop/mobile search modal sizing. The remaining phase is intentionally paused at the user's first visual approval gate.
+Approval accepted: header/logo scale, Home composition and density, mobile navigation, and desktop/mobile search modal sizing. Subsequent slices proceed under the approved development workflow.

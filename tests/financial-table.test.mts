@@ -1,0 +1,52 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { brokerAssets, demoHoldings, valueHoldings } from "../app/design-preview/broker-data.mts";
+import { discoverQuery, pageSize, readDiscoverState, selectDiscoverPage, sortFinancialRows, toggleSort, type SortKey } from "../app/design-preview/table-data.mts";
+const initial = readDiscoverState(new URLSearchParams());
+test("Discover defaults to ticker A–Z, 25 rows and all 30 assets", () => {
+  const result = selectDiscoverPage(initial);
+  assert.equal(pageSize, 25);
+  assert.equal(result.rows.length, 25);
+  assert.equal(result.total, 30);
+  assert.equal(result.pages, 2);
+  const tickers = result.rows.map(row => row.asset.ticker);
+  assert.deepEqual(tickers, [...tickers].sort(new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare));
+  const last = selectDiscoverPage({ ...initial, page: 2 });
+  assert.equal(last.rows.length, 5);
+  assert.equal(new Set([...result.rows, ...last.rows].map(row => row.asset.id)).size, 30);
+});
+test("filters and search apply to the complete dataset before pagination", () => {
+  const lastAsset = selectDiscoverPage({ ...initial, page: 2 }).rows.at(-1)!.asset;
+  assert.equal(selectDiscoverPage({ ...initial, query: lastAsset.ticker }).rows[0]?.asset.id, lastAsset.id);
+  assert.equal(selectDiscoverPage({ ...initial, category: "etf" }).total, 2);
+  assert.equal(selectDiscoverPage({ ...initial, category: "stock" }).total, 28);
+  assert.equal(selectDiscoverPage({ ...initial, query: " apple ", category: "stock" }).total, 1);
+  assert.equal(selectDiscoverPage({ ...initial, query: "AAPL", category: "etf" }).total, 0);
+  assert.equal(selectDiscoverPage({ ...initial, query: "not present", page: 2 }).page, 1);
+});
+test("all column sort directions are deterministic and preserve source rows", () => {
+  const rows = valueHoldings(demoHoldings).positions.map(position => ({ asset: position.asset!, quantity: position.quantity, value: position.value }));
+  const original = structuredClone(rows);
+  for (const key of ["asset", "type", "market", "price", "change", "quantity", "value"] as SortKey[]) {
+    const ascending = { key, direction: "ascending" } as const;
+    assert.deepEqual(toggleSort(ascending, key), { key, direction: "descending" });
+    assert.equal(sortFinancialRows(rows, ascending).length, rows.length);
+  }
+  assert.deepEqual(sortFinancialRows(rows, { key: "quantity", direction: "ascending" }).map(row => row.quantity), [4, 12, 15]);
+  assert.deepEqual(sortFinancialRows(rows, { key: "value", direction: "descending" }).map(row => row.value), [2520, 2100, 1400]);
+  assert.deepEqual(rows, original);
+});
+test("sorting occurs before slicing pages, unknown values remain last in both directions", () => {
+  const ascending = selectDiscoverPage({ ...initial, sort: { key: "price", direction: "ascending" } });
+  const last = selectDiscoverPage({ ...initial, page: 2, sort: { key: "price", direction: "ascending" } });
+  assert.ok(ascending.rows.at(-1)!.asset.priceUsd! <= last.rows[0].asset.priceUsd!);
+  const fixtures = [brokerAssets[0], { ...brokerAssets[1], priceUsd: null }].map(asset => ({ asset }));
+  for (const direction of ["ascending", "descending"] as const) assert.equal(sortFinancialRows(fixtures, { key: "price", direction }).at(-1)?.asset.priceUsd, null);
+});
+test("Discover state roundtrips in its URL for Back, reload and deep links", () => {
+  const state = { query: "xStock", category: "stock", page: 2, sort: { key: "price", direction: "descending" } } as const;
+  assert.deepEqual(readDiscoverState(new URLSearchParams(discoverQuery(state))), state);
+  const invalid = readDiscoverState(new URLSearchParams("page=-2&sort=unknown&category=unknown&direction=unknown"));
+  assert.deepEqual(invalid, initial);
+  assert.equal(selectDiscoverPage({ ...initial, page: 999 }).page, 2);
+});

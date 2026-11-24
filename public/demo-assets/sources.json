@@ -2,16 +2,211 @@
   {
     "product": "https://assets.backed.fi/products/apple-xstock",
     "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ab5589b93cedf3d16c0ef20_AAPLx.png",
-    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-AAPL/"
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-AAPL/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
   },
   {
     "product": "https://assets.backed.fi/products/nvidia-xstock",
     "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa0128df63915dbafacef5d_NVDAx.png",
-    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-NVDA/"
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-NVDA/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
   },
   {
     "product": "https://assets.backed.fi/products/tesla-xstock",
     "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ab558f9a5d8bb1d73db841b_TSLAx.png",
-    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-TSLA/"
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-TSLA/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/3m-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e1d8b6da94eb4c75e620_MMMx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-MMM/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/abbott-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ab558931a6df931e1e4f860_ABTx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-ABT/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/abbvie-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ab558936c6d48ef43e5853a_ABBVx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-ABBV/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/accenture-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ab558949b77ea5bf859424f_ACNx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-ACN/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/adobe-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ab55895dd073ccd1fe46bc4_ADBEx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/nasdaq-ADBE/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/airbnb-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e218b588832a4c881ae0_ABNBx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-ABNB/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/alibaba-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ac8e04689873b7bbac47666_BABAx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-BABA/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/affirm-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69e328a8d528a374fe0ae_AFRMx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-AFRM/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/aflac-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e223be2927c9329f9347_AFLx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-AFL/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/agco-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69f3897ee19af5dd59421_AGCOx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-AGCO/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/agilent-technologies-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e2551e352bc5cecd76f7_Ax.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-A/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/akamai-technologies-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e2d495063765fcf36dc6_AKAMx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-AKAM/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/alaska-air-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69fcf6bccac03ca84697b_ALKx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-ALK/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/albemarle-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e2d2f7bf3b5638348fb8_ALBx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-ALB/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/alcoa-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e2e99e65d1c9321055ac_AAx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-AA/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/align-technology-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e33bf6cce9266a5824a2_ALGNx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-ALGN/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/allegion-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ac7f992bf82a2108c635759_ALLEx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-ALLE/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/alliant-energy-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e2d8de2cb121e35752e7_LNTx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-LNT/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/aecom-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69f1224ac5a67c5469b55_ACMx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-ACM/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/aerovironment-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69f189d104f28ed8d2836_AVAVx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-AVAV/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/aaon-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69f6c8b001558f0a0e024_AAONx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-AAON/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/acuity-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69eb267282599e26b8aef_AYIx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-AYI/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/agnc-investment-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69e6545b8d20c8c1b4337_AGNCx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-AGNC/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/adt-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa69fa8323ef39a7a498789_ADTx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-ADT/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/air-products-and-chemicals-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a58e20c2f7186b52061d672_APDx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NYSE-APD/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "Stock price investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/nasdaq-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a98659599bcd3762d9a1494_QQQx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-QQQ/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "ETF investment objective"
+  },
+  {
+    "product": "https://assets.backed.fi/products/sp500-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6a9865b36967fd31d0415ecf_SPYx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/AMEX-SPY/",
+    "reviewedOn": "2026-11-24",
+    "typeEvidence": "ETF investment objective"
   }
 ]

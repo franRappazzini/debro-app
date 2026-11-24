@@ -1,14 +1,14 @@
+import assetFixtures from "./broker-assets.json" with { type: "json" };
 export type DemoAsset = {
-  id: string; ticker: string; name: string; underlying: string; exchange: string;
-  type: "stock" | "etf" | null; logo: string; priceUsd: number | null; change: number | null;
+  id: string; ticker: string; name: string; underlying: string; exchange: string | null;
+  type: "stock" | "etf" | null; logo: string | null; priceUsd: number | null; change: number | null;
 };
-// Identity and logos: issuer product pages, recorded in public/demo-assets/sources.json.
-// Quotes and quantities are deterministic illustrative fixtures, never market data.
-export const brokerAssets: readonly DemoAsset[] = [
-  { id: "apple", ticker: "AAPLx", name: "Apple xStock", underlying: "AAPL", exchange: "NASDAQ", type: "stock", logo: "/demo-assets/apple.png", priceUsd: 210, change: null },
-  { id: "nvidia", ticker: "NVDAx", name: "NVIDIA xStock", underlying: "NVDA", exchange: "NASDAQ", type: "stock", logo: "/demo-assets/nvidia.png", priceUsd: 140, change: null },
-  { id: "tesla", ticker: "TSLAx", name: "Tesla xStock", underlying: "TSLA", exchange: "NASDAQ", type: "stock", logo: "/demo-assets/tesla.png", priceUsd: 350, change: null },
-];
+// Identity and locally stored logos are sourced from issuer product pages.
+// Prices are deterministic layout fixtures; change data remains unavailable.
+export const brokerAssets: readonly DemoAsset[] = assetFixtures.map(asset => ({
+  ...asset, exchange: asset.exchange?.toUpperCase() ?? null,
+  type: asset.type === "stock" || asset.type === "etf" ? asset.type : null,
+}));
 export type Holding = { assetId: string; quantity: number };
 export const demoHoldings: readonly Holding[] = [
   { assetId: "apple", quantity: 12 }, { assetId: "nvidia", quantity: 15 }, { assetId: "tesla", quantity: 4 },

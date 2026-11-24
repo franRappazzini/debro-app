@@ -93,3 +93,49 @@
   .broker-searchDialog { width: calc(100% - 24px); height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: calc(100dvh - 32px); margin-block: auto; }
   .broker-searchField input { font-size: 16px; }
 }
+.broker-logoFallback { width: 32px; height: 32px; display: grid; place-items: center; background: #edf0f6; color: var(--secondary); border-radius: var(--radius); }
+.broker-tableToolbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
+.broker-categories { display: flex; gap: 24px; }
+.broker-categories button { min-height: 44px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: #fff; color: var(--secondary); font-size: 13px; }
+.broker-categories [aria-pressed="true"] { border-bottom-color: var(--navy); color: var(--navy); font-weight: 600; }
+.broker-localSearch { display: flex; align-items: center; gap: 8px; width: 260px; border: 1px solid #8995aa; border-radius: var(--radius); padding-inline: 12px; }
+.broker-localSearch svg { width: 18px; height: 18px; color: var(--secondary); flex-shrink: 0; }
+.broker-localSearch input { width: 100%; min-width: 0; min-height: 44px; border: 0; background: transparent; outline: none; color: var(--text); font-size: 13px; }
+.broker-localSearch:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.broker-scrollHint { display: none; }
+.broker-tableScroll { overflow-x: auto; overscroll-behavior-x: contain; width: 100%; }
+.broker-financialTable { width: 100%; min-width: 720px; border-collapse: separate; border-spacing: 0; table-layout: fixed; }
+.broker-financialTable th, .broker-financialTable td { text-align: left; background: #fff; padding: 7px 16px; height: 52px; border-bottom: 1px solid #e9ecf1; font-weight: 400; vertical-align: middle; }
+.broker-financialTable .broker-assetColumn { width: 36%; padding-left: 0; }
+.broker-financialTable th:last-child, .broker-financialTable td:last-child { padding-right: 0; }
+.broker-financialTable thead th { height: 44px; color: var(--secondary); font-size: 12px; }
+.broker-financialTable thead button { display: inline-flex; align-items: center; justify-content: inherit; gap: 8px; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; white-space: nowrap; font-size: inherit; }
+.broker-financialTable [aria-sort="ascending"], .broker-financialTable [aria-sort="descending"] { color: var(--navy); }
+.broker-financialTable tbody tr { cursor: pointer; }
+.broker-financialTable tbody tr:hover > *, .broker-financialTable tbody tr:focus-within > * { background: #f8f9fb; }
+.broker-financialTable tbody a { display: flex; align-items: center; min-height: 36px; }
+.broker-financialTable .broker-numeric { text-align: right; font-variant-numeric: tabular-nums; }
+.broker-financialTable .broker-numeric button { justify-content: flex-end; }
+.broker-positive { color: #20684d; }
+.broker-negative { color: #a43c43; }
+.broker-tableFooter { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding-block: 16px; font-size: 12px; color: var(--secondary); }
+.broker-tableFooter p { margin: 0; }
+.broker-pagination { display: flex; align-items: center; gap: 16px; }
+.broker-pagination button { min-height: 44px; min-width: 56px; padding: 0 8px; background: #fff; border: 1px solid #8995aa; border-radius: var(--radius); color: var(--navy); }
+.broker-pagination button:disabled { border-color: var(--border); color: #7b8293; }
+.broker-empty { text-align: center; padding: 28px; color: var(--secondary); }
+.broker-empty .broker-back { margin: 12px 0 0; }
+.broker-portfolioNote { margin-top: 24px; }
+@media (max-width: 640px) {
+  .broker-tableToolbar { align-items: stretch; flex-direction: column; gap: 16px; }
+  .broker-localSearch { width: 100%; }
+  .broker-localSearch input { font-size: 16px; }
+  .broker-scrollHint { display: block; margin: 0 0 8px; font-size: 11px; }
+  .broker-financialTable { min-width: 680px; }
+  .broker-financialTable .broker-assetColumn { position: sticky; left: 0; z-index: 1; width: 180px; padding-right: 12px; }
+  .broker-financialTable .broker-assetName { max-width: 126px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .broker-financialTable th, .broker-financialTable td { height: 60px; }
+  .broker-financialTable thead th { height: 44px; }
+  .broker-tableFooter { align-items: flex-start; flex-direction: column; gap: 8px; }
+  .broker-pagination { width: 100%; justify-content: space-between; gap: 8px; }
+}

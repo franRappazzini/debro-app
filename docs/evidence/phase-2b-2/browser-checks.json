@@ -1,0 +1,33 @@
+[
+  {
+    "filteringSortingPaginationAndRestoration": "pass"
+  },
+  {
+    "mode": "discover",
+    "width": 390,
+    "stickyAsset": "pass",
+    "allFiveColumns": "pass",
+    "noPageOverflow": "pass"
+  },
+  {
+    "mode": "discover",
+    "width": 320,
+    "stickyAsset": "pass",
+    "allFiveColumns": "pass",
+    "noPageOverflow": "pass"
+  },
+  {
+    "mode": "portfolio",
+    "width": 390,
+    "stickyAsset": "pass",
+    "allFiveColumns": "pass",
+    "noPageOverflow": "pass"
+  },
+  {
+    "mode": "portfolio",
+    "width": 320,
+    "stickyAsset": "pass",
+    "allFiveColumns": "pass",
+    "noPageOverflow": "pass"
+  }
+]
