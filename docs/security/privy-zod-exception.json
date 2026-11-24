@@ -137,7 +137,7 @@
       ],
       "nodes": {
         "node_modules/@coinbase/cdp-sdk/node_modules/zod": "3.25.76",
-        "node_modules/@reown/appkit-wallet/node_modules/zod": "3.22.4"
+        "node_modules/zod": "3.22.4"
       }
     }
   }
