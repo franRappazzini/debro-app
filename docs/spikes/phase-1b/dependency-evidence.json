@@ -1,0 +1,493 @@
+{
+  "reviewedAt": "2026-11-24 UTC",
+  "runtime": {
+    "node": "26.13.1",
+    "npm": "11.20.0",
+    "next": "16.4.6",
+    "react": "19.3.0",
+    "typescript": "5.9.3"
+  },
+  "packages": {
+    "@privy-io/react-auth": {
+      "version": "3.52.0",
+      "released": "2026-11-17T23:16:30.641Z",
+      "publisher": {
+        "name": "GitHub Actions",
+        "email": "npm-oidc-no-reply@github.com",
+        "trustedPublisher": {
+          "id": "github",
+          "oidcConfigId": "35a63d1c-bd11-4f2a-8656-87005c6da26e"
+        }
+      },
+      "repository": null,
+      "peerDependencies": {
+        "react": "^18 || ^19",
+        "react-dom": "^18 || ^19",
+        "@solana/kit": ">=3.0.3",
+        "permissionless": "^0.2.47",
+        "@solana-program/memo": ">=0.8.0",
+        "@solana-program/token": ">=0.6.0",
+        "@solana-program/system": ">=0.8.0",
+        "@farcaster/mini-app-solana": "^1.0.0",
+        "@abstract-foundation/agw-client": "^1.0.0"
+      },
+      "peerDependenciesMeta": {
+        "@solana/kit": {
+          "optional": true
+        },
+        "permissionless": {
+          "optional": true
+        },
+        "@solana-program/memo": {
+          "optional": true
+        },
+        "@solana-program/token": {
+          "optional": true
+        },
+        "@solana-program/system": {
+          "optional": true
+        },
+        "@farcaster/mini-app-solana": {
+          "optional": true
+        },
+        "@abstract-foundation/agw-client": {
+          "optional": true
+        }
+      },
+      "deprecated": null,
+      "integrity": "sha512-zRX/9BvlXi+qf5OnoOSZqtcqkchNZZvde+p/hRndgjcLybgsOE3xhrwwn6UdNsbCQsK+ov1NtHALjlRKYDNNIw==",
+      "provenance": null,
+      "lifecycle": {}
+    },
+    "@privy-io/node": {
+      "version": "0.42.0",
+      "released": "2026-11-20T19:22:16.562Z",
+      "publisher": {
+        "name": "GitHub Actions",
+        "email": "npm-oidc-no-reply@github.com",
+        "trustedPublisher": {
+          "id": "github",
+          "oidcConfigId": "be5293a4-d3c8-45f4-b89e-6885ae20fb3f"
+        }
+      },
+      "repository": {
+        "url": "git+https://github.com/privy-io/node-sdk.git",
+        "type": "git"
+      },
+      "peerDependencies": {
+        "viem": "^2.44.2",
+        "@x402/evm": "^2.28.0",
+        "@x402/svm": "^2.28.0",
+        "@x402/core": "^2.28.0",
+        "@solana/kit": "^5.1.0",
+        "@x402/fetch": "^2.28.0"
+      },
+      "peerDependenciesMeta": {
+        "viem": {
+          "optional": true
+        },
+        "@x402/evm": {
+          "optional": true
+        },
+        "@x402/svm": {
+          "optional": true
+        },
+        "@x402/core": {
+          "optional": true
+        },
+        "@solana/kit": {
+          "optional": true
+        },
+        "@x402/fetch": {
+          "optional": true
+        }
+      },
+      "deprecated": null,
+      "integrity": "sha512-l5PtTskKnyyVKOFa0PCSJhTZKh1C1l8CnIL5HoFhVOEefQTauS0ylqPobnJR63NKMh4KvwmJxzL7BpS5yfm2sA==",
+      "provenance": {
+        "url": "https://registry.npmjs.org/-/npm/v1/attestations/@privy-io%2fnode@0.42.0",
+        "provenance": {
+          "predicateType": "https://slsa.dev/provenance/v1"
+        }
+      },
+      "lifecycle": {}
+    },
+    "@privy-io/server-auth": {
+      "version": "1.32.5",
+      "released": "2025-09-17T17:36:47.899Z",
+      "publisher": {
+        "name": "privy-bot",
+        "email": "bot@privy.io"
+      },
+      "repository": null,
+      "peerDependencies": {
+        "viem": "^2.24.1",
+        "ethers": "^6"
+      },
+      "peerDependenciesMeta": {
+        "viem": {
+          "optional": true
+        },
+        "ethers": {
+          "optional": true
+        }
+      },
+      "deprecated": "This package is deprecated. If you are looking for the latest features and support, use @privy-io/node instead.",
+      "integrity": "sha512-e087vImrFHP4yAMx8alyCeCm6gk2JG/q7eSklFoST5mPTUV9TGKx7XNIyKOQQHxwKMpk5SBVIlkyJcqg3CuxSw==",
+      "provenance": null,
+      "lifecycle": {}
+    }
+  },
+  "combinedResolution": "ERESOLVE: @solana/kit8.6.0 vs @privy-io/node peerOptional ^5.1.0; no install attempted",
+  "clientAudit": {
+    "auditReportVersion": 2,
+    "vulnerabilities": {
+      "@coinbase/cdp-sdk": {
+        "name": "@coinbase/cdp-sdk",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "abitype",
+          "zod"
+        ],
+        "effects": [],
+        "range": ">=1.0.0",
+        "nodes": [
+          "node_modules/@coinbase/cdp-sdk"
+        ],
+        "fixAvailable": true
+      },
+      "@privy-io/react-auth": {
+        "name": "@privy-io/react-auth",
+        "severity": "high",
+        "isDirect": true,
+        "via": [
+          "@walletconnect/ethereum-provider"
+        ],
+        "effects": [],
+        "range": ">=2.19.3",
+        "nodes": [
+          "node_modules/@privy-io/react-auth"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "@reown/appkit": {
+        "name": "@reown/appkit",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "@reown/appkit-controllers",
+          "@reown/appkit-pay",
+          "@reown/appkit-scaffold-ui",
+          "@reown/appkit-ui",
+          "@reown/appkit-utils",
+          "@reown/appkit-wallet"
+        ],
+        "effects": [
+          "@walletconnect/ethereum-provider"
+        ],
+        "range": "*",
+        "nodes": [
+          "node_modules/@reown/appkit"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "@reown/appkit-controllers": {
+        "name": "@reown/appkit-controllers",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "@reown/appkit-wallet"
+        ],
+        "effects": [
+          "@reown/appkit",
+          "@reown/appkit-pay",
+          "@reown/appkit-scaffold-ui",
+          "@reown/appkit-ui",
+          "@reown/appkit-utils"
+        ],
+        "range": "*",
+        "nodes": [
+          "node_modules/@reown/appkit-controllers"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "@reown/appkit-pay": {
+        "name": "@reown/appkit-pay",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "@reown/appkit-controllers",
+          "@reown/appkit-ui",
+          "@reown/appkit-utils"
+        ],
+        "effects": [
+          "@reown/appkit",
+          "@reown/appkit-scaffold-ui"
+        ],
+        "range": "*",
+        "nodes": [
+          "node_modules/@reown/appkit-pay"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "@reown/appkit-scaffold-ui": {
+        "name": "@reown/appkit-scaffold-ui",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "@reown/appkit-controllers",
+          "@reown/appkit-pay",
+          "@reown/appkit-ui",
+          "@reown/appkit-utils",
+          "@reown/appkit-wallet"
+        ],
+        "effects": [
+          "@reown/appkit"
+        ],
+        "range": "*",
+        "nodes": [
+          "node_modules/@reown/appkit-scaffold-ui"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "@reown/appkit-ui": {
+        "name": "@reown/appkit-ui",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "@reown/appkit-controllers",
+          "@reown/appkit-wallet"
+        ],
+        "effects": [
+          "@reown/appkit",
+          "@reown/appkit-pay",
+          "@reown/appkit-scaffold-ui"
+        ],
+        "range": ">=1.7.1-449657bc8f95adcfd295a2e883c4bcd439045044.0",
+        "nodes": [
+          "node_modules/@reown/appkit-ui"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "@reown/appkit-utils": {
+        "name": "@reown/appkit-utils",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "@reown/appkit-controllers",
+          "@reown/appkit-wallet"
+        ],
+        "effects": [
+          "@reown/appkit",
+          "@reown/appkit-pay",
+          "@reown/appkit-scaffold-ui"
+        ],
+        "range": "*",
+        "nodes": [
+          "node_modules/@reown/appkit-utils"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "@reown/appkit-wallet": {
+        "name": "@reown/appkit-wallet",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "zod"
+        ],
+        "effects": [
+          "@reown/appkit",
+          "@reown/appkit-controllers",
+          "@reown/appkit-scaffold-ui",
+          "@reown/appkit-ui",
+          "@reown/appkit-utils"
+        ],
+        "range": "*",
+        "nodes": [
+          "node_modules/@reown/appkit-wallet"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "@walletconnect/ethereum-provider": {
+        "name": "@walletconnect/ethereum-provider",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "@reown/appkit"
+        ],
+        "effects": [
+          "@privy-io/react-auth"
+        ],
+        "range": "0.0.0-canary-rollup.0 || 2.17.1-canary-0 - 2.17.1-canary-appkit.0 || 2.17.4-canary-ak-1 - 2.17.4-canary-ak-4 || 2.18.0-canary-ak-1 - 2.18.0-rc-1 || 2.19.0-canary-ak-1 - 2.19.0-rc-1 || 2.19.4-canary-ak-1 || >=2.20.0",
+        "nodes": [
+          "node_modules/@walletconnect/ethereum-provider"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      },
+      "abitype": {
+        "name": "abitype",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          "zod"
+        ],
+        "effects": [
+          "@coinbase/cdp-sdk"
+        ],
+        "range": "<=0.0.0-main-20230430000127 || 0.7.0-canary.20230307T162852 - 1.0.9",
+        "nodes": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/abitype"
+        ],
+        "fixAvailable": true
+      },
+      "zod": {
+        "name": "zod",
+        "severity": "high",
+        "isDirect": false,
+        "via": [
+          {
+            "source": 1243066,
+            "name": "zod",
+            "dependency": "zod",
+            "title": "Zod can exhaust memory while validating oversized constrained collections",
+            "url": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
+            "severity": "high",
+            "cwe": [
+              "CWE-770"
+            ],
+            "cvss": {
+              "score": 7.5,
+              "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H"
+            },
+            "range": "<4.6.6"
+          }
+        ],
+        "effects": [
+          "@coinbase/cdp-sdk",
+          "@reown/appkit-wallet",
+          "abitype"
+        ],
+        "range": "<4.6.6",
+        "nodes": [
+          "node_modules/@coinbase/cdp-sdk/node_modules/zod",
+          "node_modules/zod"
+        ],
+        "fixAvailable": {
+          "name": "@privy-io/react-auth",
+          "version": "2.19.2",
+          "isSemVerMajor": true
+        }
+      }
+    },
+    "metadata": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 12,
+        "critical": 0,
+        "total": 12
+      },
+      "dependencies": {
+        "prod": 316,
+        "dev": 3,
+        "optional": 133,
+        "peer": 1,
+        "peerOptional": 0,
+        "total": 452
+      }
+    }
+  },
+  "serverAudit": {
+    "auditReportVersion": 2,
+    "vulnerabilities": {},
+    "metadata": {
+      "vulnerabilities": {
+        "info": 0,
+        "low": 0,
+        "moderate": 0,
+        "high": 0,
+        "critical": 0,
+        "total": 0
+      },
+      "dependencies": {
+        "prod": 30,
+        "dev": 6,
+        "optional": 39,
+        "peer": 0,
+        "peerOptional": 0,
+        "total": 74
+      }
+    }
+  },
+  "serverSignatureVerification": {
+    "registrySignatures": 42,
+    "attestations": 27
+  },
+  "lockSha256": {
+    "client": "d4b70c83444e49de0c549ad0dd141d632d6cfbfe8d4ed2bd5fe3c225ae4c1d49",
+    "server": "50537c3423d6a6ad51740a5508c5f82adcb01c8b0ed625c1e4df6e4f311d6a60"
+  },
+  "clientDeprecated": [
+    {
+      "path": "node_modules/@safe-global/safe-gateway-typescript-sdk",
+      "version": "3.23.1",
+      "reason": "Package no longer supported. Contact Support at https://www.npmjs.com/support for more info."
+    },
+    {
+      "path": "node_modules/axios-retry",
+      "version": "4.5.0",
+      "reason": "axios-retry is no longer maintained. See https://github.com/softonic/axios-retry for alternatives."
+    }
+  ],
+  "clientLifecycle": [
+    {
+      "path": "node_modules/@reown/appkit",
+      "version": "1.8.19",
+      "postinstall": "node scripts/appkit-version-check.js",
+      "review": "Tarball script inspected, not executed; reads consumer package metadata and reports Reown version mismatches"
+    }
+  ],
+  "staticRangeReview": {
+    "react": "No resolved package React/React DOM peer ranges reject 19.3.0",
+    "node": "Only mismatch found: optional @img/sharp-win32-ia32 declares ^20.9.0; not selected on tested macOS arm64 or app Linux CI",
+    "proofPlatform": "darwin arm64"
+  }
+}
