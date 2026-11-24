@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createCatalogClient, endpoints, freshMs, staleMs, parseAsset, parseMint, tokenPrograms } from "../lib/xstocks/catalog.mts";
+import { catalogEnvironment, createCatalogClient, endpoints, freshMs, staleMs, parseAsset, parseMint, tokenPrograms } from "../lib/xstocks/catalog.mts";
 import { createDevnetMintVerifier, devnetGenesis } from "../lib/xstocks/devnet.mts";
 
 const mint = "XDmChzKHMWhtW6vSf4NEAFV7wiVptdMJu3BEBQZV5wc";
@@ -105,4 +105,11 @@ test("checks RPC genesis before reading any mint, rejects incomplete results and
     batches++; return { value: mints.map((_, index) => index === 0 ? account() : null) };
   }))(Array.from({ length: 101 }, () => mint));
   assert.equal(batches, 2); assert.equal(result.length, 101); assert.deepEqual(result[0], verified); assert.equal(result[1], null); assert.deepEqual(result[100], verified);
+});
+
+test("Owner-selected default is Stage on Devnet and unknown/Mainnet configuration fails closed", () => {
+  assert.equal(catalogEnvironment(undefined), "stage");
+  assert.equal(catalogEnvironment("stage"), "stage");
+  assert.equal(catalogEnvironment("development"), "development");
+  for (const value of ["", "production", "mainnet", "staging", "https://api.xstocks.fi"]) assert.throws(() => catalogEnvironment(value));
 });

@@ -15,6 +15,11 @@ export const endpoints = {
   development: "https://api.dev.backed.fi/api/v2",
   stage: "https://api.stage.backed.fi/api/v2",
 } as const;
+export function catalogEnvironment(value: string | undefined): keyof typeof endpoints {
+  if (value === undefined) return "stage";
+  if (value !== "development" && value !== "stage") throw new Error("Unsupported xStocks environment");
+  return value;
+}
 export const tokenPrograms = [
   "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
   "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",

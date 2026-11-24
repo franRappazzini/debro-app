@@ -211,3 +211,8 @@
   }
   .broker-dialogHeading, .broker-searchField { flex-shrink: 0; }
 }
+
+.broker-catalogStatus { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0; flex-wrap: wrap; }
+.broker-catalogStatus p { margin: 0; flex: 1 1 240px; }
+.broker-catalogStatus button { flex-shrink: 0; }
+.broker-searchDialog .broker-catalogStatus { margin: 0; padding: 0 20px 12px; flex-shrink: 0; }

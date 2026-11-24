@@ -1,0 +1,14 @@
+[
+  {
+    "discover": "full catalog filtering, pagination, URL search and unavailable prices passed"
+  },
+  {
+    "detail": "API mint, Token-2022 data, reviewed TradingView mapping, disabled trading and 320px layout passed"
+  },
+  {
+    "freshness": "open-tab stale state and five-minute expiry passed"
+  },
+  {
+    "unavailableAndHoldings": "unverified/missing asset states and illustrative Home/Portfolio passed"
+  }
+]

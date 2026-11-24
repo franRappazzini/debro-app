@@ -62,7 +62,7 @@ Official references:
 
 ## Development implementation boundaries
 
-`XSTOCKS_ENVIRONMENT` accepts `development` (default) or `stage`, both verified on
+`XSTOCKS_ENVIRONMENT` accepts `stage` (Owner-selected default) or `development`, both verified on
 fixed public Devnet RPC. Other values fail closed. Mainnet support/configuration is
 intentionally absent until the Owner approves its isolated read environment.
 No browser receives RPC configuration or provider credentials.
@@ -93,3 +93,71 @@ Owner-approved exception (12 high findings, no new dependencies). A complete liv
 read returned 101 development assets and verified all 101 exact Devnet mints.
 Kit represents account space as bigint; the boundary accepts validated bigint
 space as well as JSON numeric space.
+
+## UI integration
+
+Discover and global search receive the official server snapshot. The existing
+local filtering, ticker/name/underlying search, category controls, sorting, 25-row
+pagination and URL state operate over the full supplied catalog. API-unknown types
+remain unknown, so the Stocks/ETFs filters do not invent classifications. Asset
+Detail reads official metadata and verified Devnet mint values. Previous fixture
+URLs resolve only when their ticker exists in the official catalog; absence is
+explicit, never a substitute fixture. Home and Portfolio continue to use their
+labeled illustrative holdings and valuations.
+
+Reviewed TradingView references remain informational. An underlying chart requires
+matching underlying ISIN, ticker and exchange; a token chart additionally requires
+matching xStock ticker and token ISIN. No chart symbols are guessed for new assets.
+The widget, navigation and chart switching are unchanged. No reference/execution
+prices are inferred from the chart.
+
+Search loads independently behind Suspense, leaving the shell and illustrative
+holdings usable. Discover uses its existing table skeleton. Refresh controls request
+a new server render through the same authenticated boundary/cache policy. Client
+snapshots also age in an open/retained tab: stale at one minute, removed after five
+minutes, even without a new server fetch. API failures have explicit unavailable
+messages; missing assets, unknown decimals/programs and unverified mints remain
+unavailable. Unknown/failed API configuration never selects Mainnet.
+
+The React checklist covered server-only provider access, auth before reads,
+serializable snapshot props, effect cleanup, accessible status text/refresh controls,
+and preservation of keyboard search/focus and table interactions.
+
+### Additional live limitation: Stage pagination
+
+Live anonymous Stage reads on 2026-11-24 returned overlapping symbols across
+`page=0`, `page=1` and `page=2` with `pageSize=100` (for example KEYSx, GWWx and FASTx
+recurred). The adapter rejects these inconsistent snapshots atomically. We did not
+silently deduplicate, omit assets, switch networks or use authenticated endpoints.
+The separately tested Development catalog validated all 101 assets. Stage is the
+Owner-selected default; an inconsistent Stage response renders unavailable. There
+is no automatic fallback to Development.
+Stage must not be presented as a working complete catalog until the provider
+clarifies its pagination stability. Development contains test symbols such as
+WYNNp; familiar production xStock symbols and classifications are not guaranteed.
+The Owner explicitly selected Stage-on-Devnet as the default after the environment
+question. This selects the data environment; it does not waive pagination validation.
+
+### UI verification
+
+- `npm run lint`, `npm run typecheck`, `npm test` (57 tests), production build,
+  and development audit under the existing exception.
+- `node scripts/check-auth-http.mjs --skip-build`: 54 checks, now including official
+  catalog HTML/RSC, exact API mint and no static Mainnet mint substitution.
+- `DEBRO_OFFLINE_CATALOG_MODE=error node scripts/check-auth-http.mjs --skip-build`:
+  the same isolated checks exercise explicit API-error states without fixtures
+  appearing as a successful catalog.
+- `node scripts/check-xstocks-browser.mjs <Orca browserPageId>` against the isolated
+  `check-auth-http.mjs --skip-build --serve-browser` test server: filters, pagination,
+  search/URL state, search-to-detail navigation, reviewed chart mapping, disabled
+  trading, 320px layout, clock-advanced stale/expiry, unverified/missing assets and
+  illustrative Home/Portfolio. Screenshot PNGs and `browser-checks.json` accompany
+  this evidence. Synthetic fixtures/session only; no real login/wallet balance or
+  trading integration is claimed. Clock changes affect only the isolated browser
+  tab. Browser assertions select visible trees because Next partial prefetching
+  retains inactive pages.
+
+The preloaded API/RPC fixtures live only in test scripts. Application modules have
+no fixture switch, authentication bypass, synthetic key override or test RPC URL.
+CI exercises success through the existing offline HTTP check; unit tests cover API
+failure, pagination, stale policy and invalid mint cases deterministically.
