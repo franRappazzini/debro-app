@@ -50,11 +50,21 @@ No Dashboard access or credential workaround was used. A subsequent retry still
 returned `403 invalid_origin`. A presence-only configuration check found the exact
 `NEXT_PUBLIC_PRIVY_CLIENT_ID` key unset locally: the build used the default client,
 while the Owner had allowed the origin on a specific client. The Owner was asked
-to set that public identifier securely; live validation remains pending.
+to set that public identifier securely. The Owner corrected the variable name;
+presence and compiled-client matching were verified without displaying values,
+then the local production build and server were restarted.
 
 Live mailbox/Google steps must be performed by the Owner in the local app. Do not
-paste codes or credentials into chat. Login/logout/restoration and both interactive
-methods remain pending until recorded below; offline assertions are not live evidence.
+paste codes or credentials into chat. The Owner completed email login. The browser session API returned 200; a fresh
+server-rendered broker response contained the same verified identity and no login
+card. Full document reload restored API 200 and the broker without login UI.
+After navigation to Discover, avatar sign-out returned to login, API access became
+401 and a fresh broker response contained only the redirect/neutral content.
+Browser Back reauthorized to login with API 401 and no protected UI. The Owner then completed Google login; the server API returned 200 and a fresh
+broker response contained the same verified identity with no login card. A full
+reload restored the Google-authenticated workspace with API 200. No user IDs,
+addresses, tokens or callback query strings were recorded. Offline assertions
+remain separately labeled.
 
 ## Validation
 
@@ -70,7 +80,10 @@ Node 26.13.1 / npm 11.20.0:
 | Local unauthenticated browser | Login card and official modal hydrate; email and Google controls present; no brokerage content |
 | Development audit | Exactly 12 approved high findings accepted; zero unrelated findings; policy/expiry unchanged |
 | GitHub CI | [Pass on initial implementation](https://github.com/franRappazzini/debro-app/actions/runs/45470394318), including all 54 offline HTTP checks |
-| Live email / Google / logout / restored session | Owner interactive steps pending |
+| Live email | Pass, Owner completed email/code step; API 200 and matching server identity |
+| Live restoration | Pass after full document reload; API 200 and no login card |
+| Live logout / Back after logout | Pass; API 401, protected content absent, Back returns to login |
+| Live Google | Pass, Owner completed Google flow; server identity matched, reload restored API 200 with no login card |
 
 Run `npm test` for unit checks. `npm run test:auth:http` builds with **synthetic**
 app credentials, starts an isolated loopback server on port 3199 and intercepts
@@ -90,6 +103,10 @@ overflow, readable copy and complete primary action. Screenshots contain only
 the public login card, with no account data or login inputs.
 
 ## Limits
+
+A full live token-expiry/refresh window was not observed during this run. Expired
+token rejection is covered by official-SDK unit tests and the built-app HTTP suite;
+live restoration evidence covers full document reloads with persisted sessions.
 
 SDK 0.42.0 verifies app, signature, issuer, expiry and session claims but does not
 return/enforce `app_client_id`. This slice claims app-level authorization only,
