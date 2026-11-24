@@ -1,6 +1,6 @@
 # Open decisions — do not invent
 
-- Privy integration remains gated: [Phase 1B](../spikes/phase-1b/README.md) tested Node SDK 0.42.0 with Next 16.4.6 / React 19.3.0 / Node 26.13.1 in isolation. Latest React SDK 3.52.0 has high dependency findings and the combined SDK pair fails peer resolution. Resolve those gates before browser hydration/live session tests; choose cookie setup, refresh/revocation strategy and isolated app/client configuration explicitly. Login-first and adapter boundaries are approved in [ARCHITECTURE.md](ARCHITECTURE.md).
+- Privy is mandatory. [Phase 1B.1](../spikes/phase-1b1/README.md) resolves React SDK 3.52.1 / Node SDK 0.42.0 peer selection with root Kit 5.5.1 plus nested Kit 8, but upstream Reown/CDP/abitype Zod changes are still required for a clean audit. Do not integrate until those gates and combined SDK TypeScript/runtime/hydration/live-session tests pass. Use official Privy persistence, refresh, logout and server verification only; confirm isolated app/client/cookie configuration and any unsupported behavior with Privy.
 - Approved production/staging RPC providers, operational alerts, provider error contracts, rate limits and transaction-reconciliation mechanism.
 - Staleness thresholds for catalog and quotes, price-impact/slippage UI defaults and tests.
 - Exact eligible xStocks Mainnet assets and verified Jupiter route liquidity by mint/side/size/region.
