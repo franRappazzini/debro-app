@@ -1,0 +1,17 @@
+[
+  {
+    "product": "https://assets.backed.fi/products/apple-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ab5589b93cedf3d16c0ef20_AAPLx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-AAPL/"
+  },
+  {
+    "product": "https://assets.backed.fi/products/nvidia-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6aa0128df63915dbafacef5d_NVDAx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-NVDA/"
+  },
+  {
+    "product": "https://assets.backed.fi/products/tesla-xstock",
+    "logo": "https://cdn.prod.website-files.com/655f3efc4be468487052e35a/6ab558f9a5d8bb1d73db841b_TSLAx.png",
+    "underlyingTradingView": "https://www.tradingview.com/symbols/NASDAQ-TSLA/"
+  }
+]
