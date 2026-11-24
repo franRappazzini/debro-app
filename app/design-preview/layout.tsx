@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { getI18n } from "@/lib/i18n/index.mts";
 import BrokerShell from "./broker-shell";
+import CatalogSearch, { SearchLoading } from "./catalog-search";
 import { Suspense } from "react";
 import { requireIdentity } from "@/lib/auth/server";
 import BrokerSession from "../auth/broker-session";
@@ -16,5 +17,5 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 }
 async function VerifiedShell({ children }: { children: React.ReactNode }) {
   const identity = await requireIdentity("/design-preview");
-  return <BrokerSession userId={identity.userId} initialExpiresAt={identity.expiresAt}><BrokerShell>{children}</BrokerShell></BrokerSession>;
+  return <BrokerSession userId={identity.userId} initialExpiresAt={identity.expiresAt}><BrokerShell search={<Suspense fallback={<SearchLoading />}><CatalogSearch /></Suspense>}>{children}</BrokerShell></BrokerSession>;
 }

@@ -4,7 +4,7 @@ DeBro is a decentralized brokerage experience for tokenized assets on Solana, de
 
 The MVP is a responsive web application with asset discovery, issuer metadata, wallet-linked portfolios, and eventually user-authorized trading. Availability depends on asset, wallet, liquidity, jurisdiction, and transaction safety checks; no asset is guaranteed to be tradable.
 
-**Project status:** Phase 2B read-only brokerage demo. No authentication, wallet connections, custody, trading or financial execution is implemented or enabled.
+**Project status:** Authenticated, read-only brokerage with official xStocks catalog integration on Solana Devnet. Home/Portfolio holdings remain illustrative. Trading and financial execution are disabled.
 
 ## Engineering
 
@@ -65,23 +65,29 @@ These helpers format values; they do not validate financial inputs.
 
 ## Brokerage demo
 
-Open `/design-preview` for the synthetic application: Home, Discover, Portfolio
-and dedicated Asset Detail pages. The unrelated `/` public development placeholder
-is preserved. This preview is public synthetic content with noindex/nofollow, not
-an authentication boundary; the future real broker remains login-first.
+Open `/design-preview` for the login-first broker: Home, Discover, Portfolio
+and Asset Detail pages. Privy verifies sessions on the server; configuration and
+validation evidence are in [authentication evidence](docs/evidence/privy-auth/README.md).
+The broker remains noindex/nofollow.
 
-The demo includes 30 issuer-sourced identities, local logos, deterministic USD
-quotes/holdings, shared sortable tables, 25-item Discover pagination and URL state
-restoration. Mobile tables retain all columns with a fixed Asset column. Only
-Asset Detail loads TradingView's official Advanced Chart; verified xStock symbols
-are preferred, with explicit underlying fallbacks. Demo quotes are independent of
-chart market data. Mainnet mint identifiers are issuer documentation references,
-separate from the Devnet demo workspace, and never authorize execution.
+Discover, global search and Asset Detail read official xStocks v2 metadata through
+a typed server adapter. `XSTOCKS_ENVIRONMENT` defaults to `stage` (Owner-selected,
+**Solana Devnet**); `development` is an explicit alternative. Other values fail
+closed. No API key is required. Stage's observed overlapping pages are rejected,
+so its catalog currently may show unavailable until provider pagination is resolved.
+There is no automatic network or environment fallback.
 
+Exact API mints are checked through read-only Devnet RPC for initialized mint data,
+token program and decimals. Loading, stale, unavailable and error states remain
+explicit. The public price contract lacks currency/freshness, so reference prices
+are unavailable. Reviewed TradingView charts remain informational and independent
+of execution. Home/Portfolio retain deterministic illustrative holdings/valuations;
+no wallet balances, trading or Jupiter integration is enabled.
+
+See [xStocks evidence and API limitations](docs/evidence/xstocks/README.md) for
+configuration, cache policy, tests, screenshots and the Stage pagination blocker.
 Original approved SVGs remain in `public/brand/`. English catalog keys and native
-Intl formatting cover the application. No metadata APIs, authentication, wallet
-queries or trading integrations are implemented. Existing deployment boundaries
-remain unchanged.
+Intl formatting cover the application.
 
 Screenshots, checks and limitations are in [Phase 2B evidence](docs/evidence/phase-2b-4/README.md).
 Repeatable Orca production-browser checks are in `scripts/check-*-browser.mjs`;

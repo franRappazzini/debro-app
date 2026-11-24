@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+import { writeFileSync, unlinkSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 
 // Build with synthetic env so this test never handles the Owner's credentials.
@@ -13,6 +14,7 @@ const env = {
   NEXT_PUBLIC_PRIVY_APP_ID: appId,
   NEXT_PUBLIC_PRIVY_CLIENT_ID: "",
   PRIVY_APP_SECRET: "synthetic-not-a-secret",
+  XSTOCKS_ENVIRONMENT: "stage",
   DEBRO_OFFLINE_PUBLIC_JWK: JSON.stringify(publicJwk),
   NEXT_TELEMETRY_DISABLED: "1",
 };
@@ -81,7 +83,7 @@ try {
         const response = await request(path, value, headers);
         const body = await response.text();
         assert.ok(new URL(response.headers.get("location") || response.headers.get("x-nextjs-redirect") || "/", origin).pathname === "/login" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body), `${path}: denied response status=${response.status} rsc=${Boolean(headers.RSC)} location=${response.headers.get("location")} length=${body.length}`);
-        for (const privateMarker of ["Estimated xStock holdings value", "broker-home", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-"]) {
+        for (const privateMarker of ["Estimated xStock holdings value", "broker-home", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-", "TEST27p", "CH1436219187"]) {
           assert.ok(!body.includes(privateMarker), `${path}: denied response leaked brokerage content`);
         }
         assert.match(response.headers.get("cache-control"), /no-store/u);
@@ -92,6 +94,20 @@ try {
         const body = await response.text();
         assert.ok(body.includes(expected), `${path}: verified identity missing`);
         assert.ok(!body.includes(other), `${path}: another identity leaked`);
+        if (path === "/design-preview/discover") {
+          const failedCatalog = process.env.DEBRO_OFFLINE_CATALOG_MODE === "error";
+          const expectedCatalog = failedCatalog
+            ? headers.RSC ? '"status":"error"' : "xStocks asset data is unavailable"
+            : "TEST27p";
+          assert.ok(body.includes(expectedCatalog), `Discover must render catalog data or failure props (RSC=${Boolean(headers.RSC)})`);
+          if (failedCatalog) assert.ok(!body.includes("TEST27p"), "Failed catalog must not show success fixtures");
+          assert.ok(!body.includes("/demo-assets/"), "Discover must not fall back to static fixture identities");
+        }
+        if (path === "/design-preview/assets/apple" && process.env.DEBRO_OFFLINE_CATALOG_MODE !== "error") {
+          assert.ok(body.includes("Verified on Devnet"), "Detail must show verified RPC mint data");
+          assert.ok(body.includes("XDmChzKHMWhtW6vSf4NEAFV7wiVptdMJu3BEBQZV5wc"), "Detail must use the exact API mint");
+          assert.ok(!body.includes("XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp"), "Detail must not substitute a static Mainnet mint");
+        }
         assert.ok(!body.includes("NEXT_REDIRECT"), `${path}: valid request redirected`);
         assert.match(response.headers.get("cache-control"), /no-store/u);
         passed++;
@@ -106,6 +122,13 @@ try {
     passed++;
   }
   console.log(`${passed} offline HTTP checks passed against the built application: official SDK verification, HTML/RSC authorization, API isolation and neutral redirects. No live sessions or external services used.`);
+  if (process.argv.includes("--serve-browser")) {
+    const cookiePath = "/tmp/debro-xstocks-browser-cookie.txt";
+    writeFileSync(cookiePath, `privy-token=${a}; Path=/; SameSite=Lax`, { mode: 0o600 });
+    console.log(`Synthetic browser server ready at ${origin}; cookie file: ${cookiePath}. Stop this process after inspection.`);
+    await new Promise(resolve => process.once("SIGTERM", resolve));
+    unlinkSync(cookiePath);
+  }
 } finally {
   server.kill("SIGTERM");
   await new Promise(resolve => { if (server.exitCode !== null) resolve(); else server.on("exit", resolve); });

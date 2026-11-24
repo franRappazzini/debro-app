@@ -3,7 +3,7 @@ import { useState } from "react";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { chooseChart, type InstrumentDetails } from "./chart-data.mts";
 import TradingViewChart from "./tradingview-chart";
-export default function ChartPanel({ details }: { details: InstrumentDetails }) {
+export default function ChartPanel({ details }: { details: Pick<InstrumentDetails, "tokenChart" | "underlyingChart"> }) {
   const { t } = getI18n();
   const [underlying, setUnderlying] = useState(false);
   const chart = chooseChart(details, underlying);
