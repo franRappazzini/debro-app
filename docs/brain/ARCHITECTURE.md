@@ -18,3 +18,28 @@
 Validate trusted Solana RPC cluster/genesis identity, exact token mint, decimals and program on the server. Misconfigured endpoints, stale quotes and unexplained token effects must fail closed. No production or real-money deploys triggered by agents; owner manages domains/releases.
 
 Development may test Solana-native modules and deterministic Jupiter response/transaction fixtures; **it cannot establish Jupiter real execution compatibility**. Live route coverage, signing and settlement must be approved and demonstrated separately on Mainnet staging with limited funds, monitoring and reconciliation.
+
+## Approved identity direction — login-first broker
+
+- Users authenticate before accessing the broker. A returning user with server-verified
+  access authority receives authenticated server content without a login-screen flash.
+  An unresolved/refreshing session shows a neutral state and exposes no private data.
+- Server verification gates protected pages/RSC payloads, data access, APIs and Server
+  Actions. Client readiness, a layout check, Proxy routing and cookie presence alone
+  are not authorization. Login/session-recovery/callback entry points remain narrowly public.
+- Keep small provider-independent identity/session and wallet interfaces owned by DeBro.
+  Concrete Privy adapters translate SDK calls, types and errors at the boundary; domain
+  logic must not depend on Privy types. Implement these only when the integration needs
+  them; no generic provider router. Authentication does not authorize wallet signing.
+- With Cache Components enabled, read sessions at request time behind Suspense with a
+  neutral public fallback. Do not share-cache credentials, authorization decisions or
+  private content, or place tokens in cache keys/tags. Reauthorize sensitive operations;
+  logout/account changes must clear retained client/router state too.
+- Persistence, refresh, expiry and logout require end-to-end validation. Do not infer
+  immediate token revocation from local logout or mint a longer-lived application
+  session to bypass the provider's refresh limitations.
+
+[Phase 1B evidence](../spikes/phase-1b/README.md): current latest Privy React 3.52.0 /
+Node 0.42.0 pair is **NO-GO for integration** due to a reproduced peer conflict and
+high-severity client dependency findings. Safe isolated server verification/Next SSR
+checks passed; real SDK hydration and live session behavior remain untested.
