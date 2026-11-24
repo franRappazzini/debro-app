@@ -58,6 +58,8 @@ test("English plural rules cover zero, one, multiple and fractional counts", () 
 test("new language catalogs work through the same API, including plural categories", () => {
   const catalog = { ...en, "accessibility.itemCount": {
     one: "{count} предмет", few: "{count} предмета", many: "{count} предметов", other: "{count} предмета",
+  }, "preview.results": {
+    one: "{count} демоактив", few: "{count} демоактива", many: "{count} демоактивов", other: "{count} демоактива",
   } };
   assert.deepEqual(validateCatalog(catalog, "ru"), []);
   const i18n = createI18n("ru", catalog);
