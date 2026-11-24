@@ -4,7 +4,7 @@ DeBro is a decentralized brokerage experience for tokenized assets on Solana, de
 
 The MVP is a responsive web application with asset discovery, issuer metadata, wallet-linked portfolios, and eventually user-authorized trading. Availability depends on asset, wallet, liquidity, jurisdiction, and transaction safety checks; no asset is guaranteed to be tradable.
 
-**Project status:** new application foundation. No trading, custody, or financial execution is implemented or enabled.
+**Project status:** Phase 2B read-only brokerage demo. No authentication, wallet connections, custody, trading or financial execution is implemented or enabled.
 
 ## Engineering
 
@@ -63,8 +63,27 @@ USD; an explicit currency changes formatting only and performs no conversion. Da
 default to UTC for consistent rendering; provide `timeZone` explicitly when needed.
 These helpers format values; they do not validate financial inputs.
 
-The homepage is a server-rendered development placeholder with the approved navy
-color and plain DeBro name. The original approved logo SVGs are not in this repo;
-obtain them before implementing Phase 2 brand artwork. System fonts avoid an
-external font download during builds. No authentication, wallets or trading are
-implemented. Existing Vercel Git branch configuration remains unchanged.
+## Brokerage demo
+
+Open `/design-preview` for the synthetic application: Home, Discover, Portfolio
+and dedicated Asset Detail pages. The unrelated `/` public development placeholder
+is preserved. This preview is public synthetic content with noindex/nofollow, not
+an authentication boundary; the future real broker remains login-first.
+
+The demo includes 30 issuer-sourced identities, local logos, deterministic USD
+quotes/holdings, shared sortable tables, 25-item Discover pagination and URL state
+restoration. Mobile tables retain all columns with a fixed Asset column. Only
+Asset Detail loads TradingView's official Advanced Chart; verified xStock symbols
+are preferred, with explicit underlying fallbacks. Demo quotes are independent of
+chart market data. Mainnet mint identifiers are issuer documentation references,
+separate from the Devnet demo workspace, and never authorize execution.
+
+Original approved SVGs remain in `public/brand/`. English catalog keys and native
+Intl formatting cover the application. No metadata APIs, authentication, wallet
+queries or trading integrations are implemented. Existing deployment boundaries
+remain unchanged.
+
+Screenshots, checks and limitations are in [Phase 2B evidence](docs/evidence/phase-2b-4/README.md).
+Repeatable Orca production-browser checks are in `scripts/check-*-browser.mjs`;
+each takes the existing browser page ID and expects `npm run start -- --port 3001`.
+Unit tests and CI remain independent of Orca and external chart availability.

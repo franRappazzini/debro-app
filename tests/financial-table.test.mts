@@ -50,3 +50,14 @@ test("Discover state roundtrips in its URL for Back, reload and deep links", () 
   assert.deepEqual(invalid, initial);
   assert.equal(selectDiscoverPage({ ...initial, page: 999 }).page, 2);
 });
+test("text and numeric sorts cover the full catalog in either direction", () => {
+  const fixtures = brokerAssets.map(asset => ({ asset }));
+  assert.equal(sortFinancialRows(fixtures, { key: "type", direction: "ascending" })[0].asset.type, "etf");
+  assert.equal(sortFinancialRows(fixtures, { key: "type", direction: "descending" })[0].asset.type, "stock");
+  assert.equal(sortFinancialRows(fixtures, { key: "market", direction: "ascending" })[0].asset.exchange, "AMEX");
+  assert.equal(sortFinancialRows(fixtures, { key: "market", direction: "descending" })[0].asset.exchange, "NYSE");
+  // Synthetic comparator cases only; no price-change observations enter the UI fixtures.
+  const changes = [null, -0.2, 0.1].map((change, index) => ({ asset: { ...brokerAssets[index], change } }));
+  assert.deepEqual(sortFinancialRows(changes, { key: "change", direction: "ascending" }).map(row => row.asset.change), [-0.2, 0.1, null]);
+  assert.deepEqual(sortFinancialRows(changes, { key: "change", direction: "descending" }).map(row => row.asset.change), [0.1, -0.2, null]);
+});

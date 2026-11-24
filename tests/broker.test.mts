@@ -28,3 +28,10 @@ test("empty holdings are zero; missing or invalid valuations stay unavailable", 
   assert.equal(valueHoldings([{ assetId: "apple", quantity: NaN }]).total, null);
   assert.equal(valueHoldings([{ assetId: "apple", quantity: -1 }]).total, null);
 });
+test("invalid prices and overflowing individual or aggregate values stay unavailable", () => {
+  const holdings = [{ assetId: "apple", quantity: 2 }];
+  assert.equal(valueHoldings(holdings, [{ ...brokerAssets[0], priceUsd: -1 }]).total, null);
+  assert.equal(valueHoldings(holdings, [{ ...brokerAssets[0], priceUsd: Number.MAX_VALUE }]).total, null);
+  assert.equal(valueHoldings([{ assetId: "apple", quantity: 1 }, { assetId: "nvidia", quantity: 1 }], brokerAssets.map(asset => ({ ...asset, priceUsd: Number.MAX_VALUE }))).total, null);
+  assert.equal(valueHoldings([{ assetId: "apple", quantity: 0 }]).total, 0);
+});

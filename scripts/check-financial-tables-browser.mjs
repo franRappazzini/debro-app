@@ -16,7 +16,7 @@ async function until(expression) {
   assert.fail(`Timed out: ${expression}`);
 }
 function goto(path) { run("goto", ["--url", `http://localhost:3001${path}`]); }
-const directory = "docs/evidence/phase-2b-2"; mkdirSync(directory, { recursive: true });
+const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR || "docs/evidence/phase-2b-2"; mkdirSync(directory, { recursive: true });
 function capture(name) { copyFileSync(run("screenshot").path, `${directory}/${name}.png`); }
 goto("/design-preview/discover");
 run("viewport", ["--width", "1440", "--height", "900"]);
