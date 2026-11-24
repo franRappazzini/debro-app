@@ -13,7 +13,7 @@
 3. Normal DeBro features target `development`; hackathon features use `dev3/*` and target only `dev3` (after the Owner creates it). Provide evidence and screenshots for material UI changes.
 4. CI validates foundational documentation; once the app exists, npm lint, typecheck, tests, build and high-severity dependency audit.
 5. If CI passes and the PR is internal, non-draft and does **not** touch governance-sensitive files, it may squash-merge the exact validated head commit: non-`dev3` heads into `development`, or `dev3/*` heads into `dev3`. Both jobs recheck the live PR base and head. Never auto-merge a `dev3`-named head into `development`.
-6. Governance-sensitive PRs (including `.github/workflows/**`, `AGENTS.md`, `docs/GITHUB_WORKFLOW.md` and `docs/security/**`) require **manual merge**, even to development.
+6. Governance-sensitive PRs (including `.github/workflows/**`, `AGENTS.md`, `docs/GITHUB_WORKFLOW.md`, `docs/security/**`, `scripts/security/**` and `tests/security/**`) require **manual merge**, even to development.
 7. The owner explicitly manages release to staging/main. A passing CI run never grants production deployment or permission to trade. The future hackathon worktree will use its own Devnet-only deploy, env, RPC, secrets and wallets; this CI PR configures none of them.
 
 ## Important limitation
@@ -21,3 +21,7 @@ Without enforced GitHub branch protections, CI cannot technically stop a human/m
 
 ## CI evolution
 Bootstrap has no `package.json`: the quality job reports that code checks are not yet applicable, while documentation checks run. When `package.json` is introduced, its `package-lock.json` and scripts are required. Add a PostgreSQL service/test job only in the later PR that introduces migrations and database tests; do not invent failing `db:migrate` scripts ahead of time.
+
+## Temporary development dependency exception
+
+The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass normal development checks before expiry. Staging, main and dev3 retain strict high/critical auditing. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.

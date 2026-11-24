@@ -46,9 +46,11 @@ deprecated `@privy-io/server-auth`. Unsupported requirements must be reported.
   immediate token revocation from local logout or mint a longer-lived application
   session to bypass the provider's refresh limitations.
 
-[Phase 1B.1 remediation](../spikes/phase-1b1/README.md): explicit root Kit 5.5.1
-resolves the current official SDK peer graph with nested Kit 8 under CDP. Integration
-remains **NO-GO** because mandatory transitive Zod 3 copies still carry high findings.
-Official server SDK checks passed in isolation; combined SDK runtime/hydration and
-live session behavior remain blocked or untested. [Phase 1B](../spikes/phase-1b/README.md)
-retains the original server/SSR evidence.
+[Phase 1B.1 remediation](../spikes/phase-1b1/README.md) retains historical
+peer-selection and security evidence. The Owner now authorizes a temporary
+[development-only Zod exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md),
+subject to manual merge of the governance PR before integration. The prepared
+branch uses root Kit 8.6.0; it must not be described as the earlier Kit 5 candidate.
+Combined SDK runtime/hydration, live sessions and the current peer graph remain
+unvalidated. Official server-only checks are historical evidence, not proof of
+client integration. No Phase 2B work needs repeating.

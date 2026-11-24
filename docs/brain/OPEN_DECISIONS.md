@@ -1,6 +1,6 @@
 # Open decisions — do not invent
 
-- Privy is mandatory. [Phase 1B.1](../spikes/phase-1b1/README.md) resolves React SDK 3.52.1 / Node SDK 0.42.0 peer selection with root Kit 5.5.1 plus nested Kit 8, but upstream Reown/CDP/abitype Zod changes are still required for a clean audit. Do not integrate until those gates and combined SDK TypeScript/runtime/hydration/live-session tests pass. Use official Privy persistence, refresh, logout and server verification only; confirm isolated app/client/cookie configuration and any unsupported behavior with Privy.
+- Privy is mandatory. The Owner authorizes the [temporary development-only Zod exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md), pending manual governance merge before implementation. The prepared SDK graph still requires runtime/hydration and live-session validation; root Kit 8.6.0 does not satisfy Node SDK 0.42.0 optional Kit ^5.1.0 peer. Do not silently force peer compatibility. Use official Privy persistence, refresh, logout and server verification only; confirm isolated app/client/cookie configuration and approved Web2 methods with the Owner. No Dashboard access by agents.
 - Approved production/staging RPC providers, operational alerts, provider error contracts, rate limits and transaction-reconciliation mechanism.
 - Staleness thresholds for catalog and quotes, price-impact/slippage UI defaults and tests.
 - Exact eligible xStocks Mainnet assets and verified Jupiter route liquidity by mint/side/size/region.

@@ -1,5 +1,7 @@
 # Phase 1B.1 — official Privy SDK dependency remediation
 
+> Historical evidence: the subsequent [Owner-authorized development exception](../../security/PRIVY_DEVELOPMENT_EXCEPTION.md) supersedes the Zod-only NO-GO recommendation after manual governance merge. Original results below remain unchanged; they do not validate the prepared app graph or live authentication.
+
 Reviewed 2026-11-24 UTC for [Issue #15](https://github.com/franRappazzini/debro-app/issues/15),
 building on [Phase 1B](../phase-1b/README.md). Privy remains mandatory and exclusive.
 No SDK, session implementation, credential or configuration was added to the app.
