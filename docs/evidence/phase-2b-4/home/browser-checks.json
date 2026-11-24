@@ -1,0 +1,38 @@
+[
+  {
+    "name": "desktop",
+    "width": 1440,
+    "height": 900,
+    "overflow": false,
+    "active": "Home",
+    "disabled": 3,
+    "navBottom": 128,
+    "logos": true,
+    "modalWidth": 460,
+    "keyboardFocusAndEscape": "pass"
+  },
+  {
+    "name": "mobile",
+    "width": 390,
+    "height": 844,
+    "overflow": false,
+    "active": "Home",
+    "disabled": 3,
+    "navBottom": 844,
+    "logos": true,
+    "modalWidth": 366,
+    "keyboardFocusAndEscape": "pass"
+  },
+  {
+    "name": "small-mobile",
+    "width": 320,
+    "height": 740,
+    "overflow": false,
+    "active": "Home",
+    "disabled": 3,
+    "navBottom": 740,
+    "logos": true,
+    "modalWidth": 296,
+    "keyboardFocusAndEscape": "pass"
+  }
+]

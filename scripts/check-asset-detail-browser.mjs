@@ -15,7 +15,7 @@ async function until(expression) {
   assert.fail(`Timed out: ${expression}`);
 }
 function goto(id) { run("goto", ["--url", `http://localhost:3001/design-preview/assets/${id}`]); }
-const directory = "docs/evidence/phase-2b-3"; mkdirSync(directory, { recursive: true });
+const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR || "docs/evidence/phase-2b-3"; mkdirSync(directory, { recursive: true });
 function capture(name, full = false) { copyFileSync(run(full ? "full-screenshot" : "screenshot").path, `${directory}/${name}.png`); }
 goto("apple");
 run("viewport", ["--width", "1440", "--height", "1000"]);

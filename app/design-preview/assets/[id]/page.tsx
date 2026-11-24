@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -5,6 +6,12 @@ import { brokerAssets } from "../../broker-data.mts";
 import { instrumentDetails } from "../../chart-data.mts";
 import BackButton from "../../back-button";
 import ChartPanel from "../../chart-panel";
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const asset = brokerAssets.find(asset => asset.id === id);
+  const { t } = getI18n();
+  return { title: `${asset?.name ?? t("broker.asset.missing")} | ${t("brand.name")}` };
+}
 export function generateStaticParams() { return brokerAssets.map(asset => ({ id: asset.id })); }
 export default async function AssetDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;

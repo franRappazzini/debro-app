@@ -21,11 +21,12 @@ export function searchBrokerAssets(query: string) {
 export function valueHoldings(holdings: readonly Holding[], assets: readonly DemoAsset[] = brokerAssets) {
   const positions = holdings.map(holding => {
     const asset = assets.find(asset => asset.id === holding.assetId);
-    const value = asset?.priceUsd == null || !Number.isFinite(asset.priceUsd) || !Number.isFinite(holding.quantity) || holding.quantity < 0
+    const value = asset?.priceUsd == null || !Number.isFinite(asset.priceUsd) || asset.priceUsd < 0 || !Number.isFinite(holding.quantity) || holding.quantity < 0
       ? null : asset.priceUsd * holding.quantity;
-    return { ...holding, asset, value };
+    return { ...holding, asset, value: value !== null && Number.isFinite(value) ? value : null };
   }).sort((a, b) => (b.value ?? -1) - (a.value ?? -1));
-  return { positions, total: positions.some(position => position.value === null) ? null : positions.reduce((sum, position) => sum + position.value!, 0) };
+  const total = positions.some(position => position.value === null) ? null : positions.reduce((sum, position) => sum + position.value!, 0);
+  return { positions, total: total !== null && Number.isFinite(total) ? total : null };
 }
 export const brokerNavigation = [
   { id: "home", href: "/design-preview", label: "broker.nav.home" },

@@ -13,7 +13,7 @@ function run(command, args = []) {
 }
 function evaluate(expression) { return JSON.parse(run("eval", ["--expression", `JSON.stringify(${expression})`]).result); }
 function activate(selector) { run("eval", ["--expression", `document.querySelector(${JSON.stringify(selector)}).click()`]); }
-const directory = "docs/evidence/phase-2b-1";
+const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR || "docs/evidence/phase-2b-1";
 mkdirSync(directory, { recursive: true });
 const results = [];
 for (const [name, width, height] of [["desktop", 1440, 900], ["mobile", 390, 844], ["small-mobile", 320, 740]]) {

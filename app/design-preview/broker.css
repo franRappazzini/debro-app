@@ -71,7 +71,7 @@
 .broker-skeletonTitle { width: 100px; height: 30px; margin-bottom: 32px; }
 .broker-skeletonBalance { width: 220px; height: 96px; margin-bottom: 44px; }
 .broker-skeletonRow { height: 48px; margin-block: 8px; }
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .broker-headerTop { width: calc(100% - 32px); min-height: 68px; gap: 8px; }
   .broker-logo { width: 112px; height: 22px; }
   .broker-headerActions { gap: 0; }
@@ -126,7 +126,7 @@
 .broker-empty { text-align: center; padding: 28px; color: var(--secondary); }
 .broker-empty .broker-back { margin: 12px 0 0; }
 .broker-portfolioNote { margin-top: 24px; }
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .broker-tableToolbar { align-items: stretch; flex-direction: column; gap: 16px; }
   .broker-localSearch { width: 100%; }
   .broker-localSearch input { font-size: 16px; }
@@ -187,11 +187,27 @@
   .broker-chartHeading { flex-wrap: wrap; }
   .broker-chartScope { line-height: 1.6; }
 }
-@media (max-width: 640px) {
+@media (max-width: 900px) {
   .broker-detailCompany { gap: 12px; }
   .broker-detailCompany h1 { font-size: 22px; }
   .broker-detailQuote strong { font-size: 28px; }
   .broker-detailIdentity { gap: 24px; margin-bottom: 24px; }
   .broker-chartFrame { height: 520px; }
   .broker-chartNote { font-size: 11px; }
+}
+/* Final integration: leave focused content clear of sticky chrome and safe areas. */
+.broker-main { scroll-margin-top: 144px; }
+.broker-shell :where(input, button, a, summary) { scroll-margin-block: 144px 100px; }
+@media (max-width: 900px) {
+  .broker-headerTop { padding-top: env(safe-area-inset-top); width: calc(100% - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))); }
+  .broker-nav { padding-left: max(8px, env(safe-area-inset-left)); padding-right: max(8px, env(safe-area-inset-right)); }
+  .broker-main { width: calc(100% - max(16px, env(safe-area-inset-left)) - max(16px, env(safe-area-inset-right))); scroll-margin-top: calc(84px + env(safe-area-inset-top)); }
+  .broker-shell :where(input, button, a, summary) { scroll-margin-block: calc(84px + env(safe-area-inset-top)) calc(84px + env(safe-area-inset-bottom)); }
+  .broker-searchDialog {
+    max-width: calc(100% - 24px); margin-block: 0;
+    top: calc(var(--broker-modal-offset, 0px) + 16px + env(safe-area-inset-top)); bottom: auto;
+    height: calc(var(--broker-modal-height, 100dvh) - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    max-height: calc(var(--broker-modal-height, 100dvh) - 32px);
+  }
+  .broker-dialogHeading, .broker-searchField { flex-shrink: 0; }
 }

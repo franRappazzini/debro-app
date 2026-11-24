@@ -1,4 +1,8 @@
 export const en = {
+  "broker.search.inputPlaceholder": "Ticker or name",
+  "broker.asset.missing": "Asset unavailable",
+  "broker.asset.missingDescription": "This asset is not part of the demo catalog. Explore the available assets in Discover.",
+
   "broker.chart.title": "Price chart",
   "broker.chart.token": "xStock chart",
   "broker.chart.underlying": "Underlying chart — not the xStock token",

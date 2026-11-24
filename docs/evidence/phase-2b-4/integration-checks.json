@@ -1,0 +1,31 @@
+[
+  {
+    "script": "check-broker-browser.mjs",
+    "result": "pass"
+  },
+  {
+    "script": "check-financial-tables-browser.mjs",
+    "result": "pass"
+  },
+  {
+    "script": "check-asset-detail-browser.mjs",
+    "result": "pass"
+  },
+  {
+    "reducedHeight": "320×420",
+    "modalFitAndResultsScrolling": "pass"
+  },
+  {
+    "landscapePhone": "844×390",
+    "navigationAndModalFit": "pass"
+  },
+  {
+    "skipLinkClearOfStickyHeader": "pass"
+  },
+  {
+    "unavailableAssetAndLongMetadata": "pass"
+  },
+  {
+    "originalPublicRoot": "pass"
+  }
+]
