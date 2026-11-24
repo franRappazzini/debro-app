@@ -18,6 +18,12 @@ Authentication implementation starts afterward on a fresh branch from updated
   including Reown/WalletConnect propagation and the previously identified
   CDP/abitype branch. Exact causes, installed paths and versions are recorded in
   [the policy](privy-zod-exception.json). This is not a package-name blanket waiver.
+- Kit 5 root peer resolution rehoists Reown's unchanged vulnerable Zod 3.22.4
+  from `node_modules/@reown/appkit-wallet/node_modules/zod` to
+  `node_modules/zod`. The narrow policy tracks this exact path change; it does
+  not approve any new advisory, Zod version, package, or extra vulnerability.
+  This security-policy change requires Human Owner review/manual merge, and the
+  regenerated lockfile and live npm audit must be validated together.
 - Proposed expiry: **2026-12-24 00:00 UTC** (30 days). The checker fails these
   findings at expiry. The Owner reviews this bounded lifetime with this PR;
   renewal or broader findings require a separate explicit decision and manual PR.
