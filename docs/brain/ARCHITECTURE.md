@@ -37,7 +37,7 @@ deprecated `@privy-io/server-auth`. Unsupported requirements must be reported.
 - Keep small provider-independent identity/session and wallet interfaces owned by DeBro.
   Concrete Privy adapters translate SDK calls, types and errors at the boundary; domain
   logic must not depend on Privy types. Implement these only when the integration needs
-  them; no generic provider router. Authentication does not authorize wallet signing.
+  them; no generic provider router. Authentication does not authorize transaction signing or unrelated message signing.
 - With Cache Components enabled, read sessions at request time behind Suspense with a
   neutral public fallback. Do not share-cache credentials, authorization decisions or
   private content, or place tokens in cache keys/tags. Reauthorize sensitive operations;
@@ -51,11 +51,11 @@ peer-selection and security evidence. The Owner manually merged the temporary
 [development-only Zod exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) in
 [PR #30](https://github.com/franRappazzini/debro-app/pull/30). The next authentication
 slice uses official SDK adapters, request-time server checks on every brokerage
-page/RSC and API, and neutral client recovery through Privy cookies. Email and
-Google are Owner-approved. See [authentication evidence](../evidence/privy-auth/README.md)
+page/RSC and API, and neutral client recovery through Privy cookies. Email,
+Google and Solana-only wallet login are Owner-approved. See [authentication evidence](../evidence/privy-auth/README.md)
 for actual test coverage and live-validation limits.
 
 The prepared branch uses root Kit 8.6.0, which does not satisfy Node SDK 0.42.0's
 optional Kit 5 peer. Authentication verification/build tests do not validate Kit
-wallet/signer interoperability. No signing, transaction, balance or Mainnet work
-is enabled, and no dependency peer overrides have been added.
+wallet/signer interoperability. Only wallet-ownership sign-in messages are authorized; no transaction signing,
+balance or Mainnet work is enabled, and no dependency peer overrides have been added.

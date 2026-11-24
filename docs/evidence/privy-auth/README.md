@@ -6,10 +6,19 @@ preparation is preserved; no Phase 2B implementation is repeated.
 
 ## Behavior and boundaries
 
-- Official React provider permits email and Google, Solana-only wallet UI, automatic
+- Official React provider permits email, Google and external Solana wallet login,
+  Solana-only wallet UI, automatic
   Solana embedded-wallet creation for users without wallets and no Ethereum wallet
-  creation. External Solana chain is explicitly Devnet. No signing, balances,
-  RPC, Jupiter, trading, funding or Mainnet execution code is added.
+  creation. External Solana chain is explicitly Devnet. No transaction signing, balances,
+  RPC, Jupiter, trading, funding or Mainnet execution code is added. The official
+  `toSolanaWalletConnectors({shouldAutoConnect: false})` registers Solana Wallet
+  Standard discovery without automatic connection prompts. The wallet list
+  includes Privy's named Solana options, all detected Solana wallets, the
+  WalletConnect registry filtered by `solana-only` for additional supported wallets. This supports additional wallets rather than a closed brand allowlist.
+  No Ethereum-detection or standalone Ethereum QR entry is offered. Multichain wallet
+  brands are used through their Solana connector only. Privy owns the ownership
+  challenge/sign-in-message verification and issues the same app session; a bare
+  wallet connection never grants broker access.
 - `/` and `/login` are public login/recovery entries. Privy owns login, persistence,
   token refresh, OAuth callbacks and logout. Unresolved sessions show a neutral
   state. A valid server-verified cookie redirects to the broker without rendering
@@ -30,7 +39,7 @@ preparation is preserved; no Phase 2B implementation is repeated.
   periodic session checks trigger recovery. BFCache documents are hidden on pagehide
   and reloaded on restoration. The existing broker UI and demo holdings remain intact.
 - No DeBro token issuance, custom JWT verifier, refresh service, separate session,
-  token cookie writer, provider router, signing adapter or user database is introduced.
+  token cookie writer, provider router, transaction-signing adapter or user database is introduced.
   Built-in crypto signs synthetic test input only; all verification uses the SDK.
 
 ## Configuration and live testing
@@ -120,3 +129,36 @@ existing ESLint plugin peer warnings. Auth-path runtime tests do not certify wal
 SDK interoperability. No forced installs, peer overrides or package changes are
 made. The approved Zod advisory remains present and is temporarily accepted only
 in development. No clean-audit, production-readiness or financial-execution claim.
+
+## Solana wallet login follow-up
+
+The Owner expanded the same unmerged PR to allow Solana wallet login alongside
+email and Google, with only Solana wallets offered. The only permitted signature
+is an explicit wallet-ownership sign-in message approved by the Owner. No private
+key/seed export, transaction signing, on-chain submission or Mainnet activity is
+part of this change. The existing server-side SDK verification remains the gate.
+
+Updated local lint/typecheck, 44 unit tests, the production build and 54 offline
+HTTP checks pass; dependency versions and the exact audit policy are unchanged.
+The Owner requested configuration for all Privy-supported Solana wallets rather
+than choosing a wallet for a live approval. Browser coverage follows Privy and
+wallet capabilities: detected Wallet Standard extensions, mobile/in-app options,
+and WalletConnect fallback. No claim is made that every wallet works in every
+browser. No new environment variables or dependencies are required.
+
+Desktop (1280×900) and mobile-size (390×844) browser inspection passed: email and
+Google remain available, “Continue with a wallet” opens the searchable Solana
+picker with named options and the additional registry wallets, no Ethereum/EVM
+chain choice is offered, and there is no horizontal overflow. The unauthenticated
+session API remains 401 while the picker is open. See [desktop picker](solana-wallet-desktop.png)
+and [mobile picker](solana-wallet-mobile.png).
+
+An ad hoc late-registration Wallet Standard fixture was not surfaced in this
+hosted browser; it is not counted as successful extension-discovery evidence.
+The fixture was removed by a full reload. No real external-wallet sign-in approval
+or cross-browser/device matrix was performed. The Owner requested configuration
+only; these remain validation limits, not claims of a completed live wallet test.
+Final CI for this follow-up is recorded on PR #32.
+
+Official setup references: [Solana external connectors](https://docs.privy.io/wallets/connectors/setup/configuring-external-connector-chains)
+and [wallet-list configuration](https://docs.privy.io/wallets/connectors/setup/configuring-external-connector-wallets).
