@@ -1,0 +1,19 @@
+[
+  {
+    "tokenChart": "pass",
+    "explicitUnderlyingSwitch": "pass",
+    "realScriptFailureAndRetry": "pass"
+  },
+  {
+    "width": 390,
+    "noOverflow": "pass",
+    "mobileOrder": "identity/chart/operations",
+    "allChartToolsConfigured": "pass"
+  },
+  {
+    "width": 320,
+    "noOverflow": "pass",
+    "mobileOrder": "identity/chart/operations",
+    "allChartToolsConfigured": "pass"
+  }
+]

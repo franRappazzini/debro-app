@@ -139,3 +139,59 @@
   .broker-tableFooter { align-items: flex-start; flex-direction: column; gap: 8px; }
   .broker-pagination { width: 100%; justify-content: space-between; gap: 8px; }
 }
+.broker-detail > .broker-back { margin-bottom: 28px; }
+.broker-detailIdentity { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
+.broker-detailCompany { display: flex; align-items: center; gap: 16px; }
+.broker-detailCompany img { flex-shrink: 0; border-radius: var(--radius); }
+.broker-detailCompany p { font-size: 13px; color: var(--secondary); margin: 0 0 4px; }
+.broker-detailCompany h1 { font-size: 26px; margin: 0; }
+.broker-detailQuote { text-align: right; }
+.broker-detailQuote p { margin: 0 0 4px; font-size: 12px; color: var(--secondary); }
+.broker-detailQuote strong { display: block; font-size: 28px; line-height: 1.3; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--navy); }
+.broker-detailQuote > span { display: block; margin-top: 4px; }
+.broker-detailGrid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: 32px; align-items: start; }
+.broker-chartPanel { min-width: 0; }
+.broker-chartHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.broker-chartHeading h2, .broker-operations h2 { margin: 0; font-size: 16px; font-weight: 600; color: var(--navy); }
+.broker-chartHeading button { min-height: 44px; background: none; color: var(--navy); border: 0; padding: 0 4px; font-size: 12px; text-decoration: underline; }
+.broker-chartScope { min-height: 20px; margin: 8px 0 12px; font-size: 12px; color: var(--secondary); }
+.broker-chartScope strong { font-weight: 500; }
+.broker-chartFrame { height: 600px; position: relative; }
+.broker-widgetHost { height: 100%; width: 100%; }
+.broker-chartState { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 16px; background: #fafbfc; color: var(--secondary); font-size: 13px; text-align: center; padding: 24px; }
+.broker-chartState .broker-back { margin-bottom: 0; }
+.broker-chartSkeleton { width: min(100%, 320px); height: 120px; }
+.broker-chartLink { display: inline-flex; align-items: center; min-height: 44px; gap: 8px; font-size: 12px; }
+.broker-chartNote { margin: 0; }
+.broker-operations { padding-top: 0; min-width: 0; }
+.broker-operations .broker-tradeActions { max-width: none; }
+.broker-executionNote { margin: 12px 0 32px; }
+.broker-instrumentData { margin: 12px 0 0; font-size: 12px; }
+.broker-instrumentData > div { display: flex; justify-content: space-between; gap: 20px; padding-block: 12px; border-bottom: 1px solid #e9ecf1; }
+.broker-instrumentData dt { color: var(--secondary); }
+.broker-instrumentData dd { margin: 0; text-align: right; max-width: 58%; overflow-wrap: anywhere; }
+.broker-technical { margin-top: 24px; }
+.broker-technical summary { cursor: pointer; min-height: 44px; padding-block: 10px; font-size: 14px; color: var(--navy); }
+.broker-technical summary:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.broker-instrumentData .broker-mint { display: block; }
+.broker-mint dd { max-width: none; text-align: left; margin-top: 8px; font-family: ui-monospace, monospace; line-height: 1.6; }
+.broker-technical > p { margin-top: 12px; }
+.broker-metadataSource { margin-top: 24px; font-size: 12px; }
+.broker-metadataSource a { display: inline-flex; min-height: 44px; align-items: center; gap: 8px; }
+.broker-metadataSource p { margin: 0; }
+@media (max-width: 900px) {
+  .broker-detailGrid { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+  .broker-detailIdentity { flex-direction: column; }
+  .broker-detailQuote { text-align: left; }
+  .broker-chartFrame { height: 560px; }
+  .broker-chartHeading { flex-wrap: wrap; }
+  .broker-chartScope { line-height: 1.6; }
+}
+@media (max-width: 640px) {
+  .broker-detailCompany { gap: 12px; }
+  .broker-detailCompany h1 { font-size: 22px; }
+  .broker-detailQuote strong { font-size: 28px; }
+  .broker-detailIdentity { gap: 24px; margin-bottom: 24px; }
+  .broker-chartFrame { height: 520px; }
+  .broker-chartNote { font-size: 11px; }
+}
