@@ -73,8 +73,8 @@ The broker remains noindex/nofollow.
 Discover, global search and Asset Detail read official xStocks v2 metadata through
 a typed server adapter. `XSTOCKS_ENVIRONMENT` defaults to `stage` (Owner-selected,
 **Solana Devnet**); `development` is an explicit alternative. Other values fail
-closed. No API key is required. Stage's observed overlapping pages are rejected,
-so its catalog currently may show unavailable until provider pagination is resolved.
+closed. No API key is required. Overlapping Stage rows are deduplicated by stable issuer ID; conflicting token
+identities are omitted without mixing fields.
 There is no automatic network or environment fallback.
 
 Exact API mints are checked through read-only Devnet RPC for initialized mint data,

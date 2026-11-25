@@ -1,5 +1,8 @@
 # Official xStocks catalog integration
 
+The initial policies below are historical. [Stage repair evidence](stage-repair.md)
+records the Owner-directed deduplication, USD quote contract and runtime fixes.
+
 ## Source and read-only inspection (2026-11-24)
 
 The repository's local MCP configuration points to `https://docs.xstocks.fi/mcp`.
