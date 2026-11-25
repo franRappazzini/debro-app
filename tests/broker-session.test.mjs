@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import test from "node:test";
 import ts from "typescript";
+import { QueryClient, QueryClientProvider, QueryCache } from "@tanstack/react-query";
+import { catalogOptions, clearPrivateQueries, SessionRejected } from "../lib/data/queries.mts";
 import { jsx, jsxs } from "react/jsx-runtime";
 
 // Execute the real component/effects with controlled SDK, network, clock and
@@ -20,7 +22,7 @@ function harness() {
     createContext: () => "AccountContext", useContext: () => null,
     useState(initial) {
       const index = cursor++;
-      if (!(index in hooks)) hooks[index] = { value: initial };
+      if (!(index in hooks)) hooks[index] = { value: typeof initial === "function" ? initial() : initial };
       return [hooks[index].value, value => { hooks[index].value = typeof value === "function" ? value(hooks[index].value) : value; }];
     },
     useRef(initial) {
@@ -53,6 +55,8 @@ function harness() {
     exports: compiled.exports, module: compiled, window, document, Date: { now: () => now },
     fetch: () => { requests++; return new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; }); },
     require: name => {
+      if (name === "@tanstack/react-query") return { QueryClient, QueryClientProvider, QueryCache };
+      if (name.includes("data/queries")) return { catalogOptions: { ...catalogOptions, gcTime: Infinity, queryFn: async () => ({}) }, clearPrivateQueries, SessionRejected };
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs };
       if (name === "@privy-io/react-auth") return { usePrivy: () => sdk };
@@ -71,7 +75,7 @@ function harness() {
   };
   return {
     sdk, render, document, redirects, reloads, timers,
-    private: () => render().props.children === "private-content",
+    private: () => render().props.children?.props?.children === "private-content",
     event: (name, event = {}) => { for (const callback of listeners.get(name) ?? []) callback(event); },
     navigate: value => { path = value; return render(); },
     clock: value => { now = value; },

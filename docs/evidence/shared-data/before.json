@@ -1,0 +1,65 @@
+[
+  {
+    "route": "/design-preview/portfolio",
+    "ms": 1283,
+    "skeletonFrames": 76,
+    "requests": [
+      "/design-preview/portfolio"
+    ]
+  },
+  {
+    "route": "/design-preview/discover",
+    "ms": 4543,
+    "skeletonFrames": 80,
+    "requests": [
+      "/design-preview/discover",
+      "/api/auth/session"
+    ]
+  },
+  {
+    "route": "/design-preview",
+    "ms": 370,
+    "skeletonFrames": 22,
+    "requests": [
+      "/api/assets/prices"
+    ]
+  },
+  {
+    "route": "/design-preview/assets/aaplx",
+    "ms": 706,
+    "skeletonFrames": 39,
+    "requests": [
+      "/design-preview/assets/aaplx"
+    ]
+  },
+  {
+    "route": "/design-preview/discover",
+    "ms": 550,
+    "skeletonFrames": 32,
+    "requests": [
+      "/design-preview/discover"
+    ]
+  },
+  {
+    "route": "/design-preview/portfolio",
+    "ms": 247,
+    "skeletonFrames": 14,
+    "requests": []
+  },
+  {
+    "route": "/design-preview",
+    "ms": 241,
+    "skeletonFrames": 0,
+    "requests": [
+      "/design-preview"
+    ]
+  },
+  {
+    "route": "/design-preview/assets/aaplx",
+    "ms": 658,
+    "skeletonFrames": 2,
+    "requests": [
+      "/design-preview/assets/aaplx"
+    ]
+  }
+]

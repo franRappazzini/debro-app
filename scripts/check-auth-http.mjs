@@ -80,6 +80,23 @@ try {
     const response = await request("/api/assets/prices?asset=aaplx", value);
     assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
   }
+  for (const value of bad) {
+    const response = await request("/api/assets/catalog", value);
+    assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
+  }
+  assert.equal((await request("/api/assets/catalog", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
+  const catalogResponse = await request("/api/assets/catalog", a);
+  assert.equal(catalogResponse.status, 200);
+  assert.match(catalogResponse.headers.get("cache-control"), /no-store/u);
+  const catalogData = await catalogResponse.json();
+  assert.equal(catalogData.cluster, "devnet");
+  if (process.env.DEBRO_OFFLINE_CATALOG_MODE !== "error") {
+    assert.ok(catalogData.assets.some(asset => asset.ticker === "TEST27p"));
+    const apple = catalogData.assets.find(asset => asset.ticker === "AAPLx");
+    assert.equal(apple.verification, "verified");
+    assert.equal(apple.mint, "XDmChzKHMWhtW6vSf4NEAFV7wiVptdMJu3BEBQZV5wc");
+  } else assert.equal(catalogData.status, "error");
+  passed++;
   const quotes = await request("/api/assets/prices?asset=aaplx&asset=spyx", a);
   if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error") {
     assert.equal(quotes.status, 503);
@@ -111,20 +128,9 @@ try {
         const body = await response.text();
         assert.ok(body.includes(expected), `${path}: verified identity missing`);
         assert.ok(!body.includes(other), `${path}: another identity leaked`);
-        if (path === "/design-preview/discover") {
-          const failedCatalog = process.env.DEBRO_OFFLINE_CATALOG_MODE === "error";
-          const expectedCatalog = failedCatalog
-            ? headers.RSC ? '"status":"error"' : "xStocks asset data is unavailable"
-            : "TEST27p";
-          assert.ok(body.includes(expectedCatalog), `Discover must render catalog data or failure props (RSC=${Boolean(headers.RSC)})`);
-          if (failedCatalog) assert.ok(!body.includes("TEST27p"), "Failed catalog must not show success fixtures");
-          assert.ok(!body.includes("/demo-assets/"), "Discover must not fall back to static fixture identities");
-        }
-        if (path === "/design-preview/assets/apple" && process.env.DEBRO_OFFLINE_CATALOG_MODE !== "error") {
-          assert.ok(body.includes("Verified on Devnet"), "Detail must show verified RPC mint data");
-          assert.ok(body.includes("XDmChzKHMWhtW6vSf4NEAFV7wiVptdMJu3BEBQZV5wc"), "Detail must use the exact API mint");
-          assert.ok(!body.includes("XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp"), "Detail must not substitute a static Mainnet mint");
-        }
+        // Catalog metadata now comes exclusively from the separately authorized
+        // API above. HTML/RSC still require their own request-time verification.
+        assert.ok(!body.includes("/demo-assets/"), "No static fixture metadata fallback");
         assert.ok(!body.includes("NEXT_REDIRECT"), `${path}: valid request redirected`);
         assert.match(response.headers.get("cache-control"), /no-store/u);
         passed++;

@@ -1,3 +1,9 @@
-import { getCatalog } from "@/lib/xstocks/server";
+"use client";
 import DiscoverExplorer from "./discover-explorer";
-export default async function CatalogDiscover() { return <DiscoverExplorer catalog={await getCatalog()} />; }
+import { useCatalog, unavailableCatalog } from "./catalog-query";
+import { ContentSkeleton } from "./page-skeleton";
+export default function CatalogDiscover() {
+  const { data, isPending } = useCatalog();
+  if (!data && isPending) return <ContentSkeleton kind="discover" heading={false} />;
+  return <DiscoverExplorer catalog={data ?? unavailableCatalog} />;
+}
