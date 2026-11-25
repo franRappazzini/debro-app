@@ -50,6 +50,12 @@
 .broker-value { font-size: 14px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .broker-explore { display: inline-flex; align-items: center; gap: 24px; min-height: 44px; margin-top: 24px; font-size: 13px; }
 .broker-explore:hover, .broker-sectionHeading a:hover { text-decoration: underline; }
+.broker-homeEmpty { padding: 24px 20px; margin-top: 20px; border: 1px solid var(--border); border-radius: var(--radius); }
+.broker-homeEmpty h3 { margin: 0 0 8px; font-size: 16px; font-weight: 600; }
+.broker-homeEmpty p { margin: 0; }
+.broker-positionAmounts { display: grid; gap: 4px; min-width: 0; max-width: 50%; text-align: right; overflow-wrap: anywhere; }
+.broker-positionAmounts .broker-value { white-space: normal; }
+.broker-home .broker-balance > strong { overflow-wrap: anywhere; }
 .broker-searchDialog { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100% - 32px)); max-height: min(600px, calc(100dvh - 64px)); padding: 0; border: 1px solid var(--border); border-radius: var(--radius); background: #fff; color: var(--text); overflow: hidden; }
 .broker-searchDialog::backdrop { background: #141b3d55; }
 .broker-searchDialog[open] { display: flex; flex-direction: column; }

@@ -167,10 +167,12 @@ test("expiry timer and foreground after a throttled timer block content; BFCache
 test("a private API rejection cancels and clears the session and a pending successful recheck cannot revive it", async () => {
   const h = harness(); h.render(); await h.flush();
   const client = h.queryClient();
-  client.setQueryData(["private", "positions"], { sensitive: "synthetic" });
+  client.setQueryData(portfolioOptions.queryKey, { positions: [{ asset: { ticker: "FIX" }, rawAmount: "100000000" }], walletCount: 1 });
+  assert.equal(client.getQueryData(portfolioOptions.queryKey).positions.length, 1);
   await client.fetchQuery({ queryKey: ["private", "rejected"], queryFn: async () => { throw new SessionRejected("expired"); }, retry: false }).catch(() => {});
   assert.equal(h.private(), false);
   assert.equal(client.getQueryCache().getAll().length, 0);
+  assert.equal(client.getQueryData(portfolioOptions.queryKey), undefined, "Home and Portfolio must both lose their shared financial data");
   await h.settle();
   assert.equal(h.private(), false, "verification that started before rejection must not restore content");
 });
