@@ -207,3 +207,100 @@ Summary from the pinned SDK against `https://api.devnet.solana.com` (genesis
 - Next steps: owner-configured isolated Devnet Privy app for live embedded-wallet
   signing evidence; then a separate faucet PR; then (only if separately
   authorized) any sending/confirmation work.
+
+## H3D — demo-token faucet (implemented, distribution disabled)
+
+Issue #60 / draft PR target `dev3`. The user-facing section and a server-side
+claim pipeline exist, but **no faucet key, transaction, signature or transfer is
+sent by this milestone**. Activation requires Owner provisioning and a durable
+claim store that is not yet available.
+
+### Verified Devnet assets (read-only inspection)
+
+| Mint | Program | Decimals | Supply (atoms / tokens) | Mint authority |
+| --- | --- | --- | --- | --- |
+| dSTOCK `6mgRpCZ…8tw5Tb` | SPL Token `TokenkegQ…VQ5DA` | 6 | `2000000000` / 2,000 | `4uQeVq2H…DDcDcDz` |
+| dUSDC `GiuSvgA…pbkWe2` | SPL Token `TokenkegQ…VQ5DA` | 6 | `2000000000` / 2,000 | `4uQeVq2H…DDcDcDz` |
+
+Both mint accounts are 82-byte initialized SPL mints with no freeze authority.
+Genesis hash during inspection: `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`.
+The previously observed sample wallet holds `999960000` dSTOCK and `1000008500`
+dUSDC atoms. A public `getTokenLargestAccounts` query was rate-limited (HTTP 429),
+so the exact remaining holder inventory was not enumerated; distributor inventory
+must be read from its own ATAs after provisioning. No wallet in this repository
+or its documentation is designated as a faucet distributor. No replacement mint
+or program redeployment was created.
+
+### Proposed amounts and budget
+
+- Fixed per claim: **2 dSTOCK** (`2000000` atoms) and **20 dUSDC** (`20000000`
+  atoms); users cannot choose amounts.
+- Cooldown 24 hours, at most 1 claim per wallet and 3 per user per day, at most
+  **25 claims globally** (50 dSTOCK and 500 dUSDC — within the verified supply).
+- Distributor SOL floor: `0.01` SOL, covering two recipient ATA creations and
+  two transfers with headroom. The distributor, not the recipient, pays ATA rent.
+- Configuration is validated only on the server; the public status endpoint
+  returns amounts, cooldown and an unavailable reason, never endpoints/secrets.
+
+### Architecture and gates
+
+- `lib/debro-direct/faucet/` holds pure policy, access rules, amount, mint,
+  reconciliation and status helpers plus server-only config, Privy access and
+  read-only inventory modules. The SDK's isolated Kit 8 client is reused for
+  reads; no root Kit change or dependency was added.
+- Recipient ownership is verified from the official Node SDK access-token result
+  plus the Privy user's associated Solana wallets — an arbitrary browser address
+  is never trusted. Per-wallet/user limits, cooldown, global budget, idempotency
+  key and replay checks are evaluated against a durable-store snapshot interface.
+- Devnet genesis, exact mint/program/decimals, distributor inventory, SOL floor
+  and recipient ATA status are read before any decision. Confirmation and exact
+  per-token balance deltas are used for reconciliation; submission is never
+  reported as delivery.
+- Every claim path terminates at `distribution-not-activated`: there is no key
+  import, instruction builder, signer, sender, simulator or airdrop call anywhere
+  in the faucet code. Even setting all environment flags still returns
+  `claim-store-unavailable`.
+
+### Required environment variables (names only)
+
+`DEBRO_DIRECT_FAUCET_ENABLED`, `DEBRO_DIRECT_FAUCET_OWNER_APPROVED`,
+`DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS`, `DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY`,
+`DEBRO_DIRECT_FAUCET_COOLDOWN_MS`.
+
+The private key variable name is documented for the Owner but is **never read**
+by this code. See `.env.example` for disabled placeholders.
+
+### Blocker requiring Owner decision
+
+This repository has no database client, migrations or persistent claim store, and
+the operating contract forbids adding infrastructure or destructive migrations
+without Owner authorization. An in-process map would not be durable across
+serverless instances and is explicitly rejected. Therefore real distribution is
+blocked even after configuration and approval; only non-distributing portions
+are implemented. This is reported rather than worked around.
+
+### Manual activation steps for the Human Owner
+
+1. Create a **new**, isolated Devnet distributor wallet, distinct from the mint
+   authority `4uQeVq2H…DDcDcDz`, the program upgrade authority and all market
+   accounts. Never import the authority key into the app.
+2. Using a separately controlled, human-authorized process, transfer existing
+   dSTOCK/dUSDC into that wallet's ATAs and fund it with at least `0.01` Devnet
+   SOL. Verify the resulting balances and genesis hash.
+3. Approve and provision a durable claim store (unique idempotency key, atomic
+   insert, claim states and signatures) and its migration; authorize the
+   infra/dependency change explicitly.
+4. Set the five variables above in the isolated `dev3` Vercel environment only,
+   including the exact owner-approval value, then redeploy.
+5. Review the signed-transaction/key-handling implementation in a separate,
+   explicitly authorized change. Until then this PR's activation gate remains in
+   place and no token can move.
+
+### H3C interface corrections
+
+- Completed signing responses now show completed-signing text with the explicit
+  "NOT cryptographically verified" disclaimer instead of "Awaiting your wallet
+  signature".
+- The prepared-details label is "Maker State PDA"; the market card keeps
+  "Market PDA".
+- The duplicate future-faucet note was removed from the balances panel.

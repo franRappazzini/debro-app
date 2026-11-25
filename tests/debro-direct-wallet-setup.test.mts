@@ -29,6 +29,6 @@ test("setup messages are human-readable and do not expose raw onboarding JSON", 
   for (const message of messages) {
     assert.doesNotMatch(message, /\{|missingTokenAccounts|setupInstructionCount|"complete"/u);
   }
-  assert.match(t("direct.setup.new"), /future faucet/u);
   assert.match(t("direct.setup.new"), /expected/u);
+  assert.doesNotMatch(t("direct.setup.new"), /faucet/u);
 });

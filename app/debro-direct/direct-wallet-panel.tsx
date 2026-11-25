@@ -127,7 +127,6 @@ function BalancesPanel({ address }: { address: string | null }) {
               );
               return key ? <p className="direct-note">{t(key)}</p> : null;
             })()}
-            <p className="direct-note">{t("direct.ata.future")}</p>
           </>}
     <div className="direct-actions">
       <button type="button" className="direct-button direct-buttonSecondary"
@@ -224,8 +223,9 @@ export function PreparePanel({ address, sign }: { address: string | null; sign: 
         : !prepared
           ? <p className="direct-status">{t("direct.prepare.idle")}</p>
           : <p className="direct-status" data-level="success">
-            {t("direct.prepare.ready")}<br />
-            {t("direct.field.market")}: {shortenAddress(prepared.details.makerStateAddress ?? "", 6, 6)}<br />
+            {outcome?.status === "structurally-valid-unverified"
+              ? t("direct.prepare.signed") : t("direct.prepare.ready")}<br />
+            {t("direct.field.makerState")}: {shortenAddress(prepared.details.makerStateAddress ?? "", 6, 6)}<br />
             {prepared.byteLength} · {shortenAddress(prepared.recentBlockhash, 6, 6)}
           </p>}
     {outcome

@@ -1,0 +1,121 @@
+/**
+ * Pure claim policy. A real deployment must persist records in a durable store
+ * with an atomic unique idempotency key; an in-process map is only ever used by
+ * tests and is not an acceptable serverless implementation.
+ */
+
+export interface ClaimRequest {
+  readonly wallet: string;
+  readonly userId: string;
+  readonly idempotencyKey: string;
+  readonly now: number;
+}
+
+export interface ClaimRecord {
+  readonly idempotencyKey: string;
+  readonly wallet: string;
+  readonly userId: string;
+  readonly createdAt: number;
+  readonly status: "pending" | "confirmed" | "failed";
+  readonly signature: string | null;
+}
+
+export interface ClaimPolicy {
+  readonly cooldownMs: number;
+  readonly maxPerWalletPerDay: number;
+  readonly maxPerUserPerDay: number;
+  readonly globalMaxClaims: number;
+}
+
+/**
+ * 25 claims = 50 dSTOCK and 500 dUSDC, within the verified 2,000-token supply
+ * and the observed holder balances. Owner approval may lower, never bypass,
+ * these caps.
+ */
+export const DEFAULT_CLAIM_POLICY: ClaimPolicy = {
+  cooldownMs: 24 * 60 * 60 * 1000,
+  maxPerWalletPerDay: 1,
+  maxPerUserPerDay: 3,
+  globalMaxClaims: 25,
+};
+
+export type ClaimDenyReason =
+  | "invalid-request"
+  | "idempotency-key-conflict"
+  | "cooldown"
+  | "wallet-limit"
+  | "user-limit"
+  | "global-budget"
+  | "store-unavailable";
+
+export type ClaimDecision =
+  | { readonly kind: "allow" }
+  | { readonly kind: "replay"; readonly record: ClaimRecord }
+  | { readonly kind: "deny"; readonly reason: ClaimDenyReason };
+
+const day = 24 * 60 * 60 * 1000;
+const keyPattern = /^[A-Za-z0-9_-]{16,64}$/u;
+
+/**
+ * Decide against a consistent snapshot. Callers must obtain the snapshot and
+ * insert the pending record atomically (unique key) before any payout; two
+ * concurrent requests with one key must produce exactly one pending record.
+ */
+export function evaluateClaim(
+  request: ClaimRequest,
+  records: readonly ClaimRecord[],
+  policy: ClaimPolicy,
+): ClaimDecision {
+  if (
+    typeof request.wallet !== "string" || request.wallet.length === 0 ||
+    typeof request.userId !== "string" || request.userId.length === 0 ||
+    !keyPattern.test(request.idempotencyKey) ||
+    !Number.isFinite(request.now)
+  ) return { kind: "deny", reason: "invalid-request" };
+
+  const replay = records.find((record) => record.idempotencyKey === request.idempotencyKey);
+  if (replay) {
+    return replay.wallet === request.wallet && replay.userId === request.userId
+      ? { kind: "replay", record: replay }
+      : { kind: "deny", reason: "idempotency-key-conflict" };
+  }
+
+  const recent = records.filter((record) =>
+    record.status !== "failed" && request.now - record.createdAt >= 0 && request.now - record.createdAt < day);
+  const walletRecent = recent.filter((record) => record.wallet === request.wallet);
+  if (walletRecent.some((record) => request.now - record.createdAt < policy.cooldownMs)) {
+    return { kind: "deny", reason: "cooldown" };
+  }
+  if (walletRecent.length >= policy.maxPerWalletPerDay) return { kind: "deny", reason: "wallet-limit" };
+  if (recent.filter((record) => record.userId === request.userId).length >= policy.maxPerUserPerDay) {
+    return { kind: "deny", reason: "user-limit" };
+  }
+  if (records.filter((record) => record.status !== "failed").length >= policy.globalMaxClaims) {
+    return { kind: "deny", reason: "global-budget" };
+  }
+  return { kind: "allow" };
+}
+
+/** An atomic store must refuse a duplicate key rather than overwrite a claim. */
+export interface ClaimStore {
+  list(): Promise<readonly ClaimRecord[]>;
+  insertIfAbsent(record: ClaimRecord): Promise<ClaimRecord | null>;
+  update(record: ClaimRecord): Promise<void>;
+}
+
+/** Test-only store: proves replay semantics without implying serverless durability. */
+export function createTestClaimStore(): ClaimStore {
+  const records = new Map<string, ClaimRecord>();
+  return {
+    async list() { return [...records.values()]; },
+    async insertIfAbsent(record) {
+      if (records.has(record.idempotencyKey)) return null;
+      records.set(record.idempotencyKey, record);
+      return record;
+    },
+    async update(record) {
+      if (!records.has(record.idempotencyKey)) throw new Error("unknown claim");
+      records.set(record.idempotencyKey, record);
+    },
+  };
+}
