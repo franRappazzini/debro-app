@@ -12,7 +12,7 @@ Host Node `v24.22.3` / npm `11.19.1` (repository declares Node 26; CI uses Node 
 | `npm ci` (after deleting `node_modules`) | Pass. 922 packages added; existing ESLint peer warnings and unapproved Reown postinstall warning retained; no scripts approved. |
 | `npm run lint` | Pass, no errors |
 | `npm run typecheck` | Pass (`next typegen && tsc --noEmit`) |
-| `npm test` | Pass, 130 tests (SDK/wallet/wire tests plus final-review regression tests for unverified-signature classification and wallet state isolation) |
+| `npm test` | Pass, 133 tests (SDK/wallet/wire tests, unverified-signature classification, wallet state isolation and React Strict Mode panel lifecycle) |
 | `npm run build` | Pass. `/debro-direct` is Partial Prerender; both new API routes are dynamic. Existing `/`, `/login`, `/design-preview` routes still build. |
 | SDK source build at pinned commit | `npm ci`, typecheck, 95 tests passed (2 Devnet opt-in skipped), build and IDL verification passed |
 | `npm run verify:idl` (SDK) | Pass; IDL SHA-256 `07a9049734e077c8dce1b07663fbf138dc34e147a0459823972607f78aaed843` |

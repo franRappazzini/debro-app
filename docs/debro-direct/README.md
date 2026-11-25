@@ -114,6 +114,12 @@ state from a previously selected wallet (including after switching back) cannot
 be displayed under a different wallet. The exact-signer check in the Privy adapter
 is unchanged.
 
+`PreparePanel`'s mounted ref is set to `true` on every effect setup and `false`
+on every cleanup, so React Strict Mode's extra setup/cleanup/setup cycle still
+leaves it mounted. A component-level test simulates that cycle with mocked wallet
+signing and RPC, verifies the unverified result is shown, and confirms that a
+response resolving after unmount changes nothing and never requests a signature.
+
 ## Devnet read results
 
 See [`../evidence/debro-direct/README.md`](../evidence/debro-direct/README.md) and

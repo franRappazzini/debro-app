@@ -128,14 +128,19 @@ function BalancesPanel({ address }: { address: string | null }) {
   </section>;
 }
 
-function PreparePanel({ address, sign }: { address: string | null; sign: DirectWalletState["sign"] }) {
+export function PreparePanel({ address, sign }: { address: string | null; sign: DirectWalletState["sign"] }) {
   const { t } = getI18n();
   const [preparedEntry, setPreparedEntry] = useState<WalletScoped<DirectPreparedDTO> | null>(null);
   const [errorEntry, setErrorEntry] = useState<WalletScoped<string> | null>(null);
   const [outcomeEntry, setOutcomeEntry] = useState<WalletScoped<SignOutcome> | null>(null);
   const [busyEntry, setBusyEntry] = useState<WalletScoped<boolean> | null>(null);
-  const mountedRef = useRef(true);
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  const mountedRef = useRef(false);
+  // React Strict Mode may run setup -> cleanup -> setup in development. Reset on
+  // every setup so the ref is true whenever this panel is actually mounted.
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const prepareAndSign = useCallback(async () => {
     if (!address) return;
