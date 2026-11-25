@@ -36,10 +36,13 @@ await until("!one('.broker-refresh').disabled");
 act("window.fetch=window.__portfolioCheck.fetch");
 evidence.push({ backgroundRefreshRetainsEmptyAndShell: true });
 for (const path of ["/design-preview", "/design-preview/discover", "/design-preview/portfolio", "/design-preview/discover", "/design-preview/portfolio"]) {
+  act(`(()=>{${visible}window.__portfolioCheck.busyFrames=0;window.__portfolioCheck.sampling=true;const sample=()=>{if(!window.__portfolioCheck.sampling)return;if(one('.broker-skeleton')||one('main [aria-busy=true]'))window.__portfolioCheck.busyFrames++;requestAnimationFrame(sample)};requestAnimationFrame(sample)})()`);
   act(`(()=>{${visible}one('.broker-nav a[href="${path}"]').click()})()`);
   await until(`location.pathname===${JSON.stringify(path)} && !!one('main') && !one('main [aria-busy=true]') && !one('.broker-skeleton')`);
   if (path.endsWith("portfolio")) assert.ok(read("!!one('.broker-portfolioEmpty')"));
   assert.ok(read("one('.broker-shell')===window.__portfolioCheck.shell"));
+  act("window.__portfolioCheck.sampling=false");
+  if (path.endsWith("portfolio")) assert.equal(read("window.__portfolioCheck.busyFrames"), 0, "Warm Portfolio navigation must not flash loading/skeletons");
 }
 evidence.push({ repeatedNavigationRetainsShellAndWarmPortfolio: true });
 // Real data is retained and explicitly labeled stale when a refresh is unavailable.
@@ -54,5 +57,13 @@ evidence.push({ failedRefreshRetainsStaleSnapshot: true, successfulRefreshRecove
 const invalid = evaluate("(async()=>{const response=await fetch('/api/portfolio',{headers:{Authorization:'Bearer malformed'},cache:'no-store'});return {status:response.status,noStore:response.headers.get('cache-control').includes('no-store')}})()");
 assert.equal(invalid.status, 401); assert.equal(invalid.noStore, true);
 evidence.push({ actualMalformedSessionRejected: true, positiveBalances: "fixture-verified only", scaledHoldings: "fixture-verified only" });
+// Make the query receive an actual API 401 using a malformed bearer. The real
+// valid cookie is untouched. Recovery must create a new authorized document,
+// disposing the previous session-owned cache instead of retaining its content.
+act(`(()=>{${visible}window.fetch=(input,options)=>String(input).includes('/api/portfolio')?window.__portfolioCheck.fetch(input,{...options,headers:{Authorization:'Bearer malformed'}}):window.__portfolioCheck.fetch(input,options);one('.broker-refresh').click()})()`);
+await until("typeof window.__portfolioCheck==='undefined' && !!one('.broker-shell')");
+await until("!!one('.broker-portfolioEmpty')");
+assert.equal(read("one('main').querySelectorAll('tbody tr').length"), 0);
+evidence.push({ actualQuery401DisposesDocumentAndRecoversAuthorizedEmptyState: true });
 writeFileSync(`${directory}/checks.json`, JSON.stringify(evidence, null, 2) + "\n");
 console.log(JSON.stringify(evidence));
