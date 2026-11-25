@@ -19,7 +19,7 @@ export default function BrokerShell({ children, search }: { children: React.Reac
         {brokerNavigation.map(item => item.href ? <Link key={item.id} href={item.href} aria-current={active === item.id ? "page" : undefined}><Icon name={item.id} /><span>{t(item.label)}</span></Link> : <button key={item.id} disabled title={t("broker.disabled")}><Icon name={item.id} /><span>{t(item.label)}</span></button>)}
       </nav>
     </header>
-    <div className="broker-demo"><span>{t("broker.demo")}</span><p>{t("broker.demo.description")}</p></div>
+    <div className="broker-demo"><span>{t(active === "portfolio" ? "broker.portfolio.workspace" : "broker.demo")}</span><p>{t(active === "portfolio" ? "broker.portfolio.description" : "broker.demo.description")}</p></div>
     <PreviewHistory>{children}</PreviewHistory>
   </div>;
 }

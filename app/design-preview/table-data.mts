@@ -1,7 +1,7 @@
 import { brokerAssets, type DemoAsset } from "./broker-data.mts";
 export type SortKey = "asset" | "type" | "market" | "price" | "change" | "quantity" | "value";
 export type SortState = { key: SortKey; direction: "ascending" | "descending" };
-export type FinancialRow = { asset: DemoAsset; quantity?: number; value?: number | null };
+export type FinancialRow = { asset: DemoAsset; quantity?: number | string; value?: number | null };
 export type DiscoverState = { query: string; category: "all" | "stock" | "etf"; page: number; sort: SortState };
 export const pageSize = 25;
 const discoverKeys: SortKey[] = ["asset", "type", "market", "price", "change"];
@@ -46,7 +46,13 @@ export function sortFinancialRows(rows: readonly FinancialRow[], sort: SortState
     // Unknown values stay last in either direction; ties use ticker A–Z.
     if (av == null && bv != null) return 1;
     if (bv == null && av != null) return -1;
-    const comparison = av == null || bv == null ? 0 : typeof av === "number" && typeof bv === "number" ? av - bv : collator.compare(String(av), String(bv));
+    let comparison = av == null || bv == null ? 0 : typeof av === "number" && typeof bv === "number" ? av - bv : collator.compare(String(av), String(bv));
+    if (sort.key === "quantity" && av != null && bv != null) {
+      const [aw, af = ""] = String(av).split("."), [bw, bf = ""] = String(bv).split(".");
+      const places = Math.max(af.length, bf.length);
+      const ai = BigInt(aw + af.padEnd(places, "0")), bi = BigInt(bw + bf.padEnd(places, "0"));
+      comparison = ai < bi ? -1 : ai > bi ? 1 : 0;
+    }
     return comparison * (sort.direction === "ascending" ? 1 : -1) || collator.compare(a.asset.ticker, b.asset.ticker);
   });
 }

@@ -91,6 +91,15 @@ try {
   }
   assert.equal((await request("/api/portfolio", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
   assert.equal((await request("/api/portfolio?address=untrusted", a)).status, 400); passed++;
+  const portfolio = await request("/api/portfolio", a);
+  assert.match(portfolio.headers.get("cache-control"), /no-store/u);
+  if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error") assert.equal(portfolio.status, 503);
+  else {
+    assert.equal(portfolio.status, 200);
+    const data = await portfolio.json();
+    assert.equal(data.walletCount, 1); assert.deepEqual(data.positions, []); assert.equal(data.cluster, "devnet");
+  }
+  passed++;
   const catalogResponse = await request("/api/assets/catalog", a);
   assert.equal(catalogResponse.status, 200);
   assert.match(catalogResponse.headers.get("cache-control"), /no-store/u);

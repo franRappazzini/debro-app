@@ -7,6 +7,11 @@ globalThis.fetch = async (input, options) => {
   if (url.hostname === "api.privy.io" && url.pathname === "/v1/apps/coffline00000000000000000/jwks.json") {
     return Response.json({ keys: [JSON.parse(process.env.DEBRO_OFFLINE_PUBLIC_JWK)] });
   }
+  if (url.hostname === "api.privy.io" && url.pathname.startsWith("/v1/users/")) {
+    const id = decodeURIComponent(url.pathname.slice("/v1/users/".length));
+    if (!["did:privy:offline-a", "did:privy:offline-b"].includes(id)) throw new Error("Unexpected synthetic user");
+    return Response.json({ id, linked_accounts: [{ type: "wallet", chain_type: "solana", address: "SysvarC1ock11111111111111111111111111111111", wallet_client: "unknown" }] });
+  }
   const catalog = catalogResponse(url, options);
   if (catalog) return catalog;
   if (!["localhost", "127.0.0.1", "[::1]"].includes(url.hostname)) {

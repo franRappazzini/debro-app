@@ -3,6 +3,7 @@
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { QueryClient, QueryClientProvider, QueryCache } from "@tanstack/react-query";
 import { catalogOptions, clearPrivateQueries, SessionRejected } from "@/lib/data/queries.mts";
+import { portfolioOptions } from "@/lib/data/portfolio.mts";
 import { usePrivy } from "@privy-io/react-auth";
 import { usePathname } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -42,6 +43,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
   useEffect(() => {
     if (!ready || mismatch || closing || unavailable || revoked) return;
     void queryClient.prefetchQuery(catalogOptions);
+    void queryClient.prefetchQuery(portfolioOptions);
   }, [ready, mismatch, closing, unavailable, revoked, queryClient]);
 
   useEffect(() => {

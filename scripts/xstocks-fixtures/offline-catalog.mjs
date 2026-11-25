@@ -20,6 +20,7 @@ export function catalogResponse(url, options) {
   if (url.hostname === "api.devnet.solana.com") {
     const { method, id, params } = JSON.parse(options.body);
     if (method === "getGenesisHash") return Response.json({ jsonrpc: "2.0", id, result: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG" });
+    if (method === "getTokenAccountsByOwner") return Response.json({ jsonrpc: "2.0", id, result: { context: { slot: 123 }, value: [] } });
     if (method !== "getMultipleAccounts" || params[0].some(mint => mint !== fixtureMint)) throw new Error("Unexpected RPC request");
     return Response.json({ jsonrpc: "2.0", id, result: { context: { slot: 123 }, value: params[0].map(() => ({
       owner: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", executable: false, lamports: 1, rentEpoch: 0,
