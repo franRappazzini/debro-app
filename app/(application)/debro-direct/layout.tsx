@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getI18n } from "@/lib/i18n/index.mts";
-import "./direct.css";
+import "@/app/debro-direct/direct.css";
 
 export const metadata: Metadata = {
   title: "DeBro Direct · Devnet preview",
@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function DirectLayout({ children }: { children: React.ReactNode }) {
   const { t } = getI18n();
-  return <div className="direct-shell">
+  return <><a className="skip-link" href="#main-content">{t("accessibility.skipToContent")}</a><div className="direct-shell">
     <header className="direct-header">
       <Link href="/" className="direct-brand">{t("brand.name")} <span>Direct</span></Link>
       <nav className="direct-nav" aria-label="DeBro Direct">
@@ -22,5 +22,5 @@ export default function DirectLayout({ children }: { children: React.ReactNode }
       </nav>
     </header>
     {children}
-  </div>;
+  </div></>;
 }

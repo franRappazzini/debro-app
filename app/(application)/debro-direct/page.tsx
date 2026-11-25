@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { readDevnetSnapshot } from "@/lib/debro-direct/read.mts";
 import { lifecycleLabel, shortenAddress } from "@/lib/debro-direct/view.mts";
-import DirectWalletPanel from "./direct-wallet-panel";
+import DirectWalletPanel from "@/app/debro-direct/direct-wallet-panel";
 
 export const metadata = { robots: { index: false, follow: false } };
 
