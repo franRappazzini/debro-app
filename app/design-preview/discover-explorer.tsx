@@ -5,6 +5,7 @@ import { getI18n } from "@/lib/i18n/index.mts";
 import Icon from "./icons";
 import type { Catalog } from "@/lib/xstocks/catalog.mts";
 import CatalogStatus, { useSnapshotStatus } from "./catalog-status";
+import { useReferencePrices } from "./reference-prices";
 import FinancialTable from "./financial-table";
 import { discoverQuery, readDiscoverState, selectDiscoverPage, type DiscoverState } from "./table-data.mts";
 export default function DiscoverExplorer({ catalog }: { catalog: Catalog }) {
@@ -12,7 +13,9 @@ export default function DiscoverExplorer({ catalog }: { catalog: Catalog }) {
   const params = useSearchParams();
   const state = readDiscoverState(params);
   const status = useSnapshotStatus(catalog);
-  const result = selectDiscoverPage(state, status === "error" ? [] : catalog.assets);
+  const base = selectDiscoverPage(state, status === "error" ? [] : catalog.assets);
+  const prices = useReferencePrices(catalog.assets.filter(asset => base.rows.some(row => row.asset.id === asset.id)), catalog.fetchedAt);
+  const result = selectDiscoverPage(state, status === "error" ? [] : catalog.assets.map(asset => ({ ...asset, priceUsd: prices.get(asset.id) ?? null })));
   const input = useRef<HTMLInputElement>(null);
   function update(patch: Partial<DiscoverState>) {
     // Native history updates integrate with Next's router without a data request.

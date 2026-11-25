@@ -10,6 +10,7 @@ import { endpoints } from "@/lib/xstocks/catalog.mts";
 import { findCatalogAsset, catalogCharts } from "../../catalog-presentation.mts";
 import { CatalogContent } from "../../catalog-status";
 import { catalogSnapshot } from "@/lib/xstocks/view.mts";
+import ReferencePrice from "../../reference-prices";
 import BackButton from "../../back-button";
 import ChartPanel from "../../chart-panel";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
@@ -34,12 +35,12 @@ async function ProtectedAssetDetail({ params }: { params: Promise<{ id: string }
   }
   const details = catalogCharts(asset);
   const issuerUrl = `${endpoints[catalog.environment]}/public/assets/${encodeURIComponent(asset.ticker)}`;
-  const { t, currency, number } = getI18n();
+  const { t, number } = getI18n();
   const unknown = t("broker.detail.unknown");
   return <main id="main-content" tabIndex={-1} className="broker-main broker-detail">
     <BackButton />
     <CatalogContent snapshot={catalogSnapshot(catalog)}>
-    <header className="broker-detailIdentity"><div className="broker-detailCompany">{asset.logo && <Image src={asset.logo} alt="" width={44} height={44} unoptimized />}<div><p>{asset.ticker}</p><h1>{asset.name}</h1></div></div><div className="broker-detailQuote"><p>{t("broker.catalog.referencePrice")}</p><strong>{asset.priceUsd === null ? t("broker.unavailable") : currency(asset.priceUsd)}</strong><span className="broker-secondary">{asset.change === null ? t("broker.detail.change") : number(asset.change, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 })}</span><span className="broker-secondary">{t("broker.catalog.priceNote")}</span></div></header>
+    <header className="broker-detailIdentity"><div className="broker-detailCompany">{asset.logo && <Image src={asset.logo} alt="" width={44} height={44} unoptimized />}<div><p>{asset.ticker}</p><h1>{asset.name}</h1></div></div><div className="broker-detailQuote"><p>{t("broker.catalog.referencePrice")}</p><ReferencePrice asset={{ id: asset.id, issuerId: asset.issuerId, ticker: asset.ticker, mint: asset.mint }} version={catalog.fetchedAt} /><span className="broker-secondary">{asset.change === null ? t("broker.detail.change") : number(asset.change, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 })}</span><span className="broker-secondary">{t("broker.catalog.priceNote")}</span></div></header>
     <div className="broker-detailGrid">
       <ChartPanel details={details} />
       <aside className="broker-operations" aria-labelledby="instrument-information">

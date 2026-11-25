@@ -76,6 +76,23 @@ try {
   assert.equal((await request("/api/auth/session", a, { Authorization: "Bearer malformed" })).status, 401);
   assert.equal((await request("/api/auth/session", undefined, { Authorization: `Bearer ${b}` })).status, 200);
   passed += 2;
+  for (const value of bad) {
+    const response = await request("/api/assets/prices?asset=aaplx", value);
+    assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
+  }
+  const quotes = await request("/api/assets/prices?asset=aaplx&asset=spyx", a);
+  if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error") {
+    assert.equal(quotes.status, 503);
+  } else {
+    assert.equal(quotes.status, 200);
+    const data = await quotes.json();
+    assert.equal(data.currency, "USD"); assert.equal(data.indicative, true);
+    assert.equal(data.quotes.find(quote => quote.id === "aaplx").priceUsd, 353.085);
+    assert.equal(data.quotes.find(quote => quote.id === "spyx").priceUsd, null);
+  }
+  assert.match(quotes.headers.get("cache-control"), /no-store/u); passed++;
+  assert.equal((await request("/api/assets/prices?asset=..", a)).status, 400); passed++;
+  assert.equal((await request("/api/assets/prices?asset=aaplx", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
   const routes = ["/design-preview", "/design-preview/discover", "/design-preview/portfolio", "/design-preview/assets/apple"];
   for (const path of routes) {
     for (const headers of [{}, { RSC: "1" }]) {

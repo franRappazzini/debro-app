@@ -11,6 +11,8 @@ export const fixtures = [
 export function catalogResponse(url, options) {
   if (["api.dev.backed.fi", "api.stage.backed.fi"].includes(url.hostname)) {
     if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error") return new Response("Synthetic upstream failure", { status: 503 });
+    if (url.pathname === "/api/v2/public/assets/AAPLx/price-data") return Response.json({ quote: 353.085 });
+    if (url.pathname.endsWith("/price-data")) return Response.json({ quote: null });
     if (url.pathname !== "/api/v2/public/assets") throw new Error("Unexpected xStocks request");
     const page = Number(url.searchParams.get("page"));
     return Response.json({ nodes: page === 0 ? [...fixtures, fixtures[0]] : [], page: { currentPage: page, hasNextPage: false } });
