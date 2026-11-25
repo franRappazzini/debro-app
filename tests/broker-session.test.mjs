@@ -5,6 +5,7 @@ import test from "node:test";
 import ts from "typescript";
 import { QueryClient, QueryClientProvider, QueryCache } from "@tanstack/react-query";
 import { catalogOptions, clearPrivateQueries, SessionRejected } from "../lib/data/queries.mts";
+import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { jsx, jsxs } from "react/jsx-runtime";
 
 // Execute the real component/effects with controlled SDK, network, clock and
@@ -58,6 +59,7 @@ function harness() {
     require: name => {
       if (name === "@tanstack/react-query") return { QueryClient: class extends QueryClient { constructor(options) { super(options); clients.push(this); } }, QueryClientProvider, QueryCache };
       if (name.includes("data/queries")) return { catalogOptions: { ...catalogOptions, gcTime: Infinity, queryFn: async () => ({}) }, clearPrivateQueries, SessionRejected };
+      if (name.includes("data/portfolio")) return { portfolioOptions: { ...portfolioOptions, gcTime: Infinity, queryFn: async () => ({}) } };
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs };
       if (name === "@privy-io/react-auth") return { usePrivy: () => sdk };

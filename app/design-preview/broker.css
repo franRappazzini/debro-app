@@ -246,3 +246,7 @@
   .broker-skeletonSearch { width: 100%; }
   .broker-skeletonAssetHeading { flex-direction: column; margin-bottom: 24px; }
 }
+.broker-portfolioEmpty { min-height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 12px; padding: 36px 20px; border: 1px solid var(--broker-border, #e2e5ed); border-radius: 12px; margin-top: 24px; }
+.broker-portfolioEmpty > svg { width: 36px; height: 36px; color: #141b3d; }
+.broker-portfolioEmpty h2 { font-size: 20px; font-weight: 600; }
+.broker-portfolioEmpty p { max-width: 540px; line-height: 1.6; }

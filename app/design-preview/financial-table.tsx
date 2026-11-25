@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetIdentity from "./asset-identity";
+import { exactQuantity } from "@/lib/portfolio/view.mts";
 import { type FinancialRow, type SortKey, type SortState, toggleSort } from "./table-data.mts";
 const columns = {
   asset: "broker.table.asset", type: "broker.table.type", market: "broker.table.market",
@@ -21,7 +22,7 @@ export default function FinancialTable({ rows, mode, sort, onSort }: {
       case "type": return row.asset.type ? t(`broker.type.${row.asset.type}`) : unavailable;
       case "market": return row.asset.exchange ?? unavailable;
       case "price": return row.asset.priceUsd === null ? unavailable : currency(row.asset.priceUsd);
-      case "quantity": return row.quantity == null ? unavailable : number(row.quantity, { maximumFractionDigits: 8 });
+      case "quantity": return row.quantity == null ? unavailable : typeof row.quantity === "string" ? exactQuantity(row.quantity) : number(row.quantity, { maximumFractionDigits: 8 });
       case "value": return row.value == null ? unavailable : currency(row.value);
       case "change": return row.asset.change === null ? unavailable : <span className={row.asset.change >= 0 ? "broker-positive" : "broker-negative"}>{number(row.asset.change, { style: "percent", signDisplay: "always", minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
     }
