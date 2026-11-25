@@ -125,11 +125,11 @@ export function createCatalogClient({ environment, fetcher = fetch, verifyMints,
       if (loadPrices) {
         try {
           const quotes = await loadPrices(enriched);
-          if (quotes.length === enriched.length) enriched = enriched.map((asset, i) => ({
-            ...asset,
-            priceUsd: asset.verification === "verified" && typeof quotes[i] === "number" &&
-              Number.isFinite(quotes[i]) && quotes[i] > 0 ? quotes[i] : null,
-          }));
+          if (quotes.length === enriched.length) enriched = enriched.map((asset, i) => {
+            const quote = quotes[i];
+            return { ...asset, priceUsd: asset.verification === "verified" &&
+              typeof quote === "number" && Number.isFinite(quote) && quote > 0 ? quote : null };
+          });
         } catch { /* All quotes remain unavailable. */ }
       }
       const result: Catalog = { status: "fresh", assets: enriched, fetchedAt: now(), environment, cluster: "devnet" };
