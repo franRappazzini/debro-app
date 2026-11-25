@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { usePathname } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -21,8 +21,11 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
   const [closing, setClosing] = useState(false);
   const [failed, setFailed] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
-  const [rechecking, setRechecking] = useState(false);
   const [expiresAt, setExpiresAt] = useState(initialExpiresAt);
+  const currentPath = useRef(pathname);
+  const currentExpiry = useRef(expiresAt);
+  useEffect(() => { currentPath.current = pathname; }, [pathname]);
+  useEffect(() => { currentExpiry.current = expiresAt; }, [expiresAt]);
   const mismatch = ready && (!authenticated || user?.id !== userId);
 
   useEffect(() => {
@@ -45,13 +48,14 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
       if (checking) return;
       checking = true;
       try {
-        await getAccessToken(); // Official SDK owns persistence and refresh.
+        const token = await getAccessToken(); // Official SDK owns persistence and refresh.
+        if (!token) throw new Error("Session unavailable");
         const response = await fetch("/api/auth/session", { cache: "no-store", credentials: "same-origin" });
         const identity = response.ok ? await response.json() : null;
         if (cancelled) return;
-        if (response.status === 401 || (response.ok && identity?.user?.id !== userId)) {
+        if (response.status === 401 || response.status === 403 || (response.ok && (identity?.user?.id !== userId || !Number.isFinite(identity.expiresAt) || identity.expiresAt * 1000 <= Date.now()))) {
           setUnavailable(true);
-          window.location.replace(loginDestination(pathname));
+          window.location.replace(loginDestination(currentPath.current));
         } else {
           setUnavailable(!response.ok);
           if (response.ok) setExpiresAt(identity.expiresAt);
@@ -60,16 +64,26 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
         if (!cancelled) setUnavailable(true);
       } finally {
         checking = false;
-        if (!cancelled) setRechecking(false);
       }
     }
     // A page restored from the browser's document cache must reauthorize. Hide
     // the document before it can be cached; reload it on a BFCache restoration.
     const hide = () => { document.documentElement.style.visibility = "hidden"; };
     const restore = (event: PageTransitionEvent) => { if (event.persisted) window.location.reload(); };
-    const focus = () => { setRechecking(true); void check(); };
+    // Keep the already server-verified document during revalidation. Expiry and
+    // any failed check still remove private content; no authority is extended.
+    const focus = () => {
+      if (currentExpiry.current * 1000 <= Date.now()) {
+        setUnavailable(true);
+        window.location.replace(loginDestination(currentPath.current));
+        return;
+      }
+      void check();
+    };
+    const visible = () => { if (document.visibilityState === "visible") focus(); };
     const interval = window.setInterval(() => { void check(); }, 60_000);
     window.addEventListener("focus", focus);
+    document.addEventListener("visibilitychange", visible);
     window.addEventListener("pagehide", hide);
     window.addEventListener("pageshow", restore);
     void check();
@@ -77,10 +91,11 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
       cancelled = true;
       window.clearInterval(interval);
       window.removeEventListener("focus", focus);
+      document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", restore);
     };
-  }, [ready, mismatch, closing, getAccessToken, userId, pathname]);
+  }, [ready, mismatch, closing, getAccessToken, userId]);
 
   const signOut = async () => {
     setClosing(true); // Remove protected content immediately, even if logout fails.
@@ -92,7 +107,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
   };
 
   if (failed) return <main id="main-content" className="auth-status"><p role="alert">{getI18n().t("auth.logoutError")}</p><button onClick={() => void signOut()}>{getI18n().t("auth.retry")}</button></main>;
-  if (mismatch || closing || rechecking) return <AuthStatus />;
+  if (mismatch || closing) return <AuthStatus />;
   if (unavailable) return <main id="main-content" className="auth-status"><p role="alert">{getI18n().t("auth.error")}</p><a href={loginDestination(pathname)}>{getI18n().t("auth.retry")}</a></main>;
   return <AccountContext value={{ logout: signOut, busy: closing, failed }}>{children}</AccountContext>;
 }

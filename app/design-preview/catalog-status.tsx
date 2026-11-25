@@ -3,6 +3,7 @@ import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { snapshotStatus, type Snapshot } from "@/lib/xstocks/view.mts";
+import Icon from "./icons";
 export function useSnapshotStatus(snapshot: Snapshot) {
   // Deterministic SSR/hydration; the browser clock is read only in the effect.
   const [now, setNow] = useState(snapshot.fetchedAt ?? 0);
@@ -12,18 +13,18 @@ export function useSnapshotStatus(snapshot: Snapshot) {
   }, []);
   return snapshotStatus(snapshot, now);
 }
-export default function CatalogStatus({ snapshot, status }: { snapshot: Snapshot; status: ReturnType<typeof snapshotStatus> }) {
+export default function CatalogStatus({ snapshot, status, back }: { snapshot: Snapshot; status: ReturnType<typeof snapshotStatus>; back?: React.ReactNode }) {
   const { t, date } = getI18n();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
-  return <div className="broker-catalogStatus">
+  const refresh = <button className="broker-refresh" disabled={pending} aria-busy={pending} onClick={() => startTransition(() => router.refresh())}><Icon name="refresh" /><span>{t("broker.catalog.refresh")}</span><span className="sr-only" role="status">{pending ? t("broker.catalog.loading") : ""}</span></button>;
+  const metadata =
     <p className="broker-secondary" role="status">{t(`broker.catalog.${status}`)} · {t(`broker.catalog.${snapshot.environment}`)}
       {snapshot.fetchedAt !== null && <> · {t("broker.catalog.checked")}: {date(new Date(snapshot.fetchedAt), { dateStyle: "short", timeStyle: "short" })}</>}
-    </p>
-    <button className="broker-back" disabled={pending} onClick={() => startTransition(() => router.refresh())}>{t(pending ? "broker.catalog.loading" : "broker.catalog.refresh")}</button>
-  </div>;
+    </p>;
+  return back ? <div className="broker-detailUtilities"><div className="broker-utilityRow">{back}{refresh}</div>{metadata}</div> : <div className="broker-catalogStatus">{metadata}{refresh}</div>;
 }
-export function CatalogContent({ snapshot, children }: { snapshot: Snapshot; children: React.ReactNode }) {
+export function CatalogContent({ snapshot, children, back }: { snapshot: Snapshot; children: React.ReactNode; back?: React.ReactNode }) {
   const status = useSnapshotStatus(snapshot);
-  return <><CatalogStatus snapshot={snapshot} status={status} />{status !== "error" && children}</>;
+  return <><CatalogStatus snapshot={snapshot} status={status} back={back} />{status !== "error" && children}</>;
 }

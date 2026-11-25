@@ -1,9 +1,9 @@
 import { Suspense } from "react";
 import { requireIdentity } from "@/lib/auth/server";
-import AuthStatus from "@/app/auth/status";
+import PageSkeleton from "../../page-skeleton";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import Image from "next/image";
+import AssetLogo from "../../asset-logo";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { getCatalog } from "@/lib/xstocks/server";
 import { endpoints } from "@/lib/xstocks/catalog.mts";
@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: `${asset?.name ?? t("broker.asset.missing")} | ${t("brand.name")}` };
 }
 export default function AssetDetail(props: { params: Promise<{ id: string }> }) {
-  return <Suspense fallback={<AuthStatus />}><ProtectedAssetDetail {...props} /></Suspense>;
+  return <Suspense fallback={<PageSkeleton kind="asset" />}><ProtectedAssetDetail {...props} /></Suspense>;
 }
 async function ProtectedAssetDetail({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -31,16 +31,15 @@ async function ProtectedAssetDetail({ params }: { params: Promise<{ id: string }
   const asset = findCatalogAsset(id, catalog.assets);
   if (!asset) {
     if (catalog.status === "fresh") notFound();
-    return <main id="main-content" tabIndex={-1} className="broker-main broker-detail"><BackButton /><CatalogContent snapshot={catalogSnapshot(catalog)}>{null}</CatalogContent></main>;
+    return <main id="main-content" tabIndex={-1} className="broker-main broker-detail"><CatalogContent back={<BackButton />} snapshot={catalogSnapshot(catalog)}>{null}</CatalogContent></main>;
   }
   const details = catalogCharts(asset);
   const issuerUrl = `${endpoints[catalog.environment]}/public/assets/${encodeURIComponent(asset.ticker)}`;
   const { t, number } = getI18n();
   const unknown = t("broker.detail.unknown");
   return <main id="main-content" tabIndex={-1} className="broker-main broker-detail">
-    <BackButton />
-    <CatalogContent snapshot={catalogSnapshot(catalog)}>
-    <header className="broker-detailIdentity"><div className="broker-detailCompany">{asset.logo && <Image src={asset.logo} alt="" width={44} height={44} unoptimized />}<div><p>{asset.ticker}</p><h1>{asset.name}</h1></div></div><div className="broker-detailQuote"><p>{t("broker.catalog.referencePrice")}</p><ReferencePrice asset={{ id: asset.id, issuerId: asset.issuerId, ticker: asset.ticker, mint: asset.mint }} version={catalog.fetchedAt} /><span className="broker-secondary">{asset.change === null ? t("broker.detail.change") : number(asset.change, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 })}</span><span className="broker-secondary">{t("broker.catalog.priceNote")}</span></div></header>
+    <CatalogContent back={<BackButton />} snapshot={catalogSnapshot(catalog)}>
+    <header className="broker-detailIdentity"><div className="broker-detailCompany"><AssetLogo src={asset.logo} name={asset.name} size={44} /><div><p>{asset.ticker}</p><h1>{asset.name}</h1></div></div><div className="broker-detailQuote"><p>{t("broker.catalog.referencePrice")}</p><ReferencePrice asset={{ id: asset.id, issuerId: asset.issuerId, ticker: asset.ticker, mint: asset.mint }} version={catalog.fetchedAt} /><span className="broker-secondary">{asset.change === null ? t("broker.detail.change") : number(asset.change, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 })}</span><span className="broker-secondary">{t("broker.catalog.priceNote")}</span></div></header>
     <div className="broker-detailGrid">
       <ChartPanel details={details} />
       <aside className="broker-operations" aria-labelledby="instrument-information">
