@@ -22,6 +22,6 @@ Without enforced GitHub branch protections, CI cannot technically stop a human/m
 ## CI evolution
 Bootstrap has no `package.json`: the quality job reports that code checks are not yet applicable, while documentation checks run. When `package.json` is introduced, its `package-lock.json` and scripts are required. Add a PostgreSQL service/test job only in the later PR that introduces migrations and database tests; do not invent failing `db:migrate` scripts ahead of time.
 
-## Temporary development dependency exception
+## Temporary dependency exception
 
-The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass normal development checks before expiry. Staging, main and dev3 retain strict high/critical auditing. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.
+The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass explicitly authorized development and `dev3` checks before expiry. `dev3` is an isolated, fictional-token Devnet hackathon environment; this exception does not extend to staging, main, Mainnet, production, or real assets. Staging, main and all other contexts retain strict high/critical auditing. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.

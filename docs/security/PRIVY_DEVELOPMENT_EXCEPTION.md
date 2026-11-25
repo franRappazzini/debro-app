@@ -1,7 +1,10 @@
-# Temporary Privy development dependency exception
+# Temporary Privy dependency exception
 
-Status: Human Owner explicitly authorized the development-only Zod risk on
-2026-11-24. Activation requires Owner review and **manual merge** of the governance
+Status: Human Owner explicitly authorized the narrowly scoped Zod risk on
+2026-11-24 for `development`, and explicitly approved extending the same exact
+exception to the isolated `dev3` fictional-token Devnet hackathon branch. This
+extension does not apply to `staging`, `main`, Mainnet, production, or real
+assets. Activation required Owner review and **manual merge** of the governance
 PR for [Issue #29](https://github.com/franRappazzini/debro-app/issues/29).
 Authentication implementation starts afterward on a fresh branch from updated
 `development`. This document does not claim that integration is implemented.
@@ -27,8 +30,10 @@ Authentication implementation starts afterward on a fresh branch from updated
 - Proposed expiry: **2026-12-24 00:00 UTC** (30 days). The checker fails these
   findings at expiry. The Owner reviews this bounded lifetime with this PR;
   renewal or broader findings require a separate explicit decision and manual PR.
-- Applies only to local development and normal CI targeting/running `development`.
-  No staging, production, dev3, deployment, signing or financial authorization.
+- Applies only to local development, normal CI targeting/running `development`,
+  and the isolated `dev3` fictional-token Devnet hackathon branch (PRs targeting
+  `dev3` and pushes to `dev3`). No staging, production, Mainnet, real assets,
+  deployment, signing or financial authorization.
 - Owner: Human Owner. Removal: adopt supported patched dependencies, rerun the
   complete audit and integration checks, then remove the exception in a manual
   governance PR. Disappearing findings do not fail the checker or require keeping
@@ -38,12 +43,16 @@ Authentication implementation starts afterward on a fresh branch from updated
 
 `node scripts/security/audit.mjs` runs the complete `npm audit --json`, including
 development/optional dependencies. The default context is strict. Local approved
-development checks use `DEBRO_AUDIT_CONTEXT=development node scripts/security/audit.mjs`.
-CI assigns that context only to normal development checks. High/critical findings
-must match the reviewed policy; critical escalation, changed causes/paths/versions,
-audit failures or malformed reports fail closed. Lower severities remain reported,
-matching the existing high-severity threshold. Raw `npm audit --audit-level=high`
-continues to fail with the accepted findings; the tool does not claim a clean audit.
+checks for explicitly authorized contexts use
+`DEBRO_AUDIT_CONTEXT=development node scripts/security/audit.mjs` or
+`DEBRO_AUDIT_CONTEXT=dev3 node scripts/security/audit.mjs`. CI assigns the
+`development` context only to normal development checks, and the `dev3` context
+only to PRs targeting `dev3` or pushes to `dev3`. Staging, main and all other
+contexts remain strict. High/critical findings must match the reviewed policy;
+critical escalation, changed causes/paths/versions, audit failures or malformed
+reports fail closed. Lower severities remain reported, matching the existing
+high-severity threshold. Raw `npm audit --audit-level=high` continues to fail with
+the accepted findings; the tool does not claim a clean audit.
 
 Policy/checker/tests and workflows are covered by both manual-merge safety gates.
 No automatic merge is authorized for this PR. No audit disable flag, SDK patch,

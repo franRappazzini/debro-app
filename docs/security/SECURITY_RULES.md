@@ -10,6 +10,6 @@
 - DeBro has no referral account, referral fee, sponsorship or own commission in initial MVP; validate third-party and network fees.
 - Run code, dependency and secret checks; no bypass of high/critical findings or removal of CI controls without a separate human decision. Introduce full topic-specific tests/policies before identity, signing or financial functionality.
 
-## Temporary Privy development exception
+## Temporary Privy dependency exception
 
-The Human Owner has explicitly authorized the narrowly scoped [Privy Zod exception](PRIVY_DEVELOPMENT_EXCEPTION.md). It does not waive other findings, authentication validation or any staging/production control. The governance PR requires Owner review and manual merge before authentication implementation begins.
+The Human Owner has explicitly authorized the narrowly scoped [Privy Zod exception](PRIVY_DEVELOPMENT_EXCEPTION.md) for explicitly authorized `development` and isolated `dev3` fictional-token Devnet hackathon CI contexts. It does not waive other findings, authentication validation, or any staging, production, Mainnet, or real-asset control. Governance changes require Owner review and manual merge.
