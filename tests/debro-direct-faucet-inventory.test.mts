@@ -8,7 +8,7 @@ import { FAUCET_DECIMALS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS, FORBIDDEN_MINT_AU
 
 const facts = {
   owner: FAUCET_TOKEN_PROGRAM, decimals: FAUCET_DECIMALS, initialized: true,
-  authority: FORBIDDEN_MINT_AUTHORITY,
+  authority: FORBIDDEN_MINT_AUTHORITY, supply: BigInt(2_000_000_000), freezeAuthority: null,
 };
 const status = (mint: string, balance: bigint | null, exists = true) => ({ mint, balance, exists });
 

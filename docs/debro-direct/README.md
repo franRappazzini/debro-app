@@ -219,16 +219,18 @@ claim store that is not yet available.
 
 | Mint | Program | Decimals | Supply (atoms / tokens) | Mint authority |
 | --- | --- | --- | --- | --- |
-| dSTOCK `6mgRpCZ…8tw5Tb` | SPL Token `TokenkegQ…VQ5DA` | 6 | `2000000000` / 2,000 | `4uQeVq2H…DDcDcDz` |
-| dUSDC `GiuSvgA…pbkWe2` | SPL Token `TokenkegQ…VQ5DA` | 6 | `2000000000` / 2,000 | `4uQeVq2H…DDcDcDz` |
+| dSTOCK `6mgRpCZ…8tw5Tb` | SPL Token `TokenkegQ…VQ5DA` | 6 | `2000000000` / 2,000 | `frannq65…Uys` |
+| dUSDC `GiuSvgA…pbkWe2` | SPL Token `TokenkegQ…VQ5DA` | 6 | `2000000000` / 2,000 | `frannq65…Uys` |
 
 Both mint accounts are 82-byte initialized SPL mints with no freeze authority.
 Genesis hash during inspection: `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`.
 The deployed program's ProgramData account (owner `BPFLoaderUpgradeab1e11111111111111111111111`)
-reports upgrade authority `frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys`; this is a
-different address from the mint authority. Both were verified by read-only
-Devnet account inspection and are rejected as distributor addresses. Neither
-authority key was accessed or changed.
+reports upgrade authority `frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys`, which
+is the same public address as the correctly decoded mint authority of both
+mints. An earlier decoder bug (reading bytes 0–31 instead of the COption at
+0–3 and key at 4–35) reported a truncated `4uQeVq2H…DDcDcDz`; that value was
+never an authority. Both roles are verified from current on-chain state and
+rejected as distributor addresses. Neither authority key was accessed or changed.
 The previously observed sample wallet holds `999960000` dSTOCK and `1000008500`
 dUSDC atoms. A public `getTokenLargestAccounts` query was rate-limited (HTTP 429),
 so the exact remaining holder inventory was not enumerated; distributor inventory
@@ -287,8 +289,8 @@ are implemented. This is reported rather than worked around.
 ### Manual activation steps for the Human Owner
 
 1. Create a **new**, isolated Devnet distributor wallet, distinct from the mint
-   authority `4uQeVq2H…DDcDcDz`, the program upgrade authority
-   `frannq65…Uys` or any market account. Never import either authority key.
+   authority `frannq65…Uys` (also the program upgrade authority) or any market
+   account. Never import either authority key.
 2. Using a separately controlled, human-authorized process, transfer existing
    dSTOCK/dUSDC into that wallet's ATAs and fund it with at least `0.01` Devnet
    SOL. Verify the resulting balances and genesis hash.

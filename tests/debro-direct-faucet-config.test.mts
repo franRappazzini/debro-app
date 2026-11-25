@@ -14,15 +14,14 @@ const base = {
   DEBRO_DIRECT_FAUCET_OWNER_APPROVED: "owner-approved-h3d-devnet",
   DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf",
 };
-const mintAuthority = "4uQeVq2HbbPCuHk1inSUixj2Cpe4YnNymZniDDcDcDz";
-const upgradeAuthority = "frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys";
+const verifiedAuthority = "frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys";
 
-test("both on-chain authorities are distinct and excluded as distributors", () => {
-  assert.equal(FORBIDDEN_MINT_AUTHORITY, mintAuthority);
-  assert.equal(FORBIDDEN_UPGRADE_AUTHORITY, upgradeAuthority);
-  assert.notEqual(FORBIDDEN_MINT_AUTHORITY, FORBIDDEN_UPGRADE_AUTHORITY);
+test("both on-chain authority roles resolve to the verified address and are excluded", () => {
+  assert.equal(FORBIDDEN_MINT_AUTHORITY, verifiedAuthority);
+  assert.equal(FORBIDDEN_UPGRADE_AUTHORITY, verifiedAuthority);
   assert.equal(isAllowedDistributor(FORBIDDEN_MINT_AUTHORITY), false);
   assert.equal(isAllowedDistributor(FORBIDDEN_UPGRADE_AUTHORITY), false);
+  assert.equal(isAllowedDistributor(verifiedAuthority), false);
 });
 
 test("distribution is disabled by default and without explicit owner approval", () => {
@@ -32,7 +31,7 @@ test("distribution is disabled by default and without explicit owner approval", 
 });
 
 test("distributor cannot be either authority, the program or a token mint", () => {
-  for (const address of [mintAuthority, upgradeAuthority, "debNap92avBR7XyNqzy59U78UsE62bjzcAThWRwFvRk",
+  for (const address of [verifiedAuthority, "debNap92avBR7XyNqzy59U78UsE62bjzcAThWRwFvRk",
     "6mgRpCZpjBCdRYuuqDCNgbm9MoUS6h9iY7Tw3n8tw5Tb", "bad", undefined]) {
     assert.deepEqual(evaluateFaucetEnv({ ...base, DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: address }),
       { ok: false, reason: "configuration-invalid" });

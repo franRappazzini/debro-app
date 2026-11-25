@@ -10,12 +10,17 @@ import { DIRECT_DSTOCK_MINT, DIRECT_DUSDC_MINT, DIRECT_PROGRAM_ID } from "../con
 export const FAUCET_DECIMALS = 6;
 export const FAUCET_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
-/** Read-only on-chain inspection: both demo mints share this public authority. */
-export const FORBIDDEN_MINT_AUTHORITY = "4uQeVq2HbbPCuHk1inSUixj2Cpe4YnNymZniDDcDcDz";
+/**
+ * Correctly decoded from the 82-byte SPL Mint accounts on Devnet (COption at
+ * bytes 0–3, key at 4–35): both demo mints share this public mint authority.
+ * It is the same public address as the program upgrade authority below; an
+ * earlier byte-offset bug produced a different, truncated value.
+ */
+export const FORBIDDEN_MINT_AUTHORITY = "frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys";
 
 /**
  * Upgrade authority decoded from the deployed program's ProgramData account on
- * Devnet (genesis `EtWTRABZa…oxPkrZBG`). It is public data, not a key.
+ * Devnet (genesis `EtWTRABZa…oxPkrZBG`). Public data, never a private key.
  */
 export const FORBIDDEN_UPGRADE_AUTHORITY = "frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys";
 

@@ -140,8 +140,20 @@ credentials remains owner-gated.
 | `npm test` | Pass, **180 tests** (added env gates, access, amounts, policy/replay, inventory, reconciliation, service failures, UI states and H3C corrections) |
 | `npm run build` | Pass; `/debro-direct/demo-tokens` is Partial Prerender, both faucet routes are dynamic |
 | `DEBRO_AUDIT_CONTEXT=dev3 node scripts/security/audit.mjs` | Pass; same 12 accepted high findings, 0 critical, expiry unchanged |
-| Live read-only mint inspection via configured Devnet RPC | Pass, genesis `EtWTRABZa…oxPkrZBG`; both mints SPL Token, 6 decimals, supply `2000000000`, mint authority `4uQeVq2H…DDcDcDz`; ProgramData upgrade authority `frannq65…Uys` verified separately |
+| Live read-only mint inspection via configured Devnet RPC | Pass, genesis `EtWTRABZa…oxPkrZBG`; both mints SPL Token, 6 decimals, supply `2000000000`; correctly decoded COption authority `frannq65…Uys`, matching the ProgramData upgrade authority |
+| Real `readFaucetInventory()` path against both deployed mints | Pass: `mintsVerified: true`, expected genesis, `inventorySufficient: true` and `solSufficient: true` for the sample wallet; malformed/incorrect account fixtures remain rejected |
 | `getTokenLargestAccounts` inventory query | HTTP 429 rate-limited; exact remaining holder inventory not enumerated (reported, not guessed) |
+
+### SPL mint decoder correction
+
+`decodeMintAccount()` now reads the standard 82-byte SPL Mint layout: 4-byte
+COption discriminator plus 32-byte key at bytes 4–35 for the mint authority,
+supply at 36–43, decimals at 44, initialized at 45, and a second COption plus
+key at 46–81 for the freeze authority. Absent authorities, wrong discriminators,
+wrong lengths, wrong program/decimals, zero supply and freeze authority all fail
+closed. Regression tests use realistic base64 82-byte fixtures. The earlier
+`4uQeVq2H…DDcDcDz` value was an artifact of the incorrect byte offset, not a
+deployed authority.
 
 ### Disabled behavior
 

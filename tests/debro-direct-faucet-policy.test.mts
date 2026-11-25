@@ -4,7 +4,10 @@ import {
   DEFAULT_CLAIM_POLICY, createTestClaimStore, evaluateClaim,
   type ClaimRecord, type ClaimRequest,
 } from "../lib/debro-direct/faucet/policy.mts";
-import { atomsToDisplay, FAUCET_DECIMALS, FAUCET_TOKENS, isAllowedDistributor } from "../lib/debro-direct/faucet/amounts.mts";
+import {
+  atomsToDisplay, FAUCET_DECIMALS, FAUCET_TOKENS, FORBIDDEN_MINT_AUTHORITY,
+  FORBIDDEN_UPGRADE_AUTHORITY, isAllowedDistributor,
+} from "../lib/debro-direct/faucet/amounts.mts";
 
 const wallet = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
 const other = "976z3xF7CaYHm5ayY1sPSVDKH8RS48jAji12sGdeq3e8";
@@ -25,8 +28,8 @@ test("fixed integer amounts and verified six-decimal precision", () => {
   ]);
   assert.equal(FAUCET_TOKENS[0]!.mint, "6mgRpCZpjBCdRYuuqDCNgbm9MoUS6h9iY7Tw3n8tw5Tb");
   assert.equal(FAUCET_TOKENS[1]!.mint, "GiuSvgAHzSYgP7HVFSpqYcCbCDkChLs9d3KMi4pbkWe2");
-  assert.equal(isAllowedDistributor("4uQeVq2HbbPCuHk1inSUixj2Cpe4YnNymZniDDcDcDz"), false);
-  assert.equal(isAllowedDistributor("frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys"), false);
+  assert.equal(isAllowedDistributor(FORBIDDEN_MINT_AUTHORITY), false);
+  assert.equal(isAllowedDistributor(FORBIDDEN_UPGRADE_AUTHORITY), false);
   assert.equal(isAllowedDistributor(wallet), true);
 });
 
