@@ -43,6 +43,8 @@ test("recovery destinations reject external URLs, traversal and callback/token p
     assert.equal(brokerDestination(value), "/design-preview");
   }
   assert.equal(brokerDestination("/design-preview/portfolio"), "/design-preview/portfolio");
+  assert.equal(brokerDestination("/design-preview/assets/brk.bx"), "/design-preview/assets/brk.bx");
+  assert.equal(brokerDestination("/design-preview/assets/split_test"), "/design-preview/assets/split_test");
   assert.equal(brokerDestination("/design-preview/assets/apple"), "/design-preview/assets/apple");
   assert.equal(brokerDestination("/design-preview/discover?token=never-propagate"), "/design-preview/discover");
   assert.equal(loginDestination("//attacker.invalid"), "/login?next=%2Fdesign-preview");

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { catalogEnvironment, createCatalogClient, endpoints, freshMs, staleMs, parseAsset, parseMint, tokenPrograms } from "../lib/xstocks/catalog.mts";
+import { catalogEnvironment, createCatalogClient, deduplicateAssets, endpoints, freshMs, staleMs, parseAsset, parseMint, tokenPrograms } from "../lib/xstocks/catalog.mts";
 import { createDevnetMintVerifier, devnetGenesis } from "../lib/xstocks/devnet.mts";
 
 const mint = "XDmChzKHMWhtW6vSf4NEAFV7wiVptdMJu3BEBQZV5wc";
 function asset(symbol = "WYNNp", address = mint) {
-  return { symbol, name: "WYNN RESORTS LTD", description: "Issuer description", isin: "US9831341071", logo: "https://xstocks-metadata.dev.backed.fi/logos/tokens/WYNNp.png",
+  return { id: `issuer-${symbol}`, symbol, name: "WYNN RESORTS LTD", description: "Issuer description", isin: "US9831341071", logo: "https://xstocks-metadata.dev.backed.fi/logos/tokens/WYNNp.png",
     isTradingHalted: false, underlying: { symbol: "WYNN", isin: "US9831341071", type: "Equity", exchange: { abbreviation: "NASDAQ" } },
     deployments: [{ network: "Solana", address, chainId: null, stablecoins: [{ decimals: 6, solanaTokenProgram: "Token2022Program" }] }] };
 }
@@ -70,10 +70,10 @@ test("deduplicates concurrent refreshes, throttles errors and expires stale data
   assert.equal((await get()).status, "fresh");
 });
 
-test("rejects API errors, malformed/inconsistent pages, duplicate symbols/mints and verification errors atomically", async () => {
+test("rejects API errors, malformed/inconsistent pages and verification errors atomically", async () => {
   for (const fetcher of [async () => new Response("upstream secret", { status: 429 }), async () => new Response("not json"),
-    async () => page([asset()], 1), async () => page([], 0, true), async () => page([asset(), asset()]),
-    async () => page([asset(), asset("OTHERp")]), async () => Response.json({ nodes: [], page: { currentPage: 0 } }),
+    async () => page([asset()], 1), async () => page([], 0, true),
+ async () => Response.json({ nodes: [], page: { currentPage: 0 } }),
     async () => page([{ ...asset(), name: null }])]) {
     let verified = false;
     const get = createCatalogClient({ environment: "development", fetcher, verifyMints: async () => { verified = true; return []; } });
@@ -112,4 +112,32 @@ test("Owner-selected default is Stage on Devnet and unknown/Mainnet configuratio
   assert.equal(catalogEnvironment("stage"), "stage");
   assert.equal(catalogEnvironment("development"), "development");
   for (const value of ["", "production", "mainnet", "staging", "https://api.xstocks.fi"]) assert.throws(() => catalogEnvironment(value));
+});
+
+test("deduplicates stable issuer IDs across pages before exact mint verification", async () => {
+  let calls = 0;
+  const get = createCatalogClient({ environment: "stage", fetcher: async () =>
+    calls++ === 0 ? page([asset()], 0, true) : page([asset(), asset("OTHERp", "bad")], 1),
+    verifyMints: async mints => { assert.deepEqual(mints, [mint]); return [verified]; } });
+  const result = await get();
+  assert.equal(result.status, "fresh"); assert.equal(result.assets.length, 2);
+  assert.equal(result.assets[0].issuerId, "issuer-WYNNp");
+});
+test("quarantines conflicting identity records without mixing token data or failing other assets", () => {
+  const safe = asset("SAFEp", "bad");
+  for (const conflict of [{ ...asset(), deployments: null }, { ...asset(), symbol: "CHANGEDp" }, { ...asset(), isin: "other" },
+    { ...asset(), deployments: [{ network: "Solana", address: "So11111111111111111111111111111111111111112" }] },
+    { ...asset(), underlying: { ...asset().underlying, isin: "different" } }]) {
+    assert.deepEqual(deduplicateAssets([asset(), safe, conflict]).map(a => a.ticker), ["SAFEp"]);
+  }
+  assert.deepEqual(deduplicateAssets([asset(), { ...asset(), id: "another-issuer" }, safe]).map(a => a.ticker), ["SAFEp"]);
+  assert.deepEqual(deduplicateAssets([asset(), asset("OTHERp"), safe]).map(a => a.ticker), ["SAFEp"]);
+  const kept = deduplicateAssets([asset(), { ...asset(), name: "later label", isTradingHalted: true }]);
+  assert.equal(kept.length, 1); assert.equal(kept[0].name, asset().name); assert.equal(kept[0].halted, true);
+});
+
+test("accepts official dotted and underscored Stage symbols as safe detail slugs", () => {
+  assert.equal(parseAsset(asset("BRK.Bx")).id, "brk.bx");
+  assert.equal(parseAsset(asset("SPLIT_TEST")).id, "split_test");
+  for (const ticker of ["..", "../evil", "BAD?x", "BAD#x", "BAD%2fx"]) assert.throws(() => parseAsset(asset(ticker)));
 });

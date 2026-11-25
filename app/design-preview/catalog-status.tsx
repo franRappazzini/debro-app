@@ -4,7 +4,8 @@ import { useRouter } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { snapshotStatus, type Snapshot } from "@/lib/xstocks/view.mts";
 export function useSnapshotStatus(snapshot: Snapshot) {
-  const [now, setNow] = useState(() => Date.now());
+  // Deterministic SSR/hydration; the browser clock is read only in the effect.
+  const [now, setNow] = useState(snapshot.fetchedAt ?? 0);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 1_000);
     return () => clearInterval(timer);

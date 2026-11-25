@@ -1,7 +1,7 @@
 import { isAddress } from "@solana/kit";
 
 export type Asset = {
-  id: string; ticker: string; name: string; underlying: string; exchange: string | null;
+  id: string; issuerId: string; ticker: string; name: string; underlying: string; exchange: string | null;
   type: "stock" | "etf" | null; logo: string | null; priceUsd: null; change: null;
   tokenIsin: string; underlyingIsin: string | null; description: string;
   mint: string | null; decimals: number | null; tokenProgram: string | null;
@@ -42,7 +42,7 @@ function logoUrl(value: unknown) {
 export function parseAsset(value: unknown): Asset {
   const asset = object(value);
   const ticker = text(asset.symbol);
-  if (!/^[a-zA-Z0-9-]{1,64}$/u.test(ticker) || typeof asset.isTradingHalted !== "boolean" || !Array.isArray(asset.deployments)) throw new Error("Invalid asset");
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u.test(ticker) || typeof asset.isTradingHalted !== "boolean" || !Array.isArray(asset.deployments)) throw new Error("Invalid asset");
   const underlying = asset.underlying == null ? null : object(asset.underlying);
   const exchange = underlying?.exchange == null ? null : object(underlying.exchange);
   const deployments = asset.deployments.map(object).filter(deployment => deployment.network === "Solana");
@@ -50,13 +50,50 @@ export function parseAsset(value: unknown): Asset {
   const deployment = deployments.length === 1 ? deployments[0] : null;
   const mint = typeof deployment?.address === "string" && isAddress(deployment.address) && deployment.chainId == null ? deployment.address : null;
   return {
-    id: ticker.toLowerCase(), ticker, name: text(asset.name), description: text(asset.description, true),
+    id: ticker.toLowerCase(), issuerId: text(asset.id), ticker, name: text(asset.name), description: text(asset.description, true),
     underlying: underlying ? text(underlying.symbol) : "", exchange: exchange ? text(exchange.abbreviation) : null,
     type: underlying?.type === "Equity" ? "stock" : underlying?.type === "ETF" ? "etf" : null,
     logo: logoUrl(asset.logo), tokenIsin: text(asset.isin, true), underlyingIsin: optionalText(underlying?.isin),
     priceUsd: null, change: null, mint, decimals: null, tokenProgram: null,
     verification: "unavailable", halted: asset.isTradingHalted,
   };
+}
+// Group by the issuer's stable ID before mint verification or downstream work.
+// Retain a complete first record; never merge identities from separate records.
+export function deduplicateAssets(nodes: readonly unknown[]): Asset[] {
+  const groups = new Map<string, Record<string, unknown>[]>();
+  for (const node of nodes) {
+    const record = object(node), id = text(record.id);
+    const group = groups.get(id) ?? [];
+    group.push(record); groups.set(id, group);
+  }
+  function identity(record: Record<string, unknown>) {
+    const underlying = record.underlying == null ? null : object(record.underlying);
+    if (!Array.isArray(record.deployments)) throw new Error("Invalid deployments");
+    const deployments = record.deployments.map(object).filter(d => d.network === "Solana")
+      .map(d => JSON.stringify([d.address, d.chainId ?? null])).sort();
+    return JSON.stringify([record.symbol, record.isin, underlying?.symbol ?? null,
+      underlying?.isin ?? null, underlying?.currency ?? null, deployments]);
+  }
+  const assets: Asset[] = [];
+  for (const group of groups.values()) {
+    try {
+      const first = group[0], key = identity(first);
+      // A changed mint, ticker or security identity quarantines this asset only.
+      if (group.some(record => identity(record) !== key)) continue;
+      assets.push({ ...parseAsset(first), halted: group.some(record => record.isTradingHalted !== false) });
+    } catch (error) {
+      if (group.length === 1) throw error;
+      // Malformed duplicate identity is also a conflict, not a catalog outage.
+    }
+  }
+  const symbols = new Map<string, number>(), mints = new Map<string, number>();
+  for (const asset of assets) {
+    symbols.set(asset.id, (symbols.get(asset.id) ?? 0) + 1);
+    if (asset.mint) mints.set(asset.mint, (mints.get(asset.mint) ?? 0) + 1);
+  }
+  // Different issuer IDs sharing a route symbol/mint are ambiguous: omit both.
+  return assets.filter(asset => symbols.get(asset.id) === 1 && (!asset.mint || mints.get(asset.mint) === 1));
 }
 export function parseMint(value: unknown): MintInfo | null {
   try {
@@ -84,7 +121,7 @@ export function createCatalogClient({ environment, fetcher = fetch, verifyMints,
   }
   async function refresh(): Promise<Catalog> {
     try {
-      const assets: Asset[] = [], seen = new Set<string>();
+      const nodes: unknown[] = [];
       const signal = AbortSignal.timeout(15_000);
       for (let page = 0; ; page++) {
         if (page >= 50) throw new Error("Catalog exceeds bounded pagination");
@@ -94,16 +131,12 @@ export function createCatalogClient({ environment, fetcher = fetch, verifyMints,
         if (!response.ok) throw new Error("xStocks unavailable");
         const payload = object(await response.json()), pagination = object(payload.page);
         if (!Array.isArray(payload.nodes) || payload.nodes.length > 100 || pagination.currentPage !== page || typeof pagination.hasNextPage !== "boolean") throw new Error("Invalid page");
-        for (const node of payload.nodes) {
-          const asset = parseAsset(node);
-          if (seen.has(asset.id)) throw new Error("Duplicate asset");
-          seen.add(asset.id); assets.push(asset);
-        }
+        nodes.push(...payload.nodes);
         if (!pagination.hasNextPage) break;
         if (!payload.nodes.length) throw new Error("Empty intermediate page");
       }
+      const assets = deduplicateAssets(nodes);
       const mints = assets.flatMap(asset => asset.mint ? [asset.mint] : []);
-      if (new Set(mints).size !== mints.length) throw new Error("Duplicate mint");
       const infos = await verifyMints(mints);
       if (infos.length !== mints.length) throw new Error("Incomplete verification");
       const verified = new Map(mints.map((mint, i) => [mint, infos[i]]));
