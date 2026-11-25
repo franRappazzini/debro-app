@@ -1,0 +1,249 @@
+.direct-shell {
+  max-width: 68rem;
+  margin: 0 auto;
+  padding: 1.5rem 1.25rem 3rem;
+}
+
+.direct-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding-bottom: 1rem;
+  border-bottom: 2px solid #141b3d;
+}
+
+.direct-brand {
+  font-size: 1.25rem;
+  font-weight: 700;
+  color: #141b3d;
+  text-decoration: none;
+}
+
+.direct-brand span {
+  font-weight: 400;
+  color: #535c73;
+}
+
+.direct-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  font-size: 0.875rem;
+}
+
+.direct-navItem {
+  color: #141b3d;
+  text-decoration: none;
+  padding: 0.25rem 0;
+}
+
+.direct-navItem[aria-current="page"] {
+  font-weight: 700;
+  border-bottom: 3px solid #141b3d;
+}
+
+.direct-navPlanned {
+  color: #535c73;
+  cursor: not-allowed;
+}
+
+.direct-navPlanned small {
+  display: block;
+  font-size: 0.7rem;
+  color: #7a8296;
+}
+
+.direct-hero {
+  margin: 2rem 0 1.5rem;
+}
+
+.direct-eyebrow {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #535c73;
+}
+
+.direct-hero h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(1.5rem, 4vw, 2.25rem);
+}
+
+.direct-intro {
+  max-width: 48rem;
+  line-height: 1.6;
+  color: #535c73;
+}
+
+.direct-badge {
+  display: inline-block;
+  margin-top: 0.75rem;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid #141b3d;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.direct-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(20rem, 1fr));
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.direct-card {
+  margin: 0 0 1.25rem;
+  padding: 1.25rem;
+  border: 1px solid #d9deeb;
+  border-radius: 0.75rem;
+  background: #fff;
+}
+
+.direct-card h2 {
+  margin: 0 0 0.75rem;
+  font-size: 1.1rem;
+}
+
+.direct-card h3 {
+  margin: 1rem 0 0.5rem;
+  font-size: 0.95rem;
+}
+
+.direct-meta {
+  margin: 0 0 1rem;
+  font-size: 0.75rem;
+  color: #535c73;
+  overflow-wrap: anywhere;
+}
+
+.direct-fields {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1fr) 2fr;
+  gap: 0.4rem 1rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+
+.direct-fields dt {
+  color: #535c73;
+}
+
+.direct-fields dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.direct-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8rem;
+}
+
+.direct-table th,
+.direct-table td {
+  padding: 0.5rem 0.4rem;
+  border-bottom: 1px solid #e6e9f2;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.direct-table th {
+  color: #535c73;
+  font-weight: 600;
+}
+
+.direct-empty {
+  padding: 1rem;
+  border: 1px dashed #b9c0d2;
+  border-radius: 0.5rem;
+  background: #fafbfe;
+}
+
+.direct-empty strong {
+  display: block;
+  margin-bottom: 0.35rem;
+}
+
+.direct-empty p {
+  margin: 0;
+  color: #535c73;
+  font-size: 0.9rem;
+}
+
+.direct-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+}
+
+.direct-list li {
+  padding: 0.6rem 0;
+  border-bottom: 1px solid #e6e9f2;
+}
+
+.direct-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  margin: 1rem 0;
+}
+
+.direct-button {
+  padding: 0.6rem 0.9rem;
+  border: 1px solid #141b3d;
+  border-radius: 0.4rem;
+  background: #141b3d;
+  color: #fff;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+
+.direct-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.direct-buttonSecondary {
+  background: #fff;
+  color: #141b3d;
+}
+
+.direct-status {
+  padding: 0.75rem;
+  border-left: 4px solid #535c73;
+  background: #fafbfe;
+  font-size: 0.85rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.direct-status[data-level="success"] {
+  border-left-color: #1a7f5a;
+}
+
+.direct-status[data-level="error"] {
+  border-left-color: #b3261e;
+}
+
+.direct-note {
+  margin: 0.75rem 0 0;
+  font-size: 0.8rem;
+  color: #535c73;
+  line-height: 1.5;
+}
+
+.direct-footer {
+  margin-top: 1.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid #d9deeb;
+  font-size: 0.8rem;
+  color: #535c73;
+  line-height: 1.5;
+}

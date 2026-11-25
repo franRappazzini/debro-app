@@ -1,0 +1,49 @@
+{
+  "checkedAt": "2026-11-25T18:50:52.276Z",
+  "network": "devnet",
+  "rpcUrl": "https://api.devnet.solana.com",
+  "genesisHash": "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  "sdkTarballSha256": "928b069d62ee0464fca36ce6572cd9ebddb707c5619ceb7a4097a4d9e279a57d",
+  "market": {
+    "address": "976z3xF7CaYHm5ayY1sPSVDKH8RS48jAji12sGdeq3e8",
+    "programOwner": "debNap92avBR7XyNqzy59U78UsE62bjzcAThWRwFvRk",
+    "baseMint": "6mgRpCZpjBCdRYuuqDCNgbm9MoUS6h9iY7Tw3n8tw5Tb",
+    "quoteMint": "GiuSvgAHzSYgP7HVFSpqYcCbCDkChLs9d3KMi4pbkWe2",
+    "tokenProgram": "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA",
+    "baseLotSize": "10000",
+    "priceTick": "100",
+    "decimals": [
+      6,
+      6
+    ],
+    "version": 1,
+    "bump": 255
+  },
+  "openOrders": [],
+  "sampleWallet": "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf",
+  "tokenAccounts": [
+    {
+      "mint": "6mgRpCZpjBCdRYuuqDCNgbm9MoUS6h9iY7Tw3n8tw5Tb",
+      "address": "5w9SLAhhGY57y8RPr9ni8hzYiiRD6QCgF1QqaQM1Wks2",
+      "exists": true,
+      "balance": "999960000"
+    },
+    {
+      "mint": "GiuSvgAHzSYgP7HVFSpqYcCbCDkChLs9d3KMi4pbkWe2",
+      "address": "4QUNxntvhqCdCog3MA25MVxdxAK6a9BVtGsmsbxmT7fe",
+      "exists": true,
+      "balance": "1000008500"
+    }
+  ],
+  "makerStatePresent": true,
+  "unsignedV0": {
+    "version": 0,
+    "byteLength": 279,
+    "recentBlockhash": "9GyRXsXoSN9L2UeULQ5ftKwE3XkEzEsW2mm7o9evnUHY",
+    "lastValidBlockHeight": "513335111",
+    "requiredSigners": [
+      "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf"
+    ],
+    "signatureSlotsAllZero": true
+  }
+}

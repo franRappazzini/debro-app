@@ -12,6 +12,8 @@
     "test:auth:http": "node scripts/check-auth-http.mjs"
   },
   "dependencies": {
+    "@debro-direct/sdk": "file:vendor/debro-direct-sdk-0.1.0.tgz",
+    "@debro-direct/solana-kit": "npm:@solana/kit@8.6.0",
     "@privy-io/node": "^0.42.0",
     "@privy-io/react-auth": "^3.52.1",
     "@solana-program/memo": "0.10.0",
