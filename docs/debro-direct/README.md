@@ -311,3 +311,124 @@ are implemented. This is reported rather than worked around.
 - The prepared-details label is "Maker State PDA"; the market card keeps
   "Market PDA".
 - The duplicate future-faucet note was removed from the balances panel.
+
+## H3D-2 — durable faucet claim storage (distribution still disabled)
+
+A dedicated PostgreSQL claim ledger is implemented and tested against a real
+disposable database. It is **not connected to the public claim endpoint**: every
+public claim path still ends at the existing activation gate or
+`distribution-not-activated`. No token construction, signing, sending, airdrop,
+minting or on-chain account creation exists in this repository.
+
+### Dedicated database configuration
+
+- Variable: `DEBRO_DIRECT_FAUCET_DATABASE_URL`. It is server-only; it is never
+  prefixed with `NEXT_PUBLIC_`, never reused from the brokerage
+  `DATABASE_URL`/`POSTGRES_URL`, and never returned by an API, logged or
+  committed. `.env.example` contains the name and a blank placeholder only.
+- `lib/debro-direct/faucet/database-config.mts` parses and validates the URL.
+  It requires a PostgreSQL scheme, host, user, password and an explicit
+  database name (never assumed, for example never hardcoded to a Neon default).
+  A missing or malformed value throws before any socket opens.
+- Remote hosts must use TLS (`sslmode` `require`, `verify-ca` or `verify-full`);
+  `sslmode=disable` is refused off loopback. Only loopback hosts may opt out,
+  for disposable local/CI test databases. The client uses postgres.js with
+  prepared statements disabled for Neon pooler compatibility.
+- The only environment reader is `lib/debro-direct/faucet/database.mts`, marked
+  `server-only`. `durable-store.mts` is the `server-only` store entry point.
+  There is no fallback host, database or Neon branch.
+
+### Migration
+
+`db/migrations/0001_debro_direct_faucet.sql` is the single additive migration.
+It creates schema `debro_direct`, the `faucet_claims` ledger, three lookup
+indexes, and a one-row `faucet_claim_lock` mutex seeded idempotently. It uses
+only `CREATE ... IF NOT EXISTS` and a conditional `INSERT`, contains no
+destructive statement, and touches no brokerage table. Reapplying it is safe;
+the real-database test suite applies it twice.
+
+Before any migration, verify the target branch read-only. The Owner-provided
+identity is Neon project `debro-app`, project ID `super-mud-73300074`, branch
+`preview/dev3`, branch ID `br-wispy-bar-bb18dppg`. Confirm all four values in
+the Neon dashboard/API and inspect the current schema before planning changes;
+never use the `main` branch, never create another project or branch, and never
+assume a database name that is not present in the provisioned URL. No agent has
+applied this migration to any Neon branch.
+
+After explicit Human Owner approval, the Owner sets the branch-scoped variable
+in the isolated `dev3` Vercel environment and applies the reviewed file from a
+controlled session with the URL exported but not printed:
+
+```sh
+psql "$DEBRO_DIRECT_FAUCET_DATABASE_URL" -v ON_ERROR_STOP=1 -f db/migrations/0001_debro_direct_faucet.sql
+```
+
+Verify with read-only queries: list `information_schema.columns` for
+`debro_direct.faucet_claims`, check the status and signature CHECK constraints,
+check the three `faucet_claims_*_created_idx` indexes, and confirm that
+`debro_direct.faucet_claim_lock` contains exactly one row with `id = 1`. The
+integration suite runs the same assertions on a disposable local database.
+
+### Claim schema
+
+| Column | Purpose |
+| --- | --- |
+| `idempotency_key` (text, PK) | Exactly one reservation per client key. |
+| `privy_user_id` (text, NOT NULL) | Server-verified Privy user for per-user caps. |
+| `wallet_address` (text, NOT NULL) | Verified recipient wallet for cooldown/wallet caps. |
+| `status` (text, NOT NULL) | `pending`, `confirmed` or `failed` only. |
+| `transaction_signature` (text, nullable) | Recorded only from reconciliation; required for `confirmed`. |
+| `created_at`, `updated_at` (timestamptz, NOT NULL) | Cooldown, daily windows and audit ordering. |
+
+No auth token, private key or unnecessary personal data is stored.
+
+### Transaction and locking strategy
+
+Every reservation goes through one `sql.begin` transaction in
+`durable-store-core.mts`:
+
+1. Lock the singleton row with `SELECT id FROM debro_direct.faucet_claim_lock
+   WHERE id = 1 FOR UPDATE`.
+2. Read the claim ledger while holding the lock.
+3. Reuse the existing pure `evaluateClaim` policy, including replay and key
+   conflict detection; deny without writing anything. The decision time comes
+   from a server clock, never from a caller-supplied timestamp, so a future- or
+   past-dated request cannot escape the cooldown or daily caps.
+4. Insert exactly one `pending` claim with a null signature on allow.
+5. Commit; any error rolls the whole transaction back and releases the lock.
+
+Two requests with different keys therefore cannot both observe the same free
+quota. `list`, `find` and `update` never create a reservation, and the
+`ClaimStore.insertIfAbsent` compatibility method delegates to the same locked
+reservation path. The fixed policy is unchanged: 2 dSTOCK and 20 dUSDC, 24-hour
+cooldown, one claim per wallet per day, three per Privy user per day and 25
+claims globally. Users cannot choose amounts.
+
+### Idempotency, cooldowns and error recovery
+
+A replayed key for the same user and wallet returns the stored claim without
+creating another row; the same key from a different user or wallet is rejected.
+`pending` and `confirmed` claims keep their quota; `failed` claims do not count
+toward limits, while the global cap counts all non-failed claims.
+
+Database errors fail closed: there is no in-memory fallback and no retry that
+turns an uncertain claim into a new payout. A `pending` row keeps its reservation
+until a human reviews it and a separately authorized reconciliation step updates
+it with an exact confirmed signature and verified balance deltas. Never mark a
+claim `confirmed` because a transaction was merely prepared or submitted, and
+never resubmit a pending claim as a fresh reservation. Inspect rows with `find`
+and `list`, fix the underlying configuration/database issue, and only then use
+`update` for a reviewed record.
+
+### What remains before distributing Devnet tokens
+
+1. The Owner provisions the branch-specific database URL and applies the
+   migration as described above.
+2. A separate, explicitly authorized change wires the server-only store into
+   the claim pipeline and replaces the remaining activation gates.
+3. A separately reviewed implementation handles a new, isolated distributor
+   wallet, exact transaction construction, signing, submission and on-chain
+   reconciliation. The mint/upgrade authority key must never be used.
+4. Owner-controlled configuration and live Devnet validation then follow. Until
+   all of that is done, the public button is disabled and the claim endpoint
+   rejects every request.

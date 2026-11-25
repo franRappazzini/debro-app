@@ -115,9 +115,44 @@ jobs:
           echo "Audit context: $DEBRO_AUDIT_CONTEXT"
           node scripts/security/audit.mjs
 
+  database:
+    name: Real PostgreSQL migration and concurrency tests
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: faucet_test
+          POSTGRES_PASSWORD: local-test-only
+          POSTGRES_DB: debro_faucet_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U faucet_test -d debro_faucet_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+      DEBRO_DIRECT_FAUCET_TEST_DB_USER: faucet_test
+      DEBRO_DIRECT_FAUCET_TEST_DB_PASSWORD: local-test-only
+      DEBRO_DIRECT_FAUCET_TEST_DB_HOST: 127.0.0.1
+      DEBRO_DIRECT_FAUCET_TEST_DB_PORT: "5432"
+      DEBRO_DIRECT_FAUCET_TEST_DB_NAME: debro_faucet_test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 26
+          cache: npm
+      - name: Install reproducibly
+        run: npm ci
+      - name: Migration and concurrency checks (disposable local database)
+        run: node --test tests/debro-direct-faucet-postgres.test.mts
+
   merge-development:
     name: Auto-merge safe internal PRs to development
-    needs: [foundation, quality]
+    needs: [foundation, quality, database]
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.base.ref == 'development' &&
@@ -167,7 +202,7 @@ jobs:
 
   merge-dev3:
     name: Auto-merge safe internal dev3 PRs to dev3
-    needs: [foundation, quality]
+    needs: [foundation, quality, database]
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.base.ref == 'dev3' &&
