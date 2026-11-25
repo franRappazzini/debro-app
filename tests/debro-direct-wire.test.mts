@@ -1,0 +1,63 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import {
+  base58Decode,
+  base58Encode,
+  isValidSolanaAddress,
+} from "../lib/debro-direct/address.mts";
+import {
+  base64ToBytes,
+  inspectSignedWire,
+} from "../lib/debro-direct/wire.mts";
+import { DIRECT_DSTOCK_MINT } from "../lib/debro-direct/config.mts";
+import { formatAtomsDisplay, shortenAddress } from "../lib/debro-direct/view.mts";
+import { makeUnsignedFixture } from "./fixtures/debro-direct.mts";
+
+test("base58 helpers round-trip 32-byte addresses and reject malformed input", () => {
+  const bytes = base58Decode(DIRECT_DSTOCK_MINT);
+  assert.ok(bytes);
+  assert.equal(bytes.length, 32);
+  assert.equal(base58Encode(bytes), DIRECT_DSTOCK_MINT);
+  assert.equal(isValidSolanaAddress(DIRECT_DSTOCK_MINT), true);
+  assert.equal(isValidSolanaAddress("not-a-valid-address"), false);
+  assert.equal(isValidSolanaAddress("0OIl"), false);
+  assert.equal(isValidSolanaAddress(42), false);
+});
+
+test("a signed v0 response preserves the compiled message and adds a single signature", async () => {
+  const unsigned = await makeUnsignedFixture();
+  const signed = Uint8Array.from(unsigned.bytes);
+  signed.fill(0x11, 1, 65);
+  const result = inspectSignedWire(signed, unsigned.bytes);
+  assert.equal(result.kind, "signed-v0-transaction");
+  assert.equal(result.messageMatchesUnsigned, true);
+  assert.ok(result.signature && result.signature.length > 0);
+  assert.equal(result.byteLength, unsigned.byteLength);
+});
+
+test("an empty signature slot and a tampered message are rejected", async () => {
+  const unsigned = await makeUnsignedFixture();
+  assert.equal(inspectSignedWire(unsigned.bytes, unsigned.bytes).kind, "invalid");
+  const tampered = Uint8Array.from(unsigned.bytes);
+  tampered.fill(0x11, 1, 65);
+  tampered[tampered.length - 1] ^= 0xff;
+  assert.equal(inspectSignedWire(tampered, unsigned.bytes).kind, "invalid");
+});
+
+test("sign-only wallets that return a raw 64-byte signature are classified as unsupported", async () => {
+  const unsigned = await makeUnsignedFixture();
+  const raw = new Uint8Array(64).fill(0x22);
+  const result = inspectSignedWire(raw, unsigned.bytes);
+  assert.equal(result.kind, "raw-64-byte-signature");
+  assert.equal(result.messageMatchesUnsigned, false);
+});
+
+test("base64 transport and display helpers stay safe for JSON DTOs", async () => {
+  const unsigned = await makeUnsignedFixture();
+  const encoded = Buffer.from(unsigned.bytes).toString("base64");
+  assert.deepEqual([...base64ToBytes(encoded)], [...unsigned.bytes]);
+  assert.equal(formatAtomsDisplay("2000"), "0.002");
+  assert.equal(formatAtomsDisplay("0"), "0");
+  assert.equal(formatAtomsDisplay("bad"), "—");
+  assert.match(shortenAddress(DIRECT_DSTOCK_MINT), /…/u);
+});

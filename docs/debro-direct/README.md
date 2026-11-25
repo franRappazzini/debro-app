@@ -1,0 +1,155 @@
+# DeBro Direct — SDK + Privy integration foundation (H3B)
+
+Isolated, Devnet-only proof of concept on `dev3`. It does **not** change the normal
+brokerage app, Jupiter integration, authentication, sessions, Mainnet configuration
+or the Solana program. No transaction is signed silently, broadcast or confirmed by
+application code.
+
+## Prerequisites verified
+
+| Check | Result |
+| --- | --- |
+| debro-app PR #53 merged into `dev3` | MERGED, commit `7c75c81d94d11f4ba0845771f9b7742d7d59a732`; CI green |
+| debro-direct PR #15 merged into `debro-direct/dev3` | MERGED, commit `fce351b3ea61420ac2bd2496ce1bf9ba712feb49`; Rust + SDK CI green |
+| Existing Privy audit exception | Unchanged; exact PR #53 exception preserved, no policy/expiry edits |
+
+## SDK source revision and package provenance
+
+- Source: `franRappazzini/debro-direct`, branch `dev3`, pinned commit
+  `fce351b3ea61420ac2bd2496ce1bf9ba712feb49` ("feat(sdk): unsigned v0 transaction
+  serialization for external wallets", PR #15).
+- Built locally from that checkout with `npm ci`, `npm run typecheck`, `npm test`,
+  `npm run build`, `npm run verify:idl`, then `npm pack`.
+- Committed artifact: `vendor/debro-direct-sdk-0.1.0.tgz`.
+  - SHA-256: `928b069d62ee0464fca36ce6572cd9ebddb707c5619ceb7a4097a4d9e279a57d`
+  - npm integrity: `sha512-YPdVcuDu09eqK8vVopR65CluipbTqxWPlw/RWvpTdAFxI1hMSmqhQXVp20coqkkH4y0skdSzqGBOkA2FQni+jQ==`
+  - Contents: `dist/`, `idl/`, `README.md`, `package.json` only.
+  - Not published to npm; installed by `file:` path from the repository.
+- Lockfile records `resolved: file:vendor/debro-direct-sdk-0.1.0.tgz` and the
+  integrity above, so `npm ci`, GitHub CI and Vercel install the exact artifact.
+- `tests/debro-direct-sdk.test.mts` asserts artifact hash, lockfile provenance,
+  pinned deployment addresses and deterministic unsigned wire output.
+
+### Rebuild the SDK from source
+
+```sh
+git clone git@github.com:franRappazzini/debro-direct.git
+cd debro-direct
+git checkout fce351b3ea61420ac2bd2496ce1bf9ba712feb49
+cd sdk
+npm ci
+npm run typecheck
+npm test
+npm run build
+npm run verify:idl
+npm pack --pack-destination ../..
+# Copy the resulting debro-direct-sdk-0.1.0.tgz into debro-app/vendor/, then
+# run npm install in debro-app and review package.json/package-lock.json changes.
+```
+
+The rebuilt tarball hash must match the recorded SHA-256. A different hash means
+the source revision, toolchain or npm version changed and the artifact needs
+review before replacement.
+
+## Kit 5 / Kit 8 compatibility
+
+- App root continues to use `@solana/kit` **5.5.1**, with
+  `@solana-program/memo@0.10.0`, `system@0.10.0` and `token@0.9.0` unchanged.
+- The SDK keeps `@solana/kit@8.6.0` and `@solana-program/token@0.18.0` nested under
+  `node_modules/@debro-direct/sdk`. A scoped npm alias
+  `@debro-direct/solana-kit = npm:@solana/kit@8.6.0` gives the isolated,
+  server-only client layer an explicit Kit 8 RPC factory. Root resolution was
+  verified with `npm ls @solana/kit @solana-program/token`: root Kit 5, SDK and
+  alias Kit 8, and Privy peers on Kit 5.
+- `npm ci` after removing `node_modules` succeeded. No peer override, forced
+  hoist or dependency upgrade was added. The pre-existing ESLint peer warnings
+  and unapproved Reown postinstall warning remain and were not bypassed.
+- SDK `Address`, `Instruction`, `Rpc` and `UnsignedTransactionBytes` types stay
+  inside `lib/debro-direct/read.mts`, `prepare.mts` and the SDK boundary. API DTOs
+  are plain strings/booleans; client components import only the pure helpers in
+  `config.mts`, `address.mts`, `wire.mts`, `view.mts` and `wallet/contract.mts`.
+- With `cacheComponents: true`, route segment config (`dynamic`, `runtime`) is
+  rejected. Both new route handlers rely on Next.js request-time defaults, and
+  the page wraps its live Devnet read in `<Suspense>` after `connection()`.
+
+## Privy signing-interface findings
+
+Official APIs used (`@privy-io/react-auth@3.52.1`):
+
+- `useWallets()` from `@privy-io/react-auth/solana` returns
+  `ConnectedStandardSolanaWallet[]`, ordered most-recent-first. There is no
+  supported Solana `setActiveWallet` in v3, so the adapter selects locally:
+  explicit user choice, then exact signer match, then first wallet.
+- `usePrivy()` supplies `ready`, `authenticated`, `user` and `connectWallet`;
+  authentication never authorizes signing by itself.
+- `useSignTransaction()` is called with
+  `{ transaction: Uint8Array, wallet, chain: "solana:devnet" }` and returns
+  `{ signedTransaction: Uint8Array }`. The SDK README's `wallet.signTransaction`,
+  `sendSignedTransaction` and `confirmTransaction` calls are pseudocode and were
+  **not** used.
+- Devnet context is checked in three places: Privy config
+  (`externalWallets.solana.chain = "solana:devnet"`), each candidate wallet's
+  `standardWallet.chains`, and the RPC genesis hash before any read. The explicit
+  `chain: "solana:devnet"` is also passed to `signTransaction`.
+- The adapter verifies `wallet.address === prepared.feePayer` exactly before
+  signing. Rejections and unsupported networks produce explicit statuses.
+- Official docs note that some sign-only WalletConnect wallets return a raw
+  64-byte Ed25519 signature rather than a signed wire transaction. The pure
+  `inspectSignedWire` helper classifies that as `unsupported-wallet` instead of
+  treating it as broadcastable. A signed v0 response must preserve the compiled
+  message bytes and contain exactly one non-zero signature.
+- No private keys, embedded-wallet export, authority wallet, automatic signing,
+  `signAndSendTransaction`, simulation, send or confirmation is used anywhere.
+
+## Devnet read results
+
+See [`../evidence/debro-direct/README.md`](../evidence/debro-direct/README.md) and
+the machine-readable [`devnet-read.json`](../evidence/debro-direct/devnet-read.json).
+Summary from the pinned SDK against `https://api.devnet.solana.com` (genesis
+`EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`):
+
+- Market `976z3x…deq3e8`, program `debNap9…RwFvRk`, dSTOCK/dUSDC mints verified,
+  SPL Token program, lot size `10000`, tick `100`, 6/6 decimals, version 1, bump 255.
+- Zero open bid/ask orders at check time; the page shows a clear empty state.
+- Sample wallet `F32MTt…RVf` has both associated token accounts with balances
+  `999960000` dSTOCK atoms and `1000008500` dUSDC atoms.
+- Live `demo-bid` preparation produced a 470-byte unsigned v0 transaction with a
+  single zeroed signature slot for the exact sample signer. Nothing was sent.
+- Live `onboard` preparation for an already-onboarded maker failed closed with
+  `MAKER_STATE_ALREADY_EXISTS`, as intended.
+
+## Integration architecture and future demo-token faucet
+
+- `app/debro-direct/` is an isolated route with its own layout, styles, i18n keys
+  and navigation. The nav already includes a disabled "Demo tokens" entry labelled
+  "Planned for a later milestone", so the future page fits without restructuring.
+- `lib/debro-direct/` owns Devnet config, SDK reads, unsigned preparation, DTOs and
+  the wallet contract. `wallet/privy-adapter.tsx` is the only Privy-aware module.
+- `readDevnetSnapshot` uses `prepareMakerOnboarding` to return both demo token
+  balances and per-mint associated-token-account existence. A future faucet page
+  can reuse this to decide whether an ATA must be created before distributing
+  tokens, and to refresh balances afterwards.
+- Planned faucet approach (not implemented here): a separately controlled,
+  prefunded Devnet distribution wallet with a small server-side per-wallet daily
+  cap and idempotency, transferring existing fictional dSTOCK/dUSDC to the
+  connected wallet and creating missing ATAs as needed. The existing mint/upgrade
+  authority private key must never be imported into the frontend or a public
+  faucet backend; no minting endpoint, funding transaction or claim button is
+  included in this milestone. Final UI: connected wallet, two balances, one
+  request action.
+
+## Known limitations and next steps
+
+- No transaction is broadcast or confirmed in this phase; signature compatibility
+  was verified only for the prepared bytes and wallet response shape.
+- Live wallet/signature validation with real Privy credentials and a human wallet
+  interaction was not performed: CI uses a synthetic app ID and no Dashboard,
+  secrets, OTPs or private keys were accessed.
+- `config.solana.rpcs` was not added to the global PrivyProvider. Embedded-wallet
+  UI signing may require it in a later, owner-reviewed change; this PoC targets
+  connected external Solana wallets on Devnet.
+- The page exposes `onboard` preparation with a fallback to a tiny unsigned
+  `demo-bid`; there are no trading forms, orderbook, faucet or Mainnet paths.
+- Next steps: owner-configured isolated Devnet Privy app for live wallet signing
+  evidence; then a separate faucet PR; then (only if separately authorized) any
+  sending/confirmation work.
