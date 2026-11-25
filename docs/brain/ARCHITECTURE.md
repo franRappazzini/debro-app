@@ -48,7 +48,7 @@ deprecated `@privy-io/server-auth`. Unsupported requirements must be reported.
 
 [Phase 1B.1 remediation](../spikes/phase-1b1/README.md) retains historical
 peer-selection and security evidence. The Owner manually merged the temporary
-[development-only Zod exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) in
+[temporary Privy Zod dependency exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) in
 [PR #30](https://github.com/franRappazzini/debro-app/pull/30). The next authentication
 slice uses official SDK adapters, request-time server checks on every brokerage
 page/RSC and API, and neutral client recovery through Privy cookies. Email,

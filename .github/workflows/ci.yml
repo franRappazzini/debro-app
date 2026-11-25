@@ -102,10 +102,18 @@ jobs:
       - name: Dependency audit
         if: steps.app.outputs.exists == 'true'
         env:
-          # Only normal development checks may use the Owner-reviewed exception.
-          # dev3, staging, main and other dispatch refs retain a strict audit.
-          DEBRO_AUDIT_CONTEXT: ${{ ((github.event_name == 'pull_request' && github.base_ref == 'development' && !contains(github.head_ref, 'dev3')) || (github.event_name != 'pull_request' && github.ref == 'refs/heads/development')) && 'development' || 'strict' }}
-        run: node scripts/security/audit.mjs
+          # Only explicitly authorized CI contexts may use the Owner-reviewed
+          # exception: pull_request/push for development and dev3.
+          # workflow_dispatch, staging, main and all other contexts stay strict.
+          GITHUB_EVENT_NAME: ${{ github.event_name }}
+          GITHUB_BASE_REF: ${{ github.base_ref }}
+          GITHUB_HEAD_REF: ${{ github.head_ref }}
+          GITHUB_REF: ${{ github.ref }}
+        run: |
+          DEBRO_AUDIT_CONTEXT="$(node scripts/security/audit-context.mjs)"
+          export DEBRO_AUDIT_CONTEXT
+          echo "Audit context: $DEBRO_AUDIT_CONTEXT"
+          node scripts/security/audit.mjs
 
   merge-development:
     name: Auto-merge safe internal PRs to development
@@ -163,7 +171,7 @@ jobs:
     if: >-
       github.event_name == 'pull_request' &&
       github.event.pull_request.base.ref == 'dev3' &&
-      startsWith(github.event.pull_request.head.ref, 'dev3/') &&
+      startsWith(github.event.pull_request.head.ref, 'dev3-') &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false
     runs-on: ubuntu-latest
@@ -197,7 +205,7 @@ jobs:
           current_base="$(jq -r '.base.ref' <<< "$current_pr")"
           current_ref="$(jq -r '.head.ref' <<< "$current_pr")"
           current_head="$(jq -r '.head.sha' <<< "$current_pr")"
-          if [ "$current_base" != "dev3" ] || [[ "$current_ref" != dev3/* ]]; then
+          if [ "$current_base" != "dev3" ] || [[ "$current_ref" != dev3-* ]]; then
             echo "::error::PR base or head no longer eligible for dev3 auto-merge."
             exit 1
           fi

@@ -2,7 +2,7 @@
 
 ## Branches
 - `development`: Orca's normal integration target. Small non-`dev3` feature PRs may auto-merge **only after CI succeeds** and the workflow's sensitive-file gate allows the change.
-- `dev3` (**planned; not created by this PR**): independent hackathon integration branch, created later by the Human Owner from `development` when a code baseline exists. Separate worktree. Only `dev3/*` feature PRs targeting `dev3` may auto-merge after the same CI and sensitive-file gate. No automatic merging or synchronization in either direction between `dev3` and `development`.
+- `dev3` (**planned; not created by this PR**): independent hackathon integration branch, created later by the Human Owner from `development` when a code baseline exists. Separate worktree. Only `dev3-*` feature PRs targeting `dev3` may auto-merge after the same CI and sensitive-file gate. No automatic merging or synchronization in either direction between `dev3` and `development`.
 - `staging`: Human Owner manually promotes a validated release candidate. The app environment runs on Solana **Mainnet** but any real transaction remains separately disabled until an explicitly authorized canary.
 - `main`: Human Owner manually approves and performs production release. Agents **must not push, merge or open an automated release** into this branch.
 - The owner handles branch settings, domains and production deployment. No server-enforced branch rules are assumed on this private repository.
@@ -10,9 +10,9 @@
 ## One task, one PR
 1. Read the relevant Brain pages; create a small Issue with acceptance criteria and non-goals.
 2. Build on a dedicated branch; add tests appropriate to the change. Do not directly push to `development`, future `dev3`, `staging`, or `main`.
-3. Normal DeBro features target `development`; hackathon features use `dev3/*` and target only `dev3` (after the Owner creates it). Provide evidence and screenshots for material UI changes.
+3. Normal DeBro features target `development`; hackathon features use `dev3-*` and target only `dev3` (after the Owner creates it). Provide evidence and screenshots for material UI changes.
 4. CI validates foundational documentation; once the app exists, npm lint, typecheck, tests, build and high-severity dependency audit.
-5. If CI passes and the PR is internal, non-draft and does **not** touch governance-sensitive files, it may squash-merge the exact validated head commit: non-`dev3` heads into `development`, or `dev3/*` heads into `dev3`. Both jobs recheck the live PR base and head. Never auto-merge a `dev3`-named head into `development`.
+5. If CI passes and the PR is internal, non-draft and does **not** touch governance-sensitive files, it may squash-merge the exact validated head commit: non-`dev3` heads into `development`, or `dev3-*` heads into `dev3`. Both jobs recheck the live PR base and head. Never auto-merge a `dev3`-named head into `development`.
 6. Governance-sensitive PRs (including `.github/workflows/**`, `AGENTS.md`, `docs/GITHUB_WORKFLOW.md`, `docs/security/**`, `scripts/security/**` and `tests/security/**`) require **manual merge**, even to development.
 7. The owner explicitly manages release to staging/main. A passing CI run never grants production deployment or permission to trade. The future hackathon worktree will use its own Devnet-only deploy, env, RPC, secrets and wallets; this CI PR configures none of them.
 
@@ -22,6 +22,6 @@ Without enforced GitHub branch protections, CI cannot technically stop a human/m
 ## CI evolution
 Bootstrap has no `package.json`: the quality job reports that code checks are not yet applicable, while documentation checks run. When `package.json` is introduced, its `package-lock.json` and scripts are required. Add a PostgreSQL service/test job only in the later PR that introduces migrations and database tests; do not invent failing `db:migrate` scripts ahead of time.
 
-## Temporary development dependency exception
+## Temporary dependency exception
 
-The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass normal development checks before expiry. Staging, main and dev3 retain strict high/critical auditing. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.
+The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass explicitly authorized development and `dev3` checks before expiry. `dev3` is an isolated, fictional-token Devnet hackathon environment; this exception does not extend to staging, main, Mainnet, production, or real assets. Staging, main and all other contexts retain strict high/critical auditing. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.
