@@ -309,6 +309,8 @@ export const en = {
   "direct.faucet.state.success": "Demo tokens were delivered and balances have been refreshed.",
   "direct.faucet.state.cooldown": "You recently received demo tokens. Please wait before requesting again.",
   "direct.faucet.state.error": "The request could not be completed. No tokens were sent.",
+  "direct.faucet.balanceError": "Devnet balances could not be read. No claim was made.",
+  "direct.faucet.retry": "Retry Devnet read",
   "direct.faucet.notice": "dSTOCK and dUSDC are fictional Devnet tokens with no financial value.",
   "direct.faucet.sol": "You may need a small amount of Devnet SOL for later maker-state transactions. Use a faucet from a trusted Solana Devnet source; DeBro does not send SOL or request airdrops for you.",
   "direct.unavailable": "Privy is not configured. Live wallet checks are unavailable.",

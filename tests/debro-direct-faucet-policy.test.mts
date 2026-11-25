@@ -26,6 +26,7 @@ test("fixed integer amounts and verified six-decimal precision", () => {
   assert.equal(FAUCET_TOKENS[0]!.mint, "6mgRpCZpjBCdRYuuqDCNgbm9MoUS6h9iY7Tw3n8tw5Tb");
   assert.equal(FAUCET_TOKENS[1]!.mint, "GiuSvgAHzSYgP7HVFSpqYcCbCDkChLs9d3KMi4pbkWe2");
   assert.equal(isAllowedDistributor("4uQeVq2HbbPCuHk1inSUixj2Cpe4YnNymZniDDcDcDz"), false);
+  assert.equal(isAllowedDistributor("frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys"), false);
   assert.equal(isAllowedDistributor(wallet), true);
 });
 

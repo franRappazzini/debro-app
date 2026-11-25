@@ -19,11 +19,18 @@ const stateKey = {
   error: "direct.faucet.state.error",
 } as const;
 
+type BalanceLoadState = "loading" | "success" | "error";
+interface BalanceEntry {
+  readonly state: BalanceLoadState;
+  readonly data: DirectSnapshotDTO | null;
+  readonly reloadKey: number;
+}
+
 export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO }) {
   const { t } = getI18n();
   const wallet = useDirectSolanaWallet();
   const address = wallet.selected?.address ?? null;
-  const [entry, setEntry] = useState<WalletScoped<DirectSnapshotDTO | null> | null>(null);
+  const [entry, setEntry] = useState<WalletScoped<BalanceEntry> | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
@@ -39,18 +46,23 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
         if (!response.ok) throw new Error("snapshot unavailable");
         const data = await response.json() as DirectSnapshotDTO;
         if (cancelled || isStaleRequest(requested, address)) return;
-        setEntry({ wallet: requested, value: data });
+        setEntry({ wallet: requested, value: { state: "success", data, reloadKey } });
       } catch {
         if (cancelled || isStaleRequest(requested, address)) return;
-        setEntry({ wallet: requested, value: null });
+        setEntry({ wallet: requested, value: { state: "error", data: null, reloadKey } });
       }
     }
     void load();
     return () => { cancelled = true; };
   }, [address, reloadKey]);
 
-  const snapshot = visibleValue(entry, address);
-  const balancesLoaded = !address || snapshot !== null;
+  const stored = visibleValue(entry, address);
+  // Any attempt for a different wallet or a newer reload key is loading: this
+  // keeps loading explicit without writing state synchronously inside an effect.
+  const balance: BalanceEntry = stored?.reloadKey === reloadKey
+    ? stored
+    : { state: "loading", data: null, reloadKey };
+  const balancesLoaded = !address || balance.state !== "loading";
   const view = faucetViewState({
     loaded: balancesLoaded,
     available: status.available,
@@ -76,16 +88,26 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
       <h2 id="faucet-balances-title">{t("direct.faucet.balances")}</h2>
       {!address
         ? <p className="direct-status">{t("direct.wallet.none")}</p>
-        : !snapshot
+        : !balance || balance.state === "loading"
           ? <p className="direct-status">{t("direct.loading")}</p>
-          : <ul className="direct-list">
-            {(snapshot.tokens ?? []).map((token) => <li key={token.symbol}>
-              <strong>{token.symbol}</strong>: {token.balanceDisplay ?? "—"}
-              <div className="direct-note">
-                {token.exists ? t("direct.balances.present") : t("direct.balances.missing")}
+          : balance.state === "error"
+            ? <>
+              <p className="direct-status" data-level="error" role="alert">{t("direct.faucet.balanceError")}</p>
+              <div className="direct-actions">
+                <button type="button" className="direct-button direct-buttonSecondary"
+                  onClick={() => setReloadKey((value) => value + 1)}>
+                  {t("direct.faucet.retry")}
+                </button>
               </div>
-            </li>)}
-          </ul>}
+            </>
+            : <ul className="direct-list">
+              {(balance.data?.tokens ?? []).map((token) => <li key={token.symbol}>
+                <strong>{token.symbol}</strong>: {token.balanceDisplay ?? "—"}
+                <div className="direct-note">
+                  {token.exists ? t("direct.balances.present") : t("direct.balances.missing")}
+                </div>
+              </li>)}
+            </ul>}
       <div className="direct-actions">
         <button type="button" className="direct-button direct-buttonSecondary"
           onClick={() => setReloadKey((value) => value + 1)}>

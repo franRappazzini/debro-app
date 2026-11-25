@@ -224,6 +224,11 @@ claim store that is not yet available.
 
 Both mint accounts are 82-byte initialized SPL mints with no freeze authority.
 Genesis hash during inspection: `EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG`.
+The deployed program's ProgramData account (owner `BPFLoaderUpgradeab1e11111111111111111111111`)
+reports upgrade authority `frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys`; this is a
+different address from the mint authority. Both were verified by read-only
+Devnet account inspection and are rejected as distributor addresses. Neither
+authority key was accessed or changed.
 The previously observed sample wallet holds `999960000` dSTOCK and `1000008500`
 dUSDC atoms. A public `getTokenLargestAccounts` query was rate-limited (HTTP 429),
 so the exact remaining holder inventory was not enumerated; distributor inventory
@@ -282,8 +287,8 @@ are implemented. This is reported rather than worked around.
 ### Manual activation steps for the Human Owner
 
 1. Create a **new**, isolated Devnet distributor wallet, distinct from the mint
-   authority `4uQeVq2H…DDcDcDz`, the program upgrade authority and all market
-   accounts. Never import the authority key into the app.
+   authority `4uQeVq2H…DDcDcDz`, the program upgrade authority
+   `frannq65…Uys` or any market account. Never import either authority key.
 2. Using a separately controlled, human-authorized process, transfer existing
    dSTOCK/dUSDC into that wallet's ATAs and fund it with at least `0.01` Devnet
    SOL. Verify the resulting balances and genesis hash.

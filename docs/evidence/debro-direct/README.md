@@ -140,7 +140,7 @@ credentials remains owner-gated.
 | `npm test` | Pass, **180 tests** (added env gates, access, amounts, policy/replay, inventory, reconciliation, service failures, UI states and H3C corrections) |
 | `npm run build` | Pass; `/debro-direct/demo-tokens` is Partial Prerender, both faucet routes are dynamic |
 | `DEBRO_AUDIT_CONTEXT=dev3 node scripts/security/audit.mjs` | Pass; same 12 accepted high findings, 0 critical, expiry unchanged |
-| Live read-only mint inspection via configured Devnet RPC | Pass, genesis `EtWTRABZa…oxPkrZBG`; both mints SPL Token, 6 decimals, supply `2000000000`, authority `4uQeVq2H…DDcDcDz` |
+| Live read-only mint inspection via configured Devnet RPC | Pass, genesis `EtWTRABZa…oxPkrZBG`; both mints SPL Token, 6 decimals, supply `2000000000`, mint authority `4uQeVq2H…DDcDcDz`; ProgramData upgrade authority `frannq65…Uys` verified separately |
 | `getTokenLargestAccounts` inventory query | HTTP 429 rate-limited; exact remaining holder inventory not enumerated (reported, not guessed) |
 
 ### Disabled behavior
@@ -156,6 +156,7 @@ Orca built-in browser against the production build with the synthetic CI app ID 
 
 - `/debro-direct/demo-tokens` → 200; shows connected-wallet card, current balances, fixed amounts 2 dSTOCK / 20 dUSDC, explicit "distribution is not active" state and the fictional-token/SOL guidance. No raw JSON, transaction object or diagnostics.
 - "Get Demo Tokens" is natively **disabled** in the DOM; refresh is the only enabled button. The `Demo tokens` nav item is active on this route and links back to Market. Console had no errors (only the expected synthetic-app-ID warning).
+- Balance reads use explicit loading, success and failure states. A failed read shows an inline error with a working "Retry Devnet read" action; wallet-scoped entries and stale-request checks are preserved. Covered by a component test with a failing then succeeding fetch.
 - Desktop: [`faucet-desktop.png`](screenshots/faucet-desktop.png) · Mobile 390×844: [`faucet-mobile-390.png`](screenshots/faucet-mobile-390.png)
 
 ### Not performed / blocker
