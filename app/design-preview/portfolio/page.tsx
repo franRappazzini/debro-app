@@ -1,10 +1,10 @@
 import { requireIdentity } from "@/lib/auth/server";
-import AuthStatus from "@/app/auth/status";
+import PageSkeleton from "../page-skeleton";
 import { Suspense } from "react";
 import { getI18n } from "@/lib/i18n/index.mts";
 import PortfolioTable from "../portfolio-table";
 export default function Portfolio() {
-  return <Suspense fallback={<AuthStatus />}><ProtectedPortfolio /></Suspense>;
+  return <Suspense fallback={<PageSkeleton kind="portfolio" />}><ProtectedPortfolio /></Suspense>;
 }
 async function ProtectedPortfolio() {
   await requireIdentity("/design-preview/portfolio");

@@ -1,12 +1,12 @@
 import { requireIdentity } from "@/lib/auth/server";
-import AuthStatus from "@/app/auth/status";
+import PageSkeleton from "./page-skeleton";
 import { Suspense } from "react";
 import Link from "next/link";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { demoHoldings } from "./broker-data.mts";
 import HoldingsSummary from "./holdings-summary";
 export default function Home() {
-  return <Suspense fallback={<AuthStatus />}><ProtectedHome /></Suspense>;
+  return <Suspense fallback={<PageSkeleton kind="home" />}><ProtectedHome /></Suspense>;
 }
 async function ProtectedHome() {
   await requireIdentity("/design-preview");

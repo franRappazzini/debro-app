@@ -1,5 +1,7 @@
 export default function Icon({ name }: { name: string }) {
   const paths: Record<string, React.ReactNode> = {
+    back: <path d="m12 5-7 7 7 7M5 12h15" />,
+    refresh: <><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 5M20 7l-3-3" /></>,
     home: <><path d="m3 10 9-7 9 7v10H3Z" /><path d="M9 20v-7h6v7" /></>,
     discover: <><circle cx="12" cy="12" r="9" /><path d="m16 8-2 6-6 2 2-6Z" /></>,
     portfolio: <><rect x="3" y="7" width="18" height="14" rx="2" /><path d="M8 7V3h8v4M3 12h18M10 12v3h4v-3" /></>,

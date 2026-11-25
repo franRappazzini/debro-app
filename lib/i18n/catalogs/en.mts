@@ -1,5 +1,5 @@
 export const en = {
-  "auth.resolving": "Checking your session…",
+  "auth.resolving": "Loading your session",
   "auth.eyebrow": "Your investment workspace",
   "auth.title": "Welcome to DeBro",
   "auth.description": "Sign in with your email, Google account, or a Solana wallet to access your workspace.",
@@ -33,7 +33,7 @@ export const en = {
   "broker.catalog.stale": "Stale xStocks data — refresh to check current metadata",
   "broker.catalog.error": "xStocks asset data is unavailable. Try refreshing.",
   "broker.catalog.checked": "Checked",
-  "broker.catalog.refresh": "Refresh asset data",
+  "broker.catalog.refresh": "Refresh",
   "broker.catalog.loading": "Loading asset data…",
   "broker.catalog.development": "Development API · Devnet",
   "broker.catalog.stage": "Stage API · Devnet",

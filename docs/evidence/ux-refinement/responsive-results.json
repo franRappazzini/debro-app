@@ -1,0 +1,332 @@
+[
+  {
+    "route": "assets/apple",
+    "width": 320,
+    "scrollWidth": 320,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [
+      {
+        "disabled": true,
+        "width": 138,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 138,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "utilities": [
+      {
+        "label": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "label": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ]
+  },
+  {
+    "route": "assets/apple",
+    "width": 375,
+    "scrollWidth": 375,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [
+      {
+        "disabled": true,
+        "width": 165.5,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 165.5,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "utilities": [
+      {
+        "label": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "label": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ]
+  },
+  {
+    "route": "assets/apple",
+    "width": 390,
+    "scrollWidth": 390,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [
+      {
+        "disabled": true,
+        "width": 173,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 173,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "utilities": [
+      {
+        "label": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "label": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ]
+  },
+  {
+    "route": "assets/apple",
+    "width": 768,
+    "scrollWidth": 768,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [
+      {
+        "disabled": true,
+        "width": 362,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 362,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "utilities": [
+      {
+        "label": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "label": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ]
+  },
+  {
+    "route": "assets/apple",
+    "width": 1280,
+    "scrollWidth": 1265,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [
+      {
+        "disabled": true,
+        "width": 196.28125,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 196.28125,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "utilities": [
+      {
+        "label": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "label": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ]
+  },
+  {
+    "route": "discover",
+    "width": 320,
+    "scrollWidth": 320,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "discover",
+    "width": 375,
+    "scrollWidth": 375,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "discover",
+    "width": 390,
+    "scrollWidth": 390,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "discover",
+    "width": 768,
+    "scrollWidth": 768,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "discover",
+    "width": 1280,
+    "scrollWidth": 1265,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "portfolio",
+    "width": 320,
+    "scrollWidth": 320,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "portfolio",
+    "width": 375,
+    "scrollWidth": 375,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "portfolio",
+    "width": 390,
+    "scrollWidth": 390,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "portfolio",
+    "width": 768,
+    "scrollWidth": 768,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "portfolio",
+    "width": 1280,
+    "scrollWidth": 1280,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "home",
+    "width": 320,
+    "scrollWidth": 320,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "home",
+    "width": 375,
+    "scrollWidth": 375,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "home",
+    "width": 390,
+    "scrollWidth": 390,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "home",
+    "width": 768,
+    "scrollWidth": 768,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  },
+  {
+    "route": "home",
+    "width": 1280,
+    "scrollWidth": 1280,
+    "main": true,
+    "shell": true,
+    "broken": 0,
+    "trade": [],
+    "utilities": []
+  }
+]
