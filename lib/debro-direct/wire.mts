@@ -1,22 +1,30 @@
 /**
- * Read-only inspection of Privy's signTransaction response.
+ * Read-only structural inspection of Privy's signTransaction response.
  *
- * A standard wallet returns a fully signed v0 wire transaction. Some sign-only
- * WalletConnect wallets instead return a bare 64-byte Ed25519 signature; that is
- * not a broadcastable transaction and must be reported as unsupported here.
- * This parses the wire header only and never imports either Kit major version.
+ * This module does NOT verify the Ed25519 signature cryptographically. A nonzero
+ * signature slot only proves that the wallet returned a structurally plausible
+ * signed v0 wire transaction; it is not proof that the signature is valid for
+ * the fee payer and message. Callers must label such responses as unverified,
+ * and no response may be treated as permission to broadcast.
+ *
+ * Some sign-only WalletConnect wallets instead return a bare 64-byte Ed25519
+ * signature; that is not a broadcastable transaction and is reported as
+ * unsupported. This parses the wire header only and never imports either Kit
+ * major version.
  */
 
 import { base58Encode } from "./address.mts";
 
-export type SignedWireKind = "signed-v0-transaction" | "raw-64-byte-signature" | "invalid";
+export type SignedWireKind = "structurally-valid-unverified" | "raw-64-byte-signature" | "invalid";
 
 export interface WireInspection {
   readonly kind: SignedWireKind;
-  /** Base58 of the single transaction signature, when present. */
+  /** Base58 of the single signature slot, when present. Not a verified signature. */
   readonly signature: string | null;
-  /** Whether the signed message bytes equal the compiled unsigned message. */
+  /** Whether the returned message bytes equal the compiled unsigned message. */
   readonly messageMatchesUnsigned: boolean;
+  /** Always false here: this module performs no Ed25519 verification. */
+  readonly cryptographicallyVerified: false;
   readonly byteLength: number;
 }
 
@@ -55,9 +63,10 @@ function isVersionedV0Message(message: Uint8Array): boolean {
 }
 
 /**
- * Verify that a signed response keeps the compiled v0 message intact and adds a
- * single non-empty signature. `unsigned` is the exact byte array produced by the
- * SDK's `compileUnsignedTransaction` helper.
+ * Check only the structure of a wallet response: exactly one signature slot, a
+ * non-empty slot and an unchanged v0 message. `unsigned` must be the exact byte
+ * array produced by the SDK's `compileUnsignedTransaction` helper. This is not
+ * Ed25519 verification and must never be described as such.
  */
 export function inspectSignedWire(signed: Uint8Array, unsigned: Uint8Array): WireInspection {
   const byteLength = signed.length;
@@ -66,6 +75,7 @@ export function inspectSignedWire(signed: Uint8Array, unsigned: Uint8Array): Wir
       kind: "raw-64-byte-signature",
       signature: base58Encode(signed),
       messageMatchesUnsigned: false,
+      cryptographicallyVerified: false,
       byteLength,
     };
   }
@@ -73,7 +83,13 @@ export function inspectSignedWire(signed: Uint8Array, unsigned: Uint8Array): Wir
   const unsignedCount = readCompactU16(unsigned, 0);
   const signedCount = readCompactU16(signed, 0);
   if (unsignedCount !== 1 || signedCount !== 1 || byteLength < 66) {
-    return { kind: "invalid", signature: null, messageMatchesUnsigned: false, byteLength };
+    return {
+      kind: "invalid",
+      signature: null,
+      messageMatchesUnsigned: false,
+      cryptographicallyVerified: false,
+      byteLength,
+    };
   }
 
   const signature = signed.subarray(1, 65);
@@ -84,9 +100,12 @@ export function inspectSignedWire(signed: Uint8Array, unsigned: Uint8Array): Wir
     isVersionedV0Message(signedMessage) && sameBytes(signedMessage, unsignedMessage);
 
   return {
-    kind: allZero || !messageMatchesUnsigned ? "invalid" : "signed-v0-transaction",
+    kind: allZero || !messageMatchesUnsigned
+      ? "invalid"
+      : "structurally-valid-unverified",
     signature: base58Encode(signature),
     messageMatchesUnsigned,
+    cryptographicallyVerified: false,
     byteLength,
   };
 }

@@ -63,7 +63,10 @@ test("sign results follow the official Privy signTransaction response shape", as
   const unsigned = await makeUnsignedFixture();
   const signed = Uint8Array.from(unsigned.bytes);
   signed.fill(0x33, 1, 65);
-  assert.equal(classifySignResult(signed, unsigned.bytes).status, "signed");
+  const outcome = classifySignResult(signed, unsigned.bytes);
+  assert.equal(outcome.status, "structurally-valid-unverified");
+  assert.match(outcome.message, /NOT cryptographically verified/u);
+  assert.equal(outcome.inspection?.cryptographicallyVerified, false);
   assert.equal(classifySignResult(new Uint8Array(64).fill(1), unsigned.bytes).status, "unsupported-wallet");
   assert.equal(classifySignResult(unsigned.bytes, unsigned.bytes).status, "error");
 });

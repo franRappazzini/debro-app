@@ -281,7 +281,7 @@ export const en = {
   "direct.prepare.idle": "No operation prepared yet.",
   "direct.prepare.pending": "Preparing unsigned v0 bytes…",
   "direct.prepare.ready": "Unsigned v0 transaction prepared. Awaiting your wallet signature.",
-  "direct.prepare.signed": "Signature verified against the prepared message. Nothing was broadcast.",
+  "direct.prepare.structurallyValid": "Structurally valid signed v0 response. The Ed25519 signature was NOT cryptographically verified. Nothing was broadcast.",
   "direct.prepare.blocked": "Preparation failed closed. The SDK refused to build this operation.",
   "direct.prepare.busy": "Preparing…",
   "direct.refresh": "Refresh Devnet data",

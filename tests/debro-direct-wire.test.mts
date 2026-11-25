@@ -24,15 +24,30 @@ test("base58 helpers round-trip 32-byte addresses and reject malformed input", (
   assert.equal(isValidSolanaAddress(42), false);
 });
 
-test("a signed v0 response preserves the compiled message and adds a single signature", async () => {
+test("a nonzero signature slot is structurally valid but cryptographically unverified", async () => {
   const unsigned = await makeUnsignedFixture();
   const signed = Uint8Array.from(unsigned.bytes);
   signed.fill(0x11, 1, 65);
   const result = inspectSignedWire(signed, unsigned.bytes);
-  assert.equal(result.kind, "signed-v0-transaction");
+  assert.equal(result.kind, "structurally-valid-unverified");
   assert.equal(result.messageMatchesUnsigned, true);
+  assert.equal(result.cryptographicallyVerified, false);
   assert.ok(result.signature && result.signature.length > 0);
   assert.equal(result.byteLength, unsigned.byteLength);
+});
+
+test("different arbitrary nonzero signature bytes receive the same unverified classification", async () => {
+  const unsigned = await makeUnsignedFixture();
+  const first = Uint8Array.from(unsigned.bytes);
+  const second = Uint8Array.from(unsigned.bytes);
+  first.fill(0x11, 1, 65);
+  second.fill(0xab, 1, 65);
+  const firstResult = inspectSignedWire(first, unsigned.bytes);
+  const secondResult = inspectSignedWire(second, unsigned.bytes);
+  assert.equal(firstResult.kind, secondResult.kind);
+  assert.equal(firstResult.cryptographicallyVerified, false);
+  assert.equal(secondResult.cryptographicallyVerified, false);
+  assert.notEqual(firstResult.signature, secondResult.signature);
 });
 
 test("an empty signature slot and a tampered message are rejected", async () => {

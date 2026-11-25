@@ -69,12 +69,16 @@ export function isUserRejection(error: unknown): boolean {
 }
 
 export interface SignOutcome {
-  readonly status: "signed" | "unsupported-wallet" | "rejected" | "error";
+  readonly status: "structurally-valid-unverified" | "unsupported-wallet" | "rejected" | "error";
   readonly inspection: WireInspection | null;
   readonly message: string;
 }
 
-/** Classify the response of Privy's official signTransaction hook. */
+/**
+ * Classify the response of Privy's official signTransaction hook. A structurally
+ * valid response is explicitly reported as cryptographically unverified; it is
+ * never described as a verified signature or as permission to broadcast.
+ */
 export function classifySignResult(signed: Uint8Array, unsigned: Uint8Array): SignOutcome {
   const inspection = inspectSignedWire(signed, unsigned);
   if (inspection.kind === "raw-64-byte-signature") {
@@ -84,16 +88,16 @@ export function classifySignResult(signed: Uint8Array, unsigned: Uint8Array): Si
       message: "This sign-only wallet returned a raw signature, not a signed v0 transaction.",
     };
   }
-  if (inspection.kind !== "signed-v0-transaction") {
+  if (inspection.kind !== "structurally-valid-unverified") {
     return {
       status: "error",
       inspection,
-      message: "The wallet response is not a valid signed v0 transaction for these bytes.",
+      message: "The wallet response is not a structurally valid signed v0 transaction for these bytes.",
     };
   }
   return {
-    status: "signed",
+    status: "structurally-valid-unverified",
     inspection,
-    message: "Wallet signed the prepared v0 transaction. Nothing was broadcast.",
+    message: "Structurally valid signed v0 response. Ed25519 signature NOT cryptographically verified. Nothing was broadcast.",
   };
 }

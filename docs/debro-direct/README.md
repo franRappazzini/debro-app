@@ -96,10 +96,23 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
 - Official docs note that some sign-only WalletConnect wallets return a raw
   64-byte Ed25519 signature rather than a signed wire transaction. The pure
   `inspectSignedWire` helper classifies that as `unsupported-wallet` instead of
-  treating it as broadcastable. A signed v0 response must preserve the compiled
-  message bytes and contain exactly one non-zero signature.
+  treating it as broadcastable. A structurally accepted v0 response must preserve
+  the compiled message bytes and contain exactly one non-zero signature slot.
+  **This is structural only:** `inspectSignedWire` does not perform Ed25519
+  verification and always reports `cryptographicallyVerified: false`. The result
+  is labelled `structurally-valid-unverified`, never "verified signature".
 - No private keys, embedded-wallet export, authority wallet, automatic signing,
   `signAndSendTransaction`, simulation, send or confirmation is used anywhere.
+
+## Wallet state isolation
+
+`app/debro-direct/direct-wallet-panel.tsx` mounts fresh, address-keyed balance and
+preparation panels for each selected wallet. Snapshots, prepared bytes, signature
+outcomes, errors and busy state are additionally scoped to the requesting wallet
+by `lib/debro-direct/wallet/state.mts`. Stale in-flight fetch/sign responses and
+state from a previously selected wallet (including after switching back) cannot
+be displayed under a different wallet. The exact-signer check in the Privy adapter
+is unchanged.
 
 ## Devnet read results
 
@@ -140,8 +153,10 @@ Summary from the pinned SDK against `https://api.devnet.solana.com` (genesis
 
 ## Known limitations and next steps
 
-- No transaction is broadcast or confirmed in this phase; signature compatibility
-  was verified only for the prepared bytes and wallet response shape.
+- No transaction is broadcast or confirmed in this phase. Response shape was
+  checked structurally; the Ed25519 signature was **not** cryptographically
+  verified. A later phase must use a maintained Ed25519 verifier against the
+  fee-payer public key and exact message before any send decision.
 - Live wallet/signature validation with real Privy credentials and a human wallet
   interaction was not performed: CI uses a synthetic app ID and no Dashboard,
   secrets, OTPs or private keys were accessed.
