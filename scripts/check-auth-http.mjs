@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { existsSync, writeFileSync, unlinkSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 
 // Build with synthetic env so this test never handles the Owner's credentials.
@@ -59,6 +59,46 @@ try {
   const b = token({ sub: "did:privy:offline-b", sid: "offline-b" });
   const bad = [undefined, "malformed", token({ exp: now - 5 }), token({ aud: "wrong-app" }), token({ iss: "wrong-issuer" }), token({ sid: undefined }), token({}, generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey)];
   const request = (path, cookie, headers = {}) => fetch(origin + path + (headers.RSC ? "?_rsc" : ""), { redirect: "manual", headers: { ...(cookie ? { Cookie: `privy-token=${cookie}` } : {}), ...headers } });
+  if (existsSync("app/(application)/debro-direct/page.tsx")) {
+    const response = await request("/debro-direct");
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /direct-shellMain/u);
+    passed++;
+  }
+  for (const path of ["/missing-404-check", "/missing-404-check/nested", "/design-preview/missing-404-check"]) {
+    for (const value of [undefined, a]) {
+      const response = await request(path, value);
+      const body = await response.text();
+      assert.equal(response.status, 404, `${path}: native 404 status`);
+      assert.match(body, /Page not found \| DeBro/u);
+      assert.match(body, /not-found-number/u);
+      assert.match(body, /noindex/u);
+      assert.ok(!response.headers.has("location"));
+      for (const marker of ["broker-header", "skip-link", "NEXT_REDIRECT", "privy-providerLogo"]) assert.ok(!body.includes(marker), `${path}: unexpected ${marker}`);
+      passed++;
+    }
+  }
+  for (const value of [undefined, a]) {
+    const response = await request("/design-preview/assets/missing-404-check", value);
+    const body = await response.text();
+    if (process.env.DEBRO_OFFLINE_CATALOG_MODE !== "error") {
+      // A request-time catalog lookup may follow Next's streamed 200 + noindex convention.
+      assert.ok([200, 404].includes(response.status));
+      assert.match(body, /not-found-number/u);
+      assert.match(body, /noindex/u);
+      assert.ok(!body.includes("NEXT_REDIRECT"), "Confirmed absence must precede login redirection");
+    } else {
+      assert.ok(!body.includes('<p class="not-found-number"'), "Provider outage cannot establish absence");
+    }
+    passed++;
+  }
+  for (const path of ["/", "/login"]) {
+    const response = await request(path);
+    const body = await response.text();
+    assert.equal(response.status, 200);
+    assert.ok(!body.includes('<p class="not-found-number"'));
+    passed++;
+  }
   for (const value of bad) {
     const response = await request("/api/auth/session", value);
     assert.equal(response.status, 401);
