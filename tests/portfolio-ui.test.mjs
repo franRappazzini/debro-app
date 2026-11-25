@@ -86,7 +86,7 @@ test("Home values the whole portfolio before limiting its compact list, never an
   }
 });
 test("authenticated Home cannot import illustrative financial values", () => {
-  const page = readFileSync(new URL("../app/design-preview/page.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../app/(application)/design-preview/(broker)/page.tsx", import.meta.url), "utf8");
   const summary = readFileSync(new URL("../app/design-preview/holdings-summary.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(page + summary, /demoHoldings|valueHoldings|brokerAssets/u);
 });

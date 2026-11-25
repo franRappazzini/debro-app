@@ -9,7 +9,7 @@ import { catalogSnapshot } from "@/lib/xstocks/view.mts";
 import ReferencePrice from "./reference-prices";
 import BackButton from "./back-button";
 import ChartPanel from "./chart-panel";
-import MissingAsset from "./not-found";
+import { notFound } from "next/navigation";
 import { useCatalog, unavailableCatalog } from "./catalog-query";
 import PageSkeleton from "./page-skeleton";
 export default function AssetContent({ id }: { id: string }) {
@@ -20,7 +20,7 @@ export default function AssetContent({ id }: { id: string }) {
   const catalog = data ?? unavailableCatalog;
   const asset = findCatalogAsset(id, catalog.assets);
   if (!asset) {
-    if (catalog.status === "fresh") return <MissingAsset />;
+    if (catalog.status === "fresh") notFound();
     return <main id="main-content" tabIndex={-1} className="broker-main broker-detail"><CatalogContent back={<BackButton />} snapshot={catalogSnapshot(catalog)}>{null}</CatalogContent></main>;
   }
   const details = catalogCharts(asset);

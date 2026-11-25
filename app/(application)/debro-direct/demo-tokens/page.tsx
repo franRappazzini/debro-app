@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { readFaucetConfig } from "@/lib/debro-direct/faucet/server-config.mts";
 import { faucetStatus } from "@/lib/debro-direct/faucet/status.mts";
-import DemoTokensPanel from "./demo-tokens-panel";
+import DemoTokensPanel from "@/app/debro-direct/demo-tokens/demo-tokens-panel";
 
 export const metadata = { robots: { index: false, follow: false } };
 

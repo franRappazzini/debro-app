@@ -1,4 +1,9 @@
 export const en = {
+  "notFound.title": "Page not found | DeBro",
+  "notFound.heading": "Page not found",
+  "notFound.description": "The page you're looking for doesn't exist.",
+  "notFound.return": "You can return to the",
+  "notFound.homepage": "homepage",
   "auth.resolving": "Loading your session",
   "auth.eyebrow": "Your investment workspace",
   "auth.title": "Welcome to DeBro",

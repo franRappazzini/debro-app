@@ -1,0 +1,575 @@
+[
+  {
+    "path": "/missing-404-check",
+    "authentication": "none",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 839,
+    "height": 732,
+    "main": {
+      "x": 179.5,
+      "y": 242.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 242.3984375,
+      "right": 659.5,
+      "bottom": 489.59375,
+      "left": 179.5
+    },
+    "logo": {
+      "x": 371.5,
+      "y": 682.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 682.1015625,
+      "right": 467.5,
+      "bottom": 700,
+      "left": 371.5
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "path": "/missing-404-check/nested",
+    "authentication": "none",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 839,
+    "height": 732,
+    "main": {
+      "x": 179.5,
+      "y": 242.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 242.3984375,
+      "right": 659.5,
+      "bottom": 489.59375,
+      "left": 179.5
+    },
+    "logo": {
+      "x": 371.5,
+      "y": 682.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 682.1015625,
+      "right": 467.5,
+      "bottom": 700,
+      "left": 371.5
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "path": "/design-preview/missing-404-check",
+    "authentication": "none",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 839,
+    "height": 732,
+    "main": {
+      "x": 179.5,
+      "y": 242.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 242.3984375,
+      "right": 659.5,
+      "bottom": 489.59375,
+      "left": 179.5
+    },
+    "logo": {
+      "x": 371.5,
+      "y": 682.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 682.1015625,
+      "right": 467.5,
+      "bottom": 700,
+      "left": 371.5
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "path": "/design-preview/assets/missing-404-check",
+    "authentication": "none",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 839,
+    "height": 732,
+    "main": {
+      "x": 179.5,
+      "y": 242.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 242.3984375,
+      "right": 659.5,
+      "bottom": 489.59375,
+      "left": 179.5
+    },
+    "logo": {
+      "x": 371.5,
+      "y": 682.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 682.1015625,
+      "right": 467.5,
+      "bottom": 700,
+      "left": 371.5
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "viewport": "desktop",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 1440,
+    "height": 900,
+    "main": {
+      "x": 480,
+      "y": 326.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 326.3984375,
+      "right": 960,
+      "bottom": 573.59375,
+      "left": 480
+    },
+    "logo": {
+      "x": 672,
+      "y": 850.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 850.1015625,
+      "right": 768,
+      "bottom": 868,
+      "left": 672
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "viewport": "tablet",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 768,
+    "height": 1024,
+    "main": {
+      "x": 144,
+      "y": 388.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 388.3984375,
+      "right": 624,
+      "bottom": 635.59375,
+      "left": 144
+    },
+    "logo": {
+      "x": 336,
+      "y": 974.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 974.1015625,
+      "right": 432,
+      "bottom": 992,
+      "left": 336
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "viewport": "mobile",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 390,
+    "height": 844,
+    "main": {
+      "x": 24,
+      "y": 317,
+      "width": 342,
+      "height": 210,
+      "top": 317,
+      "right": 366,
+      "bottom": 527,
+      "left": 24
+    },
+    "logo": {
+      "x": 155,
+      "y": 805.0859375,
+      "width": 80,
+      "height": 14.9140625,
+      "top": 805.0859375,
+      "right": 235,
+      "bottom": 820,
+      "left": 155
+    },
+    "number": "96px",
+    "heading": "20px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "viewport": "narrow",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 320,
+    "height": 568,
+    "main": {
+      "x": 24,
+      "y": 179,
+      "width": 272,
+      "height": 210,
+      "top": 179,
+      "right": 296,
+      "bottom": 389,
+      "left": 24
+    },
+    "logo": {
+      "x": 120,
+      "y": 529.0859375,
+      "width": 80,
+      "height": 14.9140625,
+      "top": 529.0859375,
+      "right": 200,
+      "bottom": 544,
+      "left": 120
+    },
+    "number": "96px",
+    "heading": "20px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "viewport": "short",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 320,
+    "height": 280,
+    "main": {
+      "x": 24,
+      "y": 96,
+      "width": 272,
+      "height": 210,
+      "top": 96,
+      "right": 296,
+      "bottom": 306,
+      "left": 24
+    },
+    "logo": {
+      "x": 120,
+      "y": 363.0859375,
+      "width": 80,
+      "height": 14.9140625,
+      "top": 363.0859375,
+      "right": 200,
+      "bottom": 378,
+      "left": 120
+    },
+    "number": "96px",
+    "heading": "20px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "osScheme": "dark",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 320,
+    "height": 280,
+    "main": {
+      "x": 24,
+      "y": 96,
+      "width": 272,
+      "height": 210,
+      "top": 96,
+      "right": 296,
+      "bottom": 306,
+      "left": 24
+    },
+    "logo": {
+      "x": 120,
+      "y": 363.0859375,
+      "width": 80,
+      "height": 14.9140625,
+      "top": 363.0859375,
+      "right": 200,
+      "bottom": 378,
+      "left": 120
+    },
+    "number": "96px",
+    "heading": "20px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "osScheme": "light",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 320,
+    "height": 280,
+    "main": {
+      "x": 24,
+      "y": 96,
+      "width": 272,
+      "height": 210,
+      "top": 96,
+      "right": 296,
+      "bottom": 306,
+      "left": 24
+    },
+    "logo": {
+      "x": 120,
+      "y": 363.0859375,
+      "width": 80,
+      "height": 14.9140625,
+      "top": 363.0859375,
+      "right": 200,
+      "bottom": 378,
+      "left": 120
+    },
+    "number": "96px",
+    "heading": "20px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "keyboardHomeUnauthenticated": "pass: Tab + Enter reaches existing login route"
+  },
+  {
+    "path": "/missing-404-check",
+    "authentication": "synthetic server-verified session",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 839,
+    "height": 732,
+    "main": {
+      "x": 179.5,
+      "y": 242.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 242.3984375,
+      "right": 659.5,
+      "bottom": 489.59375,
+      "left": 179.5
+    },
+    "logo": {
+      "x": 371.5,
+      "y": 682.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 682.1015625,
+      "right": 467.5,
+      "bottom": 700,
+      "left": 371.5
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "path": "/missing-404-check/nested",
+    "authentication": "synthetic server-verified session",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 839,
+    "height": 732,
+    "main": {
+      "x": 179.5,
+      "y": 242.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 242.3984375,
+      "right": 659.5,
+      "bottom": 489.59375,
+      "left": 179.5
+    },
+    "logo": {
+      "x": 371.5,
+      "y": 682.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 682.1015625,
+      "right": 467.5,
+      "bottom": 700,
+      "left": 371.5
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "path": "/design-preview/assets/missing-404-check",
+    "authentication": "synthetic server-verified session",
+    "title": "Page not found | DeBro",
+    "text": "404\n\nPage not found\n\nThe page you're looking for doesn't exist.\nYou can return to the homepage.",
+    "width": 839,
+    "height": 732,
+    "main": {
+      "x": 179.5,
+      "y": 242.3984375,
+      "width": 480,
+      "height": 247.1953125,
+      "top": 242.3984375,
+      "right": 659.5,
+      "bottom": 489.59375,
+      "left": 179.5
+    },
+    "logo": {
+      "x": 371.5,
+      "y": 682.1015625,
+      "width": 96,
+      "height": 17.8984375,
+      "top": 682.1015625,
+      "right": 467.5,
+      "bottom": 700,
+      "left": 371.5
+    },
+    "number": "128px",
+    "heading": "24px",
+    "link": {
+      "text": "homepage",
+      "href": "/design-preview",
+      "decoration": "underline"
+    },
+    "controls": 1,
+    "navigation": 0,
+    "overflow": false,
+    "background": "rgb(250, 251, 254)",
+    "colorScheme": "light",
+    "focusRule": true
+  },
+  {
+    "keyboardHomeAuthenticated": "pass: Tab + Enter reaches canonical home; live Privy readiness remains untested"
+  }
+]
