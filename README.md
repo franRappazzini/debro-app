@@ -79,8 +79,8 @@ There is no automatic network or environment fallback.
 
 Exact API mints are checked through read-only Devnet RPC for initialized mint data,
 token program and decimals. Loading, stale, unavailable and error states remain
-explicit. The public price contract lacks currency/freshness, so reference prices
-are unavailable. Reviewed TradingView charts remain informational and independent
+explicit. The Owner-confirmed USD price endpoint supplies optional indicative reference
+quotes; source timestamps remain unknown. Quote failures do not block assets. Reviewed TradingView charts remain informational and independent
 of execution. Home/Portfolio retain deterministic illustrative holdings/valuations;
 no wallet balances, trading or Jupiter integration is enabled.
 

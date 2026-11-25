@@ -1,4 +1,9 @@
 import type { Asset, Catalog } from "./catalog.mts";
+export const referencePriceMs = 30_000;
+export function referencePriceExpiry(receivedAt: number | null, checkedAt: number, clientNow: number) {
+  const age = receivedAt === null ? referencePriceMs : Math.max(0, checkedAt - receivedAt);
+  return clientNow + Math.max(0, referencePriceMs - age);
+}
 export type Snapshot = Pick<Catalog, "status" | "fetchedAt" | "environment" | "cluster">;
 export function catalogSnapshot({ status, fetchedAt, environment, cluster }: Snapshot): Snapshot {
   return { status, fetchedAt, environment, cluster };

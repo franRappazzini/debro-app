@@ -41,3 +41,45 @@ Issue #34 remains open pending deployed Discover/search/detail and indicative US
 price verification. The next focused change loads quotes independently, so quote
 failure cannot block catalog rendering. No fabricated price changes or execution
 quote claims are permitted.
+
+## Optional indicative USD quotes
+
+The price slice is independent from catalog rendering. Discover loads prices for
+requested rows; Asset Detail loads its price through the same protected server
+endpoint. Global search and the catalog remain usable while prices are pending,
+missing or failed. Existing sorting/filtering applies to available values, with
+unknown prices last; unloaded/unavailable reference values remain unknown.
+
+`GET /api/assets/prices?asset=aaplx` re-verifies the session and resolves up to 25
+requested route IDs against the fresh, deduplicated Stage catalog. It only fetches
+prices for verified Devnet assets. Cache identity includes issuer ID, exact ticker
+and mint, and clients check those identities before displaying a response. This
+prevents quote reuse across changed/ambiguous token identities. Responses are
+private/no-store; no provider calls or credentials move into the browser.
+
+The server uses four concurrent lookups, four seconds per request and eight seconds
+per batch; finite nonnegative numeric quotes are accepted as USD. Null/malformed
+quotes, 429/5xx, timeouts and network errors affect only the price. Valid observations
+are cached for 30 seconds; unavailable values have a short retry cache. The UI drops
+expired observations and refreshes periodically without overlapping requests. The
+cache is bounded to 1,000 identities and contains no sessions or credentials.
+`receivedAt` is retrieval time, **not** a fabricated provider/source timestamp.
+Client expiry subtracts server cache age using the response check time, so device
+clock skew does not extend an old observation.
+Prices are explicitly indicative, not executable quotes; changes remain null.
+
+Live checks through the new adapter returned 913 verified Stage assets, AAPLx
+`353.435 USD`, NVDAx `152.12 USD`, and an unavailable BRK.Bx quote without losing
+BRK.Bx metadata. Values change over time; these are observation evidence only.
+
+Local validation: 66 unit tests, lint, typecheck, production build, and 64 protected
+HTML/RSC/API HTTP checks each in success and API-error modes. Price tests cover
+batch validation, identity-specific caching, expiry, concurrency and isolated
+missing/malformed/rate-limited/network failures. The preloaded fixtures remain
+isolated test scripts; there is no application auth bypass or synthetic key option.
+
+PR #38 merged with successful CI. Its actual Vercel development deployment
+`dpl_DEbP4Q6XrigYrPGbLfJ1SUKscowf` rendered 913 assets in signed-in Discover at
+`https://dev.debro.finance/design-preview/discover`. Final quote/deployed flow
+verification is recorded on [Issue #34](https://github.com/franRappazzini/debro-app/issues/34)
+after the price PR merges. Close it only when the live acceptance checks pass.
