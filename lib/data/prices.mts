@@ -11,11 +11,13 @@ function enqueue(client: QueryClient, asset: PriceIdentity, signal: AbortSignal)
     let queue = queues.get(client);
     if (!queue) {
       queue = []; queues.set(client, queue);
-      queueMicrotask(() => {
+      // Timer-based polling observers run in separate browser tasks. A short
+      // window coalesces those tasks as well as the initial synchronous load.
+      setTimeout(() => {
         const pending = queues.get(client) ?? [];
         queues.delete(client);
         for (let index = 0; index < pending.length; index += 25) void load(pending.slice(index, index + 25));
-      });
+      }, 10);
     }
     queue.push({ asset, signal, resolve, reject });
   });

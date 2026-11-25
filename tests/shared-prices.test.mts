@@ -42,9 +42,21 @@ test("clearing a session aborts all consumers of a shared price batch", async ()
   try {
     globalThis.fetch = (_url, init) => { signal = init?.signal; return new Promise((_resolve, reject) => signal?.addEventListener("abort", () => reject(Error("aborted")))); };
     const pending = [apple, spy].map(asset => client.fetchQuery(priceOptions(client, asset)).catch(() => null));
-    await new Promise(resolve => setImmediate(resolve));
+    await new Promise(resolve => setTimeout(resolve, 20));
     clearPrivateQueries(client); assert.equal(signal?.aborted, true);
     await Promise.all(pending);
     assert.equal(client.getQueryCache().getAll().length, 0);
+  } finally { globalThis.fetch = original; clearPrivateQueries(client); }
+});
+
+
+test("price refreshes in separate timer tasks still share one bounded batch", async () => {
+  const original = globalThis.fetch, client = new QueryClient(); let requests = 0;
+  try {
+    globalThis.fetch = async () => { requests++; const now = Date.now(); return Response.json({ currency: "USD", indicative: true, checkedAt: now, quotes: [apple, spy].map(asset => ({ ...asset, receivedAt: now, priceUsd: 100 })) }); };
+    const first = client.fetchQuery(priceOptions(client, apple));
+    await new Promise(resolve => setTimeout(resolve, 1));
+    const second = client.fetchQuery(priceOptions(client, spy));
+    await Promise.all([first, second]); assert.equal(requests, 1);
   } finally { globalThis.fetch = original; clearPrivateQueries(client); }
 });
