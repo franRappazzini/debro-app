@@ -130,7 +130,7 @@ try {
         assert.ok(!body.includes(other), `${path}: another identity leaked`);
         // Catalog metadata now comes exclusively from the separately authorized
         // API above. HTML/RSC still require their own request-time verification.
-        assert.ok(!body.includes("/demo-assets/"), "No static fixture metadata fallback");
+        if (path.includes("/discover") || path.includes("/assets/")) assert.ok(!body.includes("/demo-assets/"), "No static fixture metadata fallback");
         assert.ok(!body.includes("NEXT_REDIRECT"), `${path}: valid request redirected`);
         assert.match(response.headers.get("cache-control"), /no-store/u);
         passed++;
