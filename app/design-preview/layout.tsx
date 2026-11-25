@@ -17,5 +17,5 @@ export default function Layout({ children }: { children: React.ReactNode }) {
 }
 async function VerifiedShell({ children }: { children: React.ReactNode }) {
   const identity = await requireIdentity("/design-preview");
-  return <BrokerSession userId={identity.userId} initialExpiresAt={identity.expiresAt}><BrokerShell search={<Suspense fallback={<SearchLoading />}><CatalogSearch /></Suspense>}>{children}</BrokerShell></BrokerSession>;
+  return <BrokerSession key={identity.userId} userId={identity.userId} initialExpiresAt={identity.expiresAt}><BrokerShell search={<Suspense fallback={<SearchLoading />}><CatalogSearch /></Suspense>}>{children}</BrokerShell></BrokerSession>;
 }
