@@ -67,3 +67,8 @@ kept draft so the branch auto-merge workflow cannot merge it.
 The dev3 base advanced to 07b21df8 during validation. Its new demo-token page and
 DirectNav are retained under the same shared provider; all new faucet logic,
 configuration and tests remain unchanged. Validation was repeated on this base.
+
+The normal brokerage and asset route groups re-export the existing client error
+recovery component, retaining its retry behavior. The 404 component, stylesheet
+and shared asset boundaries match the development implementation; all four
+required viewport measurements match across the independently tested branches.
