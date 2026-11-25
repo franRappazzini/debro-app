@@ -19,5 +19,5 @@ export function ContentSkeleton({ kind = "home", heading = true }: { kind?: "hom
 }
 
 export default function PageSkeleton({ kind = "home" }: { kind?: "home" | "discover" | "portfolio" | "asset" }) {
-  return <main id="main-content" tabIndex={-1} className="broker-main"><ContentSkeleton kind={kind} /></main>;
+  return <main id="main-content" tabIndex={-1} className={`broker-main${kind === "home" ? " broker-loadingHome" : ""}`}><ContentSkeleton kind={kind} /></main>;
 }

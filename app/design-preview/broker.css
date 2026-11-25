@@ -238,6 +238,7 @@
 .broker-skeletonPrice { width: 200px; max-width: 100%; height: 100px; }
 .broker-skeletonFilters { width: 190px; max-width: 100%; height: 44px; }
 .broker-skeletonSearch { width: 260px; max-width: 100%; height: 44px; }
+.broker-loadingHome { max-width: 880px; }
 .broker-skeletonToolbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
 .broker-skeletonAssetHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
 @media (max-width: 900px) {
