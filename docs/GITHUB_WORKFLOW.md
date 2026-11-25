@@ -13,7 +13,7 @@
 3. Normal DeBro features target `development`; hackathon features use `dev3-*` and target only `dev3` (after the Owner creates it). Provide evidence and screenshots for material UI changes.
 4. CI validates foundational documentation; once the app exists, npm lint, typecheck, tests, build and high-severity dependency audit.
 5. If CI passes and the PR is internal, non-draft and does **not** touch governance-sensitive files, it may squash-merge the exact validated head commit: non-`dev3` heads into `development`, or `dev3-*` heads into `dev3`. Both jobs recheck the live PR base and head. Never auto-merge a `dev3`-named head into `development`.
-6. Governance-sensitive PRs (including `.github/workflows/**`, `AGENTS.md`, `docs/GITHUB_WORKFLOW.md`, `docs/security/**`, `scripts/security/**` and `tests/security/**`) require **manual merge**, even to development.
+6. Governance-sensitive PRs (including `.github/workflows/**`, `AGENTS.md`, `docs/GITHUB_WORKFLOW.md`, `docs/security/**`, `scripts/security/**`, `tests/security/**` and `vercel.json`) require **manual merge**, even to development.
 7. The owner explicitly manages release to staging/main. A passing CI run never grants production deployment or permission to trade. The future hackathon worktree will use its own Devnet-only deploy, env, RPC, secrets and wallets; this CI PR configures none of them.
 
 ## Important limitation

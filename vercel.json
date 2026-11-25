@@ -5,7 +5,8 @@
       "*": false,
       "main": true,
       "staging": true,
-      "development": true
+      "development": true,
+      "dev3": true
     }
   }
 }

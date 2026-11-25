@@ -143,7 +143,7 @@ jobs:
           files="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
           while IFS= read -r file; do
             case "$file" in
-              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*|scripts/security/*|tests/security/*)
+              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*|scripts/security/*|tests/security/*|vercel.json)
                 echo "::notice::Manual merge required for governance-sensitive file: $file"
                 exit 0
                 ;;
@@ -193,7 +193,7 @@ jobs:
           files="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
           while IFS= read -r file; do
             case "$file" in
-              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*|scripts/security/*|tests/security/*)
+              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*|scripts/security/*|tests/security/*|vercel.json)
                 echo "::notice::Manual merge required for governance-sensitive file: $file"
                 exit 0
                 ;;
