@@ -1,0 +1,404 @@
+[
+  {
+    "check": "navigation-discover",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/discover",
+    "overflow": false
+  },
+  {
+    "check": "navigation-portfolio",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/portfolio",
+    "overflow": false
+  },
+  {
+    "check": "navigation-home",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview",
+    "overflow": false
+  },
+  {
+    "check": "navigation-asset",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "live-width-320",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "live-asset-measurements-320",
+    "utility": [
+      {
+        "text": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "text": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ],
+    "trade": [
+      {
+        "disabled": true,
+        "width": 138,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 138,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "logo": {
+      "x": 16,
+      "y": 304.25,
+      "width": 44,
+      "height": 44,
+      "top": 304.25,
+      "right": 60,
+      "bottom": 348.25,
+      "left": 16
+    },
+    "broken": 0
+  },
+  {
+    "check": "live-width-375",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "live-asset-measurements-375",
+    "utility": [
+      {
+        "text": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "text": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ],
+    "trade": [
+      {
+        "disabled": true,
+        "width": 165.5,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 165.5,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "logo": {
+      "x": 16,
+      "y": 287.75,
+      "width": 44,
+      "height": 44,
+      "top": 287.75,
+      "right": 60,
+      "bottom": 331.75,
+      "left": 16
+    },
+    "broken": 0
+  },
+  {
+    "check": "live-width-390",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "live-asset-measurements-390",
+    "utility": [
+      {
+        "text": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "text": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ],
+    "trade": [
+      {
+        "disabled": true,
+        "width": 173,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 173,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "logo": {
+      "x": 16,
+      "y": 287.75,
+      "width": 44,
+      "height": 44,
+      "top": 287.75,
+      "right": 60,
+      "bottom": 331.75,
+      "left": 16
+    },
+    "broken": 0
+  },
+  {
+    "check": "live-width-768",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "live-asset-measurements-768",
+    "utility": [
+      {
+        "text": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "text": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ],
+    "trade": [
+      {
+        "disabled": true,
+        "width": 362,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 362,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "logo": {
+      "x": 16,
+      "y": 253.25,
+      "width": 44,
+      "height": 44,
+      "top": 253.25,
+      "right": 60,
+      "bottom": 297.25,
+      "left": 16
+    },
+    "broken": 0
+  },
+  {
+    "check": "live-width-1280",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "live-asset-measurements-1280",
+    "utility": [
+      {
+        "text": "Back",
+        "height": 44,
+        "font": "13px"
+      },
+      {
+        "text": "Refresh",
+        "height": 44,
+        "font": "13px"
+      }
+    ],
+    "trade": [
+      {
+        "disabled": true,
+        "width": 196.28125,
+        "height": 48,
+        "color": "rgb(255, 255, 255)",
+        "background": "rgb(20, 27, 61)"
+      },
+      {
+        "disabled": true,
+        "width": 196.28125,
+        "height": 48,
+        "color": "rgb(180, 35, 50)",
+        "background": "rgb(255, 255, 255)"
+      }
+    ],
+    "logo": {
+      "x": 40,
+      "y": 311.25,
+      "width": 44,
+      "height": 44,
+      "top": 311.25,
+      "right": 84,
+      "bottom": 355.25,
+      "left": 40
+    },
+    "broken": 0
+  },
+  {
+    "check": "focus-blur-valid-session",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "visible-document-event-valid-session",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "asset-refresh",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "asset-back",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview",
+    "overflow": false
+  },
+  {
+    "check": "browser-back",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/portfolio",
+    "overflow": false
+  },
+  {
+    "check": "browser-forward",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview",
+    "overflow": false
+  },
+  {
+    "check": "browser-forward-again",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "dialog-refresh",
+    "sameShell": true,
+    "sameHeader": true,
+    "sameNav": true,
+    "removed": false,
+    "authLoader": false,
+    "url": "/design-preview/assets/apple",
+    "overflow": false
+  },
+  {
+    "check": "dialog-query-dimensions-escape-focus",
+    "passed": true
+  },
+  {
+    "check": "live-server-session",
+    "status": 200
+  },
+  {
+    "check": "direct-entry-back-fallback",
+    "destination": "/design-preview/discover",
+    "passed": true
+  },
+  {
+    "check": "real-server-rejection-and-recovery",
+    "request": "one synthetic invalid bearer; original cookie unchanged",
+    "status": 401,
+    "privateShellRemoved": true,
+    "documentHiddenOnPagehide": true,
+    "recoveredRoute": "/design-preview/discover",
+    "recoveredSessionStatus": 200
+  }
+]
