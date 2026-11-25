@@ -45,7 +45,7 @@ export interface DirectOnboardingDTO {
 export interface DirectSnapshotDTO {
   readonly network: "devnet";
   readonly genesisHash: string;
-  readonly rpcUrl: string;
+  // No RPC URL is returned: the configured endpoint may become private later.
   readonly checkedAt: string;
   readonly market: DirectMarketDTO;
   readonly orders: readonly DirectOrderDTO[];

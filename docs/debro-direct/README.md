@@ -13,6 +13,28 @@ application code.
 | debro-direct PR #15 merged into `debro-direct/dev3` | MERGED, commit `fce351b3ea61420ac2bd2496ce1bf9ba712feb49`; Rust + SDK CI green |
 | Existing Privy audit exception | Unchanged; exact PR #53 exception preserved, no policy/expiry edits |
 
+## Environment configuration (required for signing and live reads)
+
+Both variables are public by design and must be set in Vercel Preview for `dev3`:
+
+| Variable | Shape | Used by |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL` | HTTPS URL | Kit 5 `createSolanaRpc` in `PrivyProvider`, and the isolated server-side Kit 8 read/prepare client |
+| `NEXT_PUBLIC_SOLANA_DEVNET_WS_URL` | WSS URL | Kit 5 `createSolanaRpcSubscriptions` in `PrivyProvider` |
+
+- `lib/debro-direct/rpc-config.mts` is the single validation boundary. It reads the
+  variables explicitly, accepts only `https:` / `wss:` URLs with a host and no
+  embedded credentials, and returns a typed failure instead of throwing at import.
+- The provider sets `config.solana.rpcs["solana:devnet"]` only when both values are
+  valid. Missing/invalid values omit `rpcs`, disable the prepare button and show an
+  inline unavailable message; they do not crash the page or break offline CI builds.
+- `lib/debro-direct/read.mts` reuses the same HTTP endpoint for the Kit 8 client.
+  The SDK's fixed `DEVNET_RPC_URL` is no longer used by the app, and no endpoint is
+  returned in API responses. The Devnet genesis hash is still checked on every
+  read/prepare, so a configurable endpoint cannot select another cluster.
+- No Mainnet endpoint or signing configuration is added. See `.env.example` for
+  placeholder shapes; never commit real values or credentials.
+
 ## SDK source revision and package provenance
 
 - Source: `franRappazzini/debro-direct`, branch `dev3`, pinned commit
@@ -67,7 +89,9 @@ review before replacement.
 - SDK `Address`, `Instruction`, `Rpc` and `UnsignedTransactionBytes` types stay
   inside `lib/debro-direct/read.mts`, `prepare.mts` and the SDK boundary. API DTOs
   are plain strings/booleans; client components import only the pure helpers in
-  `config.mts`, `address.mts`, `wire.mts`, `view.mts` and `wallet/contract.mts`.
+  `config.mts`, `address.mts`, `rpc-config.mts`, `wire.mts`, `view.mts` and
+  `wallet/contract.mts`. Privy's RPC clients are created from the root Kit 5
+  factories; the SDK/alias keep Kit 8 only on the server.
 - With `cacheComponents: true`, route segment config (`dynamic`, `runtime`) is
   rejected. Both new route handlers rely on Next.js request-time defaults, and
   the page wraps its live Devnet read in `<Suspense>` after `connection()`.
@@ -87,10 +111,13 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
   `{ signedTransaction: Uint8Array }`. The SDK README's `wallet.signTransaction`,
   `sendSignedTransaction` and `confirmTransaction` calls are pseudocode and were
   **not** used.
-- Devnet context is checked in three places: Privy config
-  (`externalWallets.solana.chain = "solana:devnet"`), each candidate wallet's
-  `standardWallet.chains`, and the RPC genesis hash before any read. The explicit
-  `chain: "solana:devnet"` is also passed to `signTransaction`.
+- Devnet context is checked in four places: Privy config
+  (`externalWallets.solana.chain = "solana:devnet"`, preserved unchanged), each
+  candidate wallet's `standardWallet.chains`, the explicit
+  `chain: "solana:devnet"` passed to `signTransaction`, and the RPC genesis hash
+  before any server read. `config.solana.rpcs["solana:devnet"]` supplies the
+  required Kit 5 `rpc` and `rpcSubscriptions` clients; without it Privy throws
+  `No RPC configuration found for chain solana:devnet`.
 - The adapter verifies `wallet.address === prepared.feePayer` exactly before
   signing. Rejections and unsupported networks produce explicit statuses.
 - Official docs note that some sign-only WalletConnect wallets return a raw
@@ -159,18 +186,24 @@ Summary from the pinned SDK against `https://api.devnet.solana.com` (genesis
 
 ## Known limitations and next steps
 
-- No transaction is broadcast or confirmed in this phase. Response shape was
-  checked structurally; the Ed25519 signature was **not** cryptographically
-  verified. A later phase must use a maintained Ed25519 verifier against the
-  fee-payer public key and exact message before any send decision.
+- No transaction is broadcast or confirmed. Response shape is checked
+  structurally; the Ed25519 signature is **not** cryptographically verified. A
+  later phase must use a maintained Ed25519 verifier against the fee-payer public
+  key and exact message before any send decision.
+- Signing status text is only shown after a user starts a signing operation. The
+  former pre-signing "Privy signTransaction was called…" claim was removed, and
+  raw onboarding JSON was replaced with a human-readable setup state: missing
+  dSTOCK/dUSDC associated token accounts are the expected initial state of a new
+  wallet. The faucet remains a later, separately authorized milestone.
 - Live wallet/signature validation with real Privy credentials and a human wallet
-  interaction was not performed: CI uses a synthetic app ID and no Dashboard,
-  secrets, OTPs or private keys were accessed.
-- `config.solana.rpcs` was not added to the global PrivyProvider. Embedded-wallet
-  UI signing may require it in a later, owner-reviewed change; this PoC targets
-  connected external Solana wallets on Devnet.
+  interaction remains owner-gated: CI uses a synthetic app ID and no Dashboard,
+  secrets, OTPs or private keys are accessed by agents.
+- `config.solana.rpcs` is now configured from the validated environment. Missing
+  or invalid RPC settings, wallet capability failures, wrong networks, RPC errors,
+  user rejections and unexpected signing responses are rendered inline without a
+  full-page crash; all states remain wallet-scoped and signer-checked.
 - The page exposes `onboard` preparation with a fallback to a tiny unsigned
   `demo-bid`; there are no trading forms, orderbook, faucet or Mainnet paths.
-- Next steps: owner-configured isolated Devnet Privy app for live wallet signing
-  evidence; then a separate faucet PR; then (only if separately authorized) any
-  sending/confirmation work.
+- Next steps: owner-configured isolated Devnet Privy app for live embedded-wallet
+  signing evidence; then a separate faucet PR; then (only if separately
+  authorized) any sending/confirmation work.

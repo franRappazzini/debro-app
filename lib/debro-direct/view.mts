@@ -17,3 +17,21 @@ export function shortenAddress(address: string, head = 4, tail = 4): string {
 export function lifecycleLabel(lifecycle: string): string {
   return lifecycle.replaceAll("-", " ");
 }
+
+export type WalletSetupState = "unknown" | "ready" | "partial" | "new-wallet";
+
+/**
+ * Turn the onboarding counts into a human-readable setup state. Missing demo
+ * token accounts are the expected initial state of a newly connected wallet,
+ * not an error and not a reason to offer a faucet in this milestone.
+ */
+export function walletSetupState(
+  onboarding: { readonly complete: boolean; readonly missingTokenAccounts: number } | null,
+  tokens: readonly { readonly exists: boolean }[] | null,
+): WalletSetupState {
+  if (!onboarding) return "unknown";
+  if (onboarding.complete && onboarding.missingTokenAccounts === 0) return "ready";
+  const missing = tokens ? tokens.filter((token) => !token.exists).length : onboarding.missingTokenAccounts;
+  if (missing === 1) return "partial";
+  return "new-wallet";
+}

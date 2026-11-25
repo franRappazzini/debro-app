@@ -3,22 +3,27 @@ import "server-only";
 import { address, createSolanaRpc } from "@debro-direct/solana-kit";
 import {
   DEVNET_PROGRAM_ID,
-  DEVNET_RPC_URL,
   DeBroError,
   getMarket,
   listOpenOrders,
   prepareMakerOnboarding,
 } from "@debro-direct/sdk";
-import {
-  DIRECT_DEVNET_RPC_URL,
-  isDevnetGenesisHash,
-} from "./config.mts";
+import { isDevnetGenesisHash } from "./config.mts";
+import { readDevnetRpcConfig } from "./rpc-config.mts";
 import { formatAtomsDisplay } from "./view.mts";
 import type { DirectOrderDTO, DirectSnapshotDTO, DirectTokenDTO } from "./types.mts";
 
-/** Kit 8 RPC creation is confined to this server-only integration boundary. */
+/**
+ * Kit 8 RPC creation is confined to this server-only integration boundary. The
+ * endpoint comes from the same validated environment variables used by Privy;
+ * an absent or invalid URL throws here so every caller fails closed.
+ */
 export function createDevnetRpc() {
-  return createSolanaRpc(DEVNET_RPC_URL);
+  const config = readDevnetRpcConfig();
+  if (!config.ok) {
+    throw new Error(`Devnet RPC configuration unavailable: ${config.reason}`);
+  }
+  return createSolanaRpc(config.endpoints.httpUrl);
 }
 
 /** Fail closed if the RPC is not the verified Devnet cluster. */
@@ -98,7 +103,6 @@ export async function readDevnetSnapshot(walletAddress?: string): Promise<Direct
   return {
     network: "devnet",
     genesisHash,
-    rpcUrl: DIRECT_DEVNET_RPC_URL,
     checkedAt: new Date().toISOString(),
     market: {
       programAddress: String(DEVNET_PROGRAM_ID),

@@ -14,5 +14,7 @@ export const privyConfig = {
     ethereum: { createOnLogin: "off" },
     solana: { createOnLogin: "users-without-wallets" },
   },
+  // RPC clients are added by AuthProvider only when the Devnet env vars are valid.
+  solana: {},
   externalWallets: { solana: { chain: "solana:devnet" } },
 } satisfies PrivyClientConfig;

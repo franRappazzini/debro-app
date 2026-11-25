@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { base64ToBytes } from "@/lib/debro-direct/wire.mts";
-import { shortenAddress } from "@/lib/debro-direct/view.mts";
+import { readDevnetRpcConfig } from "@/lib/debro-direct/rpc-config.mts";
+import { shortenAddress, walletSetupState, type WalletSetupState } from "@/lib/debro-direct/view.mts";
 import { useDirectSolanaWallet, type DirectWalletState } from "@/lib/debro-direct/wallet/privy-adapter";
 import type { SignOutcome } from "@/lib/debro-direct/wallet/contract.mts";
 import { isStaleRequest, visibleValue, type WalletScoped } from "@/lib/debro-direct/wallet/state.mts";
@@ -12,6 +13,13 @@ import type { DirectPreparedDTO, DirectSnapshotDTO } from "@/lib/debro-direct/ty
 interface SnapshotState {
   readonly data: DirectSnapshotDTO | null;
   readonly error: boolean;
+}
+
+function setupMessageKey(state: WalletSetupState) {
+  return state === "ready" ? "direct.setup.ready"
+    : state === "partial" ? "direct.setup.partial"
+      : state === "new-wallet" ? "direct.setup.new"
+        : null;
 }
 
 export default function DirectWalletPanel() {
@@ -56,7 +64,6 @@ function LiveWalletPanel() {
                   </button>}
               </li>)}
             </ul>
-            <p className="direct-note">{t("direct.signing.finding")}</p>
           </>}
     </section>
 
@@ -114,10 +121,13 @@ function BalancesPanel({ address }: { address: string | null }) {
               </li>)}
             </ul>
             <p className="direct-note">{t("direct.balances.note")}</p>
+            {(() => {
+              const key = setupMessageKey(
+                walletSetupState(state.data.onboarding, state.data.tokens),
+              );
+              return key ? <p className="direct-note">{t(key)}</p> : null;
+            })()}
             <p className="direct-note">{t("direct.ata.future")}</p>
-            {state.data.onboarding
-              ? <p className="direct-note">{JSON.stringify(state.data.onboarding)}</p>
-              : null}
           </>}
     <div className="direct-actions">
       <button type="button" className="direct-button direct-buttonSecondary"
@@ -135,6 +145,7 @@ export function PreparePanel({ address, sign }: { address: string | null; sign: 
   const [outcomeEntry, setOutcomeEntry] = useState<WalletScoped<SignOutcome> | null>(null);
   const [busyEntry, setBusyEntry] = useState<WalletScoped<boolean> | null>(null);
   const mountedRef = useRef(false);
+  const rpcReady = readDevnetRpcConfig().ok;
   // React Strict Mode may run setup -> cleanup -> setup in development. Reset on
   // every setup so the ref is true whenever this panel is actually mounted.
   useEffect(() => {
@@ -143,7 +154,7 @@ export function PreparePanel({ address, sign }: { address: string | null; sign: 
   }, []);
 
   const prepareAndSign = useCallback(async () => {
-    if (!address) return;
+    if (!address || !rpcReady) return;
     const requested = address;
     const active = () => mountedRef.current && !isStaleRequest(requested, address);
     setBusyEntry({ wallet: requested, value: true });
@@ -188,7 +199,7 @@ export function PreparePanel({ address, sign }: { address: string | null; sign: 
     } finally {
       if (active()) setBusyEntry({ wallet: requested, value: false });
     }
-  }, [address, sign]);
+  }, [address, sign, rpcReady]);
 
   const prepareError = visibleValue(errorEntry, address);
   const prepared = visibleValue(preparedEntry, address);
@@ -201,20 +212,22 @@ export function PreparePanel({ address, sign }: { address: string | null; sign: 
     <h2 id="direct-prepare-title">{t("direct.section.prepare")}</h2>
     <h3>{t("direct.prepare.title")}</h3>
     <div className="direct-actions">
-      <button type="button" className="direct-button" disabled={!address || busy}
+      <button type="button" className="direct-button" disabled={!address || busy || !rpcReady}
         onClick={() => void prepareAndSign()}>
         {busy ? t("direct.prepare.busy") : t("direct.prepare.action")}
       </button>
     </div>
-    {prepareError
-      ? <p className="direct-status" data-level="error" role="alert">{t("direct.prepare.blocked")} · {prepareError}</p>
-      : !prepared
-        ? <p className="direct-status">{t("direct.prepare.idle")}</p>
-        : <p className="direct-status" data-level="success">
-          {t("direct.prepare.ready")}<br />
-          {t("direct.field.market")}: {shortenAddress(prepared.details.makerStateAddress ?? "", 6, 6)}<br />
-          {prepared.byteLength} · {shortenAddress(prepared.recentBlockhash, 6, 6)}
-        </p>}
+    {!rpcReady
+      ? <p className="direct-status" data-level="error" role="alert">{t("direct.rpc.unavailable")}</p>
+      : prepareError
+        ? <p className="direct-status" data-level="error" role="alert">{t("direct.prepare.blocked")} · {prepareError}</p>
+        : !prepared
+          ? <p className="direct-status">{t("direct.prepare.idle")}</p>
+          : <p className="direct-status" data-level="success">
+            {t("direct.prepare.ready")}<br />
+            {t("direct.field.market")}: {shortenAddress(prepared.details.makerStateAddress ?? "", 6, 6)}<br />
+            {prepared.byteLength} · {shortenAddress(prepared.recentBlockhash, 6, 6)}
+          </p>}
     {outcome
       ? <p className="direct-status" data-level={outcomeLevel}
         role={outcome.status === "structurally-valid-unverified" ? "status" : "alert"}>

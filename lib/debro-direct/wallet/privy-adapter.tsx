@@ -8,6 +8,7 @@ import {
   type ConnectedStandardSolanaWallet,
 } from "@privy-io/react-auth/solana";
 import { DIRECT_DEVNET_CHAIN } from "../config.mts";
+import { readDevnetRpcConfig } from "../rpc-config.mts";
 import {
   assertSignerMatches,
   assertWalletSupportsDevnet,
@@ -55,8 +56,16 @@ export function useDirectSolanaWallet(): DirectWalletState {
   );
 
   const sign = useCallback(async (unsigned: Uint8Array, intendedSigner: string): Promise<SignOutcome> => {
+    // Fail closed before invoking Privy: the official hook throws when Devnet
+    // RPCs are not configured. Keep that failure inline, never a page crash.
+    if (!readDevnetRpcConfig().ok) {
+      return { status: "error", inspection: null, message: "Devnet RPC configuration is missing or invalid." };
+    }
     if (!ready || !authenticated) {
       return { status: "error", inspection: null, message: "Connect a Solana wallet first." };
+    }
+    if (typeof signTransaction !== "function") {
+      return { status: "error", inspection: null, message: "This wallet cannot sign Devnet transactions." };
     }
     // Re-select against the exact signer carried by the prepared transaction.
     const selection = selectSolanaWallet(candidates, intendedSigner, preferredAddress);
@@ -72,12 +81,20 @@ export function useDirectSolanaWallet(): DirectWalletState {
       assertWalletSupportsDevnet(selection.wallet);
       // Official Privy API: signed bytes only. `signAndSendTransaction` is
       // intentionally not used in this milestone.
-      const { signedTransaction } = await signTransaction({
+      const result = await signTransaction({
         transaction: unsigned,
         wallet: raw,
         chain: DIRECT_DEVNET_CHAIN,
       });
-      return classifySignResult(signedTransaction, unsigned);
+      const signed = result?.signedTransaction;
+      if (!(signed instanceof Uint8Array)) {
+        return {
+          status: "error",
+          inspection: null,
+          message: "The wallet returned an unexpected signing response.",
+        };
+      }
+      return classifySignResult(signed, unsigned);
     } catch (error) {
       if (error instanceof Error && (error.message === "SIGNER_MISMATCH" || error.message === "UNSUPPORTED_NETWORK")) {
         return { status: "error", inspection: null, message: error.message };

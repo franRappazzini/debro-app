@@ -11,11 +11,11 @@ import {
   buildInitializeMakerStateInstruction,
   compileUnsignedTransaction,
   DEVNET_CONFIG,
-  DEVNET_RPC_URL,
   getMarket,
   listOpenOrders,
   prepareMakerOnboarding,
 } from "@debro-direct/sdk";
+import { readDevnetRpcConfig } from "../lib/debro-direct/rpc-config.mts";
 
 const SAMPLE_MAKER = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
 const GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
@@ -24,7 +24,9 @@ function json(value) {
   return JSON.stringify(value, (_key, item) => typeof item === "bigint" ? item.toString() : item, 2);
 }
 
-const rpc = createSolanaRpc(DEVNET_RPC_URL);
+const config = readDevnetRpcConfig();
+if (!config.ok) throw new Error(`Devnet RPC configuration unavailable: ${config.reason}`);
+const rpc = createSolanaRpc(config.endpoints.httpUrl);
 const genesisHash = await rpc.getGenesisHash().send();
 if (genesisHash !== GENESIS_HASH) throw new Error(`Unexpected genesis hash: ${genesisHash}`);
 
@@ -57,7 +59,7 @@ const tarball = await readFile(new URL("../vendor/debro-direct-sdk-0.1.0.tgz", i
 const report = {
   checkedAt: new Date().toISOString(),
   network: "devnet",
-  rpcUrl: DEVNET_RPC_URL,
+  rpc: "configured-from-env",
   genesisHash,
   sdkTarballSha256: createHash("sha256").update(tarball).digest("hex"),
   market: {
