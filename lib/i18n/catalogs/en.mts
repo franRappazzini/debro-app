@@ -132,7 +132,7 @@ export const en = {
   "broker.search.results": { one: "{count} matching asset", other: "{count} matching assets" },
   "broker.underlying": "Underlying:",
   "broker.demo": "Demo workspace",
-  "broker.demo.description": "Home and Portfolio holdings are illustrative. Asset catalog data comes from xStocks on Devnet. No live balances or trading.",
+  "broker.demo.description": "Verified xStocks catalog and read-only wallet holdings on Solana Devnet. No trading is enabled.",
   "broker.home.title": "Home",
   "broker.total": "Estimated xStock holdings value",
   "broker.usd": "USD · Demo value",

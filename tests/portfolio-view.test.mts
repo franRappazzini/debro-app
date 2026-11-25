@@ -43,6 +43,22 @@ test("prefetch and Portfolio observers deduplicate; background refresh retains a
   finish(empty); await pending;
   unsubscribe(); clearPrivateQueries(client);
 });
+test("Home and Portfolio share one query through concurrent mount, navigation and refresh", async () => {
+  const client = new QueryClient(); let requests = 0;
+  let finish!: (data: Portfolio) => void;
+  const options = { ...portfolioOptions, queryFn: () => { requests++; return new Promise<Portfolio>(resolve => { finish = resolve; }); } };
+  const prefetch = client.prefetchQuery(options);
+  const home = new QueryObserver(client, options), portfolio = new QueryObserver(client, options);
+  const unmountHome = home.subscribe(() => {}), unmountPortfolio = portfolio.subscribe(() => {});
+  assert.equal(requests, 1); finish(empty); await prefetch;
+  assert.equal(home.getCurrentResult().data, portfolio.getCurrentResult().data);
+  unmountHome(); unmountPortfolio();
+  const remount = new QueryObserver(client, options), unsubscribe = remount.subscribe(() => {});
+  assert.equal(requests, 1); assert.equal(remount.getCurrentResult().isPending, false);
+  const refresh = remount.refetch(); assert.equal(requests, 2);
+  assert.equal(remount.getCurrentResult().data, empty); assert.equal(remount.getCurrentResult().isPending, false);
+  finish(empty); await refresh; unsubscribe(); clearPrivateQueries(client);
+});
 test("RPC failure retains stale data; session disposal aborts late results", async () => {
   const client = new QueryClient();
   await client.fetchQuery({ ...portfolioOptions, queryFn: async () => empty });

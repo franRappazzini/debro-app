@@ -39,7 +39,7 @@ function sortValue(row: FinancialRow, key: SortKey) {
     case "value": return row.value;
   }
 }
-export function sortFinancialRows(rows: readonly FinancialRow[], sort: SortState) {
+export function sortFinancialRows<Row extends FinancialRow>(rows: readonly Row[], sort: SortState) {
   const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
   return [...rows].sort((a, b) => {
     const av = sortValue(a, sort.key), bv = sortValue(b, sort.key);
