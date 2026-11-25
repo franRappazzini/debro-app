@@ -1,0 +1,64 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import {
+  evaluateFaucetEnv, FAUCET_ENV_NAMES,
+} from "../lib/debro-direct/faucet/gates.mts";
+import {
+  FORBIDDEN_MINT_AUTHORITY, FORBIDDEN_UPGRADE_AUTHORITY, isAllowedDistributor,
+} from "../lib/debro-direct/faucet/amounts.mts";
+import { faucetStatus } from "../lib/debro-direct/faucet/status.mts";
+
+const base = {
+  DEBRO_DIRECT_FAUCET_ENABLED: "1",
+  DEBRO_DIRECT_FAUCET_OWNER_APPROVED: "owner-approved-h3d-devnet",
+  DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf",
+};
+const verifiedAuthority = "frannq65UH1SSUTEikChgy5h6xrx11pNpWyZ3bytUys";
+
+test("both on-chain authority roles resolve to the verified address and are excluded", () => {
+  assert.equal(FORBIDDEN_MINT_AUTHORITY, verifiedAuthority);
+  assert.equal(FORBIDDEN_UPGRADE_AUTHORITY, verifiedAuthority);
+  assert.equal(isAllowedDistributor(FORBIDDEN_MINT_AUTHORITY), false);
+  assert.equal(isAllowedDistributor(FORBIDDEN_UPGRADE_AUTHORITY), false);
+  assert.equal(isAllowedDistributor(verifiedAuthority), false);
+});
+
+test("distribution is disabled by default and without explicit owner approval", () => {
+  assert.deepEqual(evaluateFaucetEnv({}), { ok: false, reason: "disabled" });
+  assert.deepEqual(evaluateFaucetEnv({ ...base, DEBRO_DIRECT_FAUCET_ENABLED: "true" }), { ok: false, reason: "disabled" });
+  assert.deepEqual(evaluateFaucetEnv({ ...base, DEBRO_DIRECT_FAUCET_OWNER_APPROVED: "yes" }), { ok: false, reason: "owner-approval-missing" });
+});
+
+test("distributor cannot be either authority, the program or a token mint", () => {
+  for (const address of [verifiedAuthority, "debNap92avBR7XyNqzy59U78UsE62bjzcAThWRwFvRk",
+    "6mgRpCZpjBCdRYuuqDCNgbm9MoUS6h9iY7Tw3n8tw5Tb", "bad", undefined]) {
+    assert.deepEqual(evaluateFaucetEnv({ ...base, DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: address }),
+      { ok: false, reason: "configuration-invalid" });
+  }
+});
+
+test("even fully configured activation remains blocked by the missing claim store", () => {
+  assert.deepEqual(evaluateFaucetEnv(base), { ok: false, reason: "claim-store-unavailable" });
+  assert.ok(FAUCET_ENV_NAMES.includes("DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY"));
+  const source = readFileSync(new URL("../lib/debro-direct/faucet/gates.mts", import.meta.url), "utf8");
+  assert.doesNotMatch(source, /process\.env\.DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY/u);
+});
+
+test("public status never claims availability or exposes endpoints and secrets", () => {
+  const status = faucetStatus("claim-store-unavailable");
+  assert.equal(status.available, false);
+  assert.equal(status.reason, "claim-store-unavailable");
+  assert.deepEqual(status.amounts.map((item) => item.amount), ["2", "20"]);
+  assert.equal(status.cooldownHours, 24);
+  assert.doesNotMatch(JSON.stringify(status), /https?:\/\/|wss?:\/\/|KEY|SECRET/u);
+});
+
+test("no faucet module imports Mainnet configuration or a signing key", () => {
+  const root = new URL("../lib/debro-direct/faucet/", import.meta.url);
+  for (const name of ["gates.mts", "server-config.mts", "access.mts", "inventory.mts", "service.mts"]) {
+    const source = readFileSync(new URL(name, root), "utf8");
+    assert.doesNotMatch(source, /solana:mainnet|api\.mainnet/u, name);
+    assert.doesNotMatch(source, /process\.env\.[A-Z_]*DISTRIBUTOR_KEY/u, name);
+  }
+});

@@ -26,10 +26,10 @@ offline issuer/RPC/JWKS fixtures only.
 | `npm ci` | Pass; existing peer/postinstall warnings retained |
 | `npm run lint` | Pass |
 | `npm run typecheck` | Pass |
-| `npm test` | 156 passed |
+| `npm test` | 187 passed |
 | Synthetic `npm run build` | Pass |
-| `node scripts/check-auth-http.mjs --skip-build` | 94 passed |
-| Same HTTP checks with `DEBRO_OFFLINE_CATALOG_MODE=error` | 94 passed; outage is not a 404 |
+| `node scripts/check-auth-http.mjs --skip-build` | 95 passed |
+| Same HTTP checks with `DEBRO_OFFLINE_CATALOG_MODE=error` | 95 passed; outage is not a 404 |
 | `DEBRO_AUDIT_CONTEXT=dev3 node scripts/security/audit.mjs` | Pass under existing exact 12-finding exception; expires 2026-12-24 |
 | `node scripts/check-not-found-browser.mjs <page>` | 16 scenarios passed |
 | Foundation documentation and `git diff --check` | Pass |
@@ -58,8 +58,12 @@ database, institutional site, trading logic, security policy and deployment
 changes. GitHub CI/merge state is recorded on the PR; no production deployment
 was created or triggered.
 
-Branch-specific difference: the existing Direct page and layout also move into
+Branch-specific difference: the existing Direct and demo-token pages and layout also move into
 the application route group, retaining their shared Privy context and skip link.
-Its public route passes an additional offline HTTP check. Wallet/signing logic
+Its public routes pass additional offline HTTP checks. Wallet/signing logic
 is unchanged. The Owner explicitly requested manual merge for this PR; it is
 kept draft so the branch auto-merge workflow cannot merge it.
+
+The dev3 base advanced to 07b21df8 during validation. Its new demo-token page and
+DirectNav are retained under the same shared provider; all new faucet logic,
+configuration and tests remain unchanged. Validation was repeated on this base.

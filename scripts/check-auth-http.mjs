@@ -65,6 +65,12 @@ try {
     assert.match(await response.text(), /direct-shellMain/u);
     passed++;
   }
+  if (existsSync("app/(application)/debro-direct/demo-tokens/page.tsx")) {
+    const response = await request("/debro-direct/demo-tokens");
+    assert.equal(response.status, 200);
+    assert.match(await response.text(), /direct-shellMain/u);
+    passed++;
+  }
   for (const path of ["/missing-404-check", "/missing-404-check/nested", "/design-preview/missing-404-check"]) {
     for (const value of [undefined, a]) {
       const response = await request(path, value);
