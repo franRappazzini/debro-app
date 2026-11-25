@@ -21,3 +21,13 @@ Repeated visits measured Discover 550ms/32 skeleton frames, Portfolio 247ms/14, 
 ## Excluded scope
 
 Portfolio RPC, wallet balances/positions, Jupiter, transaction execution, Mainnet, production/deployment configuration, provider alternatives, persistent private data and redesign.
+
+## Price and navigation slice
+
+Prices use session-owned per-identity queries (id, issuer ID, ticker and exact mint) with 15s staleTime / 5min GC and a 15s refresh interval. Queries started together are batched up to the existing 25-asset API limit. A table observation can serve Asset Detail directly. Cancellation aborts the batch when all consumers cancel; changing one consumer does not cancel another's live request. Existing server identity/Devnet validation and non-executable USD labels remain.
+
+Client observation expiry remains 30s, accounting for server age and conservatively subtracting request duration. Display checks expiry independently of query freshness and refresh success. Cached expired observations render unavailable. No catalog timestamp in price keys causes needless refetches of an unchanged identity.
+
+Removed the four route loading files and per-page authorization Suspense fallbacks. The existing authenticated layout boundary handles initial authorization, and App Router transitions retain the current page while independently authorized destination RSC resolves. Initial uncached catalog loads still use component skeletons. Catalog Refresh now invalidates the shared query in place, preserving dialog/filter/chart state and showing existing content during refresh.
+
+PR 1 [#45](https://github.com/franRappazzini/debro-app/pull/45) passed repository CI and was automatically squash-merged into `development` at `8105b623a7aa03ca0b925966d9ecb55f32e98aa5`. Its feature preview reported Vercel `Resource provisioning failed` before any build logs; this infrastructure failure was not bypassed or repaired through configuration changes. The normal development-branch deployment was then created by the existing Git integration.
