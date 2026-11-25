@@ -1,0 +1,41 @@
+import type { Identity } from "../auth/identity.mts";
+import type { Portfolio } from "./holdings.mts";
+
+export const privateHeaders = { "Cache-Control": "private, no-store, max-age=0", Vary: "Cookie, Authorization" };
+// A bounded per-instance abuse guard, not a distributed quota or authorization cache.
+export function createRequestLimit(now = Date.now) {
+  const windows = new Map<string, { until: number; count: number }>();
+  return (userId: string) => {
+    for (const [key, window] of windows) if (window.until <= now()) windows.delete(key);
+    let window = windows.get(userId);
+    if (!window) {
+      if (windows.size >= 5_000) return false;
+      window = { until: now() + 60_000, count: 0 }; windows.set(userId, window);
+    }
+    return ++window.count <= 12;
+  };
+}
+export function createPortfolioHandler({ verify, load, allow = createRequestLimit(), now = Date.now }: {
+  verify: (token: string | undefined) => Promise<Identity | null>;
+  load: (userId: string) => Promise<Portfolio>;
+  allow?: (userId: string) => boolean; now?: () => number;
+}) {
+  return async (request: Request, cookieToken?: string) => {
+    const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
+    const authorization = request.headers.get("authorization");
+    const token = authorization !== null ? /^Bearer ([^\s]+)$/u.exec(authorization)?.[1] : cookieToken;
+    try {
+      const identity = await verify(token);
+      if (!identity || identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
+      // No address, RPC endpoint, network or other client selection is accepted.
+      if (new URL(request.url).search || request.headers.get("content-length") && request.headers.get("content-length") !== "0") return json({ error: "invalid_request" }, 400);
+      if (!allow(identity.userId)) return json({ error: "rate_limited" }, 429);
+      const result = await load(identity.userId);
+      if (identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
+      return json(result, 200);
+    } catch {
+      // Never return provider errors, credentials, addresses or partial balances.
+      return json({ error: "portfolio_unavailable" }, 503);
+    }
+  };
+}

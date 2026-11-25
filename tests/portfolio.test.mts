@@ -1,0 +1,117 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createSolanaRpc } from "@solana/kit";
+import { associatedWallets } from "../lib/portfolio/wallets.mts";
+import { createPortfolioReader, decimalAmount, mintMultiplier, scaledAmount, type Portfolio } from "../lib/portfolio/holdings.mts";
+import { createPortfolioHandler, createRequestLimit } from "../lib/portfolio/api.mts";
+import { tokenPrograms, type Asset, type Catalog } from "../lib/xstocks/catalog.mts";
+import { devnetGenesis } from "../lib/xstocks/devnet.mts";
+
+// Entirely synthetic RPC fixtures: never submitted to any cluster.
+const wallet = "11111111111111111111111111111111", other = "So11111111111111111111111111111111111111112";
+const mint = "XDmChzKHMWhtW6vSf4NEAFV7wiVptdMJu3BEBQZV5wc";
+export const fixtureAsset: Asset = { id: "fixturex", issuerId: "fixture", ticker: "FIxtx", name: "Fixture", underlying: "FIX", exchange: null, type: "stock", logo: null, priceUsd: null, change: null, tokenIsin: "", underlyingIsin: null, description: "", mint, decimals: 8, tokenProgram: tokenPrograms[1], verification: "verified", halted: false };
+const catalog: Catalog = { assets: [fixtureAsset], status: "fresh", fetchedAt: 0, cluster: "devnet", environment: "stage" };
+const mintInfo = (program: string = tokenPrograms[1], extensions?: unknown[]) => ({ owner: program, executable: false, data: { program: program === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: program === tokenPrograms[0] ? 82 : 300, parsed: { type: "mint", info: { isInitialized: true, decimals: 8, ...(extensions ? { extensions } : {}) } } } });
+const scale = (multiplier = 1.5, newMultiplier = 2.5, newMultiplierEffectiveTimestamp: unknown = "100") => ({ extension: "scaledUiAmountConfig", state: { multiplier: String(multiplier), newMultiplier: String(newMultiplier), newMultiplierEffectiveTimestamp } });
+function account(owner = wallet, raw = "100000000", program: string = tokenPrograms[1], pubkey = mint, accountMint = mint) {
+  return { pubkey, account: { owner: program, executable: false, data: { program: program === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 165, parsed: { type: "account", info: { owner, mint: accountMint, state: "initialized", tokenAmount: { amount: raw, decimals: 8 } } } } } };
+}
+function fixture({ accounts = (() => []) as (wallet: string, program: string) => unknown[], genesis = devnetGenesis, mintAccount = mintInfo(), fail = "" } = {}) {
+  const calls: { method: string; params: unknown[] }[] = [];
+  const rpc = createSolanaRpc("https://api.devnet.solana.com");
+  const fake = new Proxy(rpc, { get(_target, method) { return (...params: unknown[]) => ({ send: async () => {
+    calls.push({ method: String(method), params });
+    if (fail === method) throw new Error("private upstream failure");
+    if (method === "getGenesisHash") return genesis;
+    if (method === "getTokenAccountsByOwner") return { value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
+    if (method === "getMultipleAccounts") return { value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { unixTimestamp: 100 } } } }] };
+    throw new Error("Unexpected method");
+  } }); } });
+  return { read: createPortfolioReader(fake), calls };
+}
+test("Privy server user association supports embedded/external Solana wallets and deduplicates", () => {
+  const embedded = { type: "wallet", chain_type: "solana", address: wallet, wallet_client: "privy" };
+  const external = { ...embedded, address: other, wallet_client: "unknown" };
+  assert.deepEqual(associatedWallets({ id: "user", linked_accounts: [embedded, external, embedded, { type: "email" }, { ...external, chain_type: "ethereum" }] }, "user"), [wallet, other]);
+  assert.deepEqual(associatedWallets({ id: "user", linked_accounts: [] }, "user"), []);
+  assert.throws(() => associatedWallets({ id: "attacker", linked_accounts: [embedded] }, "user"));
+  assert.throws(() => associatedWallets({ id: "user", linked_accounts: [{ ...embedded, address: "bad" }] }, "user"));
+});
+test("no wallet, empty wallets and zero balances produce no illustrative positions", async () => {
+  const empty = fixture();
+  assert.equal((await empty.read([], catalog)).walletCount, 0);
+  assert.deepEqual((await empty.read([wallet], catalog)).positions, []);
+  assert.equal(empty.calls.filter(c => c.method === "getTokenAccountsByOwner").length, 2);
+  const zero = fixture({ accounts: (_w, program) => program === tokenPrograms[1] ? [account(wallet, "0")] : [] });
+  assert.deepEqual((await zero.read([wallet], catalog)).positions, []);
+});
+for (const program of tokenPrograms) test(`positive exact balances, accounts/wallet aggregation and duplicates: ${program}`, async () => {
+  const { read, calls } = fixture({ accounts: (w, p) => p === program ? w === wallet ? [account(w, "9007199254740993", program), account(w, "9007199254740993", program), account(w, "1", program, other)] : [account(w, "2", program, wallet)] : [], mintAccount: mintInfo(program) });
+  const result = await read([wallet, other, wallet], { ...catalog, assets: [{ ...fixtureAsset, tokenProgram: program }] });
+  assert.equal(result.walletCount, 2); assert.equal(result.positions.length, 1);
+  assert.equal(result.positions[0].rawAmount, "9007199254740996");
+  assert.equal(result.positions[0].baseAmount, "90071992.54740996"); assert.equal(result.positions[0].accounts, 3);
+  assert.equal(calls.filter(c => c.method === "getTokenAccountsByOwner").length, 4);
+});
+test("Scaled UI multiplier uses on-chain time, including the exact activation boundary", async () => {
+  const value = mintInfo(tokenPrograms[1], [scale()]);
+  assert.deepEqual(mintMultiplier(value, BigInt(99)), { multiplier: 1.5, scaled: true });
+  assert.equal(mintMultiplier(value, BigInt(100)).multiplier, 2.5);
+  assert.equal(mintMultiplier(value, BigInt(101)).multiplier, 2.5);
+  const { read } = fixture({ mintAccount: value, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] });
+  const position = (await read([wallet], catalog)).positions[0];
+  assert.equal(position.uiAmount, "2.5"); assert.equal(position.rawAmount, "100000000"); assert.equal(position.baseAmount, "1");
+});
+test("exact integer/decimal precision and upstream Scaled UI truncation vectors", () => {
+  assert.equal(decimalAmount(BigInt("18446744073709551615"), 8), "184467440737.09551615");
+  assert.equal(decimalAmount(BigInt(10), 0), "10"); assert.equal(decimalAmount(BigInt(0), 8), "0");
+  assert.equal(scaledAmount(BigInt(101), 2, 0.99), "0.99");
+  assert.equal(scaledAmount(BigInt(1), 10, 5), "0.0000000005");
+  assert.equal(scaledAmount(BigInt("9007199254740993"), 0, 1), "9007199254740992"); // protocol f64, raw remains exact
+  assert.throws(() => scaledAmount(BigInt(100), 0, Infinity));
+  for (const extension of [scale(0), scale(-1), scale(NaN), scale(1, Infinity), scale(1, 1, "bad")]) assert.throws(() => mintMultiplier(mintInfo(tokenPrograms[1], [extension]), BigInt(100)));
+  assert.throws(() => mintMultiplier(mintInfo(tokenPrograms[1], [scale(), scale()]), BigInt(100)));
+  assert.throws(() => mintMultiplier(mintInfo(tokenPrograms[0], [scale()]), BigInt(100)));
+});
+test("unknown mint ignored; catalog status, owner, decimal, program and conflicting duplicates fail closed", async () => {
+  const unknown = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account(wallet, "100", p, mint, other)] : [] });
+  assert.deepEqual((await unknown.read([wallet], catalog)).positions, []);
+  await assert.rejects(fixture().read([wallet], { ...catalog, status: "stale" }));
+  for (const entries of [[account(other)], [account(), account(wallet, "2")], [{ ...account(), account: { ...account().account, owner: tokenPrograms[0] } }], [account(wallet, "18446744073709551616")]]) {
+    await assert.rejects(fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? entries : [] }).read([wallet], catalog));
+  }
+  await assert.rejects(fixture({ accounts: () => [account()], mintAccount: mintInfo(tokenPrograms[0]) }).read([wallet], catalog));
+  await assert.rejects(fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], { ...catalog, assets: [{ ...fixtureAsset, decimals: 9 }] }));
+});
+test("RPC errors and wrong cluster never return partial positions", async () => {
+  for (const fail of ["getGenesisHash", "getTokenAccountsByOwner", "getMultipleAccounts"]) await assert.rejects(fixture({ fail, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], catalog));
+  const wrong = fixture({ genesis: "mainnet-is-forbidden" });
+  await assert.rejects(wrong.read([wallet], catalog)); assert.equal(wrong.calls.length, 1);
+});
+test("protected API rejects invalid/expired sessions and client addresses before loading; hides failures", async () => {
+  const result: Portfolio = { cluster: "devnet", walletCount: 0, positions: [], status: "fresh", fetchedAt: 0 };
+  let loads = 0;
+  const load = async (id: string) => { assert.equal(id, "verified-user"); loads++; return result; };
+  const verify = async (token?: string) => token === "valid" ? { userId: "verified-user", sessionId: "session", expiresAt: 2 } : null;
+  const handle = createPortfolioHandler({ verify, load, now: () => 1_000 });
+  const request = (suffix = "", token = "valid") => new Request(`https://app.test/api/portfolio${suffix}`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal((await handle(request("", "invalid"))).status, 401); assert.equal(loads, 0);
+  assert.equal((await handle(request("?address=attacker"))).status, 400); assert.equal(loads, 0);
+  const response = await handle(request()); assert.equal(response.status, 200); assert.match(response.headers.get("cache-control")!, /no-store/u);
+  assert.deepEqual(await response.json(), result);
+  assert.equal((await createPortfolioHandler({ verify, load, now: () => 2_000 })(request())).status, 401);
+  const unavailable = await createPortfolioHandler({ verify, now: () => 1_000, load: async () => { throw new Error("secret"); } })(request());
+  assert.equal(unavailable.status, 503); assert.equal((await unavailable.text()).includes("secret"), false);
+  assert.equal((await createPortfolioHandler({ verify, load, now: () => 1_000, allow: () => false })(request())).status, 429);
+  assert.equal((await handle(new Request("https://app.test/api/portfolio", { headers: { authorization: "invalid" } }), "valid")).status, 401);
+});
+test("bounded request windows and expiry during refresh", async () => {
+  let time = 0;
+  const limit = createRequestLimit(() => time);
+  for (let i = 0; i < 12; i++) assert.equal(limit("user"), true);
+  assert.equal(limit("user"), false); assert.equal(limit("other"), true);
+  time = 60_000; assert.equal(limit("user"), true);
+  const response = await createPortfolioHandler({ now: () => time, verify: async () => ({ userId: "user", sessionId: "s", expiresAt: 61 }), load: async () => { time = 61_000; return {} as Portfolio; } })(new Request("https://app.test/api/portfolio"));
+  assert.equal(response.status, 401);
+});
