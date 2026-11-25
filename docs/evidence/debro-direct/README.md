@@ -1,9 +1,71 @@
 # DeBro Direct integration evidence — H3B
 
-All evidence below was produced on branch `dev3-feat-direct-integration-foundation`
+The section "RPC configuration fix" below is the current run (issue #58, branch
+`dev3-fix-privy-devnet-rpc`). Earlier H3B foundation evidence is retained for
+comparison and was produced on branch `dev3-feat-direct-integration-foundation`
 from `dev3` head `7c75c81d94d11f4ba0845771f9b7742d7d59a732`.
 
-## Commands and actual results
+## RPC configuration fix (issue #58) — current results
+
+### Commands and actual results
+
+Host Node `v24.22.3` / npm `11.19.1` (repository declares Node 26; CI uses Node 26).
+
+| Check | Result |
+| --- | --- |
+| `npm ci` | Pass; 922 packages installed, pre-existing ESLint peer and Reown postinstall warnings retained; audit exception untouched |
+| `npm run lint` | Pass, no errors |
+| `npm run typecheck` | Pass (`next typegen && tsc --noEmit`); root Kit 5 RPC clients satisfy Privy's `solana.rpcs` type |
+| `npm test` | Pass, 156 tests (new env validation, provider config, embedded signing, server endpoint use, setup state, failure isolation) |
+| `npm run build` (no RPC env) | Pass; offline CI build is unaffected. `/debro-direct` remains Partial Prerender |
+| `NEXT_PUBLIC_*_RPC_*=… npm run build` | Pass; build-time public env inlining produces the same route output |
+| `DEBRO_AUDIT_CONTEXT=dev3 node scripts/security/audit.mjs` | Pass; same 12 accepted high findings, 0 critical, expiry unchanged |
+| `NEXT_PUBLIC_SOLANA_DEVNET_RPC_URL=… NEXT_PUBLIC_SOLANA_DEVNET_WS_URL=… node scripts/check-debro-direct-devnet.mjs` | Pass via the configured endpoint; genesis hash `EtWTRABZa…oxPkrZBG`, market/mints unchanged, 279-byte unsigned v0 with a single zeroed signature slot, nothing sent |
+
+### RPC and signing evidence
+
+- `PrivyProvider` receives Kit 5 `createSolanaRpc(HTTPS)` and
+  `createSolanaRpcSubscriptions(WSS)` under `config.solana.rpcs["solana:devnet"]`
+  only when both public variables are valid. The existing Devnet external-wallet
+  configuration is preserved; no Mainnet key or endpoint is added.
+- Invalid/missing variables omit `rpcs`, disable "Prepare and sign without
+  broadcasting", and show an inline unavailable message. The adapter independently
+  refuses to call Privy when configuration is invalid, so the previous
+  `No RPC configuration found for chain solana:devnet` exception cannot reach React
+  rendering.
+- The isolated server-side Kit 8 client uses the same validated HTTP variable;
+  `DEVNET_RPC_URL` from the SDK is no longer used by the app, and no endpoint is
+  returned in API responses or DTOs. Genesis hash validation still rejects any
+  endpoint that is not Devnet.
+- Signer mismatch, unsupported network, missing capability, RPC/prepare failure,
+  user rejection and malformed wallet responses produce inline outcomes. Wallet-
+  scoped state, the exact-signer check and the explicit user trigger are unchanged.
+  No send, simulate, confirm or cryptographic-verification claim was added.
+
+### Browser validation
+
+Orca built-in browser against a production build on localhost with the synthetic
+CI Privy app ID (`coffline00000000000000000`) and public Devnet endpoints:
+
+- `/debro-direct` → 200; live market/order data rendered; no
+  `Privy signTransaction was called…` text and no raw onboarding JSON; console had
+  **no errors** (only the expected synthetic-app-ID warning in the unconfigured run).
+- Configured screenshot: [`rpc-configured-desktop.png`](screenshots/rpc-configured-desktop.png)
+- Without RPC variables the page renders a clear "Devnet data is unavailable"
+  state with no React crash: [`rpc-unconfigured-desktop.png`](screenshots/rpc-unconfigured-desktop.png)
+- The missing-configuration button/error path is additionally covered by a
+  component test, because the same variable drives server reads and client config.
+
+### Not performed
+
+No real Privy credentials, Dashboard, OTP, private key, Mainnet endpoint, faucet,
+broadcast, confirmation or Ed25519 verification was used. A real embedded-wallet
+signature was **not** obtained in this environment; the exact Privy signing call,
+response shape and rejection classification are covered with mocked official hook
+boundaries, and live owner validation against the Vercel Preview environment with
+both variables configured remains required.
+
+## Commands and actual results (foundation run)
 
 Host Node `v24.22.3` / npm `11.19.1` (repository declares Node 26; CI uses Node 26).
 

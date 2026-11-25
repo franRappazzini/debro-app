@@ -7,7 +7,8 @@
  * by the server-side SDK reads.
  */
 
-export const DIRECT_DEVNET_RPC_URL = "https://api.devnet.solana.com";
+// Endpoint URLs are never hardcoded here: see `rpc-config.mts` for the
+// environment-driven HTTP/WSS configuration shared by client and server.
 export const DIRECT_DEVNET_GENESIS_HASH = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
 export const DIRECT_DEVNET_CAIP2 = "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1";
 export const DIRECT_DEVNET_CHAIN = "solana:devnet" as const;

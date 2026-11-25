@@ -275,6 +275,9 @@ export const en = {
   "direct.balances.note": "Balances come from the connected wallet's associated token accounts.",
   "direct.balances.missing": "Associated token account missing",
   "direct.balances.present": "Associated token account present",
+  "direct.setup.ready": "Demo token accounts are ready on this wallet.",
+  "direct.setup.partial": "One demo token account is still missing. This is expected while the wallet is being set up.",
+  "direct.setup.new": "Newly connected wallet: both demo token accounts are still missing. This is expected. Demo tokens will be available through a future faucet and are not distributed here.",
   "direct.ata.future": "Demo token distribution is planned for a later milestone. No faucet is available here.",
   "direct.prepare.title": "Prepare onboarding transaction",
   "direct.prepare.action": "Prepare and sign without broadcasting",
@@ -288,6 +291,6 @@ export const en = {
   "direct.loading": "Reading Devnet market…",
   "direct.error": "Devnet data is unavailable. Try refreshing.",
   "direct.notice": "Fictional Devnet tokens only. dUSDC is not USDC. Trading, faucet and broadcasting are disabled in this preview.",
-  "direct.signing.finding": "Privy signTransaction was called with the Devnet chain and the exact prepared signer.",
+  "direct.rpc.unavailable": "Devnet signing is unavailable because the RPC endpoints are missing or invalid. No signature request will be sent.",
   "direct.unavailable": "Privy is not configured. Live wallet checks are unavailable.",
 } as const;

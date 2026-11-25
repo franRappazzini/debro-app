@@ -6,7 +6,7 @@ import ts from "typescript";
 import { jsx as realJsx, jsxs as realJsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
-import { shortenAddress } from "../lib/debro-direct/view.mts";
+import { shortenAddress, walletSetupState } from "../lib/debro-direct/view.mts";
 import { visibleValue } from "../lib/debro-direct/wallet/state.mts";
 
 const walletA = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
@@ -25,7 +25,7 @@ const prepared = {
 };
 
 /** Minimal hook runtime: real component code, controlled effect lifecycle. */
-function loadPanel({ sign, fetchImpl }) {
+function loadPanel({ sign, fetchImpl, rpcConfigured = true }) {
   const slots = [];
   const effects = [];
   const captured = [];
@@ -81,6 +81,7 @@ function loadPanel({ sign, fetchImpl }) {
   vm.runInNewContext(source, {
     exports: compiled.exports,
     module: compiled,
+    Error,
     fetch: fetchImpl,
     require(name) {
       if (name === "react") return react;
@@ -89,7 +90,14 @@ function loadPanel({ sign, fetchImpl }) {
       if (name.includes("debro-direct/wire")) {
         return { base64ToBytes: (value) => Uint8Array.from(Buffer.from(value, "base64")) };
       }
-      if (name.includes("debro-direct/view")) return { shortenAddress };
+      if (name.includes("debro-direct/view")) return { shortenAddress, walletSetupState };
+      if (name.includes("debro-direct/rpc-config")) {
+        return {
+          readDevnetRpcConfig: () => rpcConfigured
+            ? { ok: true, endpoints: { httpUrl: "https://rpc.example", websocketUrl: "wss://rpc.example" } }
+            : { ok: false, reason: "missing-http-url" },
+        };
+      }
       if (name.includes("privy-adapter")) {
         return { useDirectSolanaWallet: () => ({
           ready: true, authenticated: true, wallets: [], selected: null,
@@ -122,7 +130,7 @@ function loadPanel({ sign, fetchImpl }) {
   };
   const snapshot = () => structuredClone(slots.map((slot) => slot.value ?? null));
 
-  return { render, setupAll, cleanupAll, strictModeCycle, click, snapshot, slots, effects, fetchImpl };
+  return { render, setupAll, cleanupAll, strictModeCycle, click, snapshot, slots, effects, captured, fetchImpl };
 }
 
 test("PreparePanel updates its result after a Strict Mode setup/cleanup/setup cycle", async () => {
@@ -178,4 +186,45 @@ test("the panel has no automatic signing or broadcast path", () => {
     "utf8",
   );
   assert.doesNotMatch(source, /signAndSendTransaction|sendTransaction|broadcast\(/u);
+});
+
+test("missing RPC configuration disables signing and never fetches or signs", async () => {
+  let signCalls = 0;
+  let fetchCalls = 0;
+  const panel = loadPanel({
+    rpcConfigured: false,
+    sign: async () => { signCalls += 1; return { status: "error", inspection: null, message: "unexpected" }; },
+    fetchImpl: async () => { fetchCalls += 1; return { ok: true, json: async () => prepared }; },
+  });
+  const html = panel.render(walletA);
+  assert.match(html, /Devnet signing is unavailable/u);
+  const button = panel.captured.find((entry) => entry.type === "button" && entry.props.onClick);
+  assert.ok(button?.props.disabled, "the prepare button is disabled");
+  panel.strictModeCycle();
+  await panel.click();
+  assert.equal(signCalls, 0);
+  assert.equal(fetchCalls, 0);
+  assert.equal(panel.slots[0].value, null, "no prepared bytes were stored");
+});
+
+test("a signing failure is shown inline without a full-page crash", async () => {
+  const panel = loadPanel({
+    sign: async () => { throw new Error("rpc request failed"); },
+    fetchImpl: async () => ({ ok: true, json: async () => prepared }),
+  });
+  panel.render(walletA);
+  panel.strictModeCycle();
+  await panel.click();
+  const html = panel.render(walletA);
+  assert.match(html, /rpc request failed/u);
+  assert.doesNotMatch(html, /No operation prepared yet/u);
+  assert.equal(visibleValue(panel.slots[0].value, walletA)?.operation, "demo-bid");
+});
+
+test("no developer-only signing claim or raw onboarding JSON is rendered", () => {
+  const source = readFileSync(
+    new URL("../app/debro-direct/direct-wallet-panel.tsx", import.meta.url),
+    "utf8",
+  );
+  assert.doesNotMatch(source, /direct\.signing\.finding|JSON\.stringify\(state\.data\.onboarding\)/u);
 });
