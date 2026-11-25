@@ -14,7 +14,7 @@ import { useCatalog, unavailableCatalog } from "./catalog-query";
 import PageSkeleton from "./page-skeleton";
 export default function AssetContent({ id }: { id: string }) {
   const { data, isPending } = useCatalog();
-  const name = data?.assets.find(asset => asset.id === id)?.name;
+  const name = data ? findCatalogAsset(id, data.assets)?.name : undefined;
   useEffect(() => { if (name) document.title = `${name} | ${getI18n().t("brand.name")}`; }, [name]);
   if (!data && isPending) return <PageSkeleton kind="asset" />;
   const catalog = data ?? unavailableCatalog;
