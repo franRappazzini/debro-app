@@ -1,0 +1,14 @@
+import BrokerShell from "./broker-shell";
+import CatalogSearch, { SearchLoading } from "./catalog-search";
+import { Suspense } from "react";
+import { requireIdentity } from "@/lib/auth/server";
+import BrokerSession from "../auth/broker-session";
+import AuthStatus from "../auth/status";
+import { getI18n } from "@/lib/i18n/index.mts";
+export default function Layout({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<AuthStatus />}><VerifiedShell>{children}</VerifiedShell></Suspense>;
+}
+async function VerifiedShell({ children }: { children: React.ReactNode }) {
+  const identity = await requireIdentity("/design-preview");
+  return <><a className="skip-link" href="#main-content">{getI18n().t("accessibility.skipToContent")}</a><BrokerSession key={identity.userId} userId={identity.userId} initialExpiresAt={identity.expiresAt}><BrokerShell search={<Suspense fallback={<SearchLoading />}><CatalogSearch /></Suspense>}>{children}</BrokerShell></BrokerSession></>;
+}

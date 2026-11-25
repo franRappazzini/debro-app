@@ -1,7 +1,7 @@
 import { requireIdentity } from "@/lib/auth/server";
 import Link from "next/link";
 import { getI18n } from "@/lib/i18n/index.mts";
-import HoldingsSummary from "./holdings-summary";
+import HoldingsSummary from "@/app/design-preview/holdings-summary";
 export default async function Home() {
   await requireIdentity("/design-preview");
   const { t } = getI18n();
