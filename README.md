@@ -79,9 +79,11 @@ There is no automatic network or environment fallback.
 
 Exact API mints are checked through read-only Devnet RPC for initialized mint data,
 token program and decimals. Loading, stale, unavailable and error states remain
-explicit. The public price contract lacks currency/freshness, so reference prices
-are unavailable. Reviewed TradingView charts remain informational and independent
-of execution. Home/Portfolio retain deterministic illustrative holdings/valuations;
+explicit. The Owner confirmed the public indicative `quote` is denominated in USD;
+verified Devnet assets display available quotes without inventing a provider
+price timestamp or price change. Missing and failed quotes remain unavailable.
+These are **not executable quotes**; reviewed TradingView charts remain
+informational and independent of execution. Home/Portfolio retain deterministic illustrative holdings/valuations;
 no wallet balances, trading or Jupiter integration is enabled.
 
 See [xStocks evidence and API limitations](docs/evidence/xstocks/README.md) for

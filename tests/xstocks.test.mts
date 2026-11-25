@@ -70,9 +70,9 @@ test("deduplicates concurrent refreshes, throttles errors and expires stale data
   assert.equal((await get()).status, "fresh");
 });
 
-test("rejects API errors, malformed/inconsistent pages, duplicate symbols/mints and verification errors atomically", async () => {
+test("rejects API errors, malformed/inconsistent pages, conflicting asset identities/mints and verification errors atomically", async () => {
   for (const fetcher of [async () => new Response("upstream secret", { status: 429 }), async () => new Response("not json"),
-    async () => page([asset()], 1), async () => page([], 0, true), async () => page([asset(), asset()]),
+    async () => page([asset()], 1), async () => page([], 0, true), async () => page([asset(), asset("WYNNp", "bad-mint")]),
     async () => page([asset(), asset("OTHERp")]), async () => Response.json({ nodes: [], page: { currentPage: 0 } }),
     async () => page([{ ...asset(), name: null }])]) {
     let verified = false;
@@ -83,6 +83,47 @@ test("rejects API errors, malformed/inconsistent pages, duplicate symbols/mints 
     const get = createCatalogClient({ environment: "development", fetcher: async () => page([asset()]), verifyMints });
     assert.equal((await get()).status, "error");
   }
+});
+
+test("Stage overlapping pages are deduplicated without changing URL or dropping distinct assets", async () => {
+  const urls: string[] = [];
+  const get = createCatalogClient({ environment: "stage", fetcher: async url => {
+    urls.push(String(url));
+    const index = urls.length - 1;
+    if (index === 0) return page([asset()], 0, true);
+    if (index === 1) return page([asset(), asset("OTHERp", "invalid-address")], 1, true);
+    return page([asset(), asset("OTHERp", "invalid-address")], 2, false);
+  }, verifyMints: async mints => {
+    assert.deepEqual(mints, [mint]);
+    return [verified];
+  } });
+  const result = await get();
+  assert.equal(result.status, "fresh");
+  assert.deepEqual(result.assets.map(a => a.ticker), ["WYNNp", "OTHERp"]);
+  assert.equal(result.assets[0].verification, "verified");
+  assert.equal(result.assets[1].verification, "unavailable");
+  assert.deepEqual(urls, [0, 1, 2].map(index =>
+    `${endpoints.stage}/public/assets?network=Solana&page=${index}&pageSize=100`));
+});
+
+test("optional owner-confirmed indicative USD quotes never contaminate verification or fail the catalog", async () => {
+  const get = createCatalogClient({ environment: "stage",
+    fetcher: async () => page([asset(), asset("OTHERp", "invalid-address")]),
+    verifyMints: async () => [verified],
+    loadPrices: async assets => { assert.equal(assets.length, 2); return [123.45, 999]; },
+  });
+  const result = await get();
+  assert.equal(result.status, "fresh");
+  assert.equal(result.assets[0].priceUsd, 123.45);
+  assert.equal(result.assets[0].change, null);
+  assert.equal(result.assets[1].priceUsd, null);
+  const invalid = createCatalogClient({ environment: "stage",
+    fetcher: async () => page([asset()]), verifyMints: async () => [verified],
+    loadPrices: async () => { throw new Error("price endpoint unavailable"); },
+  });
+  const fallback = await invalid();
+  assert.equal(fallback.status, "fresh");
+  assert.equal(fallback.assets[0].priceUsd, null);
 });
 
 test("bounds catalog pagination", async () => {

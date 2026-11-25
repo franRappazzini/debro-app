@@ -2,7 +2,7 @@ import { isAddress } from "@solana/kit";
 
 export type Asset = {
   id: string; ticker: string; name: string; underlying: string; exchange: string | null;
-  type: "stock" | "etf" | null; logo: string | null; priceUsd: null; change: null;
+  type: "stock" | "etf" | null; logo: string | null; priceUsd: number | null; change: null;
   tokenIsin: string; underlyingIsin: string | null; description: string;
   mint: string | null; decimals: number | null; tokenProgram: string | null;
   verification: "verified" | "unavailable"; halted: boolean;
@@ -72,9 +72,10 @@ export function parseMint(value: unknown): MintInfo | null {
 
 // Development-only display policy. No cached metadata can authorize a transaction.
 export const freshMs = 60_000, staleMs = 300_000, retryMs = 30_000;
-export function createCatalogClient({ environment, fetcher = fetch, verifyMints, now = Date.now }: {
+export function createCatalogClient({ environment, fetcher = fetch, verifyMints, loadPrices, now = Date.now }: {
   environment: keyof typeof endpoints; fetcher?: typeof fetch;
-  verifyMints: (mints: readonly string[]) => Promise<readonly (MintInfo | null)[]>; now?: () => number;
+  verifyMints: (mints: readonly string[]) => Promise<readonly (MintInfo | null)[]>;
+  loadPrices?: (assets: readonly Asset[]) => Promise<readonly (number | null)[]>; now?: () => number;
 }) {
   if (environment !== "development" && environment !== "stage") throw new Error("Unsupported xStocks environment");
   let previous: Catalog | undefined, pending: Promise<Catalog> | undefined, retryAt = 0;
@@ -84,7 +85,7 @@ export function createCatalogClient({ environment, fetcher = fetch, verifyMints,
   }
   async function refresh(): Promise<Catalog> {
     try {
-      const assets: Asset[] = [], seen = new Set<string>();
+      const assets: Asset[] = [], seen = new Map<string, Asset>();
       const signal = AbortSignal.timeout(15_000);
       for (let page = 0; ; page++) {
         if (page >= 50) throw new Error("Catalog exceeds bounded pagination");
@@ -96,8 +97,16 @@ export function createCatalogClient({ environment, fetcher = fetch, verifyMints,
         if (!Array.isArray(payload.nodes) || payload.nodes.length > 100 || pagination.currentPage !== page || typeof pagination.hasNextPage !== "boolean") throw new Error("Invalid page");
         for (const node of payload.nodes) {
           const asset = parseAsset(node);
-          if (seen.has(asset.id)) throw new Error("Duplicate asset");
-          seen.add(asset.id); assets.push(asset);
+          const prior = seen.get(asset.id);
+          if (prior) {
+            // Stage can repeat the same deployment across pages. Keep one verified
+            // identity, but never silently merge conflicting token identities.
+            if (prior.ticker !== asset.ticker || prior.mint !== asset.mint ||
+                prior.tokenIsin !== asset.tokenIsin || prior.underlyingIsin !== asset.underlyingIsin)
+              throw new Error("Conflicting asset identity");
+            continue;
+          }
+          seen.set(asset.id, asset); assets.push(asset);
         }
         if (!pagination.hasNextPage) break;
         if (!payload.nodes.length) throw new Error("Empty intermediate page");
@@ -107,10 +116,23 @@ export function createCatalogClient({ environment, fetcher = fetch, verifyMints,
       const infos = await verifyMints(mints);
       if (infos.length !== mints.length) throw new Error("Incomplete verification");
       const verified = new Map(mints.map((mint, i) => [mint, infos[i]]));
-      const result: Catalog = { status: "fresh", assets: assets.map(asset => {
+      let enriched = assets.map(asset => {
         const info = asset.mint ? verified.get(asset.mint) : null;
-        return info ? { ...asset, ...info, verification: "verified" } : asset;
-      }), fetchedAt: now(), environment, cluster: "devnet" };
+        return info ? { ...asset, ...info, verification: "verified" as const } : asset;
+      });
+      // Indicative USD quotes are optional display data, never part of mint
+      // verification. A quote endpoint failure cannot poison issuer metadata.
+      if (loadPrices) {
+        try {
+          const quotes = await loadPrices(enriched);
+          if (quotes.length === enriched.length) enriched = enriched.map((asset, i) => {
+            const quote = quotes[i];
+            return { ...asset, priceUsd: asset.verification === "verified" &&
+              typeof quote === "number" && Number.isFinite(quote) && quote > 0 ? quote : null };
+          });
+        } catch { /* All quotes remain unavailable. */ }
+      }
+      const result: Catalog = { status: "fresh", assets: enriched, fetchedAt: now(), environment, cluster: "devnet" };
       previous = result;
       return result;
     } catch {
