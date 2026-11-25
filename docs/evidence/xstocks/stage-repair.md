@@ -83,3 +83,21 @@ PR #38 merged with successful CI. Its actual Vercel development deployment
 `https://dev.debro.finance/design-preview/discover`. Final quote/deployed flow
 verification is recorded on [Issue #34](https://github.com/franRappazzini/debro-app/issues/34)
 after the price PR merges. Close it only when the live acceptance checks pass.
+
+## Remaining warm-JWKS prerender failure
+
+The first live functional pass after #39 succeeded: 913 Stage assets, prices in
+Discover and Detail, BRK.Bx detail despite its missing quote, global search to
+NVDAx, verified mint/chart mapping, mobile layout and unchanged illustrative
+holdings. Runtime log verification caught a remaining error on navigation POSTs.
+Do not treat the successful screenshots as sufficient runtime acceptance.
+
+Mapping the exact deployed stack (`_03e424qc5124_._.js`, line 4 columns 150176 and
+191799) identified the official Node SDK's JOSE remote-JWKS cache freshness check:
+`Number.isFinite(a) && Date.now() < a+b`. This runs before catalog access, explaining
+why the catalog's connection boundary and deferred client clock did not fix it.
+The narrow fix awaits `connection()` before official SDK verification too. The SDK,
+its key cache, session/expiry checks, credentials and authorization rules remain
+unchanged; no substitute verifier, cache bypass or extended session is introduced.
+The signed-in live acceptance script exercises navigation POSTs and runtime logs
+must be clean on the new deployment before closing #34.
