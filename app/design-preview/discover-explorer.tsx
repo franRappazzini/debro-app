@@ -14,7 +14,7 @@ export default function DiscoverExplorer({ catalog }: { catalog: Catalog }) {
   const state = readDiscoverState(params);
   const status = useSnapshotStatus(catalog);
   const base = selectDiscoverPage(state, status === "error" ? [] : catalog.assets);
-  const prices = useReferencePrices(catalog.assets.filter(asset => base.rows.some(row => row.asset.id === asset.id)), catalog.fetchedAt);
+  const prices = useReferencePrices(catalog.assets.filter(asset => base.rows.some(row => row.asset.id === asset.id)));
   const result = selectDiscoverPage(state, status === "error" ? [] : catalog.assets.map(asset => ({ ...asset, priceUsd: prices.get(asset.id) ?? null })));
   const input = useRef<HTMLInputElement>(null);
   function update(patch: Partial<DiscoverState>) {

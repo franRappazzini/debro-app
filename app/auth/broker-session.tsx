@@ -23,8 +23,9 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
   const [closing, setClosing] = useState(false);
   const [failed, setFailed] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
+  const [revoked, setRevoked] = useState(false);
   const [queryClient] = useState(() => new QueryClient({
-    queryCache: new QueryCache({ onError: error => { if (error instanceof SessionRejected) { setUnavailable(true); window.location.replace(loginDestination(window.location.pathname)); } } }),
+    queryCache: new QueryCache({ onError: error => { if (error instanceof SessionRejected) { setRevoked(true); window.location.replace(loginDestination(window.location.pathname)); } } }),
     defaultOptions: { queries: { retry: false } },
   }));
   const [expiresAt, setExpiresAt] = useState(initialExpiresAt);
@@ -35,13 +36,13 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
   const mismatch = ready && (!authenticated || user?.id !== userId);
 
   useEffect(() => {
-    if (mismatch || closing || unavailable) clearPrivateQueries(queryClient);
-  }, [mismatch, closing, unavailable, queryClient]);
+    if (mismatch || closing || unavailable || revoked) clearPrivateQueries(queryClient);
+  }, [mismatch, closing, unavailable, revoked, queryClient]);
   useEffect(() => () => clearPrivateQueries(queryClient), [queryClient]);
   useEffect(() => {
-    if (!ready || mismatch || closing || unavailable) return;
+    if (!ready || mismatch || closing || unavailable || revoked) return;
     void queryClient.prefetchQuery(catalogOptions);
-  }, [ready, mismatch, closing, unavailable, queryClient]);
+  }, [ready, mismatch, closing, unavailable, revoked, queryClient]);
 
   useEffect(() => {
     if (mismatch) window.location.replace(loginDestination(pathname));
@@ -50,14 +51,14 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
   useEffect(() => {
     const timeout = window.setTimeout(() => {
       clearPrivateQueries(queryClient);
-      setUnavailable(true);
+      setRevoked(true);
       window.location.replace(loginDestination(pathname));
     }, Math.max(0, expiresAt * 1000 - Date.now()));
     return () => window.clearTimeout(timeout);
   }, [expiresAt, pathname, queryClient]);
 
   useEffect(() => {
-    if (!ready || mismatch || closing) return;
+    if (!ready || mismatch || closing || revoked) return;
     let cancelled = false;
     let checking = false;
     async function check() {
@@ -70,7 +71,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
         const identity = response.ok ? await response.json() : null;
         if (cancelled) return;
         if (response.status === 401 || response.status === 403 || (response.ok && (identity?.user?.id !== userId || !Number.isFinite(identity.expiresAt) || identity.expiresAt * 1000 <= Date.now()))) {
-          setUnavailable(true);
+          setRevoked(true);
           window.location.replace(loginDestination(currentPath.current));
         } else {
           setUnavailable(!response.ok);
@@ -90,7 +91,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
     // any failed check still remove private content; no authority is extended.
     const focus = () => {
       if (currentExpiry.current * 1000 <= Date.now()) {
-        setUnavailable(true);
+        setRevoked(true);
         window.location.replace(loginDestination(currentPath.current));
         return;
       }
@@ -111,7 +112,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", restore);
     };
-  }, [ready, mismatch, closing, getAccessToken, userId]);
+  }, [ready, mismatch, closing, revoked, getAccessToken, userId]);
 
   const signOut = async () => {
     clearPrivateQueries(queryClient);
@@ -124,7 +125,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
   };
 
   if (failed) return <main id="main-content" className="auth-status"><p role="alert">{getI18n().t("auth.logoutError")}</p><button onClick={() => void signOut()}>{getI18n().t("auth.retry")}</button></main>;
-  if (mismatch || closing) return <AuthStatus />;
+  if (mismatch || closing || revoked) return <AuthStatus />;
   if (unavailable) return <main id="main-content" className="auth-status"><p role="alert">{getI18n().t("auth.error")}</p><a href={loginDestination(pathname)}>{getI18n().t("auth.retry")}</a></main>;
   return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></AccountContext>;
 }

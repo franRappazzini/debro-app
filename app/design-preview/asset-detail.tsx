@@ -14,7 +14,7 @@ import { useCatalog, unavailableCatalog } from "./catalog-query";
 import PageSkeleton from "./page-skeleton";
 export default function AssetContent({ id }: { id: string }) {
   const { data, isPending } = useCatalog();
-  const name = data?.assets.find(asset => asset.id === id)?.name;
+  const name = data ? findCatalogAsset(id, data.assets)?.name : undefined;
   useEffect(() => { if (name) document.title = `${name} | ${getI18n().t("brand.name")}`; }, [name]);
   if (!data && isPending) return <PageSkeleton kind="asset" />;
   const catalog = data ?? unavailableCatalog;
@@ -29,7 +29,7 @@ export default function AssetContent({ id }: { id: string }) {
   const unknown = t("broker.detail.unknown");
   return <main id="main-content" tabIndex={-1} className="broker-main broker-detail">
     <CatalogContent back={<BackButton />} snapshot={catalogSnapshot(catalog)}>
-    <header className="broker-detailIdentity"><div className="broker-detailCompany"><AssetLogo src={asset.logo} name={asset.name} size={44} /><div><p>{asset.ticker}</p><h1>{asset.name}</h1></div></div><div className="broker-detailQuote"><p>{t("broker.catalog.referencePrice")}</p><ReferencePrice asset={{ id: asset.id, issuerId: asset.issuerId, ticker: asset.ticker, mint: asset.mint }} version={catalog.fetchedAt} /><span className="broker-secondary">{asset.change === null ? t("broker.detail.change") : number(asset.change, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 })}</span><span className="broker-secondary">{t("broker.catalog.priceNote")}</span></div></header>
+    <header className="broker-detailIdentity"><div className="broker-detailCompany"><AssetLogo src={asset.logo} name={asset.name} size={44} /><div><p>{asset.ticker}</p><h1>{asset.name}</h1></div></div><div className="broker-detailQuote"><p>{t("broker.catalog.referencePrice")}</p><ReferencePrice asset={{ id: asset.id, issuerId: asset.issuerId, ticker: asset.ticker, mint: asset.mint }} /><span className="broker-secondary">{asset.change === null ? t("broker.detail.change") : number(asset.change, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 })}</span><span className="broker-secondary">{t("broker.catalog.priceNote")}</span></div></header>
     <div className="broker-detailGrid">
       <ChartPanel details={details} />
       <aside className="broker-operations" aria-labelledby="instrument-information">

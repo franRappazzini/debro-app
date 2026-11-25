@@ -13,6 +13,7 @@ const source = ts.transpileModule(readFileSync(new URL("../app/auth/broker-sessi
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS },
 }).outputText;
 function harness() {
+  const clients = [];
   const hooks = [], effects = [], timers = new Map(), listeners = new Map();
   let cursor = 0, now = 1_000_000, timerId = 0, path = "/design-preview";
   let requests = 0, resolveRequest, rejectRequest;
@@ -42,7 +43,7 @@ function harness() {
   const remove = (name, callback) => listeners.get(name)?.delete(callback);
   const document = { visibilityState: "visible", documentElement: { style: {} }, addEventListener: add, removeEventListener: remove };
   const window = {
-    location: { replace: value => redirects.push(value), reload: () => reloads.push(true) },
+    location: { get pathname() { return path; }, replace: value => redirects.push(value), reload: () => reloads.push(true) },
     addEventListener: add, removeEventListener: remove,
     setTimeout: (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; },
     clearTimeout: id => timers.delete(id),
@@ -55,7 +56,7 @@ function harness() {
     exports: compiled.exports, module: compiled, window, document, Date: { now: () => now },
     fetch: () => { requests++; return new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; }); },
     require: name => {
-      if (name === "@tanstack/react-query") return { QueryClient, QueryClientProvider, QueryCache };
+      if (name === "@tanstack/react-query") return { QueryClient: class extends QueryClient { constructor(options) { super(options); clients.push(this); } }, QueryClientProvider, QueryCache };
       if (name.includes("data/queries")) return { catalogOptions: { ...catalogOptions, gcTime: Infinity, queryFn: async () => ({}) }, clearPrivateQueries, SessionRejected };
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs };
@@ -75,6 +76,7 @@ function harness() {
   };
   return {
     sdk, render, document, redirects, reloads, timers,
+    queryClient: () => clients[0],
     private: () => render().props.children?.props?.children === "private-content",
     event: (name, event = {}) => { for (const callback of listeners.get(name) ?? []) callback(event); },
     navigate: value => { path = value; return render(); },
@@ -157,4 +159,24 @@ test("expiry timer and foreground after a throttled timer block content; BFCache
   restored.event("pagehide"); assert.equal(restored.document.documentElement.style.visibility, "hidden");
   restored.event("pageshow", { persisted: false }); assert.equal(restored.reloads.length, 0);
   restored.event("pageshow", { persisted: true }); assert.equal(restored.reloads.length, 1);
+});
+
+
+test("a private API rejection cancels and clears the session and a pending successful recheck cannot revive it", async () => {
+  const h = harness(); h.render(); await h.flush();
+  const client = h.queryClient();
+  client.setQueryData(["private", "positions"], { sensitive: "synthetic" });
+  await client.fetchQuery({ queryKey: ["private", "rejected"], queryFn: async () => { throw new SessionRejected("expired"); }, retry: false }).catch(() => {});
+  assert.equal(h.private(), false);
+  assert.equal(client.getQueryCache().getAll().length, 0);
+  await h.settle();
+  assert.equal(h.private(), false, "verification that started before rejection must not restore content");
+});
+
+test("SDK account changes dispose the previous account query data", async () => {
+  const h = harness(); h.render(); await h.flush();
+  h.queryClient().setQueryData(["private", "positions"], { sensitive: "synthetic" });
+  h.sdk.user = { id: "user-b" };
+  assert.equal(h.private(), false);
+  assert.equal(h.queryClient().getQueryCache().getAll().length, 0);
 });

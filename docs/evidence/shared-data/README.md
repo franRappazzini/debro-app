@@ -21,3 +21,21 @@ Repeated visits measured Discover 550ms/32 skeleton frames, Portfolio 247ms/14, 
 ## Excluded scope
 
 Portfolio RPC, wallet balances/positions, Jupiter, transaction execution, Mainnet, production/deployment configuration, provider alternatives, persistent private data and redesign.
+
+## Price and navigation slice
+
+Prices use session-owned per-identity queries (id, issuer ID, ticker and exact mint) with 15s staleTime / 5min GC and a 15s refresh interval. Queries started together are batched up to the existing 25-asset API limit. A table observation can serve Asset Detail directly. Cancellation aborts the batch when all consumers cancel; changing one consumer does not cancel another's live request. Existing server identity/Devnet validation and non-executable USD labels remain.
+
+Client observation expiry remains 30s, accounting for server age and conservatively subtracting request duration. Display checks expiry independently of query freshness and refresh success. Cached expired observations render unavailable. No catalog timestamp in price keys causes needless refetches of an unchanged identity.
+
+Removed the four route loading files and per-page authorization Suspense fallbacks. The existing authenticated layout boundary handles initial authorization, and App Router transitions retain the current page while independently authorized destination RSC resolves. Initial uncached catalog loads still use component skeletons. Catalog Refresh now invalidates the shared query in place, preserving dialog/filter/chart state and showing existing content during refresh.
+
+PR 1 [#45](https://github.com/franRappazzini/debro-app/pull/45) passed repository CI and was automatically squash-merged into `development` at `8105b623a7aa03ca0b925966d9ecb55f32e98aa5`. Its feature preview reported Vercel `Resource provisioning failed` before any build logs; this infrastructure failure was not bypassed or repaired through configuration changes. The normal development-branch deployment was then created by the existing Git integration.
+
+Independent review found and corrected two issues before PR 2 completed: per-observer polling tasks now coalesce in a 10ms batch window, and displays schedule their nearest observation expiry rather than relying on a one-second tick. Regression coverage includes separate timer tasks and the real display hook's expiry/focus behavior. An irreversible rejected-session flag also prevents an older successful session check from reviving content after an API authorization rejection; lifecycle tests verify this and account-change cache disposal.
+
+## Automated results and catalog deployment check
+
+After the review fixes: lint, typecheck, all 83 tests and the synthetic production build pass. All 73 built-application offline HTTP checks pass, including malformed/expired/mismatched Privy credentials, protected HTML/RSC, both APIs, bearer precedence, no-store and exact Devnet metadata. The dependency audit passes under the existing exception (12 approved highs, no critical or new findings).
+
+PR 1's actual development deployment `dpl_C6WEL7bTJChp9BUYKRKfcqPXEVsP` reached READY and retained the `dev.debro.finance` alias. Reloading the authenticated real browser on AAPLx rendered the private shell and asset detail with exactly one initial `/api/assets/catalog` resource entry. No session credentials or account identifiers were read or recorded. Final PR 2 evidence uses `check-shared-navigation.mjs` and `check-shared-data-live.mjs` after its development deployment is ready.
