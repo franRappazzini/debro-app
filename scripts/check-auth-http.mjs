@@ -85,6 +85,12 @@ try {
     assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
   }
   assert.equal((await request("/api/assets/catalog", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
+  for (const value of bad) {
+    const response = await request("/api/portfolio", value);
+    assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
+  }
+  assert.equal((await request("/api/portfolio", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
+  assert.equal((await request("/api/portfolio?address=untrusted", a)).status, 400); passed++;
   const catalogResponse = await request("/api/assets/catalog", a);
   assert.equal(catalogResponse.status, 200);
   assert.match(catalogResponse.headers.get("cache-control"), /no-store/u);
