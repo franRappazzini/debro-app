@@ -55,8 +55,13 @@ Official references:
   the selected specification provides no currency, timestamp, age or per-result
   source. Developer docs describe cached on-chain/Nasdaq/Blue Ocean sources.
   This does not establish a reliable USD token reference price or freshness.
-  **No price request/display integration is enabled**; prices and changes remain
-  unavailable for official catalog screens, never replaced with demo values.
+  The Human Owner confirmed that `quote` is denominated in USD for this
+  development integration. The optional server-only quote loader now fetches
+  **indicative USD** prices for verified Devnet assets (up to eight concurrent
+  requests with an eight-second total budget); invalid/null/failed results
+  remain unavailable, without failing issuer metadata. The provider does not
+  return a quote timestamp: catalog `fetchedAt` is only the local retrieval
+  time. No historical changes or executable trading quotes are inferred.
 - No numeric public API rate limit or SLA was established. Errors/429 are treated
   as unavailable, with bounded retry suppression and no authenticated fallback.
 
@@ -70,8 +75,12 @@ No browser receives RPC configuration or provider credentials.
 Development-only display cache: fresh for 60 seconds, stale on refresh failure for
 at most five minutes from successful completion, retry suppression 30 seconds.
 Cache is process-local and disappears on restart; there is no persistent fallback.
-Incomplete/invalid pages fail atomically. A missing/invalid individual mint retains
-issuer metadata with verification unavailable. RPC/cluster failures fail the whole
+Malformed pages still fail atomically. Identical symbol/deployment repeats across
+Stage pages are deduplicated server-side, while conflicting mint/ISIN identities,
+reused mints across distinct symbols, malformed pagination and excessive pages
+still fail closed. The API request URL is unchanged; no `listingCountry` filter is
+added. A missing/invalid individual mint retains issuer metadata with
+verification unavailable. RPC/cluster failures fail the whole
 refresh. Unknown mint values are never fabricated.
 
 These operational display defaults do not settle production staleness/rate-limit
@@ -96,7 +105,11 @@ space as well as JSON numeric space.
 
 ## UI integration
 
-Discover and global search receive the official server snapshot. The existing
+Discover and global search receive the official server snapshot. When available,
+verified Devnet assets include the Owner-confirmed indicative USD quotes from
+`/public/assets/{symbol}/price-data`; unknown quotes remain null, all changes
+remain unavailable, and the interface identifies the missing source timestamp.
+The quotes are informational and never used for holdings or execution. The existing
 local filtering, ticker/name/underlying search, category controls, sorting, 25-row
 pagination and URL state operate over the full supplied catalog. API-unknown types
 remain unknown, so the Stocks/ETFs filters do not invent classifications. Asset
@@ -127,13 +140,17 @@ and preservation of keyboard search/focus and table interactions.
 
 Live anonymous Stage reads on 2026-11-24 returned overlapping symbols across
 `page=0`, `page=1` and `page=2` with `pageSize=100` (for example KEYSx, GWWx and FASTx
-recurred). The adapter rejects these inconsistent snapshots atomically. We did not
-silently deduplicate, omit assets, switch networks or use authenticated endpoints.
+recurred). The Owner authorized deduplication of identical identities in the
+backend for development; the adapter retains the first consistent record while
+rejecting conflicting identities, broken pagination and cross-symbol mint reuse.
+This avoids a full-catalog outage solely due to ordinary repeated records, but
+**a successful Stage read after this change has not been independently observed**.
+No `listingCountry` filter, environment switch or authenticated endpoint is used.
 The separately tested Development catalog validated all 101 assets. Stage is the
 Owner-selected default; an inconsistent Stage response renders unavailable. There
 is no automatic fallback to Development.
-Stage must not be presented as a working complete catalog until the provider
-clarifies its pagination stability. Development contains test symbols such as
+Stage must not be claimed fully accepted until a post-change live read succeeds
+and confirms expected coverage; deduplication cannot prove upstream completeness. Development contains test symbols such as
 WYNNp; familiar production xStock symbols and classifications are not guaranteed.
 The Owner explicitly selected Stage-on-Devnet as the default after the environment
 question. This selects the data environment; it does not waive pagination validation.
