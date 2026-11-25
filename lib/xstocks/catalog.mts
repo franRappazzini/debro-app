@@ -2,7 +2,7 @@ import { isAddress } from "@solana/kit";
 
 export type Asset = {
   id: string; ticker: string; name: string; underlying: string; exchange: string | null;
-  type: "stock" | "etf" | null; logo: string | null; priceUsd: null; change: null;
+  type: "stock" | "etf" | null; logo: string | null; priceUsd: number | null; change: null;
   tokenIsin: string; underlyingIsin: string | null; description: string;
   mint: string | null; decimals: number | null; tokenProgram: string | null;
   verification: "verified" | "unavailable"; halted: boolean;
