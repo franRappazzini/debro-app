@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createIdentityVerifier } from "./identity.mts";
 import { loginDestination } from "./navigation.mts";
@@ -12,6 +13,9 @@ export function authenticationConfigured() {
 
 export async function verifyIdentity(token: string | undefined) {
   if (!token) return null;
+  // The official SDK also reads the clock on cached JWKS hits. Cookie access
+  // alone does not exclude this warm-cache path from partial prerendering.
+  await connection();
   if (!authenticationConfigured()) throw new Error("Authentication configuration unavailable");
   verify ??= createIdentityVerifier({
     appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!,
