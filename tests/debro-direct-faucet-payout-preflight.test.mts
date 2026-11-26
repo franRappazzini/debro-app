@@ -44,6 +44,14 @@ interface AccountState {
   readonly program?: string;
   readonly state?: number;
   readonly exists?: boolean;
+  /** Raw getAccountInfo shape, used for an unallocated prefunded ATA and its invalid variants. */
+  readonly account?: {
+    readonly data?: [string, string];
+    readonly executable?: boolean;
+    readonly lamports?: bigint;
+    readonly owner?: string;
+    readonly space?: number;
+  };
 }
 
 interface Fixture {
@@ -115,11 +123,22 @@ async function fixture(fixtureInput: Fixture = {}) {
     ));
 
     const destination = fixtureInput.recipient?.[token.symbol];
-    accounts.set(recipientAta, destination?.exists !== true ? null : account(
-      tokenData(destination.mint ?? token.mint, destination.owner ?? recipient,
-        destination.amount ?? BigInt(0), destination.state ?? 1),
-      destination.program ?? FAUCET_TOKEN_PROGRAM, 165,
-    ));
+    if (destination?.account) {
+      const override = destination.account;
+      accounts.set(recipientAta, {
+        data: override.data ?? ["", "base64"],
+        executable: override.executable ?? false,
+        lamports: override.lamports ?? BigInt(1),
+        owner: override.owner ?? systemProgram,
+        space: BigInt(override.space ?? 0),
+      });
+    } else {
+      accounts.set(recipientAta, destination?.exists !== true ? null : account(
+        tokenData(destination.mint ?? token.mint, destination.owner ?? recipient,
+          destination.amount ?? BigInt(0), destination.state ?? 1),
+        destination.program ?? FAUCET_TOKEN_PROGRAM, 165,
+      ));
+    }
   }
 
   const calls: Record<string, number> = {
@@ -219,11 +238,43 @@ test("recipient missing one ATA: exactly one creation instruction", async () => 
   ]);
 });
 
+test("a prefunded canonical ATA counts as missing and still prepares idempotent creation", async () => {
+  const { result, recipientAtas } = await run({ recipient: { dSTOCK: { account: {} } } });
+  assert.equal(result.status, "ready");
+  if (result.status !== "ready") return;
+  assert.equal(result.missingRecipientAtaCount, 2);
+  assert.equal(result.ataCreationRequired, true);
+  assert.deepEqual(result.recipientAccounts.map((item) => [item.exists, item.address, item.derivedAddress]), [
+    [false, null, recipientAtas.dSTOCK],
+    [false, null, recipientAtas.dUSDC],
+  ]);
+  assert.equal(result.payout.instructions.length, 4);
+  assert.equal(result.payout.instructions[0]!.programAddress, ASSOCIATED_TOKEN_PROGRAM_ADDRESS);
+  assert.equal(result.payout.instructions[0]!.accounts?.[1]?.address, recipientAtas.dSTOCK);
+});
+
+test("a prefunded ATA with a wrong owner, stray data or executable state fails closed", async () => {
+  const cases = [
+    ["wrong program owner", { owner: stranger }, "invalid-token-program"],
+    ["system owner with data", { data: ["AA==", "base64"] as [string, string], space: 1 }, "recipient-account-invalid"],
+    ["executable account", { executable: true }, "recipient-account-invalid"],
+    ["zero lamports", { lamports: BigInt(0) }, "recipient-account-invalid"],
+    ["token owner with malformed data", {
+      owner: FAUCET_TOKEN_PROGRAM, data: ["AA==", "base64"] as [string, string], space: 1,
+    }, "recipient-account-invalid"],
+  ] as const;
+  for (const [label, account, reason] of cases) {
+    const { result } = await run({ recipient: { dSTOCK: { account } } });
+    assert.deepEqual(result, { status: "unavailable", reason }, label);
+  }
+});
+
 test("a wrong token-program owner is rejected for either source or recipient", async () => {
   const badSource = await run({ source: { dSTOCK: { program: systemProgram } } });
   assert.deepEqual(badSource.result, { status: "unavailable", reason: "invalid-token-program" });
   const badRecipient = await run({ recipient: { dSTOCK: { exists: true, program: systemProgram } } });
-  assert.deepEqual(badRecipient.result, { status: "unavailable", reason: "invalid-token-program" });
+  // A System-owned account with token data is not a valid unallocated prefunded ATA.
+  assert.deepEqual(badRecipient.result, { status: "unavailable", reason: "recipient-account-invalid" });
 });
 
 test("a wrong token mint is rejected for either source or recipient", async () => {

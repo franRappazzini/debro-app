@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash, createPublicKey, verify } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda,
 } from "@solana-program/token";
@@ -12,7 +13,7 @@ import {
 import {
   SOLANA_ERROR__INSTRUCTION_ERROR__UNKNOWN, SOLANA_ERROR__TRANSACTION_ERROR__ALREADY_PROCESSED,
   SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND, SOLANA_ERROR__TRANSACTION_ERROR__UNKNOWN,
-  getSolanaErrorFromTransactionError,
+  getSolanaErrorFromInstructionError, getSolanaErrorFromTransactionError,
   type Base64EncodedWireTransaction, type GetTransactionApiResponseBase64, type Signature,
   type Slot, type TokenBalance, type TransactionVersion,
 } from "@debro-direct/solana-kit";
@@ -255,16 +256,56 @@ export async function submitFaucetPayoutAttempt(
   }
 }
 
-function isOnChainError(error: unknown): boolean {
-  if (typeof error !== "string" &&
-      (error === null || typeof error !== "object" || Array.isArray(error) || Object.keys(error).length !== 1)) {
-    return false;
+function isSingleField(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 1;
+}
+
+function isUnsignedIntegerWithin(value: unknown, max: number): boolean {
+  return typeof value === "bigint" ? value >= BigInt(0) && value <= BigInt(max)
+    : typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
+}
+
+function isOnChainError(error: unknown, instructionCount: number, accountCount: number): boolean {
+  if (isSingleField(error)) {
+    if (Object.hasOwn(error, "InstructionError")) {
+      const payload = error.InstructionError;
+      if (!Array.isArray(payload) || payload.length !== 2 ||
+          !isUnsignedIntegerWithin(payload[0], instructionCount - 1)) return false;
+      const [index, cause] = payload;
+      if (isSingleField(cause) && Object.hasOwn(cause, "Custom")) {
+        return isUnsignedIntegerWithin(cause.Custom, 0xffff_ffff);
+      }
+      return typeof cause === "string" && cause !== "Custom" &&
+        getSolanaErrorFromInstructionError(Number(index), cause).context.__code !== SOLANA_ERROR__INSTRUCTION_ERROR__UNKNOWN;
+    }
+    if (Object.hasOwn(error, "DuplicateInstruction")) {
+      return isUnsignedIntegerWithin(error.DuplicateInstruction, instructionCount - 1);
+    }
+    const accountError = Object.hasOwn(error, "InsufficientFundsForRent") ? error.InsufficientFundsForRent
+      : Object.hasOwn(error, "ProgramExecutionTemporarilyRestricted") ? error.ProgramExecutionTemporarilyRestricted
+      : null;
+    return isSingleField(accountError) && Object.hasOwn(accountError, "account_index") &&
+      isUnsignedIntegerWithin(accountError.account_index, accountCount - 1);
   }
-  const code = getSolanaErrorFromTransactionError(error as string | Record<string, unknown>).context.__code;
-  // Expiry and already-processed responses cannot prove a journaled attempt failed.
+  if (typeof error !== "string" || error === "InstructionError" || error === "DuplicateInstruction" ||
+      error === "InsufficientFundsForRent" || error === "ProgramExecutionTemporarilyRestricted") return false;
+  const code = getSolanaErrorFromTransactionError(error).context.__code;
   return code !== SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND &&
-    code !== SOLANA_ERROR__TRANSACTION_ERROR__ALREADY_PROCESSED &&
-    code !== SOLANA_ERROR__TRANSACTION_ERROR__UNKNOWN && code !== SOLANA_ERROR__INSTRUCTION_ERROR__UNKNOWN;
+    code !== SOLANA_ERROR__TRANSACTION_ERROR__ALREADY_PROCESSED && code !== SOLANA_ERROR__TRANSACTION_ERROR__UNKNOWN;
+}
+
+function hasRolledBack(meta: FinalizedMeta, accountCount: number): boolean {
+  const { fee, preBalances, postBalances, preTokenBalances, postTokenBalances } = meta;
+  // This legacy payout has no durable nonce. A finalized failure can charge the payer
+  // its fee, but all other lamport and token effects must have been rolled back.
+  return isU64(fee) && Array.isArray(preBalances) && Array.isArray(postBalances) &&
+    preBalances.length === accountCount && postBalances.length === accountCount &&
+    preBalances.every((before, index) => {
+      const after = postBalances[index];
+      return isU64(before) && isU64(after) && before - after === (index === 0 ? fee : BigInt(0));
+    }) &&
+    Array.isArray(preTokenBalances) && Array.isArray(postTokenBalances) &&
+    isDeepStrictEqual(preTokenBalances, postTokenBalances);
 }
 
 function readTokenAmounts(
@@ -309,11 +350,12 @@ function verifyTokenDeltas(
     const beforeDestination = pre.get(destinationIndex);
     const afterDestination = post.get(destinationIndex);
     if (beforeSource === undefined || afterSource === undefined || afterDestination === undefined) return false;
-    // A missing pre-token row counts as zero only if the account was created here.
+    // An exact successful idempotent setup can allocate a prefunded System account.
+    const preLamports = meta.preBalances[destinationIndex];
     const postLamports = meta.postBalances[destinationIndex];
     if (beforeDestination === undefined &&
-        (!setupAtas.has(destination) || meta.preBalances[destinationIndex] !== BigInt(0) ||
-          !isU64(postLamports) || postLamports === BigInt(0))) return false;
+        (!setupAtas.has(destination) || !isU64(preLamports) ||
+          !isU64(postLamports) || postLamports === BigInt(0) || postLamports < preLamports)) return false;
     const intended = BigInt(atoms);
     return beforeSource - afterSource === intended &&
       afterDestination - (beforeDestination ?? BigInt(0)) === intended;
@@ -368,9 +410,16 @@ async function verifyFinalizedTransaction(
   const expectedMessage = compilePayout(payout, { blockhash: blockhash(attempt.blockhash), lastValidBlockHeight: expiry });
   if (!message.equals(Buffer.from(messageCodec.encode(expectedMessage)))) return "uncertain";
 
-  if (isOnChainError(finalized.meta.err)) return "failed";
-  return finalized.meta.err === null && verifyTokenDeltas(finalized.meta, accounts, payout, setupAtas)
-    ? "delivered" : "uncertain";
+  const { meta } = finalized;
+  if (!Object.hasOwn(meta, "err")) return "uncertain";
+  const { err, status } = meta;
+  // RPC still sends the deprecated mirror. If present, it must agree with err.
+  if (Object.hasOwn(meta, "status") && !isDeepStrictEqual(status, err === null ? { Ok: null } : { Err: err })) {
+    return "uncertain";
+  }
+  if (err === null) return verifyTokenDeltas(meta, accounts, payout, setupAtas) ? "delivered" : "uncertain";
+  return isOnChainError(err, compiled.instructions.length, accounts.length) && hasRolledBack(meta, accounts.length)
+    ? "failed" : "uncertain";
 }
 
 /** Reconcile a durable identity using finalized evidence, without rebuilding a wire or sending. */
@@ -393,19 +442,10 @@ export async function reconcileFaucetPayoutAttempt(input: {
     const finalized = await rpc.getTransaction(rpcSignature, {
       encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 1,
     }).send(rpcDeadline());
-    if (finalized !== null) {
-      return await verifyFinalizedTransaction(finalized, recipient, {
-        signature, messageHash, blockhash: recent, lastValidBlockHeight,
-      }, expiry);
-    }
-
-    const statuses = await rpc.getSignatureStatuses([rpcSignature], {
-      searchTransactionHistory: true,
-    }).send(rpcDeadline());
-    const status = statuses.value[0];
-    return statuses.value.length === 1 && status?.confirmationStatus === "finalized" &&
-      status.confirmations === null && isU64(status.slot) && isU64(statuses.context.slot) &&
-      status.slot <= statuses.context.slot && isOnChainError(status.err) ? "failed" : "uncertain";
+    if (finalized === null) return "uncertain";
+    return await verifyFinalizedTransaction(finalized, recipient, {
+      signature, messageHash, blockhash: recent, lastValidBlockHeight,
+    }, expiry);
   } catch {
     return "uncertain";
   }

@@ -85,7 +85,7 @@ export function distributorHasInventory(statuses: readonly TokenStatusLike[]): b
   });
 }
 
-export function recipientNeedsAccounts(statuses: readonly TokenStatusLike[]): boolean {
+export function recipientNeedsAccounts<T extends Pick<TokenStatusLike, "exists">>(statuses: readonly T[]): boolean {
   return statuses.some((status) => !status.exists);
 }
 

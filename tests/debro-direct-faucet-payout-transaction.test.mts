@@ -143,7 +143,31 @@ function inspect(attempt: Attempt) {
   return messageCodec.decode(attempt.signedBytes.subarray(65));
 }
 
-function finalizedFixture(attempt: Attempt, request: SigningRequest, newlyCreated: readonly string[]) {
+interface FinalizedFixture {
+  readonly transaction: [string, string];
+  version: string;
+  readonly slot: number;
+  readonly blockTime: null;
+  readonly meta: {
+    err: unknown;
+    status?: unknown;
+    fee?: number;
+    preBalances: number[];
+    postBalances: number[];
+    preTokenBalances: {
+      accountIndex: number; mint: string; owner: string; programId: string;
+      uiTokenAmount: { amount: string; decimals: number; uiAmount: null };
+    }[];
+    postTokenBalances: {
+      accountIndex: number; mint: string; owner: string; programId: string;
+      uiTokenAmount: { amount: string; decimals: number; uiAmount: null };
+    }[];
+  };
+}
+
+function finalizedFixture(
+  attempt: Attempt, request: SigningRequest, newlyCreated: readonly string[], prefunded: readonly string[] = [],
+): FinalizedFixture {
   const message = inspect(attempt);
   const preBalances = message.staticAccounts.map(() => 1);
   const postBalances = [...preBalances];
@@ -159,7 +183,10 @@ function finalizedFixture(attempt: Attempt, request: SigningRequest, newlyCreate
     preTokenBalances.push(makeRow(transfer.source, distributor, atoms * BigInt(2)));
     postTokenBalances.push(makeRow(transfer.source, distributor, atoms));
     if (newlyCreated.includes(transfer.destination)) {
-      preBalances[message.staticAccounts.indexOf(address(transfer.destination))] = 0;
+      const index = message.staticAccounts.indexOf(address(transfer.destination));
+      preBalances[index] = prefunded.includes(transfer.destination) ? 1 : 0;
+      // Idempotent creation tops up an already-funded PDA to the rent-exempt minimum.
+      if (prefunded.includes(transfer.destination)) postBalances[index] = 2_000_000;
     } else {
       preTokenBalances.push(makeRow(transfer.destination, recipient, BigInt(11)));
     }
@@ -167,10 +194,32 @@ function finalizedFixture(attempt: Attempt, request: SigningRequest, newlyCreate
     postTokenBalances.push(makeRow(transfer.destination, recipient, before + atoms));
   }
   return {
-    transaction: [Buffer.from(attempt.signedBytes).toString("base64"), "base64"],
+    transaction: [Buffer.from(attempt.signedBytes).toString("base64"), "base64"] as [string, string],
     version: "legacy", slot: 11, blockTime: null,
-    meta: { err: null as unknown, preBalances, postBalances, preTokenBalances, postTokenBalances },
+    meta: {
+      err: null, status: { Ok: null }, fee: 5_000,
+      preBalances, postBalances, preTokenBalances, postTokenBalances,
+    },
   };
+}
+
+/** A failed transaction: only the payer's fee changed and no token effect survived. */
+function failedFixture(attempt: Attempt, request: SigningRequest, error: unknown) {
+  const transaction = finalizedFixture(attempt, request, []);
+  const message = inspect(attempt);
+  const destinations = new Set(request.transfers.map(
+    (transfer) => message.staticAccounts.indexOf(address(transfer.destination)),
+  ));
+  transaction.meta.preTokenBalances = transaction.meta.preTokenBalances.filter(
+    (row) => !destinations.has(row.accountIndex),
+  );
+  transaction.meta.postTokenBalances = transaction.meta.preTokenBalances.map((row) => ({
+    ...row, uiTokenAmount: { ...row.uiTokenAmount },
+  }));
+  transaction.meta.preBalances[0] += transaction.meta.fee ?? 0;
+  transaction.meta.err = error;
+  transaction.meta.status = { Err: error };
+  return transaction;
 }
 
 test("simulates the exact legacy payout with a zero signature before requesting signing", async () => {
@@ -311,6 +360,16 @@ test("finalized settlement uses transaction-local amounts and handles an ATA cre
   ]);
 });
 
+test("finalized settlement accepts the exact allocation of a prefunded recipient ATA", async () => {
+  const { rpc, prepared, signingRequests, rpcState } = await fixture(["dUSDC"]);
+  const attempt = await prepared();
+  const request = signingRequests[0]!;
+  rpcState.transaction = finalizedFixture(
+    attempt, request, request.recipientAtasToCreate, request.recipientAtasToCreate,
+  );
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc, recipient, attempt: identity(attempt) }), "delivered");
+});
+
 test("finalized payout evidence rejects missing, duplicate, spoofed or inexact token rows and mismatched identity", async () => {
   const { rpc, prepared, signingRequests, rpcState } = await fixture(["dUSDC"]);
   const attempt = await prepared();
@@ -326,7 +385,12 @@ test("finalized payout evidence rejects missing, duplicate, spoofed or inexact t
     (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postTokenBalances[1]!.uiTokenAmount.amount = "20.5"; },
     (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postTokenBalances[2]!.programId = recipient; },
     (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postTokenBalances[3]!.mint = recipient; },
-    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.preBalances[tx.meta.postTokenBalances[3]!.accountIndex] = 1; },
+    (tx: ReturnType<typeof finalizedFixture>) => {
+      // A prefunded ATA must not lose lamports during idempotent allocation.
+      const index = tx.meta.postTokenBalances[3]!.accountIndex;
+      tx.meta.preBalances[index] = 5;
+      tx.meta.postBalances[index] = 4;
+    },
     (tx: ReturnType<typeof finalizedFixture>) => { tx.transaction[0] += "A"; },
     (tx: ReturnType<typeof finalizedFixture>) => { tx.version = "0"; },
   ]) {
@@ -360,29 +424,81 @@ test("finalized payout evidence rejects missing, duplicate, spoofed or inexact t
   }), "uncertain");
 });
 
-test("only a finalized on-chain error proves failure and unavailable evidence stays uncertain", async () => {
-  const { rpc, prepared, signingRequests, rpcState } = await fixture();
+test("only exact finalized transaction evidence can prove failure; status alone stays uncertain", async () => {
+  const { rpc, prepared, signingRequests, rpcState, calls } = await fixture();
   const attempt = await prepared();
   const request = signingRequests[0]!;
   const record = identity(attempt);
   const reconcile = () => reconcileFaucetPayoutAttempt({ rpc, recipient, attempt: record });
   const instructionError = { InstructionError: [0, { Custom: 1 }] };
 
+  // A finalized signature status with an error is not a finalized transaction.
+  rpcState.statuses = [{ confirmationStatus: "finalized", err: instructionError, slot: 11, confirmations: null }];
   assert.equal(await reconcile(), "uncertain");
-  for (const [confirmationStatus, err] of [
-    ["confirmed", instructionError], ["finalized", null], ["finalized", "BlockhashNotFound"],
-    ["finalized", { invalid: "error" }], ["finalized", instructionError],
-  ]) {
-    rpcState.statuses = [{ confirmationStatus, err, slot: 11, confirmations: null }];
-    assert.equal(await reconcile(), confirmationStatus === "finalized" && err === instructionError ? "failed" : "uncertain");
-  }
+  assert.equal(calls.some(({ method }) => method === "getSignatureStatuses"), false);
   rpcState.timeout = "getTransaction";
   assert.equal(await reconcile(), "uncertain");
   rpcState.timeout = undefined;
-  const transaction = finalizedFixture(attempt, request, request.recipientAtasToCreate);
-  rpcState.transaction = transaction;
-  transaction.meta.err = instructionError;
+  assert.equal(await reconcile(), "uncertain");
+
+  // A recognized error is terminal only with authoritative rollback evidence.
+  rpcState.transaction = failedFixture(attempt, request, instructionError);
   assert.equal(await reconcile(), "failed");
-  transaction.transaction[0] = "wrong transaction";
+  for (const corrupt of [
+    (tx: ReturnType<typeof finalizedFixture>) => { delete tx.meta.fee; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postBalances[0] += 1; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.preTokenBalances.splice(1, 1); },
+    (tx: ReturnType<typeof finalizedFixture>) => { delete tx.meta.err; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.status = { Ok: null }; },
+  ]) {
+    const transaction = failedFixture(attempt, request, instructionError);
+    corrupt(transaction);
+    rpcState.transaction = transaction;
+    assert.equal(await reconcile(), "uncertain");
+  }
+
+  // Only structurally valid, recognized on-chain errors are terminal.
+  const malformed: unknown[] = [
+    { InstructionError: [0, { Custom: "invalid" }] },
+    { InstructionError: [0, { Custom: -1 }] },
+    { InstructionError: [0, { Custom: 4_294_967_296 }] },
+    { InstructionError: [0, "Custom"] },
+    { InstructionError: [0, { InvalidArgument: null }] },
+    { InstructionError: [0, "BogusError"] },
+    { InstructionError: [-1, { Custom: 1 }] },
+    { InstructionError: [99, { Custom: 1 }] },
+    { InstructionError: [0.5, { Custom: 1 }] },
+    { InstructionError: [0] },
+    { InstructionError: [0, { Custom: 1 }, 2] },
+    { InstructionError: "InvalidArgument" },
+    { DuplicateInstruction: 99 },
+    { DuplicateInstruction: "0" },
+    { InsufficientFundsForRent: { account_index: 99 } },
+    { InsufficientFundsForRent: { account_index: -1 } },
+    { ProgramExecutionTemporarilyRestricted: { account_index: 99 } },
+    { err: "BlockhashNotFound" },
+    "BlockhashNotFound", "AlreadyProcessed", "InstructionError",
+    { InvalidArgument: null, extra: 1 }, 42, null,
+  ];
+  for (const error of malformed) {
+    rpcState.transaction = failedFixture(attempt, request, error);
+    assert.equal(await reconcile(), "uncertain", JSON.stringify(error));
+  }
+
+  for (const error of [
+    { InstructionError: [0, { Custom: 0 }] },
+    { InstructionError: [0, "InvalidArgument"] },
+    { DuplicateInstruction: 0 },
+    { InsufficientFundsForRent: { account_index: 0 } },
+    { ProgramExecutionTemporarilyRestricted: { account_index: 0 } },
+    "InvalidAccountIndex",
+  ]) {
+    rpcState.transaction = failedFixture(attempt, request, error);
+    assert.equal(await reconcile(), "failed", JSON.stringify(error));
+  }
+
+  const wrongWire = failedFixture(attempt, request, instructionError);
+  wrongWire.transaction[0] = "wrong transaction";
+  rpcState.transaction = wrongWire;
   assert.equal(await reconcile(), "uncertain");
 });
