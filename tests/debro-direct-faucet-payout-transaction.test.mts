@@ -9,9 +9,6 @@ import {
 import { address, getCompiledTransactionMessageCodec, TRANSACTION_SIZE_LIMIT } from "@solana/kit";
 import { base58Decode, base58Encode } from "../lib/debro-direct/address.mts";
 import { DIRECT_DEVNET_GENESIS_HASH } from "../lib/debro-direct/config.mts";
-import {
-  FAUCET_DECIMALS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY,
-} from "../lib/debro-direct/faucet/amounts.mts";
 import { resolve as resolveServerOnly } from "./fixtures/server-only-loader.mjs";
 
 const fixtureKey = generateKeyPairSync("ed25519");
@@ -22,18 +19,20 @@ const recentBlockhash = base58Encode(new Uint8Array(32).fill(66));
 
 // Replace only the pinned public address in this test process. The complete real
 // preflight, instruction builder and Ed25519 verifier run against synthetic RPC data.
-const preflightModule = new URL("../lib/debro-direct/faucet/payout-preflight.mts", import.meta.url).href;
+const amountsModule = new URL("../lib/debro-direct/faucet/amounts.mts", import.meta.url).href;
 registerHooks({
   resolve: resolveServerOnly,
   load(url, context, nextLoad) {
     const loaded = nextLoad(url, context);
-    if (url !== preflightModule) return loaded;
+    if (url !== amountsModule) return loaded;
     const source = String(loaded.source);
     const pin = /export const FAUCET_DISTRIBUTOR_ADDRESS = "[1-9A-HJ-NP-Za-km-z]+";/u;
     assert.match(source, pin);
     return { ...loaded, source: source.replace(pin, `export const FAUCET_DISTRIBUTOR_ADDRESS = "${distributor}";`) };
   },
 });
+const { FAUCET_DECIMALS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY } =
+  await import("../lib/debro-direct/faucet/amounts.mts");
 const { prepareFaucetPayoutAttempt, submitFaucetPayoutAttempt, reconcileFaucetPayoutAttempt } =
   await import("../lib/debro-direct/faucet/payout-transaction.mts");
 type Attempt = import("../lib/debro-direct/faucet/payout-transaction.mts").PreparedFaucetPayoutAttempt;

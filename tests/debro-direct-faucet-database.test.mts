@@ -127,10 +127,10 @@ test("public faucet stays disabled after adding the durable store", () => {
   assert.deepEqual(evaluateFaucetEnv({
     DEBRO_DIRECT_FAUCET_ENABLED: "1",
     DEBRO_DIRECT_FAUCET_OWNER_APPROVED: "owner-approved-h3d-devnet",
-    DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf",
-  }), { ok: false, reason: "claim-store-unavailable" });
-  const route = source("app/api/debro-direct/faucet/claim/route.ts");
-  assert.match(route, /store: null/u);
+    DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN",
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "dev3",
+  }), { ok: false, reason: "distribution-not-activated" });
   const service = source("lib/debro-direct/faucet/service.mts");
   assert.match(service, /distribution-not-activated/u);
 });

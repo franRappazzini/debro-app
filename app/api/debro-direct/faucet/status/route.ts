@@ -10,8 +10,10 @@ const noStore = { "Cache-Control": "no-store" };
 export async function GET() {
   await connection();
   const config = readFaucetConfig();
-  const reason = config.ok ? "distribution-not-activated" : config.reason;
-  const storageStatus = await checkFaucetDatabaseHealth();
+  const storageStatus = await checkFaucetDatabaseHealth(config.ok);
+  const reason = config.ok
+    ? (storageStatus === "ready" ? null : "claim-store-unavailable")
+    : config.reason;
   return NextResponse.json(
     { ...faucetStatus(reason), storageStatus },
     { headers: noStore },

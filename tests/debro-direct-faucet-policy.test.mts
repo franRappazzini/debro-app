@@ -137,7 +137,6 @@ test("malformed requests and key reuse by another user are rejected", () => {
 });
 
 test("the higher global cap does not activate the public faucet", async () => {
-  const store = createTestClaimStore();
   const config: FaucetConfigResult = {
     ok: true, config: { distributor: other, policy: DEFAULT_CLAIM_POLICY },
   };
@@ -147,12 +146,10 @@ test("the higher global cap does not activate the public faucet", async () => {
     missingRecipientAccounts: true, distributorBalanceLamports: "100000000",
   };
   const input: ClaimInput = {
-    token: "valid-token", wallet, idempotencyKey: request().idempotencyKey, now,
-    config, store,
+    mode: "claim", token: "valid-token", wallet, idempotencyKey: request().idempotencyKey,
+    config, store: null, execution: null,
     access: async () => ({ ok: true, reason: null, userId: request().userId, wallet }),
     inventory: async () => inventory,
-    policy: DEFAULT_CLAIM_POLICY,
   };
   assert.deepEqual(await handleFaucetClaim(input), { ok: false, code: "distribution-not-activated" });
-  assert.deepEqual(await store.list(), [], "the public path created no claim");
 });

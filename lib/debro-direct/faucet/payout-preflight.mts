@@ -21,7 +21,8 @@ import { base58Decode, isValidSolanaAddress } from "../address.mts";
 import { isDevnetGenesisHash } from "../config.mts";
 import { assertDevnetRpc } from "../read.mts";
 import {
-  FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS, MIN_DISTRIBUTOR_LAMPORTS, isAllowedDistributor,
+  FAUCET_DISTRIBUTOR_ADDRESS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS,
+  MIN_DISTRIBUTOR_LAMPORTS, isAllowedDistributor,
 } from "./amounts.mts";
 import { readFaucetInventory } from "./inventory.mts";
 import {
@@ -32,7 +33,7 @@ import {
 type PreflightRpc = ReturnType<typeof import("../read.mts").createDevnetRpc>;
 
 /** The isolated, Owner-funded Devnet distributor. Public data only, never a key. */
-export const FAUCET_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
+export { FAUCET_DISTRIBUTOR_ADDRESS };
 
 /** Standard SPL Token account allocation, used for the rent-exemption request. */
 const TOKEN_ACCOUNT_SIZE = BigInt(165);

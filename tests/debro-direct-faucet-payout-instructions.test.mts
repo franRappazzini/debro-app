@@ -222,9 +222,9 @@ test("output contains no key, signer object, RPC endpoint or database detail", a
   assert.match(builder, /getCreateAssociatedTokenIdempotentInstructionDataEncoder/u);
 });
 
-test("no public endpoint invokes the offline builder", () => {
+test("the claim route delegates to the server entry point for payout", () => {
   const route = source("app/api/debro-direct/faucet/claim/route.ts");
-  assert.match(route, /store: null/u);
+  assert.match(route, /executeFaucetRequest/u);
   assert.doesNotMatch(route, /payout-instructions|buildFaucetPayoutInstructions/u);
   const statusRoute = source("app/api/debro-direct/faucet/status/route.ts");
   assert.match(statusRoute, /storageStatus/u);

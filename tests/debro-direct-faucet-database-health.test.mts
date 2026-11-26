@@ -84,8 +84,11 @@ test("the public faucet stays disabled and no claim can be reserved", () => {
   assert.deepEqual(evaluateFaucetEnv({
     DEBRO_DIRECT_FAUCET_ENABLED: "1",
     DEBRO_DIRECT_FAUCET_OWNER_APPROVED: "owner-approved-h3d-devnet",
-    DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf",
-  }), { ok: false, reason: "claim-store-unavailable" });
-  assert.match(source("app/api/debro-direct/faucet/claim/route.ts"), /store: null/u);
+    DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN",
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "dev3",
+  }), { ok: false, reason: "distribution-not-activated" });
+  assert.match(source("lib/debro-direct/faucet/reservation-server.mts"),
+    /!signer.*distribution-not-activated/u);
   assert.doesNotMatch(source("app/api/debro-direct/faucet/status/route.ts"), /available:\s*true/u);
 });

@@ -1,61 +1,34 @@
-/**
- * Claim orchestration.
- *
- * `handleFaucetClaim` is the public route handler and stays hard-disabled: it
- * never reads a snapshot, evaluates policy or reserves a claim. The only
- * reservation path is `reserveFaucetClaim`, an internal function with injected
- * dependencies that delegates the atomic decision and insert to the existing
- * `DurableClaimStore.reserve()`. No payout, signing or broadcast path exists.
- */
-
 import { authorizeRecipient, type FaucetAccessResult } from "./access-rules.mts";
-import type { DurableClaimStore, ReservationResult } from "./durable-store-core.mts";
+import type { DurableClaimStore, PreparedPayout, ReservationResult } from "./durable-store-core.mts";
 import type { FaucetConfigResult } from "./gates.mts";
 import type { FaucetInventoryDTO } from "./inventory-rules.mts";
 import {
   isValidIdempotencyKey,
   type ClaimDenyReason,
-  type ClaimPolicy,
-  type ClaimStore,
+  type ClaimRecord,
 } from "./policy.mts";
 import type { FaucetUnavailableReason } from "./status.mts";
 
 export type ClaimResultCode =
-  | FaucetUnavailableReason
+  | FaucetUnavailableReason | ClaimDenyReason
   | "unauthenticated" | "invalid-wallet" | "unauthorized-wallet"
-  | "invalid-request" | "store-unavailable" | "idempotency-key-conflict" | "cooldown" | "wallet-limit"
-  | "user-limit" | "global-budget" | "inventory-exhausted" | "insufficient-distributor-sol"
-  | "rpc-failure" | "mint-verification-failed";
+  | "inventory-exhausted" | "insufficient-distributor-sol" | "rpc-failure" | "mint-verification-failed";
 
-export type ClaimResult = { readonly ok: false; readonly code: ClaimResultCode };
+export type ClaimResult =
+  | { readonly ok: false; readonly code: ClaimResultCode }
+  | { readonly ok: true; readonly state: "absent" | "reserved" | "pending" | "confirmed" | "failed" };
 
-export interface ClaimInput {
-  readonly token: string | undefined;
-  readonly wallet: unknown;
-  readonly idempotencyKey: string | undefined;
-  readonly now: number;
-  readonly config: FaucetConfigResult;
-  readonly store: ClaimStore | null;
-  readonly access: (token: string | undefined, wallet: unknown) => Promise<FaucetAccessResult>;
-  readonly inventory: (wallet: string) => Promise<FaucetInventoryDTO | { readonly error: string }>;
-  readonly policy: ClaimPolicy;
+export interface ClaimExecution {
+  prepare(recipient: string): Promise<{
+    readonly identity: PreparedPayout;
+    submit(journaled: PreparedPayout): Promise<"submitted" | "uncertain">;
+  } | null>;
+  reconcile(recipient: string, attempt: PreparedPayout): Promise<"delivered" | "failed" | "uncertain">;
 }
 
-/** Rejection codes that map to HTTP 503 (unavailable) rather than a claim error. */
-export const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
-  "disabled", "owner-approval-missing", "configuration-invalid", "claim-store-unavailable",
-  "distribution-not-activated", "rpc-failure", "mint-verification-failed", "unauthenticated",
-]);
-
-/**
- * Public claim handler. The route always supplies `store: null`, and even with
- * a store this handler refuses before any reservation. It is not connected to
- * `reserveFaucetClaim`, so no public request can create a claim.
- */
-export async function handleFaucetClaim(input: ClaimInput): Promise<ClaimResult> {
-  if (!input.config.ok) return { ok: false, code: input.config.reason };
-  if (!input.store) return { ok: false, code: "claim-store-unavailable" };
-  return { ok: false, code: "distribution-not-activated" };
+export interface ClaimInput extends ReservationInput {
+  readonly mode: "claim" | "status";
+  readonly execution: ClaimExecution | null;
 }
 
 export type ReservationUnavailableReason =
@@ -138,6 +111,92 @@ export async function reserveFaucetClaim(input: ReservationInput): Promise<Fauce
     case "denied":
       return denied(result.reason);
   }
+}
+
+function outcome(state: Extract<ClaimResult, { ok: true }>["state"]): ClaimResult {
+  return { ok: true, state };
+}
+
+function reject(code: ClaimResultCode): ClaimResult {
+  return { ok: false, code };
+}
+
+/** Only the writer that won the durable CAS may send. Every other caller
+ * (including after restart) observes or reconciles the exact recorded attempt. */
+export async function handleFaucetClaim(input: ClaimInput): Promise<ClaimResult> {
+  if (!input.config.ok) return reject(input.config.reason);
+  const { store, execution, idempotencyKey: key } = input;
+  if (!execution) return reject("distribution-not-activated");
+  if (!store) return reject("claim-store-unavailable");
+  if ((input.mode === "claim" || key !== undefined) && !isValidIdempotencyKey(key)) {
+    return reject("invalid-request");
+  }
+
+  try {
+    const access = await input.access(input.token, input.wallet);
+    if (!access.ok || !access.wallet || !access.userId) {
+      return reject(access.reason ?? "unauthenticated");
+    }
+    const { wallet, userId } = access;
+    let claim = key === undefined
+      ? await store.findPendingPayoutClaim(wallet, userId)
+      : await store.find(key);
+    if (claim && (claim.wallet !== wallet || claim.userId !== userId)) {
+      return reject("idempotency-key-conflict");
+    }
+    if (!claim && key !== undefined && input.mode === "status") {
+      claim = await store.findPendingPayoutClaim(wallet, userId);
+    }
+    if (!claim && input.mode === "claim") {
+      const result = await reserveFaucetClaim({ ...input, access: async () => access });
+      if (result.kind === "denied" || result.kind === "unavailable") return reject(result.reason);
+      claim = await store.find(result.idempotencyKey);
+      if (!claim || claim.wallet !== wallet || claim.userId !== userId) {
+        return reject("claim-store-unavailable");
+      }
+    }
+    if (!claim) return outcome("absent");
+    return await progressClaim(store, execution, claim, input.mode);
+  } catch {
+    return reject("claim-store-unavailable");
+  }
+}
+
+async function progressClaim(
+  store: DurableClaimStore, execution: ClaimExecution, claim: ClaimRecord, mode: ClaimInput["mode"],
+): Promise<ClaimResult> {
+  const { idempotencyKey: key, wallet } = claim;
+  const attempt = await store.findPayout(key);
+  if (attempt) {
+    if (attempt.state === "confirmed" || attempt.state === "failed") return outcome(attempt.state);
+    const verdict = await execution.reconcile(wallet, attempt);
+    if (verdict === "uncertain") return outcome("pending");
+    const final = verdict === "delivered" ? "confirmed" : "failed";
+    await store.finishPayout(key, attempt.signature, final);
+    const recorded = await store.findPayout(key);
+    return outcome(recorded?.state === "confirmed" || recorded?.state === "failed" ? recorded.state : "pending");
+  }
+  if (claim.status === "failed") return outcome("failed");
+  // Legacy records have no transaction-level evidence. An existing signature
+  // is a reason to hold the claim for operator review.
+  if (claim.signature !== null || claim.status !== "pending") return outcome("pending");
+  if (await store.expireUnpreparedPayout(key)) return outcome("failed");
+  if (mode === "status") return outcome("reserved");
+
+  const prepared = await execution.prepare(wallet);
+  if (!prepared) return outcome("reserved");
+  if (!await store.preparePayout(key, prepared.identity)) return outcome("pending");
+
+  // The caller can safely reconcile on its next status request if send times
+  // out, the process exits, or the advisory submitted update fails.
+  try {
+    if (await prepared.submit(prepared.identity) === "submitted") {
+      await store.markPayoutSubmitted(key, prepared.identity.signature);
+    }
+  } catch {
+    return outcome("pending");
+  }
+  return outcome("pending");
 }
 
 export { authorizeRecipient };

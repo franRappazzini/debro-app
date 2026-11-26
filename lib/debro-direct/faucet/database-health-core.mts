@@ -21,13 +21,17 @@ interface HealthRow {
   ready: boolean;
 }
 
-export async function checkFaucetStorage(connect: () => FaucetSql): Promise<FaucetStorageStatus> {
+export async function checkFaucetStorage(
+  connect: () => FaucetSql, requirePayoutJournal = false,
+): Promise<FaucetStorageStatus> {
   try {
     const sql = connect();
     const rows = await sql<HealthRow[]>`
       SELECT (
         to_regclass('debro_direct.faucet_claims') IS NOT NULL
         AND to_regclass('debro_direct.faucet_claim_lock') IS NOT NULL
+        AND (NOT ${requirePayoutJournal}::boolean
+          OR to_regclass('debro_direct.faucet_payout_attempts') IS NOT NULL)
         AND (
           SELECT count(*) = 1 AND bool_and(id = 1)
           FROM debro_direct.faucet_claim_lock

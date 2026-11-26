@@ -7,6 +7,7 @@ import { useDirectSolanaWallet } from "@/lib/debro-direct/wallet/privy-adapter";
 import { isStaleRequest, visibleValue, type WalletScoped } from "@/lib/debro-direct/wallet/state.mts";
 import { faucetViewState, type FaucetStatusDTO } from "@/lib/debro-direct/faucet/status.mts";
 import type { DirectSnapshotDTO } from "@/lib/debro-direct/types.mts";
+import FaucetClaimControls from "./faucet-claim-controls";
 
 const stateKey = {
   loading: "direct.faucet.state.loading",
@@ -64,9 +65,9 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
     : { state: "loading", data: null, reloadKey };
   const balancesLoaded = !address || balance.state !== "loading";
   const view = faucetViewState({
-    loaded: balancesLoaded,
+    loaded: !status.available || (balancesLoaded && wallet.ready),
     available: status.available,
-    wallet: address,
+    wallet: wallet.authenticated ? address : null,
     busy: false,
     outcome: null,
   });
@@ -77,9 +78,23 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
       {!wallet.ready
         ? <p className="direct-status">{t("auth.resolving")}</p>
         : !address
-          ? <p className="direct-status">{t("direct.wallet.none")}</p>
+          ? <>
+            <p className="direct-status">{t("direct.wallet.none")}</p>
+            <div className="direct-actions">
+              <button type="button" className="direct-button" onClick={wallet.connect}>
+                {t("direct.wallet.connect")}
+              </button>
+            </div>
+          </>
           : <>
-            <p className="direct-meta">{shortenAddress(address, 6, 6)}</p>
+            {wallet.wallets.length > 1
+              ? <select className="direct-button direct-buttonSecondary" value={address}
+                aria-label={t("direct.faucet.chooseWallet")} onChange={(event) => wallet.select(event.target.value)}>
+                {wallet.wallets.map((candidate) => <option key={candidate.address} value={candidate.address}>
+                  {shortenAddress(candidate.address, 6, 6)}
+                </option>)}
+              </select>
+              : <p className="direct-meta">{shortenAddress(address, 6, 6)}</p>}
             <p className="direct-note">{t("direct.faucet.walletNote")}</p>
           </>}
     </section>
@@ -89,7 +104,7 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
       {!address
         ? <p className="direct-status">{t("direct.wallet.none")}</p>
         : !balance || balance.state === "loading"
-          ? <p className="direct-status">{t("direct.loading")}</p>
+          ? <p className="direct-status">{t("direct.faucet.state.loading")}</p>
           : balance.state === "error"
             ? <>
               <p className="direct-status" data-level="error" role="alert">{t("direct.faucet.balanceError")}</p>
@@ -123,15 +138,19 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
           <strong>{amount.symbol}</strong>: {amount.amount}
         </li>)}
       </ul>
-      <p className="direct-status" data-level={view === "unavailable" || view === "error" ? "error" : undefined}
-        role={view === "unavailable" || view === "error" ? "alert" : "status"}>
-        {t(stateKey[view])}
-      </p>
-      <div className="direct-actions">
-        <button type="button" className="direct-button" disabled>
-          {t("direct.faucet.action")}
-        </button>
-      </div>
+      {status.available && address && wallet.ready && wallet.authenticated
+        ? <FaucetClaimControls key={address} address={address} refreshBalances={() => setReloadKey((value) => value + 1)} />
+        : <>
+          <p className="direct-status" data-level={view === "unavailable" ? "error" : undefined}
+            role={view === "unavailable" ? "alert" : "status"}>
+            {t(stateKey[view])}
+          </p>
+          <div className="direct-actions">
+            <button type="button" className="direct-button" disabled>
+              {t("direct.faucet.action")}
+            </button>
+          </div>
+        </>}
     </section>
   </div>;
 }

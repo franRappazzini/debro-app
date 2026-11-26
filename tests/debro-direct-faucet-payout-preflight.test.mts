@@ -309,9 +309,8 @@ test("preflight performs no signing, sending, key access or database write", () 
   assert.equal(DEFAULT_CLAIM_POLICY.globalMaxClaims, 1000, "production cap is unchanged");
 });
 
-test("the public claim route does not invoke the preflight and remains disabled", () => {
+test("the public route delegates payout preparation to the gated server entry point", () => {
   const route = source("app/api/debro-direct/faucet/claim/route.ts");
-  assert.match(route, /handleFaucetClaim/u);
-  assert.match(route, /store: null/u);
+  assert.match(route, /executeFaucetRequest/u);
   assert.doesNotMatch(route, /payout-preflight|preflightFaucetPayout|buildFaucetPayoutInstructions|sendTransaction/u);
 });

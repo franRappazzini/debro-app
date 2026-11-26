@@ -49,6 +49,7 @@ export interface DurableClaimStore extends ClaimStore {
   findPayout(key: string): Promise<PayoutAttempt | null>;
   /** The caller must verify the session and wallet before recovering a claim. */
   findPendingPayoutClaim(wallet: string, userId: string): Promise<ClaimRecord | null>;
+  expireUnpreparedPayout(key: string): Promise<boolean>;
   /** Only a true result authorizes the caller to submit this signature once. */
   preparePayout(key: string, attempt: PreparedPayout): Promise<boolean>;
   markPayoutSubmitted(key: string, signature: string): Promise<void>;
@@ -241,6 +242,24 @@ export function createPostgresClaimStore(
     });
   }
 
+  async function expireUnpreparedPayout(key: string): Promise<boolean> {
+    return sql.begin(async (tx) => {
+      const claim = await lockClaim(tx, key);
+      if (!claim || claim.status !== "pending" || claim.transaction_signature !== null) return false;
+      const now = await decisionTime(tx);
+      const age = now - new Date(claim.created_at).getTime();
+      if (!Number.isFinite(age) || age < CLAIM_WINDOW_MS) return false;
+      const result = await tx`
+        UPDATE debro_direct.faucet_claims
+        SET status = 'failed', updated_at = ${new Date(now).toISOString()}
+        WHERE idempotency_key = ${key} AND NOT EXISTS (
+          SELECT 1 FROM debro_direct.faucet_payout_attempts WHERE idempotency_key = ${key}
+        )
+      `;
+      return result.count === 1;
+    });
+  }
+
   async function markPayoutSubmitted(key: string, signature: string): Promise<void> {
     const timestamp = clock ? new Date(clock()).toISOString() : null;
     await sql`
@@ -309,6 +328,7 @@ export function createPostgresClaimStore(
     findPayout,
 
     findPendingPayoutClaim,
+    expireUnpreparedPayout,
 
     reserve,
 

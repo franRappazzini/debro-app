@@ -523,3 +523,38 @@ observed the distributor's two source ATAs holding `4000000000` dSTOCK atoms
 `8999990000` lamports for fees and ATA rent. A synthetic recipient with no ATAs
 returned `ready` with two idempotent ATA creations and two checked transfers.
 Nothing was signed, submitted or written on chain.
+
+## Gated Devnet faucet execution
+
+The claim endpoint requires a Privy bearer token, verifies the wallet belongs
+to that session, and reserves through the existing atomic claim store. The
+fixed 2 dSTOCK and 20 dUSDC payout is assembled from fresh Devnet preflight
+data. It simulates unsigned, validates the distributor signature locally, and
+records the signature, message hash, blockhash and expiry before the process
+that won the database write can submit once.
+
+Repeated requests reconcile the same attempt. Confirmation requires a
+finalized transaction with the exact payout message and per-transaction token
+effects. Finalized transaction failures release the reservation. Missing
+history, timeout, expiration and inconclusive responses leave the reservation
+pending. A journaled payout of unknown outcome holds subsequent requests for
+that wallet even after the daily window. The store can expire an old reservation
+only while it has no signature or journal entry and holds the same row lock
+as preparation.
+
+The browser saves the claim idempotency key for its current account and wallet.
+The status action can also look up a pending journal entry for the authenticated
+wallet. Recovery of an ambiguous payout uses its recorded signature plus
+finalized Devnet evidence. Do not delete the attempt, recreate the claim,
+or derive a replacement transaction from an expired blockhash.
+
+Activation requires the exact dedicated distributor, an approved signer
+provider, a healthy database with migration
+`0002_debro_direct_faucet_payout_attempts.sql`, and Owner approval in the
+`dev3` Vercel Preview. The signer provider is currently unprovisioned.
+Owner approval is required to apply the migration to `preview/dev3`,
+select and provision a sign-only provider for the existing distributor public
+address, or execute a funded Devnet canary. Keep the activation flag off to
+stop submissions. Retain the journal for read-only investigation and
+reconciliation. Disable only the provider’s signing permission if compromise
+is suspected and preserve the stored signatures and chain evidence.

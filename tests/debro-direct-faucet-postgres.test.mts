@@ -445,6 +445,23 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
     assert.deepEqual(reservation, { kind: "denied", reason: "claim-pending" });
   });
 
+  test("expiration releases only an old reservation that never acquired a payout identity", async () => {
+    const key = req().idempotencyKey;
+    const second = req({ wallet: walletB, idempotencyKey: "expire-test-payout-0001" });
+    assert.equal((await store.reserve(req())).kind, "reserved");
+    assert.equal((await store.reserve(second)).kind, "reserved");
+    assert.equal(await store.expireUnpreparedPayout(key), false);
+    assert.equal(await store.preparePayout(second.idempotencyKey, payout()), true);
+
+    const onBoundary = createPostgresClaimStore(sql, DEFAULT_CLAIM_POLICY, () => base + CLAIM_WINDOW_MS);
+    assert.equal(await onBoundary.expireUnpreparedPayout(key), true);
+    assert.equal((await store.find(key))?.status, "failed");
+    assert.equal(await onBoundary.preparePayout(key, payout(2)), false);
+    assert.equal(await onBoundary.expireUnpreparedPayout(second.idempotencyKey), false);
+    assert.equal((await store.find(second.idempotencyKey))?.status, "pending");
+    assert.equal((await store.findPayout(second.idempotencyKey))?.signature, payout().signature);
+  });
+
   test("the database clock governs reservations and payout lifecycle timestamps by default", async () => {
     const dbClockStore = createPostgresClaimStore(sql);
     const [{ now: before }] = await sql<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
@@ -639,8 +656,19 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
 
   test("health check is ready with the migrated tables and singleton lock", async () => {
     assert.equal(await checkFaucetStorage(() => sql), "ready");
+    assert.equal(await checkFaucetStorage(() => sql, true), "ready");
     const locks = await sql`SELECT id FROM debro_direct.faucet_claim_lock`;
     assert.deepEqual(locks.map((row) => row.id), [1]);
+  });
+
+  test("activation readiness separately requires the payout migration", async () => {
+    await sql`ALTER TABLE debro_direct.faucet_payout_attempts RENAME TO faucet_payout_attempts_health_hidden`;
+    try {
+      assert.equal(await checkFaucetStorage(() => sql), "ready");
+      assert.equal(await checkFaucetStorage(() => sql, true), "unavailable");
+    } finally {
+      await sql`ALTER TABLE debro_direct.faucet_payout_attempts_health_hidden RENAME TO faucet_payout_attempts`;
+    }
   });
 
   test("health check ignores claim rows and never changes them", async () => {

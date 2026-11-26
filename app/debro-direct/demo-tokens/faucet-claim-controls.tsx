@@ -1,0 +1,150 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { usePrivy } from "@privy-io/react-auth";
+import { getI18n } from "@/lib/i18n/index.mts";
+
+const copy = {
+  loading: "direct.faucet.state.loadingClaim",
+  ready: "direct.faucet.state.eligible",
+  processing: "direct.faucet.state.processing",
+  reserved: "direct.faucet.state.reserved",
+  pending: "direct.faucet.state.pending",
+  confirmed: "direct.faucet.state.success",
+  failed: "direct.faucet.state.failed",
+  cooldown: "direct.faucet.state.cooldown",
+  limited: "direct.faucet.state.limited",
+  unauthorized: "direct.faucet.state.unauthorized",
+  error: "direct.faucet.state.error",
+} as const;
+
+type State = keyof typeof copy;
+type Props = { address: string; refreshBalances: () => void };
+
+export default function FaucetClaimControls(props: Props) {
+  const { user, getAccessToken } = usePrivy();
+  if (!user) return null;
+  const scope = `debro.direct.claim.${user.id}.${props.address}`;
+  return <ClaimRequest key={scope} {...props} storageKey={scope} getToken={getAccessToken} />;
+}
+
+function readKey(scope: string) {
+  try { return window.localStorage.getItem(scope); } catch { return null; }
+}
+
+function saveKey(scope: string, key: string) {
+  try { window.localStorage.setItem(scope, key); } catch { /* keep the in-memory key */ }
+}
+
+function stateFor(body: { state?: string; error?: string }, mode: "claim" | "status"): State {
+  switch (body.state) {
+    case "absent": return mode === "status" ? "ready" : "error";
+    case "reserved":
+    case "pending":
+    case "confirmed":
+    case "failed": return body.state;
+  }
+  switch (body.error) {
+    case "claim-pending": return "pending";
+    case "cooldown":
+    case "wallet-limit": return "cooldown";
+    case "user-limit":
+    case "global-budget": return "limited";
+    case "unauthenticated":
+    case "unauthorized-wallet": return "unauthorized";
+    default: return "error";
+  }
+}
+
+function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props & {
+  storageKey: string;
+  getToken: () => Promise<string | null>;
+}) {
+  const { t } = getI18n();
+  const [state, setState] = useState<State>("loading");
+  const [busy, setBusy] = useState(false);
+  const request = useRef<AbortController | null>(null);
+  const currentKey = useRef<string | null>(null);
+  const refreshRef = useRef(refreshBalances);
+  useEffect(() => { refreshRef.current = refreshBalances; }, [refreshBalances]);
+
+  const check = useCallback(async (mode: "claim" | "status", key: string | null) => {
+    if (request.current) return;
+    const controller = new AbortController();
+    request.current = controller;
+    setBusy(true);
+    try {
+      const token = await getToken();
+      if (controller.signal.aborted) return;
+      if (!token) { setState("unauthorized"); return; }
+      const response = await fetch("/api/debro-direct/faucet/claim", {
+        method: "POST",
+        cache: "no-store",
+        credentials: "omit",
+        signal: controller.signal,
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+          ...(key ? { "Idempotency-Key": key } : {}),
+        },
+        body: JSON.stringify({ mode, wallet: address }),
+      });
+      const body = await response.json();
+      if (controller.signal.aborted) return;
+      const next = stateFor(body, mode);
+      setState(next);
+      if (next === "confirmed") refreshRef.current();
+      // Keep the attempted key for an ambiguous HTTP outcome. A conflicting
+      // key is unrelated to this claim and cannot authorize a new transaction.
+      if (body.error === "idempotency-key-conflict" || body.error === "claim-pending") {
+        currentKey.current = null;
+        try { window.localStorage.removeItem(storageKey); } catch { /* storage is optional */ }
+      }
+    } catch {
+      if (!controller.signal.aborted) setState("error");
+    } finally {
+      if (request.current === controller) {
+        request.current = null;
+        setBusy(false);
+      }
+    }
+  }, [address, getToken, storageKey]);
+
+  useEffect(() => {
+    const initialCheck = window.setTimeout(() => {
+      currentKey.current = readKey(storageKey);
+      void check("status", currentKey.current);
+    }, 0);
+    return () => {
+      window.clearTimeout(initialCheck);
+      request.current?.abort();
+      request.current = null;
+    };
+  }, [check, storageKey]);
+
+  // Pending is deliberately a read/reconciliation action. Never initiate a
+  // new claim from a timer, a reload, or a transport retry.
+  const claim = () => {
+    if (request.current) return;
+    const key = state === "failed" || state === "confirmed"
+      ? crypto.randomUUID()
+      : (currentKey.current ?? crypto.randomUUID());
+    saveKey(storageKey, key);
+    currentKey.current = key;
+    void check("claim", key);
+  };
+  const checkOnly = state === "pending" || state === "error";
+  const disabled = busy || state === "loading" || state === "unauthorized";
+  return <>
+    <p className="direct-status" role="status" aria-live="polite">
+      {t(copy[busy && state !== "loading" ? "processing" : state])}
+    </p>
+    <div className="direct-actions">
+      <button type="button" className="direct-button" disabled={disabled}
+        onClick={checkOnly ? () => void check("status", currentKey.current) : claim}>
+        {t(checkOnly ? "direct.faucet.checkClaim" : state === "reserved"
+          ? "direct.faucet.resumeClaim" : "direct.faucet.action")}
+      </button>
+    </div>
+  </>;
+}
