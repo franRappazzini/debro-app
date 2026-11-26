@@ -432,3 +432,36 @@ and `list`, fix the underlying configuration/database issue, and only then use
 4. Owner-controlled configuration and live Devnet validation then follow. Until
    all of that is done, the public button is disabled and the claim endpoint
    rejects every request.
+
+## H3D-3C — offline SPL payout instructions (no transfer possible)
+
+`lib/debro-direct/faucet/payout-instructions.mts` prepares, but never executes,
+the SPL steps for one fixed Devnet demo-token payout. It is pure: no environment
+variable, key, signer, blockhash, RPC, simulation, send, airdrop, mint or
+database write. No public route imports it.
+
+The caller supplies previously validated distributor, recipient and token-account
+state; the builder revalidates every address, the allowed distributor (never the
+mint/upgrade authority, program or either mint), `distributor !== recipient`,
+the exact two mints, the standard SPL Token program, distributor ownership and
+sufficient integer balances, and derives recipient associated token accounts
+locally with the token package's `findAssociatedTokenPda`. Supplied destination
+addresses are checked against that derivation rather than trusted.
+
+Instruction order is deterministic:
+
+1. Idempotent associated-token-account creation for each missing recipient ATA,
+   with the distributor as the writable-signing payer (account role only, no
+   signer object or key). Existing ATAs produce no duplicate creation.
+2. `transferChecked` for exactly `2,000,000` dSTOCK atoms, then exactly
+   `20,000,000` dUSDC atoms, both at six decimals, with the distributor as
+   read-only transfer authority and the derived recipient ATAs as destinations.
+
+The ATA creation instruction is composed from the installed token package's
+exported data codec plus Kit account roles because its generated helper requires
+a `TransactionSigner`, which offline preparation must not hold. The output is an
+instruction collection and public metadata (`feePayer`, `authority`, recipient,
+token program, verified Devnet genesis hash and per-token amounts) only. Nothing
+here can sign, broadcast or confirm; a separately authorized future milestone
+would have to add that. The faucet stays disabled (`available: false`) and no
+route, claim, balance or database record is changed by this capability.
