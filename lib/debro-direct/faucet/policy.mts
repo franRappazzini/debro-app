@@ -50,6 +50,7 @@ export type ClaimDenyReason =
   | "wallet-limit"
   | "user-limit"
   | "global-budget"
+  | "claim-pending"
   | "store-unavailable";
 
 export type ClaimDecision =
@@ -57,7 +58,7 @@ export type ClaimDecision =
   | { readonly kind: "replay"; readonly record: ClaimRecord }
   | { readonly kind: "deny"; readonly reason: ClaimDenyReason };
 
-const day = 24 * 60 * 60 * 1000;
+export const CLAIM_WINDOW_MS = 24 * 60 * 60 * 1000;
 const keyPattern = /^[A-Za-z0-9_-]{16,64}$/u;
 
 /** Single source of truth for the key syntax used by policy and orchestration. */
@@ -90,7 +91,7 @@ export function evaluateClaim(
   }
 
   const recent = records.filter((record) =>
-    record.status !== "failed" && request.now - record.createdAt >= 0 && request.now - record.createdAt < day);
+    record.status !== "failed" && request.now - record.createdAt >= 0 && request.now - record.createdAt < CLAIM_WINDOW_MS);
   const walletRecent = recent.filter((record) => record.wallet === request.wallet);
   if (walletRecent.some((record) => request.now - record.createdAt < policy.cooldownMs)) {
     return { kind: "deny", reason: "cooldown" };
