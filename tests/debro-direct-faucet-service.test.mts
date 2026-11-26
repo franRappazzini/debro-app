@@ -19,7 +19,7 @@ const identity: PreparedPayout = {
 
 function fixture() {
   const claims = new Map<string, ClaimRecord>();
-  let attempt: PayoutAttempt | null = null;
+  const attempts = new Map<string, PayoutAttempt>();
   let submissions = 0;
   let preparations = 0;
   let verdict: "delivered" | "failed" | "uncertain" = "uncertain";
@@ -38,27 +38,34 @@ function fixture() {
     async close() {},
     async findRecoverableClaim(recipient, user) {
       // Mirrors the durable store: the latest pending claim for the verified
-      // wallet and user, including an unprepared reservation that can be resumed.
+      // wallet and user, preferring an unresolved (journaled/signed) one and
+      // including an unprepared reservation that can be resumed.
       return [...claims.values()]
         .filter((claim) => claim.wallet === recipient && claim.userId === user && claim.status === "pending")
-        .sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
+        .sort((a, b) => {
+          const unresolvedA = attempts.has(a.idempotencyKey) ? 1 : 0;
+          const unresolvedB = attempts.has(b.idempotencyKey) ? 1 : 0;
+          return unresolvedB - unresolvedA || b.createdAt - a.createdAt;
+        })[0] ?? null;
     },
-    async findPayout() { return attempt; },
+    async findPayout(id) { return attempts.get(id) ?? null; },
     async expireUnpreparedPayout() { return false; },
     async preparePayout(id, prepared) {
       assert.ok(claims.has(id));
-      if (attempt) return false;
-      attempt = { ...prepared, state: "prepared", preparedAt: now, submittedAt: null, finishedAt: null };
+      if (attempts.has(id)) return false;
+      attempts.set(id, { ...prepared, state: "prepared", preparedAt: now, submittedAt: null, finishedAt: null });
       return true;
     },
     async markPayoutSubmitted(id, signature) {
       assert.ok(claims.has(id));
-      assert.equal(attempt?.signature, signature);
-      attempt = { ...attempt!, state: "submitted", submittedAt: now };
+      const current = attempts.get(id);
+      assert.equal(current?.signature, signature);
+      attempts.set(id, { ...current!, state: "submitted", submittedAt: now });
     },
     async finishPayout(id, signature, state) {
-      assert.equal(attempt?.signature, signature);
-      attempt = { ...attempt!, state, finishedAt: now };
+      const current = attempts.get(id);
+      assert.equal(current?.signature, signature);
+      attempts.set(id, { ...current!, state, finishedAt: now });
       claims.set(id, { ...claims.get(id)!, status: state, signature });
     },
   };
@@ -83,7 +90,7 @@ function fixture() {
           identity,
           async submit(journaled) {
             assert.deepEqual(journaled, identity);
-            assert.equal(attempt?.signature, identity.signature, "identity must be durable before send");
+            assert.equal(attempts.get(key)?.signature, identity.signature, "identity must be durable before send");
             submissions += 1;
             throw new Error("timeout after a potential broadcast");
           },
@@ -158,6 +165,40 @@ test("only a finalized failure result transitions a journaled pending claim to f
   assert.deepEqual(await f.run({ mode: "status" }), { ok: true, state: "failed" });
   assert.deepEqual(await f.run(), { ok: true, state: "failed" });
   assert.equal(f.submissions, 1);
+});
+
+test("a browser that lost its claim key recovers the active claim by wallet and user", async () => {
+  const f = fixture();
+  assert.deepEqual(await f.run(), { ok: true, state: "pending" });
+  // A new browser or cleared storage has no stored idempotency key.
+  const recovered = { ...f.input, idempotencyKey: undefined };
+  assert.deepEqual(await handleFaucetClaim({ ...recovered, mode: "status" }), { ok: true, state: "pending" });
+  assert.deepEqual(await handleFaucetClaim({ ...recovered, mode: "resume" }), { ok: true, state: "pending" });
+  assert.equal(f.submissions, 1, "recovery never starts a second payout");
+  assert.equal(f.preparations, 1);
+});
+
+test("an unprepared reservation can be resumed after storage loss without creating a new claim", async () => {
+  const f = fixture();
+  const noPrepare = { ...f.input.execution!, prepare: async () => null };
+  assert.deepEqual(await f.run({ execution: noPrepare }), { ok: true, state: "reserved" });
+  assert.deepEqual(await handleFaucetClaim({
+    ...f.input, idempotencyKey: undefined, mode: "resume", execution: noPrepare,
+  }), { ok: true, state: "reserved" });
+  assert.equal(f.claims.size, 1, "resume did not create a replacement claim");
+  assert.equal(f.submissions, 0);
+});
+
+test("a stale confirmed key cannot hide a newer pending claim for the same wallet", async () => {
+  const f = fixture();
+  await f.run();
+  f.setVerdict("delivered");
+  assert.deepEqual(await f.run({ mode: "status" }), { ok: true, state: "confirmed" });
+  // A newer reservation with no journal entry exists for the same verified user and wallet.
+  await f.store.reserve({ wallet, userId, idempotencyKey: "newer-reservation-00001", now });
+  // The old key still resolves to a terminal claim, but status surfaces the newer active one.
+  assert.deepEqual(await f.run({ mode: "status", idempotencyKey: key }), { ok: true, state: "reserved" });
+  assert.equal(f.submissions, 1, "no second payout was prepared while reconciling");
 });
 
 test("the service still delegates policy to the atomic store", () => {
