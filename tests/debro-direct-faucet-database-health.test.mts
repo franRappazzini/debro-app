@@ -53,7 +53,11 @@ test("the probe is read-only, never selects claim records and never reads the en
   assert.match(core, /to_regclass\('debro_direct\.faucet_claims'\)/u);
   assert.match(core, /to_regclass\('debro_direct\.faucet_claim_lock'\)/u);
   assert.match(core, /bool_and\(id = 1\)/u);
-  assert.doesNotMatch(core, /\b(INSERT|UPDATE|DELETE|TRUNCATE|CREATE|ALTER|DROP|GRANT|REVOKE)\b/iu);
+  // Privilege names appear only as has_table_privilege arguments; no DML/DDL
+  // statement may be issued by the probe.
+  assert.doesNotMatch(core, /\b(INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM|TRUNCATE\s+TABLE|CREATE\s+(TABLE|SCHEMA|INDEX)|ALTER\s+TABLE|DROP\s+(TABLE|SCHEMA)|GRANT\s+\w|REVOKE\s+\w)\b/iu);
+  assert.match(core, /has_table_privilege\(/u, "activation checks runtime table privileges");
+  assert.match(core, /has_schema_privilege\(/u, "activation checks schema usage");
   assert.doesNotMatch(core, /FROM debro_direct\.faucet_claims/u, "claim rows are never read");
   assert.doesNotMatch(core, /process\.env|postgres\(/u);
 
@@ -84,8 +88,11 @@ test("the public faucet stays disabled and no claim can be reserved", () => {
   assert.deepEqual(evaluateFaucetEnv({
     DEBRO_DIRECT_FAUCET_ENABLED: "1",
     DEBRO_DIRECT_FAUCET_OWNER_APPROVED: "owner-approved-h3d-devnet",
-    DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf",
-  }), { ok: false, reason: "claim-store-unavailable" });
-  assert.match(source("app/api/debro-direct/faucet/claim/route.ts"), /store: null/u);
+    DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN",
+    VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "dev3",
+  }), { ok: false, reason: "distribution-not-activated" });
+  assert.match(source("lib/debro-direct/faucet/reservation-server.mts"),
+    /!signer.*distribution-not-activated/u);
   assert.doesNotMatch(source("app/api/debro-direct/faucet/status/route.ts"), /available:\s*true/u);
 });

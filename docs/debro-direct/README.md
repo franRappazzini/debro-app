@@ -272,11 +272,14 @@ or program redeployment was created.
 ### Required environment variables (names only)
 
 `DEBRO_DIRECT_FAUCET_ENABLED`, `DEBRO_DIRECT_FAUCET_OWNER_APPROVED`,
-`DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS`, `DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY`,
-`DEBRO_DIRECT_FAUCET_COOLDOWN_MS`.
+`DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS`, `DEBRO_DIRECT_FAUCET_COOLDOWN_MS`.
 
-The private key variable name is documented for the Owner but is **never read**
-by this code. See `.env.example` for disabled placeholders.
+This milestone reads **no** distributor private key from the environment. There
+is no `DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY` activation variable: raw key material
+is never provisioned to the application, logged, committed or read by any faucet
+module. A future, separately authorized change must provision a bounded,
+sign-only provider for the existing distributor public address (see the gated
+execution section below). See `.env.example` for disabled placeholders.
 
 ### Blocker requiring Owner decision
 
@@ -298,8 +301,9 @@ are implemented. This is reported rather than worked around.
 3. Approve and provision a durable claim store (unique idempotency key, atomic
    insert, claim states and signatures) and its migration; authorize the
    infra/dependency change explicitly.
-4. Set the five variables above in the isolated `dev3` Vercel environment only,
-   including the exact owner-approval value, then redeploy.
+4. Set the four variables above in the isolated `dev3` Vercel environment only,
+   including the exact owner-approval value, then redeploy. Do **not** set a
+   private-key variable; none is read.
 5. Review the signed-transaction/key-handling implementation in a separate,
    explicitly authorized change. Until then this PR's activation gate remains in
    place and no token can move.
@@ -523,3 +527,72 @@ observed the distributor's two source ATAs holding `4000000000` dSTOCK atoms
 `8999990000` lamports for fees and ATA rent. A synthetic recipient with no ATAs
 returned `ready` with two idempotent ATA creations and two checked transfers.
 Nothing was signed, submitted or written on chain.
+
+## Gated Devnet faucet execution
+
+The claim endpoint requires a Privy bearer token, verifies the wallet belongs
+to that session, and reserves through the existing atomic claim store. The
+fixed 2 dSTOCK and 20 dUSDC payout is assembled from fresh Devnet preflight
+data. It simulates unsigned, validates the distributor signature locally, and
+records the signature, message hash, blockhash and expiry before the process
+that won the database write can submit once.
+
+Repeated requests reconcile the same attempt. Confirmation requires a
+finalized transaction with the exact payout message and per-transaction token
+effects. Finalized transaction failures release the reservation. Missing
+history, timeout, expiration and inconclusive responses leave the reservation
+pending. A journaled payout of unknown outcome holds subsequent requests for
+that wallet even after the daily window. The store can expire an old reservation
+only while it has no signature or journal entry and holds the same row lock
+as preparation.
+
+The browser saves the claim idempotency key for its current account and wallet.
+The status action can also look up a pending journal entry for the authenticated
+wallet. Recovery of an ambiguous payout uses its recorded signature plus
+finalized Devnet evidence. Do not delete the attempt, recreate the claim,
+or derive a replacement transaction from an expired blockhash.
+
+Activation requires the exact dedicated distributor, an approved signer
+provider, a healthy database with migration
+`0002_debro_direct_faucet_payout_attempts.sql`, and Owner approval in the
+`dev3` Vercel Preview. The signer provider is currently unprovisioned. The
+activation readiness probe checks the baseline schema and, before any payout,
+also requires the journal table plus the runtime schema/table privileges; table
+existence alone is not sufficient.
+
+Before any activation the Owner must validate: the isolated database schema,
+least-privilege runtime role and commit durability; a trusted Devnet RPC whose
+genesis hash is checked on every preparation and send; and a bounded sign-only
+provider for the existing distributor public address that cannot independently
+broadcast a transaction. Owner approval is required to apply the migration to
+`preview/dev3`, select and provision that provider, or execute a funded Devnet
+canary. Keep the activation flag off to stop submissions.
+
+Preserve the journal for read-only investigation and reconciliation while a
+blockhash is live: the recorded intent and signature are reconstructible and
+must not be overwritten, deleted or replaced with a new transaction. Disable
+only the provider’s signing permission if compromise is suspected, and preserve
+the stored signatures and chain evidence.
+
+Operator runbook for stopping distribution:
+
+1. Turn `DEBRO_DIRECT_FAUCET_ENABLED` off in the `dev3` Vercel environment and
+   redeploy. Confirm `GET /api/debro-direct/faucet/status` reports
+   `available: false` with reason `disabled` and a `storageStatus`; the disabled
+   status path is authoritative even if the database is healthy.
+2. Enumerate **all** enabled Vercel deployments for the project, not just the
+   current preview. Older enabled deployments still contain the prior build and
+   must each be disabled or redeployed with the flag off; turning the flag off
+   on one deployment does not stop the others.
+3. Revoke the provider's signing permission if further sends must be prevented.
+   Do not delete journal rows or unwind pending claims manually; reconcile them
+   with finalized Devnet evidence.
+
+Owner-controlled merge path: this work is a sensitive draft PR targeting `dev3`.
+CI auto-merge jobs skip drafts, and the PR must remain a draft until the
+independent reviewers and Final Approver have passed the exact head. The Human
+Owner performs the manual merge only after that review barrier and green CI;
+no agent merges, marks ready, provisions secrets, applies the Neon migration or
+enables a live signing path. The disabled default, null signer provider and all
+Owner gates are intentional in this change and must not be removed to make a
+check pass.

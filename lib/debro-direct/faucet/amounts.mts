@@ -9,6 +9,7 @@ import { DIRECT_DSTOCK_MINT, DIRECT_DUSDC_MINT, DIRECT_PROGRAM_ID } from "../con
 
 export const FAUCET_DECIMALS = 6;
 export const FAUCET_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const FAUCET_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
 
 /**
  * Correctly decoded from the 82-byte SPL Mint accounts on Devnet (COption at

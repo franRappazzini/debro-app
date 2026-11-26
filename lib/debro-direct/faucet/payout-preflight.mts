@@ -21,18 +21,23 @@ import { base58Decode, isValidSolanaAddress } from "../address.mts";
 import { isDevnetGenesisHash } from "../config.mts";
 import { assertDevnetRpc } from "../read.mts";
 import {
-  FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS, MIN_DISTRIBUTOR_LAMPORTS, isAllowedDistributor,
+  FAUCET_DISTRIBUTOR_ADDRESS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS,
+  MIN_DISTRIBUTOR_LAMPORTS, isAllowedDistributor,
 } from "./amounts.mts";
-import { readFaucetInventory } from "./inventory.mts";
+import {
+  InvalidRecipientAccountError, readFaucetInventory, readFaucetRecipientAccounts, type VerifiedRecipientAccount,
+} from "./inventory.mts";
 import {
   buildFaucetPayoutInstructions, type FaucetPayoutInstructions,
-  type FaucetRecipientTokenAccount, type FaucetSourceTokenAccount,
+  type FaucetSourceTokenAccount,
 } from "./payout-instructions.mts";
+
+export type { VerifiedRecipientAccount } from "./inventory.mts";
 
 type PreflightRpc = ReturnType<typeof import("../read.mts").createDevnetRpc>;
 
 /** The isolated, Owner-funded Devnet distributor. Public data only, never a key. */
-export const FAUCET_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
+export { FAUCET_DISTRIBUTOR_ADDRESS };
 
 /** Standard SPL Token account allocation, used for the rent-exemption request. */
 const TOKEN_ACCOUNT_SIZE = BigInt(165);
@@ -57,11 +62,6 @@ export type FaucetPreflightFailureReason =
 export interface VerifiedSourceAccount extends FaucetSourceTokenAccount {
   readonly programAddress: string;
   readonly state: number;
-}
-
-export interface VerifiedRecipientAccount extends FaucetRecipientTokenAccount {
-  readonly derivedAddress: string;
-  readonly programAddress: string | null;
 }
 
 export interface FaucetPreflightReady {
@@ -138,6 +138,7 @@ export async function preflightFaucetPayout(input: FaucetPreflightInput): Promis
     inventory = await readFaucetInventory(rpc, distributor, recipient);
   } catch (error) {
     if (error instanceof InvalidAccountOwnerError) return unavailable("invalid-token-program");
+    if (error instanceof InvalidRecipientAccountError) return unavailable(error.reason);
     return unavailable("rpc-failure");
   }
   if (!inventory.mintsVerified) return unavailable("mint-verification-failed");
@@ -146,7 +147,7 @@ export async function preflightFaucetPayout(input: FaucetPreflightInput): Promis
   const sdkMints = FAUCET_TOKENS.map((token) => sdkAddress(token.mint));
 
   let distributorStatuses;
-  let recipientStatuses;
+  let recipientAccounts;
   try {
     distributorStatuses = await getTokenAccountsStatus(rpc, sdkAddress(distributor), sdkMints);
   } catch {
@@ -154,17 +155,16 @@ export async function preflightFaucetPayout(input: FaucetPreflightInput): Promis
     return unavailable("source-account-invalid");
   }
   try {
-    recipientStatuses = await getTokenAccountsStatus(rpc, sdkAddress(recipient), sdkMints);
-  } catch {
+    recipientAccounts = await readFaucetRecipientAccounts(rpc, recipient);
+  } catch (error) {
+    if (error instanceof InvalidRecipientAccountError) return unavailable(error.reason);
     return unavailable("recipient-account-invalid");
   }
-  if (distributorStatuses.length !== FAUCET_TOKENS.length ||
-      recipientStatuses.length !== FAUCET_TOKENS.length) {
+  if (distributorStatuses.length !== FAUCET_TOKENS.length) {
     return unavailable("rpc-failure");
   }
 
   const sourceAccounts: VerifiedSourceAccount[] = [];
-  const recipientAccounts: VerifiedRecipientAccount[] = [];
 
   for (const [index, token] of FAUCET_TOKENS.entries()) {
     const mint = address(token.mint);
@@ -172,16 +172,10 @@ export async function preflightFaucetPayout(input: FaucetPreflightInput): Promis
     const [expectedSourceAta] = await findAssociatedTokenPda({
       owner: address(distributor), tokenProgram, mint,
     });
-    const [expectedRecipientAta] = await findAssociatedTokenPda({
-      owner: address(recipient), tokenProgram, mint,
-    });
     const sourceStatus = distributorStatuses[index]!;
-    const recipientStatus = recipientStatuses[index]!;
 
     if (String(sourceStatus.address) !== expectedSourceAta ||
         String(sourceStatus.mint) !== token.mint) return unavailable("source-account-invalid");
-    if (String(recipientStatus.address) !== expectedRecipientAta ||
-        String(recipientStatus.mint) !== token.mint) return unavailable("recipient-account-invalid");
 
     if (!sourceStatus.exists || sourceStatus.balance === null) {
       return unavailable("source-account-missing");
@@ -206,35 +200,6 @@ export async function preflightFaucetPayout(input: FaucetPreflightInput): Promis
       programAddress: FAUCET_TOKEN_PROGRAM,
       state: source.state,
     });
-
-    if (recipientStatus.exists) {
-      let existing: TokenAccountBalance;
-      try {
-        existing = await getTokenAccount(rpc, recipientStatus.address);
-      } catch {
-        return unavailable("recipient-account-invalid");
-      }
-      if (!tokenAccountFacts(existing) || existing.mint !== sdkMints[index] ||
-          existing.owner !== sdkAddress(recipient)) {
-        return unavailable("recipient-account-invalid");
-      }
-      recipientAccounts.push({
-        mint: token.mint,
-        address: String(existing.address),
-        exists: true,
-        derivedAddress: expectedRecipientAta,
-        programAddress: FAUCET_TOKEN_PROGRAM,
-      });
-    } else {
-      if (recipientStatus.balance !== null) return unavailable("recipient-account-invalid");
-      recipientAccounts.push({
-        mint: token.mint,
-        address: null,
-        exists: false,
-        derivedAddress: expectedRecipientAta,
-        programAddress: null,
-      });
-    }
   }
 
   const missingRecipientAtaCount = recipientAccounts.filter((account) => !account.exists).length;

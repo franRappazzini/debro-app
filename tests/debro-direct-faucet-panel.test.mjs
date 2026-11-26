@@ -53,12 +53,16 @@ function loadPanel(fetchImpl) {
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return jsxRuntime;
       if (name.includes("i18n")) return { getI18n };
+      if (name === "@privy-io/react-auth") return { usePrivy: () => ({ login() {} }) };
       if (name.includes("debro-direct/view")) return { shortenAddress };
       if (name.includes("privy-adapter")) {
-        return { useDirectSolanaWallet: () => ({ ready: true, selected: { address: selected }, wallets: [] }) };
+        return { useDirectSolanaWallet: () => ({ ready: true, authenticated: true, selected: { address: selected }, wallets: [] }) };
       }
       if (name.includes("wallet/state")) return { isStaleRequest, visibleValue };
       if (name.includes("faucet/status")) return { faucetViewState };
+      if (name === "./faucet-claim-controls") {
+        return { default: () => { throw new Error("Disabled faucet rendered claim controls"); } };
+      }
       throw new Error(`Unexpected import: ${name}`);
     },
   });

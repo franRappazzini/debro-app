@@ -1,0 +1,504 @@
+import assert from "node:assert/strict";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
+import { registerHooks } from "node:module";
+import test from "node:test";
+import { createSolanaRpcFromTransport, type RpcTransport } from "@debro-direct/solana-kit";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, getTransferCheckedInstructionDataDecoder,
+} from "@solana-program/token";
+import { address, getCompiledTransactionMessageCodec, TRANSACTION_SIZE_LIMIT } from "@solana/kit";
+import { base58Decode, base58Encode } from "../lib/debro-direct/address.mts";
+import { DIRECT_DEVNET_GENESIS_HASH } from "../lib/debro-direct/config.mts";
+import { resolve as resolveServerOnly } from "./fixtures/server-only-loader.mjs";
+
+const fixtureKey = generateKeyPairSync("ed25519");
+const otherKey = generateKeyPairSync("ed25519");
+const distributor = base58Encode(Buffer.from(fixtureKey.publicKey.export({ format: "jwk" }).x!, "base64url"));
+const recipient = base58Encode(new Uint8Array(32).fill(22));
+const recentBlockhash = base58Encode(new Uint8Array(32).fill(66));
+
+// Replace only the pinned public address in this test process. The complete real
+// preflight, instruction builder and Ed25519 verifier run against synthetic RPC data.
+const amountsModule = new URL("../lib/debro-direct/faucet/amounts.mts", import.meta.url).href;
+registerHooks({
+  resolve: resolveServerOnly,
+  load(url, context, nextLoad) {
+    const loaded = nextLoad(url, context);
+    if (url !== amountsModule) return loaded;
+    const source = String(loaded.source);
+    const pin = /export const FAUCET_DISTRIBUTOR_ADDRESS = "[1-9A-HJ-NP-Za-km-z]+";/u;
+    assert.match(source, pin);
+    return { ...loaded, source: source.replace(pin, `export const FAUCET_DISTRIBUTOR_ADDRESS = "${distributor}";`) };
+  },
+});
+const { FAUCET_DECIMALS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY } =
+  await import("../lib/debro-direct/faucet/amounts.mts");
+const { prepareFaucetPayoutAttempt, submitFaucetPayoutAttempt, reconcileFaucetPayoutAttempt } =
+  await import("../lib/debro-direct/faucet/payout-transaction.mts");
+type Attempt = import("../lib/debro-direct/faucet/payout-transaction.mts").PreparedFaucetPayoutAttempt;
+type SigningRequest = import("../lib/debro-direct/faucet/payout-transaction.mts").FaucetPayoutSigningRequest;
+const messageCodec = getCompiledTransactionMessageCodec();
+
+function account(data: Uint8Array) {
+  return {
+    data: [Buffer.from(data).toString("base64"), "base64"],
+    executable: false, lamports: 1, owner: FAUCET_TOKEN_PROGRAM, space: data.length,
+  };
+}
+
+function mintAccount() {
+  const bytes = Buffer.alloc(82);
+  bytes.writeUInt32LE(1, 0);
+  Buffer.from(base58Decode(FORBIDDEN_MINT_AUTHORITY)!).copy(bytes, 4);
+  bytes.writeBigUInt64LE(BigInt(2_000_000_000), 36);
+  bytes[44] = FAUCET_DECIMALS;
+  bytes[45] = 1;
+  return account(bytes);
+}
+
+function tokenAccount(mint: string, owner: string, amount: bigint) {
+  const bytes = Buffer.alloc(165);
+  Buffer.from(base58Decode(mint)!).copy(bytes, 0);
+  Buffer.from(base58Decode(owner)!).copy(bytes, 32);
+  bytes.writeBigUInt64LE(amount, 64);
+  bytes[108] = 1;
+  return account(bytes);
+}
+
+async function fixture(missing: readonly string[] = ["dSTOCK", "dUSDC"]) {
+  const accounts = new Map<string, ReturnType<typeof account>>();
+  for (const token of FAUCET_TOKENS) {
+    const tokenProgram = address(FAUCET_TOKEN_PROGRAM);
+    const mint = address(token.mint);
+    const [source] = await findAssociatedTokenPda({ owner: address(distributor), tokenProgram, mint });
+    const [destination] = await findAssociatedTokenPda({ owner: address(recipient), tokenProgram, mint });
+    accounts.set(token.mint, mintAccount());
+    accounts.set(source, tokenAccount(token.mint, distributor, token.perClaimAtoms * BigInt(2)));
+    if (!missing.includes(token.symbol)) accounts.set(destination, tokenAccount(token.mint, recipient, BigInt(11)));
+  }
+
+  const calls: { method: string; params: readonly unknown[] }[] = [];
+  const rpcState = {
+    genesis: DIRECT_DEVNET_GENESIS_HASH,
+    blockhash: recentBlockhash,
+    height: 100,
+    valid: true,
+    simulationSlot: 11,
+    simulationErr: null as unknown,
+    transaction: null as unknown,
+    statuses: [null] as unknown[],
+    sendResponse: undefined as string | undefined,
+    timeout: undefined as string | undefined,
+  };
+  const atSlot = (value: unknown, slot = 11) => ({ context: { slot }, value });
+  const rpc = createSolanaRpcFromTransport(async <TResponse,>({ payload }: Parameters<RpcTransport>[0]) => {
+    const { id, method, params } = payload as { id: string; method: string; params: readonly unknown[] };
+    calls.push({ method, params });
+    if (rpcState.timeout === method) throw new DOMException("RPC deadline", "TimeoutError");
+    let result: unknown;
+    switch (method) {
+      case "getGenesisHash": result = rpcState.genesis; break;
+      case "getAccountInfo": result = atSlot(accounts.get(String(params[0])) ?? null); break;
+      case "getBalance": result = atSlot(10_000_000); break;
+      case "getMinimumBalanceForRentExemption": result = 2_000_000; break;
+      case "getLatestBlockhash":
+        result = atSlot({ blockhash: rpcState.blockhash, lastValidBlockHeight: 250 }, 10);
+        break;
+      case "getBlockHeight": result = rpcState.height; break;
+      case "isBlockhashValid": result = atSlot(rpcState.valid); break;
+      case "simulateTransaction": result = atSlot({ err: rpcState.simulationErr }, rpcState.simulationSlot); break;
+      case "sendTransaction":
+        result = rpcState.sendResponse ?? base58Encode(Buffer.from(String(params[0]), "base64").subarray(1, 65));
+        break;
+      case "getTransaction": result = rpcState.transaction; break;
+      case "getSignatureStatuses": result = atSlot(rpcState.statuses); break;
+      default: throw new Error(`Unexpected fixture RPC method: ${method}`);
+    }
+    return { jsonrpc: "2.0", id, result } as TResponse;
+  });
+  const signingRequests: SigningRequest[] = [];
+  const rpcCallsBeforeSigning: number[] = [];
+  const prepare = (approve = (request: SigningRequest): Uint8Array => sign(null, request.messageBytes, fixtureKey.privateKey)) =>
+    prepareFaucetPayoutAttempt({
+      rpc, recipient,
+      signer: { async signFaucetPayout(request) {
+        rpcCallsBeforeSigning.push(calls.length);
+        signingRequests.push(request);
+        return approve(request);
+      } },
+    });
+  async function prepared() {
+    const result = await prepare();
+    assert.equal(result.status, "prepared", JSON.stringify(result));
+    return result.attempt;
+  }
+  return { rpc, rpcState, calls, prepare, prepared, signingRequests, rpcCallsBeforeSigning };
+}
+
+function identity({ signature, messageHash, blockhash, lastValidBlockHeight }: Attempt) {
+  return { signature, messageHash, blockhash, lastValidBlockHeight };
+}
+
+function inspect(attempt: Attempt) {
+  return messageCodec.decode(attempt.signedBytes.subarray(65));
+}
+
+interface FinalizedFixture {
+  readonly transaction: [string, string];
+  version: string;
+  readonly slot: number;
+  readonly blockTime: null;
+  readonly meta: {
+    err: unknown;
+    status?: unknown;
+    fee?: number;
+    preBalances: number[];
+    postBalances: number[];
+    preTokenBalances: {
+      accountIndex: number; mint: string; owner: string; programId: string;
+      uiTokenAmount: { amount: string; decimals: number; uiAmount: null };
+    }[];
+    postTokenBalances: {
+      accountIndex: number; mint: string; owner: string; programId: string;
+      uiTokenAmount: { amount: string; decimals: number; uiAmount: null };
+    }[];
+  };
+}
+
+function finalizedFixture(
+  attempt: Attempt, request: SigningRequest, newlyCreated: readonly string[], prefunded: readonly string[] = [],
+): FinalizedFixture {
+  const message = inspect(attempt);
+  const preBalances = message.staticAccounts.map(() => 1);
+  const postBalances = [...preBalances];
+  const preTokenBalances = [];
+  const postTokenBalances = [];
+  for (const transfer of request.transfers) {
+    const makeRow = (account: string, owner: string, atoms: bigint) => ({
+      accountIndex: message.staticAccounts.indexOf(address(account)),
+      mint: transfer.mint, owner, programId: FAUCET_TOKEN_PROGRAM,
+      uiTokenAmount: { amount: String(atoms), decimals: FAUCET_DECIMALS, uiAmount: null },
+    });
+    const atoms = BigInt(transfer.atoms);
+    preTokenBalances.push(makeRow(transfer.source, distributor, atoms * BigInt(2)));
+    postTokenBalances.push(makeRow(transfer.source, distributor, atoms));
+    if (newlyCreated.includes(transfer.destination)) {
+      const index = message.staticAccounts.indexOf(address(transfer.destination));
+      preBalances[index] = prefunded.includes(transfer.destination) ? 1 : 0;
+      // Idempotent creation tops up an already-funded PDA to the rent-exempt minimum.
+      if (prefunded.includes(transfer.destination)) postBalances[index] = 2_000_000;
+    } else {
+      preTokenBalances.push(makeRow(transfer.destination, recipient, BigInt(11)));
+    }
+    const before = newlyCreated.includes(transfer.destination) ? BigInt(0) : BigInt(11);
+    postTokenBalances.push(makeRow(transfer.destination, recipient, before + atoms));
+  }
+  return {
+    transaction: [Buffer.from(attempt.signedBytes).toString("base64"), "base64"] as [string, string],
+    version: "legacy", slot: 11, blockTime: null,
+    meta: {
+      err: null, status: { Ok: null }, fee: 5_000,
+      preBalances, postBalances, preTokenBalances, postTokenBalances,
+    },
+  };
+}
+
+/** A failed transaction: only the payer's fee changed and no token effect survived. */
+function failedFixture(attempt: Attempt, request: SigningRequest, error: unknown) {
+  const transaction = finalizedFixture(attempt, request, []);
+  const message = inspect(attempt);
+  const destinations = new Set(request.transfers.map(
+    (transfer) => message.staticAccounts.indexOf(address(transfer.destination)),
+  ));
+  transaction.meta.preTokenBalances = transaction.meta.preTokenBalances.filter(
+    (row) => !destinations.has(row.accountIndex),
+  );
+  transaction.meta.postTokenBalances = transaction.meta.preTokenBalances.map((row) => ({
+    ...row, uiTokenAmount: { ...row.uiTokenAmount },
+  }));
+  transaction.meta.preBalances[0] += transaction.meta.fee ?? 0;
+  transaction.meta.err = error;
+  transaction.meta.status = { Err: error };
+  return transaction;
+}
+
+test("simulates the exact legacy payout with a zero signature before requesting signing", async () => {
+  const { prepared, signingRequests, calls, rpcCallsBeforeSigning } = await fixture(["dUSDC"]);
+  const attempt = await prepared();
+  const request = signingRequests[0]!;
+  const message = inspect(attempt);
+  assert.equal(message.version, "legacy");
+  assert.equal(message.staticAccounts[0], distributor);
+  assert.equal(message.header.numSignerAccounts, 1);
+  assert.equal(message.header.numReadonlySignerAccounts, 0);
+  assert.equal(message.lifetimeToken, recentBlockhash);
+  assert.equal(attempt.signedBytes[0], 1);
+  assert.ok(attempt.signedBytes.length <= TRANSACTION_SIZE_LIMIT);
+  assert.equal(attempt.lastValidBlockHeight, "250");
+  assert.equal(attempt.signature, base58Encode(attempt.signedBytes.subarray(1, 65)));
+  assert.equal(attempt.messageHash, createHash("sha256").update(request.messageBytes).digest("hex"));
+  assert.deepEqual(attempt.signedBytes.subarray(65), request.messageBytes);
+  assert.deepEqual({ ...attempt }, identity(attempt), "journal fields exclude wire bytes");
+  assert.deepEqual(
+    [request.genesisHash, request.distributor, request.recipient, request.lastValidBlockHeight],
+    [DIRECT_DEVNET_GENESIS_HASH, distributor, recipient, "250"],
+  );
+  assert.deepEqual(message.instructions.map((ix) => message.staticAccounts[ix.programAddressIndex]),
+    [ASSOCIATED_TOKEN_PROGRAM_ADDRESS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKEN_PROGRAM]);
+  assert.deepEqual(message.instructions.slice(1).map((ix) => getTransferCheckedInstructionDataDecoder().decode(ix.data!)),
+    FAUCET_TOKENS.map(({ perClaimAtoms }) => ({ discriminator: 12, amount: perClaimAtoms, decimals: FAUCET_DECIMALS })));
+  const simulationIndex = calls.findIndex(({ method }) => method === "simulateTransaction");
+  assert.ok(simulationIndex >= 0 && simulationIndex < rpcCallsBeforeSigning[0]!);
+  assert.deepEqual(calls[simulationIndex]!.params, [
+    Buffer.concat([Buffer.of(1), Buffer.alloc(64), request.messageBytes]).toString("base64"),
+    { encoding: "base64", commitment: "confirmed", minContextSlot: BigInt(10), sigVerify: false, replaceRecentBlockhash: false },
+  ]);
+  assert.equal(calls.some(({ method }) => method === "sendTransaction"), false);
+});
+
+test("wrong cluster, expired hash and stale simulation fail closed", async () => {
+  const f = await fixture();
+  f.rpcState.genesis = "other-cluster";
+  assert.deepEqual(await f.prepare(), { status: "unavailable", reason: "incorrect-network" });
+  f.rpcState.genesis = DIRECT_DEVNET_GENESIS_HASH;
+  f.rpcState.height = 251;
+  assert.deepEqual(await f.prepare(), { status: "unavailable", reason: "invalid-lifetime" });
+  f.rpcState.height = 100;
+  f.rpcState.valid = false;
+  assert.deepEqual(await f.prepare(), { status: "unavailable", reason: "invalid-lifetime" });
+  assert.equal(f.signingRequests.length, 0);
+  f.rpcState.valid = true;
+  f.rpcState.simulationSlot = 9;
+  assert.deepEqual(await f.prepare(), { status: "unavailable", reason: "simulation-failed" });
+  f.rpcState.simulationSlot = 11;
+  f.rpcState.simulationErr = { InstructionError: [0, { Custom: 1 }] };
+  assert.deepEqual(await f.prepare(), { status: "unavailable", reason: "simulation-failed" });
+  assert.equal(f.signingRequests.length, 0);
+});
+
+test("only the pinned distributor signature over the original message is accepted", async () => {
+  const { prepare, calls } = await fixture();
+  for (const approve of [
+    () => new Uint8Array(63),
+    (request: SigningRequest) => sign(null, request.messageBytes, otherKey.privateKey),
+    (request: SigningRequest) => {
+      request.messageBytes[0] ^= 1;
+      return sign(null, request.messageBytes, fixtureKey.privateKey);
+    },
+  ]) {
+    assert.deepEqual(await prepare(approve), { status: "unavailable", reason: "signing-failed" });
+  }
+  assert.equal(calls.some(({ method }) => method === "sendTransaction"), false);
+});
+
+test("the signed wire first reaches RPC through the journal winner's single submission", async () => {
+  const { prepared, calls } = await fixture();
+  const attempt = await prepared();
+  const leakedCopy = attempt.signedBytes;
+  leakedCopy.fill(0);
+  const signedWire = Buffer.from(attempt.signedBytes).toString("base64");
+  assert.equal(calls.some(({ params }) => params.includes(signedWire)), false);
+  assert.equal(await submitFaucetPayoutAttempt({ ...attempt, signedBytes: leakedCopy }, identity(attempt)), "uncertain");
+  const outcomes = await Promise.all([
+    submitFaucetPayoutAttempt(attempt, identity(attempt)), submitFaucetPayoutAttempt(attempt, identity(attempt)),
+  ]);
+  assert.deepEqual(outcomes, ["submitted", "uncertain"]);
+  const sends = calls.filter(({ method }) => method === "sendTransaction");
+  assert.equal(sends.length, 1);
+  assert.deepEqual(sends[0]!.params, [
+    signedWire,
+    { encoding: "base64", minContextSlot: BigInt(11), maxRetries: BigInt(0), skipPreflight: false, preflightCommitment: "confirmed" },
+  ]);
+  const simulated = Buffer.from(String(calls.find(({ method }) => method === "simulateTransaction")!.params[0]), "base64");
+  assert.deepEqual(simulated.subarray(1, 65), Buffer.alloc(64));
+  assert.deepEqual(simulated.subarray(65), Buffer.from(attempt.signedBytes.subarray(65)));
+});
+
+test("journal mismatch, fresh height checks and ambiguous RPC outcomes never allow a second send", async () => {
+  const { prepared, rpcState, calls } = await fixture();
+  const unjournaled = await prepared();
+  assert.equal(await submitFaucetPayoutAttempt(unjournaled, { ...identity(unjournaled), lastValidBlockHeight: "300" }),
+    "uncertain");
+  assert.equal(await submitFaucetPayoutAttempt(unjournaled, identity(unjournaled)), "uncertain");
+  const expired = await prepared();
+  rpcState.height = 250;
+  assert.equal(await submitFaucetPayoutAttempt(expired, identity(expired)), "uncertain");
+  rpcState.height = 100;
+  const switched = await prepared();
+  rpcState.genesis = "different-cluster";
+  assert.equal(await submitFaucetPayoutAttempt(switched, identity(switched)), "uncertain");
+  rpcState.genesis = DIRECT_DEVNET_GENESIS_HASH;
+  assert.equal(calls.filter(({ method }) => method === "sendTransaction").length, 0);
+
+  const attempt = await prepared();
+  rpcState.timeout = "sendTransaction";
+  assert.equal(await submitFaucetPayoutAttempt(attempt, identity(attempt)), "uncertain");
+  rpcState.timeout = undefined;
+  assert.equal(await submitFaucetPayoutAttempt(attempt, identity(attempt)), "uncertain");
+  assert.equal(calls.filter(({ method }) => method === "sendTransaction").length, 1);
+
+  const mismatchedResponse = await prepared();
+  rpcState.sendResponse = base58Encode(new Uint8Array(64).fill(99));
+  assert.equal(await submitFaucetPayoutAttempt(mismatchedResponse, identity(mismatchedResponse)), "uncertain");
+  assert.equal(await submitFaucetPayoutAttempt(mismatchedResponse, identity(mismatchedResponse)), "uncertain");
+  assert.equal(calls.filter(({ method }) => method === "sendTransaction").length, 2);
+});
+
+test("finalized settlement uses transaction-local amounts and handles an ATA created between preflight and landing", async () => {
+  const { rpc, prepared, signingRequests, rpcState, calls } = await fixture();
+  const attempt = await prepared();
+  const request = signingRequests[0]!;
+  rpcState.transaction = finalizedFixture(attempt, request, request.recipientAtasToCreate.slice(0, 1));
+  // Reconciliation still succeeds after expiry and is indifferent to wallet balances.
+  rpcState.height = 500;
+  const offset = calls.length;
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc, recipient, attempt: identity(attempt) }), "delivered");
+  assert.deepEqual(calls.slice(offset).map(({ method }) => method), ["getGenesisHash", "getTransaction"]);
+  // Kit omits the explicit commitment when it equals the RPC's finalized default.
+  assert.deepEqual(calls.at(-1)!.params, [
+    attempt.signature, { encoding: "base64", maxSupportedTransactionVersion: 1 },
+  ]);
+});
+
+test("finalized settlement accepts the exact allocation of a prefunded recipient ATA", async () => {
+  const { rpc, prepared, signingRequests, rpcState } = await fixture(["dUSDC"]);
+  const attempt = await prepared();
+  const request = signingRequests[0]!;
+  rpcState.transaction = finalizedFixture(
+    attempt, request, request.recipientAtasToCreate, request.recipientAtasToCreate,
+  );
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc, recipient, attempt: identity(attempt) }), "delivered");
+});
+
+test("finalized payout evidence rejects missing, duplicate, spoofed or inexact token rows and mismatched identity", async () => {
+  const { rpc, prepared, signingRequests, rpcState } = await fixture(["dUSDC"]);
+  const attempt = await prepared();
+  const request = signingRequests[0]!;
+  const record = identity(attempt);
+  const reconcile = () => reconcileFaucetPayoutAttempt({ rpc, recipient, attempt: record });
+  for (const corrupt of [
+    (tx: ReturnType<typeof finalizedFixture>) => tx.meta.preTokenBalances.splice(1, 1),
+    (tx: ReturnType<typeof finalizedFixture>) => tx.meta.postTokenBalances.pop(),
+    (tx: ReturnType<typeof finalizedFixture>) => tx.meta.postTokenBalances.push(tx.meta.postTokenBalances[0]!),
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postTokenBalances[0]!.owner = recipient; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postTokenBalances[0]!.uiTokenAmount.amount = "1"; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postTokenBalances[1]!.uiTokenAmount.amount = "20.5"; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postTokenBalances[2]!.programId = recipient; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postTokenBalances[3]!.mint = recipient; },
+    (tx: ReturnType<typeof finalizedFixture>) => {
+      // A prefunded ATA must not lose lamports during idempotent allocation.
+      const index = tx.meta.postTokenBalances[3]!.accountIndex;
+      tx.meta.preBalances[index] = 5;
+      tx.meta.postBalances[index] = 4;
+    },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.transaction[0] += "A"; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.version = "0"; },
+  ]) {
+    const transaction = finalizedFixture(attempt, request, request.recipientAtasToCreate);
+    corrupt(transaction);
+    rpcState.transaction = transaction;
+    assert.equal(await reconcile(), "uncertain");
+  }
+  rpcState.transaction = finalizedFixture(attempt, request, request.recipientAtasToCreate);
+  assert.equal(await reconcileFaucetPayoutAttempt({
+    rpc, recipient, attempt: { ...record, messageHash: "0".repeat(64) },
+  }), "uncertain");
+  assert.equal(await reconcileFaucetPayoutAttempt({
+    rpc, recipient: base58Encode(new Uint8Array(32).fill(23)), attempt: record,
+  }), "uncertain");
+
+  // Even matching journal fields and a valid signature over an altered amount are insufficient.
+  const message = inspect(attempt);
+  const last = message.instructions.length - 1;
+  const altered = Uint8Array.from(message.instructions[last]!.data!);
+  altered[1] ^= 1;
+  const instructions = [...message.instructions];
+  instructions[last] = { ...instructions[last]!, data: altered };
+  const bytes = Buffer.from(messageCodec.encode({ ...message, instructions }));
+  const signature = sign(null, bytes, fixtureKey.privateKey);
+  (rpcState.transaction as ReturnType<typeof finalizedFixture>).transaction[0] =
+    Buffer.concat([Buffer.of(1), signature, bytes]).toString("base64");
+  assert.equal(await reconcileFaucetPayoutAttempt({
+    rpc, recipient,
+    attempt: { ...record, signature: base58Encode(signature), messageHash: createHash("sha256").update(bytes).digest("hex") },
+  }), "uncertain");
+});
+
+test("only exact finalized transaction evidence can prove failure; status alone stays uncertain", async () => {
+  const { rpc, prepared, signingRequests, rpcState, calls } = await fixture();
+  const attempt = await prepared();
+  const request = signingRequests[0]!;
+  const record = identity(attempt);
+  const reconcile = () => reconcileFaucetPayoutAttempt({ rpc, recipient, attempt: record });
+  const instructionError = { InstructionError: [0, { Custom: 1 }] };
+
+  // A finalized signature status with an error is not a finalized transaction.
+  rpcState.statuses = [{ confirmationStatus: "finalized", err: instructionError, slot: 11, confirmations: null }];
+  assert.equal(await reconcile(), "uncertain");
+  assert.equal(calls.some(({ method }) => method === "getSignatureStatuses"), false);
+  rpcState.timeout = "getTransaction";
+  assert.equal(await reconcile(), "uncertain");
+  rpcState.timeout = undefined;
+  assert.equal(await reconcile(), "uncertain");
+
+  // A recognized error is terminal only with authoritative rollback evidence.
+  rpcState.transaction = failedFixture(attempt, request, instructionError);
+  assert.equal(await reconcile(), "failed");
+  for (const corrupt of [
+    (tx: ReturnType<typeof finalizedFixture>) => { delete tx.meta.fee; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postBalances[0] += 1; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.preTokenBalances.splice(1, 1); },
+    (tx: ReturnType<typeof finalizedFixture>) => { delete tx.meta.err; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.status = { Ok: null }; },
+  ]) {
+    const transaction = failedFixture(attempt, request, instructionError);
+    corrupt(transaction);
+    rpcState.transaction = transaction;
+    assert.equal(await reconcile(), "uncertain");
+  }
+
+  // Only structurally valid, recognized on-chain errors are terminal.
+  const malformed: unknown[] = [
+    { InstructionError: [0, { Custom: "invalid" }] },
+    { InstructionError: [0, { Custom: -1 }] },
+    { InstructionError: [0, { Custom: 4_294_967_296 }] },
+    { InstructionError: [0, "Custom"] },
+    { InstructionError: [0, { InvalidArgument: null }] },
+    { InstructionError: [0, "BogusError"] },
+    { InstructionError: [-1, { Custom: 1 }] },
+    { InstructionError: [99, { Custom: 1 }] },
+    { InstructionError: [0.5, { Custom: 1 }] },
+    { InstructionError: [0] },
+    { InstructionError: [0, { Custom: 1 }, 2] },
+    { InstructionError: "InvalidArgument" },
+    { DuplicateInstruction: 99 },
+    { DuplicateInstruction: "0" },
+    { InsufficientFundsForRent: { account_index: 99 } },
+    { InsufficientFundsForRent: { account_index: -1 } },
+    { ProgramExecutionTemporarilyRestricted: { account_index: 99 } },
+    { err: "BlockhashNotFound" },
+    "BlockhashNotFound", "AlreadyProcessed", "InstructionError",
+    { InvalidArgument: null, extra: 1 }, 42, null,
+  ];
+  for (const error of malformed) {
+    rpcState.transaction = failedFixture(attempt, request, error);
+    assert.equal(await reconcile(), "uncertain", JSON.stringify(error));
+  }
+
+  for (const error of [
+    { InstructionError: [0, { Custom: 0 }] },
+    { InstructionError: [0, "InvalidArgument"] },
+    { DuplicateInstruction: 0 },
+    { InsufficientFundsForRent: { account_index: 0 } },
+    { ProgramExecutionTemporarilyRestricted: { account_index: 0 } },
+    "InvalidAccountIndex",
+  ]) {
+    rpcState.transaction = failedFixture(attempt, request, error);
+    assert.equal(await reconcile(), "failed", JSON.stringify(error));
+  }
+
+  const wrongWire = failedFixture(attempt, request, instructionError);
+  wrongWire.transaction[0] = "wrong transaction";
+  rpcState.transaction = wrongWire;
+  assert.equal(await reconcile(), "uncertain");
+});

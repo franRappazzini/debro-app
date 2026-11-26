@@ -1,0 +1,452 @@
+import "server-only";
+
+import { createHash, createPublicKey, verify } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+import {
+  ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda,
+} from "@solana-program/token";
+import {
+  TRANSACTION_SIZE_LIMIT, address, appendTransactionMessageInstructions, blockhash,
+  compileTransactionMessage, createTransactionMessage, getCompiledTransactionMessageCodec,
+  setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
+} from "@solana/kit";
+import {
+  SOLANA_ERROR__INSTRUCTION_ERROR__UNKNOWN, SOLANA_ERROR__TRANSACTION_ERROR__ALREADY_PROCESSED,
+  SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND, SOLANA_ERROR__TRANSACTION_ERROR__UNKNOWN,
+  getSolanaErrorFromInstructionError, getSolanaErrorFromTransactionError,
+  type Base64EncodedWireTransaction, type GetTransactionApiResponseBase64, type Signature,
+  type Slot, type TokenBalance, type TransactionVersion,
+} from "@debro-direct/solana-kit";
+import { base58Decode, base58Encode, isValidSolanaAddress } from "../address.mts";
+import { DIRECT_DEVNET_GENESIS_HASH } from "../config.mts";
+import type { createDevnetRpc } from "../read.mts";
+import { FAUCET_DECIMALS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM } from "./amounts.mts";
+import {
+  buildFaucetPayoutInstructions, type FaucetPayoutInstructions,
+  type FaucetPayoutTransferMetadata,
+} from "./payout-instructions.mts";
+import {
+  FAUCET_DISTRIBUTOR_ADDRESS, preflightFaucetPayout, type FaucetPreflightFailureReason,
+} from "./payout-preflight.mts";
+
+type FaucetPayoutRpc = ReturnType<typeof createDevnetRpc>;
+type Lifetime = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0];
+type FinalizedTransaction = GetTransactionApiResponseBase64<TransactionVersion | void>;
+type FinalizedMeta = NonNullable<FinalizedTransaction["meta"]>;
+
+const commitment = "confirmed";
+const signatureLength = 64;
+const messageOffset = 1 + signatureLength;
+const u64Max = (BigInt(1) << BigInt(64)) - BigInt(1);
+const messageCodec = getCompiledTransactionMessageCodec();
+const distributorKey = createPublicKey({
+  key: {
+    kty: "OKP", crv: "Ed25519",
+    x: Buffer.from(base58Decode(FAUCET_DISTRIBUTOR_ADDRESS)!).toString("base64url"),
+  },
+  format: "jwk",
+});
+
+export interface FaucetPayoutSigningRequest {
+  readonly messageBytes: Uint8Array;
+  readonly genesisHash: string;
+  readonly distributor: string;
+  readonly recipient: string;
+  readonly blockhash: string;
+  readonly lastValidBlockHeight: string;
+  readonly transfers: readonly Readonly<FaucetPayoutTransferMetadata>[];
+  readonly recipientAtasToCreate: readonly string[];
+}
+
+export interface FaucetPayoutSigner {
+  /** Approve this explicit intent and return only the Ed25519 signature over messageBytes. */
+  signFaucetPayout(request: FaucetPayoutSigningRequest): Promise<Uint8Array>;
+}
+
+export interface FaucetPayoutAttemptRecord {
+  readonly signature: string;
+  readonly messageHash: string;
+  readonly blockhash: string;
+  readonly lastValidBlockHeight: string;
+}
+
+export interface PreparedFaucetPayoutAttempt extends FaucetPayoutAttemptRecord {
+  /** For in-memory use only. Persist only the FaucetPayoutAttemptRecord fields. */
+  readonly signedBytes: Uint8Array;
+}
+
+export type FaucetPayoutPreparation = Readonly<
+  | { status: "prepared"; attempt: PreparedFaucetPayoutAttempt }
+  | { status: "unavailable"; reason: FaucetPreflightFailureReason | "invalid-lifetime"
+      | "invalid-message" | "signing-failed" | "simulation-failed" }
+>;
+
+interface PreparedWire {
+  readonly rpc: FaucetPayoutRpc;
+  readonly lifetime: Lifetime;
+  readonly minContextSlot: Slot;
+  readonly base64: Base64EncodedWireTransaction;
+}
+
+const preparedWires = new WeakMap<PreparedFaucetPayoutAttempt, PreparedWire>();
+
+function rpcDeadline() {
+  return { abortSignal: AbortSignal.timeout(10_000) };
+}
+
+async function checkDevnet(rpc: FaucetPayoutRpc) {
+  return await rpc.getGenesisHash().send(rpcDeadline()) === DIRECT_DEVNET_GENESIS_HASH;
+}
+
+function isU64(value: unknown): value is bigint {
+  return typeof value === "bigint" && value >= BigInt(0) && value <= u64Max;
+}
+
+function parseU64(value: unknown): bigint | null {
+  if (typeof value !== "string" || !/^(0|[1-9][0-9]{0,19})$/u.test(value)) return null;
+  const parsed = BigInt(value);
+  return isU64(parsed) ? parsed : null;
+}
+
+function hashMessage(message: Uint8Array) {
+  return createHash("sha256").update(message).digest("hex");
+}
+
+function compilePayout(payout: FaucetPayoutInstructions, lifetime: Lifetime) {
+  const withPayer = setTransactionMessageFeePayer(
+    address(FAUCET_DISTRIBUTOR_ADDRESS), createTransactionMessage({ version: "legacy" }),
+  );
+  return compileTransactionMessage(appendTransactionMessageInstructions(
+    payout.instructions, setTransactionMessageLifetimeUsingBlockhash(lifetime, withPayer),
+  ));
+}
+
+function hasOnlyDistributorSigner(message: ReturnType<typeof messageCodec.decode>) {
+  return message.version === "legacy" && message.header.numSignerAccounts === 1 &&
+    message.header.numReadonlySignerAccounts === 0 &&
+    message.staticAccounts[0] === FAUCET_DISTRIBUTOR_ADDRESS;
+}
+
+async function isFresh(rpc: FaucetPayoutRpc, lifetime: Lifetime, minContextSlot: Slot) {
+  const config = { commitment, minContextSlot } as const;
+  const [height, validity] = await Promise.all([
+    rpc.getBlockHeight(config).send(rpcDeadline()),
+    rpc.isBlockhashValid(lifetime.blockhash, config).send(rpcDeadline()),
+  ]);
+  return isU64(height) && height < lifetime.lastValidBlockHeight &&
+    isU64(validity.context.slot) && validity.context.slot >= minContextSlot && validity.value === true;
+}
+
+/** Build from server RPC preflight and simulate before requesting a signature. */
+export async function prepareFaucetPayoutAttempt(input: {
+  readonly rpc: FaucetPayoutRpc;
+  readonly recipient: string;
+  readonly signer: FaucetPayoutSigner;
+}): Promise<FaucetPayoutPreparation> {
+  const { rpc, recipient, signer } = input;
+  let reason: Extract<FaucetPayoutPreparation, { status: "unavailable" }>["reason"] = "rpc-failure";
+  try {
+    const preflight = await preflightFaucetPayout({
+      rpc, recipient, distributor: FAUCET_DISTRIBUTOR_ADDRESS,
+    });
+    if (preflight.status === "unavailable") return preflight;
+    const { payout } = preflight;
+
+    reason = "invalid-lifetime";
+    const latest = await rpc.getLatestBlockhash({ commitment }).send(rpcDeadline());
+    const { slot } = latest.context;
+    const { blockhash: recent, lastValidBlockHeight } = latest.value;
+    if (!isValidSolanaAddress(recent) || !isU64(lastValidBlockHeight) || !isU64(slot)) {
+      return { status: "unavailable", reason };
+    }
+    const lifetime = { blockhash: blockhash(recent), lastValidBlockHeight };
+    if (!await isFresh(rpc, lifetime, slot)) return { status: "unavailable", reason };
+
+    reason = "invalid-message";
+    const compiled = compilePayout(payout, lifetime);
+    const message = Buffer.from(messageCodec.encode(compiled));
+    if (!hasOnlyDistributorSigner(compiled) || compiled.lifetimeToken !== recent ||
+        payout.feePayer !== FAUCET_DISTRIBUTOR_ADDRESS || payout.authority !== FAUCET_DISTRIBUTOR_ADDRESS ||
+        payout.genesisHash !== DIRECT_DEVNET_GENESIS_HASH || payout.recipient !== recipient ||
+        payout.tokenProgram !== FAUCET_TOKEN_PROGRAM ||
+        messageOffset + message.length > TRANSACTION_SIZE_LIMIT) {
+      return { status: "unavailable", reason };
+    }
+
+    // One signature is a single-byte shortvec count in the legacy wire format.
+    // Only a zero-signature wire may reach the RPC before the durable CAS.
+    const unsignedWire = Buffer.concat([Buffer.of(1), Buffer.alloc(signatureLength), message]);
+    reason = "simulation-failed";
+    const simulation = await rpc.simulateTransaction(unsignedWire.toString("base64") as Base64EncodedWireTransaction, {
+      encoding: "base64", commitment, minContextSlot: slot,
+      sigVerify: false, replaceRecentBlockhash: false,
+    }).send(rpcDeadline());
+    const simulatedSlot = simulation.context.slot;
+    if (simulation.value.err !== null || !isU64(simulatedSlot) || simulatedSlot < slot) {
+      return { status: "unavailable", reason };
+    }
+    reason = "incorrect-network";
+    if (!await checkDevnet(rpc)) return { status: "unavailable", reason };
+    reason = "invalid-lifetime";
+    if (!await isFresh(rpc, lifetime, simulatedSlot)) return { status: "unavailable", reason };
+
+    reason = "signing-failed";
+    const expiry = lastValidBlockHeight.toString();
+    const signed = await signer.signFaucetPayout(Object.freeze({
+      messageBytes: Uint8Array.from(message),
+      genesisHash: DIRECT_DEVNET_GENESIS_HASH,
+      distributor: FAUCET_DISTRIBUTOR_ADDRESS,
+      recipient,
+      blockhash: recent,
+      lastValidBlockHeight: expiry,
+      transfers: Object.freeze(payout.transfers.map((transfer) => Object.freeze({ ...transfer }))),
+      recipientAtasToCreate: Object.freeze(
+        preflight.recipientAccounts.filter((account) => !account.exists).map((account) => account.derivedAddress),
+      ),
+    }));
+    if (!(signed instanceof Uint8Array) || signed.length !== signatureLength) {
+      return { status: "unavailable", reason };
+    }
+    const signature = Buffer.from(signed);
+    if (!verify(null, message, distributorKey, signature)) return { status: "unavailable", reason };
+    reason = "invalid-lifetime";
+    if (!await isFresh(rpc, lifetime, simulatedSlot)) return { status: "unavailable", reason };
+
+    const wire = Buffer.concat([Buffer.of(1), signature, message]);
+    const base64 = wire.toString("base64") as Base64EncodedWireTransaction;
+    const attempt: PreparedFaucetPayoutAttempt = {
+      signature: base58Encode(signature),
+      messageHash: hashMessage(message),
+      blockhash: recent,
+      lastValidBlockHeight: expiry,
+      get signedBytes() { return Uint8Array.from(wire); },
+    };
+    Object.freeze(Object.defineProperty(attempt, "signedBytes", { enumerable: false }));
+    preparedWires.set(attempt, { rpc, lifetime, minContextSlot: simulatedSlot, base64 });
+    return { status: "prepared", attempt };
+  } catch {
+    return { status: "unavailable", reason };
+  }
+}
+
+/** The caller must hold the durable CAS win for this attempt before calling. */
+export async function submitFaucetPayoutAttempt(
+  attempt: PreparedFaucetPayoutAttempt,
+  journaledRecord: FaucetPayoutAttemptRecord,
+): Promise<"submitted" | "uncertain"> {
+  const prepared = preparedWires.get(attempt);
+  if (!prepared) return "uncertain";
+  // Consume before any RPC, including on an expired blockhash or ambiguous send.
+  preparedWires.delete(attempt);
+  const { rpc, lifetime, minContextSlot, base64 } = prepared;
+  try {
+    if (attempt.signature !== journaledRecord.signature || attempt.messageHash !== journaledRecord.messageHash ||
+        attempt.blockhash !== journaledRecord.blockhash ||
+        attempt.lastValidBlockHeight !== journaledRecord.lastValidBlockHeight ||
+        !await checkDevnet(rpc) || !await isFresh(rpc, lifetime, minContextSlot)) {
+      return "uncertain";
+    }
+    const reportedSignature = await rpc.sendTransaction(base64, {
+      encoding: "base64", minContextSlot, maxRetries: BigInt(0),
+      skipPreflight: false, preflightCommitment: commitment,
+    }).send(rpcDeadline());
+    return reportedSignature === attempt.signature ? "submitted" : "uncertain";
+  } catch {
+    return "uncertain";
+  }
+}
+
+function isSingleField(value: unknown): value is Record<string, unknown> {
+  return value !== null && typeof value === "object" && !Array.isArray(value) && Object.keys(value).length === 1;
+}
+
+function isUnsignedIntegerWithin(value: unknown, max: number): boolean {
+  return typeof value === "bigint" ? value >= BigInt(0) && value <= BigInt(max)
+    : typeof value === "number" && Number.isInteger(value) && value >= 0 && value <= max;
+}
+
+function isOnChainError(error: unknown, instructionCount: number, accountCount: number): boolean {
+  if (isSingleField(error)) {
+    if (Object.hasOwn(error, "InstructionError")) {
+      const payload = error.InstructionError;
+      if (!Array.isArray(payload) || payload.length !== 2 ||
+          !isUnsignedIntegerWithin(payload[0], instructionCount - 1)) return false;
+      const [index, cause] = payload;
+      if (isSingleField(cause) && Object.hasOwn(cause, "Custom")) {
+        return isUnsignedIntegerWithin(cause.Custom, 0xffff_ffff);
+      }
+      return typeof cause === "string" && cause !== "Custom" &&
+        getSolanaErrorFromInstructionError(Number(index), cause).context.__code !== SOLANA_ERROR__INSTRUCTION_ERROR__UNKNOWN;
+    }
+    if (Object.hasOwn(error, "DuplicateInstruction")) {
+      return isUnsignedIntegerWithin(error.DuplicateInstruction, instructionCount - 1);
+    }
+    const accountError = Object.hasOwn(error, "InsufficientFundsForRent") ? error.InsufficientFundsForRent
+      : Object.hasOwn(error, "ProgramExecutionTemporarilyRestricted") ? error.ProgramExecutionTemporarilyRestricted
+      : null;
+    return isSingleField(accountError) && Object.hasOwn(accountError, "account_index") &&
+      isUnsignedIntegerWithin(accountError.account_index, accountCount - 1);
+  }
+  if (typeof error !== "string" || error === "InstructionError" || error === "DuplicateInstruction" ||
+      error === "InsufficientFundsForRent" || error === "ProgramExecutionTemporarilyRestricted") return false;
+  const code = getSolanaErrorFromTransactionError(error).context.__code;
+  return code !== SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND &&
+    code !== SOLANA_ERROR__TRANSACTION_ERROR__ALREADY_PROCESSED && code !== SOLANA_ERROR__TRANSACTION_ERROR__UNKNOWN;
+}
+
+function hasRolledBack(meta: FinalizedMeta, accountCount: number): boolean {
+  const { fee, preBalances, postBalances, preTokenBalances, postTokenBalances } = meta;
+  // This legacy payout has no durable nonce. A finalized failure can charge the payer
+  // its fee, but all other lamport and token effects must have been rolled back.
+  return isU64(fee) && Array.isArray(preBalances) && Array.isArray(postBalances) &&
+    preBalances.length === accountCount && postBalances.length === accountCount &&
+    preBalances.every((before, index) => {
+      const after = postBalances[index];
+      return isU64(before) && isU64(after) && before - after === (index === 0 ? fee : BigInt(0));
+    }) &&
+    Array.isArray(preTokenBalances) && Array.isArray(postTokenBalances) &&
+    isDeepStrictEqual(preTokenBalances, postTokenBalances);
+}
+
+function readTokenAmounts(
+  rows: readonly TokenBalance[],
+  expected: ReadonlyMap<number, { mint: string; owner: string }>,
+): Map<number, bigint> | null {
+  const amounts = new Map<number, bigint>();
+  for (const row of rows) {
+    const index = row.accountIndex;
+    const account = expected.get(index);
+    const amount = parseU64(row.uiTokenAmount?.amount);
+    if (!account || amounts.has(index) || row.mint !== account.mint || row.owner !== account.owner ||
+        row.programId !== FAUCET_TOKEN_PROGRAM || row.uiTokenAmount.decimals !== FAUCET_DECIMALS ||
+        amount === null) return null;
+    amounts.set(index, amount);
+  }
+  return amounts;
+}
+
+function verifyTokenDeltas(
+  meta: FinalizedMeta, accounts: readonly string[], payout: FaucetPayoutInstructions, setupAtas: ReadonlySet<string>,
+) {
+  if (!Array.isArray(meta.preTokenBalances) || !Array.isArray(meta.postTokenBalances) ||
+      !Array.isArray(meta.preBalances) || !Array.isArray(meta.postBalances) ||
+      meta.preBalances.length !== accounts.length || meta.postBalances.length !== accounts.length) return false;
+  const indices = payout.transfers.map((transfer) => ({
+    ...transfer, sourceIndex: accounts.indexOf(transfer.source), destinationIndex: accounts.indexOf(transfer.destination),
+  }));
+  const expected = new Map(indices.flatMap(({ sourceIndex, destinationIndex, mint }) => [
+    [sourceIndex, { mint, owner: FAUCET_DISTRIBUTOR_ADDRESS }],
+    [destinationIndex, { mint, owner: payout.recipient }],
+  ] as const));
+  if (expected.has(-1) || expected.size !== payout.transfers.length * 2) return false;
+
+  const pre = readTokenAmounts(meta.preTokenBalances, expected);
+  const post = readTokenAmounts(meta.postTokenBalances, expected);
+  if (!pre || !post || post.size !== expected.size) return false;
+
+  return indices.every(({ sourceIndex, destinationIndex, destination, atoms }) => {
+    const beforeSource = pre.get(sourceIndex);
+    const afterSource = post.get(sourceIndex);
+    const beforeDestination = pre.get(destinationIndex);
+    const afterDestination = post.get(destinationIndex);
+    if (beforeSource === undefined || afterSource === undefined || afterDestination === undefined) return false;
+    // An exact successful idempotent setup can allocate a prefunded System account.
+    const preLamports = meta.preBalances[destinationIndex];
+    const postLamports = meta.postBalances[destinationIndex];
+    if (beforeDestination === undefined &&
+        (!setupAtas.has(destination) || !isU64(preLamports) ||
+          !isU64(postLamports) || postLamports === BigInt(0) || postLamports < preLamports)) return false;
+    const intended = BigInt(atoms);
+    return beforeSource - afterSource === intended &&
+      afterDestination - (beforeDestination ?? BigInt(0)) === intended;
+  });
+}
+
+async function verifyFinalizedTransaction(
+  finalized: FinalizedTransaction,
+  recipient: string,
+  attempt: FaucetPayoutAttemptRecord,
+  expiry: bigint,
+): Promise<"delivered" | "failed" | "uncertain"> {
+  const [encoded, encoding] = finalized.transaction;
+  if (!finalized.meta || !isU64(finalized.slot) || finalized.version !== "legacy" || encoding !== "base64" ||
+      typeof encoded !== "string" || encoded.length > Math.ceil(TRANSACTION_SIZE_LIMIT / 3) * 4) return "uncertain";
+  const { loadedAddresses } = finalized.meta;
+  if (loadedAddresses !== undefined &&
+      (loadedAddresses.readonly.length !== 0 || loadedAddresses.writable.length !== 0)) return "uncertain";
+  const wire = Buffer.from(encoded, "base64");
+  if (wire.toString("base64") !== encoded || wire.length <= messageOffset ||
+      wire.length > TRANSACTION_SIZE_LIMIT || wire[0] !== 1) return "uncertain";
+  const message = wire.subarray(messageOffset);
+  const signature = wire.subarray(1, messageOffset);
+  if (base58Encode(signature) !== attempt.signature || hashMessage(message) !== attempt.messageHash ||
+      !verify(null, message, distributorKey, signature)) return "uncertain";
+  const compiled = messageCodec.decode(message);
+  if (!hasOnlyDistributorSigner(compiled) || compiled.lifetimeToken !== attempt.blockhash) return "uncertain";
+
+  const accounts = compiled.staticAccounts;
+  const setupAtas = new Set(compiled.instructions.flatMap((instruction) => {
+    const destination = accounts[instruction.accountIndices?.[1] ?? -1];
+    return accounts[instruction.programAddressIndex] === ASSOCIATED_TOKEN_PROGRAM_ADDRESS && destination
+      ? [destination] : [];
+  }));
+  const tokenProgram = address(FAUCET_TOKEN_PROGRAM);
+  const tokenAccounts = await Promise.all(FAUCET_TOKENS.map(async ({ mint, perClaimAtoms }) => {
+    const [source] = await findAssociatedTokenPda({
+      owner: address(FAUCET_DISTRIBUTOR_ADDRESS), mint: address(mint), tokenProgram,
+    });
+    const [destination] = await findAssociatedTokenPda({ owner: address(recipient), mint: address(mint), tokenProgram });
+    return {
+      // These are instruction-builder inputs for reconstruction, never evidence of token balances.
+      source: { mint, address: source, exists: true, owner: FAUCET_DISTRIBUTOR_ADDRESS, balance: perClaimAtoms },
+      destination: { mint, address: destination, exists: !setupAtas.has(destination) },
+    };
+  }));
+  const payout = await buildFaucetPayoutInstructions({
+    distributor: FAUCET_DISTRIBUTOR_ADDRESS, recipient, tokenProgram,
+    sourceAccounts: tokenAccounts.map((item) => item.source),
+    recipientAccounts: tokenAccounts.map((item) => item.destination),
+  });
+  const expectedMessage = compilePayout(payout, { blockhash: blockhash(attempt.blockhash), lastValidBlockHeight: expiry });
+  if (!message.equals(Buffer.from(messageCodec.encode(expectedMessage)))) return "uncertain";
+
+  const { meta } = finalized;
+  if (!Object.hasOwn(meta, "err")) return "uncertain";
+  const { err, status } = meta;
+  // RPC still sends the deprecated mirror. If present, it must agree with err.
+  if (Object.hasOwn(meta, "status") && !isDeepStrictEqual(status, err === null ? { Ok: null } : { Err: err })) {
+    return "uncertain";
+  }
+  if (err === null) return verifyTokenDeltas(meta, accounts, payout, setupAtas) ? "delivered" : "uncertain";
+  return isOnChainError(err, compiled.instructions.length, accounts.length) && hasRolledBack(meta, accounts.length)
+    ? "failed" : "uncertain";
+}
+
+/** Reconcile a durable identity using finalized evidence, without rebuilding a wire or sending. */
+export async function reconcileFaucetPayoutAttempt(input: {
+  readonly rpc: FaucetPayoutRpc;
+  readonly recipient: string;
+  readonly attempt: FaucetPayoutAttemptRecord;
+}): Promise<"delivered" | "failed" | "uncertain"> {
+  try {
+    const { rpc, recipient } = input;
+    const { signature, messageHash, blockhash: recent, lastValidBlockHeight } = input.attempt;
+    const expiry = parseU64(lastValidBlockHeight);
+    if (!isValidSolanaAddress(recipient) || recipient === FAUCET_DISTRIBUTOR_ADDRESS ||
+        !isValidSolanaAddress(recent) || expiry === null || expiry === BigInt(0) ||
+        typeof messageHash !== "string" || !/^[0-9a-f]{64}$/u.test(messageHash) || typeof signature !== "string" ||
+        signature.length < 64 || signature.length > 88 || base58Decode(signature)?.length !== signatureLength ||
+        !await checkDevnet(rpc)) return "uncertain";
+
+    const rpcSignature = signature as Signature;
+    const finalized = await rpc.getTransaction(rpcSignature, {
+      encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 1,
+    }).send(rpcDeadline());
+    if (finalized === null) return "uncertain";
+    return await verifyFinalizedTransaction(finalized, recipient, {
+      signature, messageHash, blockhash: recent, lastValidBlockHeight,
+    }, expiry);
+  } catch {
+    return "uncertain";
+  }
+}

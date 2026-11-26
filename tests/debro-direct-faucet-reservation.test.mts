@@ -164,10 +164,10 @@ test("internal reservation never exposes wallet, user id or SQL details", async 
   assert.doesNotMatch(JSON.stringify(result), new RegExp(`${wallet}|${userId}|postgres|password|secret`, "iu"));
 });
 
-test("no public endpoint can invoke the internal reservation or reach Neon", () => {
+test("only the server-side gated entry point can invoke the internal reservation", () => {
   const route = source("app/api/debro-direct/faucet/claim/route.ts");
-  assert.match(route, /store: null/u);
-  assert.doesNotMatch(route, /reserveFaucetClaim|reservation-server|\.reserve\(/u);
+  assert.match(route, /executeFaucetRequest/u);
+  assert.doesNotMatch(route, /reserveFaucetClaim|\.reserve\(/u);
   assert.doesNotMatch(route, /getFaucetClaimStore|createPostgresClaimStore/u);
 
   const files: string[] = [];
@@ -189,7 +189,9 @@ test("no public endpoint can invoke the internal reservation or reach Neon", () 
     assert.doesNotMatch(body, /DEBRO_DIRECT_FAUCET_DATABASE_URL|postgres\(/u, name);
     assert.doesNotMatch(body, /signAndSendTransaction\(|sendTransaction\(|requestAirdrop\(|confirmTransaction\(/u, name);
   }
-  assert.match(source("lib/debro-direct/faucet/reservation-server.mts"), /import "server-only"/u);
+  const server = source("lib/debro-direct/faucet/reservation-server.mts");
+  assert.match(server, /import "server-only"/u);
+  assert.match(server, /!signer.*distribution-not-activated/u);
   assert.match(source("tests/debro-direct-faucet-postgres.test.mts"),
     /Refusing integration tests against a non-disposable database/u);
 });

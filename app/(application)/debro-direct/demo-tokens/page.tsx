@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { readFaucetConfig } from "@/lib/debro-direct/faucet/server-config.mts";
+import { checkFaucetDatabaseHealth } from "@/lib/debro-direct/faucet/database-health.mts";
 import { faucetStatus } from "@/lib/debro-direct/faucet/status.mts";
 import DemoTokensPanel from "@/app/debro-direct/demo-tokens/demo-tokens-panel";
 
@@ -27,6 +28,8 @@ export default function DemoTokensPage() {
 async function FaucetSection() {
   await connection();
   const config = readFaucetConfig();
-  const reason = config.ok ? "distribution-not-activated" : config.reason;
+  const reason = config.ok
+    ? (await checkFaucetDatabaseHealth(true) === "ready" ? null : "claim-store-unavailable")
+    : config.reason;
   return <DemoTokensPanel status={faucetStatus(reason)} />;
 }

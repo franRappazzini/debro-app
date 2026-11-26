@@ -2,38 +2,63 @@ import "server-only";
 
 import { createDevnetRpc } from "../read.mts";
 import { verifyFaucetRecipient } from "./access.mts";
+import { checkFaucetDatabaseHealth } from "./database-health.mts";
 import { getFaucetClaimStore } from "./durable-store.mts";
 import { readFaucetInventory } from "./inventory.mts";
-import { readFaucetConfig } from "./server-config.mts";
 import {
-  reserveFaucetClaim,
-  type FaucetReservationResult,
-} from "./service.mts";
+  prepareFaucetPayoutAttempt, reconcileFaucetPayoutAttempt, submitFaucetPayoutAttempt,
+} from "./payout-transaction.mts";
+import { getFaucetPayoutSigner, readFaucetConfig } from "./server-config.mts";
+import { handleFaucetClaim, type ClaimInput, type ClaimResult } from "./service.mts";
 
-/**
- * Internal server-only entry point with the real production dependencies.
- * It is deliberately not imported by any public route: connecting it to an
- * HTTP handler requires a separate, explicitly authorized activation change.
- */
-export async function reserveFaucetClaimInternal(input: {
-  readonly token: string | undefined;
-  readonly wallet: unknown;
-  readonly idempotencyKey: string | undefined;
-  readonly now?: () => number;
-}): Promise<FaucetReservationResult> {
-  const config = readFaucetConfig();
-  return reserveFaucetClaim({
-    ...input,
-    config,
-    store: config.ok ? getFaucetClaimStore() : null,
-    access: verifyFaucetRecipient,
-    inventory: async (wallet) => {
-      if (!config.ok) return { error: "unavailable" };
-      try {
-        return await readFaucetInventory(createDevnetRpc(), config.config.distributor, wallet);
-      } catch {
-        return { error: "rpc" };
-      }
-    },
-  });
+export async function executeFaucetRequest(
+  input: Pick<ClaimInput, "mode" | "token" | "wallet" | "idempotencyKey">,
+): Promise<ClaimResult> {
+  const signer = getFaucetPayoutSigner();
+  const config = readFaucetConfig(signer);
+  if (!config.ok) return { ok: false, code: config.reason };
+  if (!signer) return { ok: false, code: "distribution-not-activated" };
+  if (!input.token) return { ok: false, code: "unauthenticated" };
+  const access = await verifyFaucetRecipient(input.token, input.wallet).catch(() => null);
+  if (!access?.ok) return { ok: false, code: access?.reason ?? "unauthenticated" };
+  if (access.wallet === config.config.distributor) return { ok: false, code: "invalid-wallet" };
+  if (await checkFaucetDatabaseHealth(true) !== "ready") {
+    return { ok: false, code: "claim-store-unavailable" };
+  }
+  try {
+    const rpc = createDevnetRpc();
+    const store = getFaucetClaimStore();
+    return await handleFaucetClaim({
+      ...input,
+      config,
+      store,
+      access: async () => access,
+      inventory: async (wallet) => {
+        try {
+          return await readFaucetInventory(rpc, config.config.distributor, wallet);
+        } catch {
+          return { error: "rpc" };
+        }
+      },
+      execution: {
+        async prepare(recipient) {
+          const result = await prepareFaucetPayoutAttempt({ rpc, recipient, signer });
+          if (result.status !== "prepared") return null;
+          const { attempt } = result;
+          return {
+            identity: {
+              signature: attempt.signature,
+              messageHash: attempt.messageHash,
+              blockhash: attempt.blockhash,
+              lastValidBlockHeight: attempt.lastValidBlockHeight,
+            },
+            submit: (journaled) => submitFaucetPayoutAttempt(attempt, journaled),
+          };
+        },
+        reconcile: (recipient, attempt) => reconcileFaucetPayoutAttempt({ rpc, recipient, attempt }),
+      },
+    });
+  } catch {
+    return { ok: false, code: "rpc-failure" };
+  }
 }
