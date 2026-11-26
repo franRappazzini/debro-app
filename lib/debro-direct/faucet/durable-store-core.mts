@@ -3,8 +3,8 @@
  *
  * All reservation paths go through `reserve`, which performs one transaction:
  * lock the singleton row, read the ledger under that lock, reuse the existing
- * pure policy decision, and insert a single pending claim. Preparation uses
- * the same lock to serialize it with reservations across the quota window.
+ * pure policy decision, and insert a single pending claim. Preparation,
+ * expiration and finalization use the same lock across quota windows.
  * The environment-facing wrappers (`database.mts`, `durable-store.mts`) are
  * `server-only` and never expose a URL or a row to client code.
  */
@@ -13,8 +13,10 @@ import {
   CLAIM_WINDOW_MS,
   DEFAULT_CLAIM_POLICY,
   evaluateClaim,
+  isValidClaimRequest,
   type ClaimDenyReason,
   type ClaimPolicy,
+  type ClaimQuotaState,
   type ClaimRecord,
   type ClaimRequest,
   type ClaimStore,
@@ -48,7 +50,7 @@ export interface DurableClaimStore extends ClaimStore {
   find(idempotencyKey: string): Promise<ClaimRecord | null>;
   findPayout(key: string): Promise<PayoutAttempt | null>;
   /** The caller must verify the session and wallet before recovering a claim. */
-  findPendingPayoutClaim(wallet: string, userId: string): Promise<ClaimRecord | null>;
+  findRecoverableClaim(wallet: string, userId: string): Promise<ClaimRecord | null>;
   expireUnpreparedPayout(key: string): Promise<boolean>;
   /** Only a true result authorizes the caller to submit this signature once. */
   preparePayout(key: string, attempt: PreparedPayout): Promise<boolean>;
@@ -65,6 +67,11 @@ interface ClaimRow {
   status: "pending" | "confirmed" | "failed";
   transaction_signature: string | null;
   created_at: Date | string;
+}
+
+interface ClaimQuotaRow extends ClaimRow {
+  unresolved: boolean;
+  confirmed_at: Date | null;
 }
 
 interface PayoutRow {
@@ -105,14 +112,28 @@ async function lockClaim(tx: TransactionSql, key: string): Promise<ClaimRow | un
   return claim;
 }
 
-async function hasPendingPayout(tx: TransactionSql, wallet: string): Promise<boolean> {
-  const rows = await tx`
-    SELECT 1 FROM debro_direct.faucet_claims AS claim
-    JOIN debro_direct.faucet_payout_attempts AS attempt USING (idempotency_key)
-    WHERE claim.wallet_address = ${wallet} AND attempt.state IN ('prepared', 'submitted')
-    LIMIT 1
+async function expireUnsignedReservations(
+  tx: TransactionSql,
+  now: number,
+  scope: { key: string } | { beforeReservingKey: string },
+): Promise<number> {
+  const eligible = "key" in scope
+    ? tx`claim.idempotency_key = ${scope.key}`
+    : tx`NOT EXISTS (
+        SELECT 1 FROM debro_direct.faucet_claims WHERE idempotency_key = ${scope.beforeReservingKey}
+      )`;
+  const result = await tx`
+    UPDATE debro_direct.faucet_claims AS claim
+    SET status = 'failed', updated_at = ${new Date(now).toISOString()}
+    WHERE claim.status = 'pending' AND claim.transaction_signature IS NULL
+      AND claim.created_at <= ${new Date(now - CLAIM_WINDOW_MS).toISOString()}
+      AND NOT EXISTS (
+        SELECT 1 FROM debro_direct.faucet_payout_attempts AS attempt
+        WHERE attempt.idempotency_key = claim.idempotency_key
+      )
+      AND ${eligible}
   `;
-  return rows.length !== 0;
+  return result.count;
 }
 
 /**
@@ -127,9 +148,9 @@ export function createPostgresClaimStore(
   policy: ClaimPolicy = DEFAULT_CLAIM_POLICY,
   clock?: () => number,
 ): DurableClaimStore {
-  async function decisionTime(tx: TransactionSql): Promise<number> {
+  async function decisionTime(client: FaucetSql | TransactionSql): Promise<number> {
     if (clock) return clock();
-    const [row] = await tx<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
+    const [row] = await client<{ now: Date }[]>`SELECT clock_timestamp() AS now`;
     return row!.now.getTime();
   }
 
@@ -163,14 +184,20 @@ export function createPostgresClaimStore(
     };
   }
 
-  async function findPendingPayoutClaim(wallet: string, userId: string): Promise<ClaimRecord | null> {
+  async function findRecoverableClaim(wallet: string, userId: string): Promise<ClaimRecord | null> {
+    const now = await decisionTime(sql);
     const [row] = await sql<ClaimRow[]>`
-      SELECT idempotency_key, claim.privy_user_id, claim.wallet_address, claim.status,
-             claim.transaction_signature, claim.created_at
+      SELECT claim.idempotency_key, claim.privy_user_id, claim.wallet_address, claim.status,
+             claim.transaction_signature, claim.created_at,
+             (claim.transaction_signature IS NOT NULL OR attempt.idempotency_key IS NOT NULL) AS unresolved
       FROM debro_direct.faucet_claims AS claim
-      JOIN debro_direct.faucet_payout_attempts AS attempt USING (idempotency_key)
+      LEFT JOIN debro_direct.faucet_payout_attempts AS attempt USING (idempotency_key)
       WHERE claim.wallet_address = ${wallet} AND claim.privy_user_id = ${userId}
-        AND claim.status = 'pending' AND attempt.state IN ('prepared', 'submitted')
+        AND claim.status = 'pending'
+        AND (claim.transaction_signature IS NOT NULL OR attempt.idempotency_key IS NOT NULL
+             OR (claim.created_at > ${new Date(now - CLAIM_WINDOW_MS).toISOString()}
+                 AND claim.created_at <= ${new Date(now).toISOString()}))
+      ORDER BY unresolved DESC, claim.created_at DESC, claim.idempotency_key DESC
       LIMIT 1
     `;
     return row ? toRecord(row) : null;
@@ -181,19 +208,31 @@ export function createPostgresClaimStore(
     // so concurrent reservations cannot observe the same stale snapshot.
     return sql.begin(async (tx) => {
       await lockReservations(tx);
-
-      const rows = await tx<ClaimRow[]>`
-        SELECT idempotency_key, privy_user_id, wallet_address, status,
-               transaction_signature, created_at
-        FROM debro_direct.faucet_claims
-      `;
       const serverNow = await decisionTime(tx);
-      const decision = evaluateClaim({ ...request, now: serverNow }, rows.map(toRecord), policy);
+      const serverRequest = { ...request, now: serverNow };
+      if (!isValidClaimRequest(serverRequest)) return { kind: "denied", reason: "invalid-request" };
+      await expireUnsignedReservations(tx, serverNow, { beforeReservingKey: request.idempotencyKey });
+
+      const rows = await tx<ClaimQuotaRow[]>`
+        SELECT claim.idempotency_key, claim.privy_user_id, claim.wallet_address, claim.status,
+               claim.transaction_signature, claim.created_at,
+               (claim.status = 'pending' AND
+                (claim.transaction_signature IS NOT NULL OR attempt.idempotency_key IS NOT NULL)) AS unresolved,
+               CASE WHEN attempt.state = 'confirmed' THEN attempt.finished_at END AS confirmed_at
+        FROM debro_direct.faucet_claims AS claim
+        LEFT JOIN debro_direct.faucet_payout_attempts AS attempt USING (idempotency_key)
+      `;
+      // A fresh lookup derived from this locked snapshot; no in-memory store.
+      const quotaState: Record<string, ClaimQuotaState> = Object.create(null) as Record<string, ClaimQuotaState>;
+      for (const row of rows) {
+        quotaState[row.idempotency_key] = {
+          unresolved: row.unresolved,
+          confirmedAt: row.confirmed_at?.getTime() ?? null,
+        };
+      }
+      const decision = evaluateClaim(serverRequest, rows.map(toRecord), policy, quotaState);
       if (decision.kind === "replay") return { kind: "replay" as const, record: decision.record };
       if (decision.kind === "deny") return { kind: "denied" as const, reason: decision.reason };
-      if (await hasPendingPayout(tx, request.wallet)) {
-        return { kind: "denied" as const, reason: "claim-pending" as const };
-      }
 
       const timestamp = new Date(serverNow).toISOString();
       // Replays and conflicts are resolved by the locked read above. Any
@@ -229,7 +268,19 @@ export function createPostgresClaimStore(
       const now = await decisionTime(tx);
       const age = now - new Date(claim.created_at).getTime();
       if (!Number.isFinite(age) || age < 0 || age >= CLAIM_WINDOW_MS) return false;
-      if (await hasPendingPayout(tx, claim.wallet_address)) return false;
+      // A preexisting reservation cannot bypass a payout hold or a confirmation
+      // recorded after it was reserved. The original claim's journal also wins here.
+      const holds = await tx`
+        SELECT 1 FROM debro_direct.faucet_claims AS other
+        LEFT JOIN debro_direct.faucet_payout_attempts AS attempt USING (idempotency_key)
+        WHERE other.wallet_address = ${claim.wallet_address} AND (
+          (other.status = 'pending' AND
+           (other.transaction_signature IS NOT NULL OR attempt.idempotency_key IS NOT NULL))
+          OR (attempt.state = 'confirmed' AND attempt.finished_at >= ${claim.created_at})
+        )
+        LIMIT 1
+      `;
+      if (holds.length !== 0) return false;
 
       const result = await tx`
         INSERT INTO debro_direct.faucet_payout_attempts
@@ -244,19 +295,9 @@ export function createPostgresClaimStore(
 
   async function expireUnpreparedPayout(key: string): Promise<boolean> {
     return sql.begin(async (tx) => {
-      const claim = await lockClaim(tx, key);
-      if (!claim || claim.status !== "pending" || claim.transaction_signature !== null) return false;
+      await lockReservations(tx);
       const now = await decisionTime(tx);
-      const age = now - new Date(claim.created_at).getTime();
-      if (!Number.isFinite(age) || age < CLAIM_WINDOW_MS) return false;
-      const result = await tx`
-        UPDATE debro_direct.faucet_claims
-        SET status = 'failed', updated_at = ${new Date(now).toISOString()}
-        WHERE idempotency_key = ${key} AND NOT EXISTS (
-          SELECT 1 FROM debro_direct.faucet_payout_attempts WHERE idempotency_key = ${key}
-        )
-      `;
-      return result.count === 1;
+      return await expireUnsignedReservations(tx, now, { key }) === 1;
     });
   }
 
@@ -271,6 +312,7 @@ export function createPostgresClaimStore(
 
   async function finishPayout(key: string, signature: string, outcome: PayoutOutcome): Promise<void> {
     await sql.begin(async (tx) => {
+      await lockReservations(tx);
       const claim = await lockClaim(tx, key);
       if (!claim || claim.status !== "pending") return;
       const timestamp = clock ? new Date(clock()).toISOString() : null;
@@ -295,6 +337,7 @@ export function createPostgresClaimStore(
 
   async function update(record: ClaimRecord): Promise<void> {
     await sql.begin(async (tx) => {
+      await lockReservations(tx);
       const key = record.idempotencyKey;
       if (!await lockClaim(tx, key)) throw new Error("faucet claim not found");
       // This statement runs after the claim lock is acquired, so it sees any
@@ -304,11 +347,13 @@ export function createPostgresClaimStore(
         UPDATE debro_direct.faucet_claims
         SET status = ${record.status}, transaction_signature = ${record.signature},
             updated_at = COALESCE(${timestamp}::timestamptz, clock_timestamp())
-        WHERE idempotency_key = ${key} AND NOT EXISTS (
+        WHERE idempotency_key = ${key} AND status = 'pending'
+          AND (transaction_signature IS NULL OR transaction_signature = ${record.signature})
+          AND NOT EXISTS (
           SELECT 1 FROM debro_direct.faucet_payout_attempts WHERE idempotency_key = ${key}
         )
       `;
-      if (result.count !== 1) throw new Error("faucet claim has a payout attempt");
+      if (result.count !== 1) throw new Error("faucet claim has a payout attempt or cannot be updated");
     });
   }
 
@@ -327,7 +372,7 @@ export function createPostgresClaimStore(
 
     findPayout,
 
-    findPendingPayoutClaim,
+    findRecoverableClaim,
     expireUnpreparedPayout,
 
     reserve,

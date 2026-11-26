@@ -66,6 +66,18 @@ export function isValidIdempotencyKey(value: unknown): value is string {
   return typeof value === "string" && keyPattern.test(value);
 }
 
+export function isValidClaimRequest(request: ClaimRequest): boolean {
+  return typeof request.wallet === "string" && request.wallet.length > 0 &&
+    typeof request.userId === "string" && request.userId.length > 0 &&
+    isValidIdempotencyKey(request.idempotencyKey) && Number.isFinite(request.now);
+}
+
+/** Journal evidence used to count a claim without changing its replay record. */
+export interface ClaimQuotaState {
+  readonly unresolved: boolean;
+  readonly confirmedAt: number | null;
+}
+
 /**
  * Decide against a consistent snapshot. Callers must obtain the snapshot and
  * insert the pending record atomically (unique key) before any payout; two
@@ -75,13 +87,9 @@ export function evaluateClaim(
   request: ClaimRequest,
   records: readonly ClaimRecord[],
   policy: ClaimPolicy,
+  quotaState?: Readonly<Record<string, ClaimQuotaState>>,
 ): ClaimDecision {
-  if (
-    typeof request.wallet !== "string" || request.wallet.length === 0 ||
-    typeof request.userId !== "string" || request.userId.length === 0 ||
-    !isValidIdempotencyKey(request.idempotencyKey) ||
-    !Number.isFinite(request.now)
-  ) return { kind: "deny", reason: "invalid-request" };
+  if (!isValidClaimRequest(request)) return { kind: "deny", reason: "invalid-request" };
 
   const replay = records.find((record) => record.idempotencyKey === request.idempotencyKey);
   if (replay) {
@@ -90,10 +98,27 @@ export function evaluateClaim(
       : { kind: "deny", reason: "idempotency-key-conflict" };
   }
 
-  const recent = records.filter((record) =>
-    record.status !== "failed" && request.now - record.createdAt >= 0 && request.now - record.createdAt < CLAIM_WINDOW_MS);
+  function evidence(record: ClaimRecord): ClaimQuotaState | undefined {
+    return quotaState?.[record.idempotencyKey];
+  }
+
+  if (records.some((record) => record.wallet === request.wallet && evidence(record)?.unresolved)) {
+    return { kind: "deny", reason: "claim-pending" };
+  }
+
+  function quotaAge(record: ClaimRecord): number {
+    const confirmedAt = evidence(record)?.confirmedAt;
+    return confirmedAt == null ? request.now - record.createdAt : Math.max(0, request.now - confirmedAt);
+  }
+
+  const recent = records.filter((record) => {
+    if (record.status === "failed") return false;
+    if (evidence(record)?.unresolved) return true;
+    const age = quotaAge(record);
+    return age >= 0 && age < CLAIM_WINDOW_MS;
+  });
   const walletRecent = recent.filter((record) => record.wallet === request.wallet);
-  if (walletRecent.some((record) => request.now - record.createdAt < policy.cooldownMs)) {
+  if (walletRecent.some((record) => quotaAge(record) < policy.cooldownMs)) {
     return { kind: "deny", reason: "cooldown" };
   }
   if (walletRecent.length >= policy.maxPerWalletPerDay) return { kind: "deny", reason: "wallet-limit" };

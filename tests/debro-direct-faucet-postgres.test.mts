@@ -399,20 +399,167 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
       assert.deepEqual(await restarted.findPayout(key), {
         ...payout(), state: "prepared", preparedAt: base, submittedAt: null, finishedAt: null,
       });
-      assert.deepEqual(await restarted.findPendingPayoutClaim(walletA, userA), pending);
-      assert.equal(await restarted.findPendingPayoutClaim(walletB, userA), null);
-      assert.equal(await restarted.findPendingPayoutClaim(walletA, userB), null);
+      assert.deepEqual(await restarted.findRecoverableClaim(walletA, userA), pending);
+      assert.equal(await restarted.findRecoverableClaim(walletB, userA), null);
+      assert.equal(await restarted.findRecoverableClaim(walletA, userB), null);
       assert.deepEqual(await restarted.reserve(req()), { kind: "replay", record: pending });
       assert.deepEqual(await restarted.reserve(newRequest), { kind: "denied", reason: "claim-pending" });
       assert.equal(await restarted.preparePayout(key, payout(2)), false);
       await restarted.markPayoutSubmitted(key, payout().signature);
       assert.deepEqual(await restarted.reserve(newRequest), { kind: "denied", reason: "claim-pending" });
       await restarted.finishPayout(key, payout().signature, "failed");
-      assert.equal(await restarted.findPendingPayoutClaim(walletA, userA), null);
+      assert.equal(await restarted.findRecoverableClaim(walletA, userA), null);
       assert.equal((await restarted.reserve(newRequest)).kind, "reserved");
     } finally {
       await restarted.close();
     }
+  });
+
+  test("cross-browser recovery finds the scoped claim and prioritizes an unresolved hold", async () => {
+    const key = req().idempotencyKey;
+    const browserOne = createPostgresClaimStore(sql, DEFAULT_CLAIM_POLICY, () => base);
+    assert.equal((await browserOne.reserve(req())).kind, "reserved");
+    assert.equal(await browserOne.preparePayout(key, payout()), true);
+
+    // A fresh browser lost its only copy of the idempotency key.
+    const browserTwo = createPostgresClaimStore(sql, DEFAULT_CLAIM_POLICY, () => base + 1_000);
+    const recovered = await browserTwo.findRecoverableClaim(walletA, userA);
+    assert.deepEqual(recovered, await browserTwo.find(key));
+    assert.equal(recovered?.status, "pending");
+    assert.equal(await browserTwo.findRecoverableClaim(walletB, userA), null);
+    assert.equal(await browserTwo.findRecoverableClaim(walletA, userB), null);
+
+    // An old signed legacy hold outranks a newer unsigned reservation.
+    await clearClaims();
+    await seed([
+      { key: "legacy-recovery-hold-01", wallet: walletA, user: userA,
+        createdAt: base - 2 * CLAIM_WINDOW_MS, status: "pending", signature: "legacy-recovery-sig" },
+      { key: "newer-unsigned-res-01", wallet: walletA, user: userA, createdAt: base + 500 },
+    ]);
+    assert.equal((await browserTwo.findRecoverableClaim(walletA, userA))?.idempotencyKey,
+      "legacy-recovery-hold-01");
+    assert.equal(await browserTwo.findRecoverableClaim(walletB, userA), null);
+    assert.equal(await browserTwo.findRecoverableClaim(walletA, userB), null);
+  });
+
+  test("a stale unsigned reservation releases one global slot without losing replay", async () => {
+    const policy = { ...DEFAULT_CLAIM_POLICY, globalMaxClaims: 1 };
+    const capped = createPostgresClaimStore(sql, policy, () => base);
+    const oldKey = req().idempotencyKey;
+    const first = await capped.reserve(req());
+    assert.equal(first.kind, "reserved");
+
+    const nextDay = createPostgresClaimStore(sql, policy, () => base + CLAIM_WINDOW_MS);
+    const fresh = req({ idempotencyKey: "fresh-window-key-0001", wallet: walletB, userId: userB });
+    assert.equal((await nextDay.reserve(fresh)).kind, "reserved", "stale unsigned reservation expired");
+    assert.equal((await capped.find(oldKey))?.status, "failed");
+    assert.deepEqual(await capped.reserve(req()), { kind: "replay", record: { ...first.record, status: "failed" } });
+    assert.equal(await nextDay.preparePayout(oldKey, payout()), false);
+
+    // A journaled pending claim is never expired, even with the same cap and clock.
+    await clearClaims();
+    assert.equal((await capped.reserve(req())).kind, "reserved");
+    assert.equal(await capped.preparePayout(oldKey, payout()), true);
+    assert.deepEqual(await nextDay.reserve(fresh), { kind: "denied", reason: "global-budget" });
+    assert.equal((await capped.find(oldKey))?.status, "pending");
+  });
+
+  test("a late confirmed finalization anchors cooldown and preserves the original claim time", async () => {
+    const key = req().idempotencyKey;
+    const attempt = payout();
+    assert.equal((await store.reserve(req())).kind, "reserved");
+    assert.equal(await store.preparePayout(key, attempt), true);
+    await store.markPayoutSubmitted(key, attempt.signature);
+
+    // The finish obtains the reservation mutex before the clock sample. Starting
+    // the reservation here forces the late terminal update to commit first.
+    const clockRead = Promise.withResolvers<void>();
+    const late = createPostgresClaimStore(sql, DEFAULT_CLAIM_POLICY, () => {
+      clockRead.resolve();
+      return base + CLAIM_WINDOW_MS;
+    });
+    const finishing = late.finishPayout(key, attempt.signature, "confirmed");
+    await clockRead.promise;
+    const immediate = await late.reserve(req({ idempotencyKey: "late-retry-key-0001" }));
+    await finishing;
+    assert.deepEqual(immediate, { kind: "denied", reason: "cooldown" });
+
+    const recorded = await store.find(key);
+    assert.equal(recorded?.status, "confirmed");
+    assert.equal(recorded?.createdAt, base, "the replay keeps its original reservation time");
+
+    // A different wallet and user is unaffected by the wallet-scoped cooldown.
+    assert.equal((await late.reserve(req({
+      idempotencyKey: "other-user-key-00001", wallet: walletB, userId: userB,
+    }))).kind, "reserved");
+
+    // A full day after finalization the original wallet can claim again.
+    const later = createPostgresClaimStore(sql, DEFAULT_CLAIM_POLICY, () => base + 2 * CLAIM_WINDOW_MS);
+    assert.equal((await later.reserve(req({ idempotencyKey: "rollover-key-000001" }))).kind, "reserved");
+  });
+
+  test("a late authoritative failure frees the reservation before a concurrent retry", async () => {
+    const key = req().idempotencyKey;
+    const attempt = payout();
+    assert.equal((await store.reserve(req())).kind, "reserved");
+    assert.equal(await store.preparePayout(key, attempt), true);
+    await store.markPayoutSubmitted(key, attempt.signature);
+
+    const clockRead = Promise.withResolvers<void>();
+    const late = createPostgresClaimStore(sql, DEFAULT_CLAIM_POLICY, () => {
+      clockRead.resolve();
+      return base + CLAIM_WINDOW_MS;
+    });
+    const finishing = late.finishPayout(key, attempt.signature, "failed");
+    await clockRead.promise;
+    const retry = await late.reserve(req({ idempotencyKey: "late-failed-retry-key" }));
+    await finishing;
+    assert.equal(retry.kind, "reserved", "authoritative failure released the wallet");
+    assert.equal((await store.find(key))?.status, "failed");
+  });
+
+  test("signed legacy holds block their wallet across users and occupy user slots", async () => {
+    const legacyKey = "legacy-signed-hold-key";
+    await seed([{ key: legacyKey, wallet: walletA, user: userA,
+      createdAt: base - 2 * CLAIM_WINDOW_MS, status: "pending", signature: "legacy-hold-signature" }]);
+
+    assert.deepEqual(await store.reserve(req({ idempotencyKey: "legacy-hold-new-key-1" })),
+      { kind: "denied", reason: "claim-pending" });
+    assert.deepEqual(await store.reserve(req({ idempotencyKey: "legacy-hold-other-user", userId: userB })),
+      { kind: "denied", reason: "claim-pending" });
+    assert.equal(await store.preparePayout(legacyKey, payout()), false,
+      "a signed legacy row cannot start a journal attempt");
+    assert.equal((await store.findRecoverableClaim(walletA, userA))?.idempotencyKey, legacyKey);
+
+    // The same user can still use a slot on another wallet.
+    assert.equal((await store.reserve(req({
+      idempotencyKey: "legacy-other-wallet-key", wallet: walletB,
+    }))).kind, "reserved");
+
+    // Authoritative resolution releases the hold while replay stays intact.
+    const legacy = await store.find(legacyKey);
+    await store.update({ ...legacy!, status: "failed" });
+    assert.equal(await store.findRecoverableClaim(walletA, userA), null);
+    assert.equal((await store.reserve(req({ idempotencyKey: "legacy-hold-new-key-2" }))).kind, "reserved");
+  });
+
+  test("unresolved signed rows consume daily user slots until authoritative resolution", async () => {
+    await seed([0, 1, 2].map((index) => ({
+      key: `legacy-slot-key-0000${index}`,
+      wallet: `legacy-slot-wallet-${index}`,
+      user: userA,
+      createdAt: base - 2 * CLAIM_WINDOW_MS,
+      status: "pending" as const,
+      signature: `legacy-slot-sig-${index}`,
+    })));
+    assert.deepEqual(await store.reserve(req({
+      idempotencyKey: "legacy-slot-new-key-1", wallet: "legacy-slot-new-wallet",
+    })), { kind: "denied", reason: "user-limit" });
+    const first = await store.find("legacy-slot-key-00000");
+    await store.update({ ...first!, status: "failed" });
+    assert.equal((await store.reserve(req({
+      idempotencyKey: "legacy-slot-new-key-2", wallet: "legacy-slot-new-wallet",
+    }))).kind, "reserved");
   });
 
   test("reservation and preparation cannot both win on a wallet at window rollover", async () => {
@@ -601,13 +748,15 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
   });
 
   test("global budget counts pending and confirmed claims, including old ones", async () => {
+    // Unsigned reservations older than a day are expired before quota evaluation.
+    // These legacy rows carry signatures, so they remain durable quota consumers.
     await seed(Array.from({ length: SMALL_CAP_CLAIM_POLICY.globalMaxClaims }, (_, index) => ({
       key: `global-key-${String(index).padStart(7, "0")}`,
       wallet: `global-wallet-${index}`,
       user: `did:privy:global-${index}`,
       createdAt: base - 25 * 3_600_000,
       status: index % 2 === 0 ? "pending" : "confirmed",
-      signature: index % 2 === 0 ? null : `sig-global-${String(index).padStart(7, "0")}`,
+      signature: `sig-global-${String(index).padStart(7, "0")}`,
     })));
     assert.deepEqual(await smallCapStore.reserve(req()), { kind: "denied", reason: "global-budget" });
   });
