@@ -50,24 +50,10 @@ export interface DirectSnapshotDTO {
   readonly market: DirectMarketDTO;
   readonly orders: readonly DirectOrderDTO[];
   readonly walletAddress: string | null;
+  readonly lamports?: string;
   readonly tokens: readonly DirectTokenDTO[] | null;
   readonly onboarding: DirectOnboardingDTO | null;
   readonly error: string | null;
-}
-
-export type DirectOperation = "onboard" | "demo-bid";
-
-export interface DirectPreparedDTO {
-  readonly operation: DirectOperation;
-  readonly feePayer: string;
-  readonly recentBlockhash: string;
-  readonly lastValidBlockHeight: string;
-  readonly byteLength: number;
-  /** Unsigned v0 wire bytes, base64-encoded for JSON transport. */
-  readonly unsignedBase64: string;
-  readonly requiredSigners: readonly string[];
-  readonly details: Readonly<Record<string, string>>;
-  readonly warnings: readonly string[];
 }
 
 export interface DirectReadErrorDTO {

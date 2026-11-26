@@ -1,0 +1,188 @@
+import assert from "node:assert/strict";
+import { generateKeyPairSync, sign } from "node:crypto";
+import test from "node:test";
+import { AccountRole, address } from "@debro-direct/solana-kit";
+import {
+  ACCOUNT_DISCRIMINATORS, ACCOUNT_SIZES, BASE_LOT_SIZE, PRICE_TICK, DEVNET_PROGRAM_ID as PROGRAM,
+  DEVNET_MARKET_ADDRESS as MARKET, DEVNET_DSTOCK_MINT as BASE, DEVNET_DUSDC_MINT as QUOTE,
+  SPL_TOKEN_PROGRAM_ID as TOKEN, buildInitializeMakerStateInstruction, compileUnsignedTransaction,
+  deriveAssociatedTokenAddress, deriveMakerStatePda, deriveOrderPda, deriveVaultPda, type DeBroRpc,
+} from "@debro-direct/sdk";
+import { base58Decode, base58Encode } from "../lib/debro-direct/address.mts";
+import { explicitDevnetTradingActivation } from "../lib/debro-direct/trading-activation.mts";
+import { checkBalanceEffects, checkInnerEffects, type EffectPlan } from "../lib/debro-direct/trading-effects.mts";
+import { decimalPriceToAtoms, parseIntent, type Side, type TradeReview } from "../lib/debro-direct/trading-intent.mts";
+import { assertTradeInstructions, buildTradePlan } from "../lib/debro-direct/trading-plan.mts";
+import { assertCompiledTrade, parseUnsignedTrade, verifiedTradeSignature } from "../lib/debro-direct/trading-wire.mts";
+import { fixtureBlockhash, fixtureMaker } from "./fixtures/debro-direct.mts";
+
+const maker = address(fixtureMaker);
+const taker = address("9KjbdVARsHXiE4wQ9o6TSqh4DqQtdspyTxZQjPktcxwJ");
+const emptyWallet = address(base58Encode(Buffer.alloc(32, 27)));
+const lot = BigInt(5);
+const price = BigInt(2000);
+const u64 = (value: bigint) => {
+  const bytes = Buffer.alloc(8);
+  bytes.writeBigUInt64LE(value);
+  return bytes;
+};
+const key = (value: string) => base58Decode(value)!;
+
+async function fixture(side: Side) {
+  const accounts = new Map<string, { owner: string; data: [string, "base64"]; lamports: bigint; space: bigint; executable: boolean }>();
+  function add(address: string, owner: string, size: number, contents: Uint8Array[]) {
+    const bytes = Buffer.alloc(size);
+    Buffer.concat(contents).copy(bytes);
+    accounts.set(address, { owner, data: [bytes.toString("base64"), "base64"], lamports: BigInt(1), space: BigInt(size), executable: false });
+  }
+  const makerState = await deriveMakerStatePda(MARKET, maker);
+  const order = await deriveOrderPda(MARKET, maker, BigInt(0));
+  const vault = await deriveVaultPda(order.address);
+  const mint = side === "ask" ? BASE : QUOTE;
+  add(MARKET, PROGRAM, ACCOUNT_SIZES.Market, [ACCOUNT_DISCRIMINATORS.Market, key(BASE), key(QUOTE), key(TOKEN),
+    u64(BASE_LOT_SIZE), u64(PRICE_TICK), Uint8Array.of(6, 6, 1, 255)]);
+  add(makerState.address, PROGRAM, ACCOUNT_SIZES.MakerState, [ACCOUNT_DISCRIMINATORS.MakerState, key(MARKET), key(maker),
+    u64(BigInt(1)), Uint8Array.of(makerState.bump)]);
+  add(order.address, PROGRAM, ACCOUNT_SIZES.Order, [ACCOUNT_DISCRIMINATORS.Order, key(maker), key(MARKET), u64(BigInt(0)),
+    Uint8Array.of(side === "ask" ? 1 : 0), u64(price), u64(lot), u64(lot), Uint8Array.of(0, 0, order.bump)]);
+  function tokenAccount(address: string, owner: string, mint: string, amount: bigint, state = 1) {
+    add(address, TOKEN, 165, [key(mint), key(owner), u64(amount), Buffer.alloc(36), Uint8Array.of(state)]);
+  }
+  tokenAccount(vault.address, order.address, mint, lot * (side === "ask" ? BASE_LOT_SIZE : price));
+  for (const owner of [maker, taker]) {
+    for (const mint of [BASE, QUOTE]) {
+      tokenAccount(await deriveAssociatedTokenAddress(owner, mint), owner, mint, BigInt(10000000));
+    }
+  }
+  const rpc = {
+    getAccountInfo: (id: string) => ({ send: async () => ({ value: accounts.get(id) ?? null }) }),
+  } as unknown as DeBroRpc;
+  return { rpc, order: order.address, vault: vault.address, mint, tokenAccount };
+}
+
+test("activation requires exact private flag, Vercel Preview, dev3 branch and journal URL", () => {
+  const config = {
+    DEBRO_DIRECT_TRADING_ACTIVATION: "dev3-devnet", VERCEL_ENV: "preview",
+    VERCEL_GIT_COMMIT_REF: "dev3", DEBRO_DIRECT_TRADING_DATABASE_URL: "test-sentinel",
+  };
+  assert.equal(explicitDevnetTradingActivation({}), false);
+  assert.equal(explicitDevnetTradingActivation(config), true);
+  for (const [key, value] of [["VERCEL_ENV", "production"], ["VERCEL_GIT_COMMIT_REF", "development"],
+    ["DEBRO_DIRECT_TRADING_ACTIVATION", "true"], ["DEBRO_DIRECT_TRADING_DATABASE_URL", ""]]) {
+    assert.equal(explicitDevnetTradingActivation({ ...config, [key]: value }), false);
+  }
+});
+
+test("intent parsing rejects alternate accounts, precision loss and amount manipulation", () => {
+  assert.equal(decimalPriceToAtoms("0.0001"), "100");
+  assert.equal(decimalPriceToAtoms("0.0000001"), null);
+  assert.equal(decimalPriceToAtoms("1e-4"), null);
+  assert.equal(parseIntent({ operation: "setup", wallet: maker }), null);
+  assert.equal(parseIntent({ operation: "create", side: "bid", price: 100, lots: "1" }), null);
+  assert.equal(parseIntent({ operation: "create", side: "bid", price: "100", lots: "0" }), null);
+  assert.equal(parseIntent({ operation: "create", side: "bid", price: "1000000001", lots: "1" }), null);
+  assert.equal(parseIntent({ operation: "fill", side: "bid", price: "100", lots: "1", order: maker, payer: taker }), null);
+});
+
+test("setup derives maker state plus both ATAs and reuses completed setup", async () => {
+  const { rpc } = await fixture("ask");
+  const setup = await buildTradePlan(rpc, emptyWallet, { operation: "setup" });
+  assert.deepEqual(setup.effects.created.map(item => item.size), [81, 165, 165]);
+  assert.equal(setup.review.setupAccounts, 2);
+  assert.equal(setup.review.makerState, (await deriveMakerStatePda(MARKET, emptyWallet)).address);
+  await assert.rejects(buildTradePlan(rpc, maker, { operation: "setup" }), /setup-complete/);
+});
+
+for (const side of ["ask", "bid"] as const) {
+  test(side + " creates and fills with exact escrow mint and amounts, and only maker can cancel", async () => {
+    const { rpc, order, vault, mint } = await fixture(side);
+    const create = await buildTradePlan(rpc, maker, { operation: "create", side, price: String(price), lots: "2" });
+    const fill = await buildTradePlan(rpc, taker, { operation: "fill", side, price: String(price), lots: "2", order });
+    assert.deepEqual([create.review.baseAtoms, create.review.quoteAtoms], ["20000", "4000"]);
+    assert.equal(create.effects.transfers[0].mint, mint);
+    assert.equal(create.effects.transfers[0].atoms, side === "ask" ? "20000" : "4000");
+    assert.equal(fill.effects.transfers[0].atoms, side === "ask" ? "4000" : "20000");
+    assert.equal(fill.effects.transfers[1].from, vault);
+    assert.equal(fill.effects.transfers[1].atoms, side === "ask" ? "20000" : "4000");
+    await assert.rejects(buildTradePlan(rpc, taker, { operation: "fill", side, price: "2100", lots: "1", order }), /stale-order/);
+    await assert.rejects(buildTradePlan(rpc, taker, { operation: "fill", side, price: String(price), lots: "6", order }));
+    await assert.rejects(buildTradePlan(rpc, maker, { operation: "fill", side, price: String(price), lots: "1", order }), /self-fill/);
+    await assert.rejects(buildTradePlan(rpc, taker, { operation: "cancel", order }), /not-order-owner/);
+    const cancel = await buildTradePlan(rpc, maker, { operation: "cancel", order });
+    assert.equal(cancel.review.refundMint, mint);
+    assert.equal(cancel.review.refundAtoms, side === "ask" ? "50000" : "10000");
+    assert.equal(cancel.effects.allEscrowRefund?.recipient, maker);
+  });
+}
+
+test("frozen or substituted token accounts and over-limit trades fail closed", async () => {
+  const { rpc, tokenAccount } = await fixture("ask");
+  const ata = await deriveAssociatedTokenAddress(maker, BASE);
+  tokenAccount(ata, maker, BASE, BigInt(100_000), 2);
+  await assert.rejects(buildTradePlan(rpc, maker, { operation: "create", side: "ask", price: "100", lots: "1" }), /invalid-token-account/);
+  tokenAccount(ata, taker, BASE, BigInt(100_000));
+  await assert.rejects(buildTradePlan(rpc, maker, { operation: "create", side: "ask", price: "100", lots: "1" }), /invalid-token-account/);
+  await assert.rejects(buildTradePlan(rpc, maker, { operation: "create", side: "ask", price: "100", lots: "100001" }), /amount-limit/);
+});
+
+test("v0 inspection and local Ed25519 verification reject altered policy, wire and signer", async () => {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const payer = address(base58Encode(publicKey.export({ format: "der", type: "spki" }).subarray(-32)));
+  const ix = await buildInitializeMakerStateInstruction({ maker: payer });
+  const wire = compileUnsignedTransaction({
+    prepared: { instructions: [ix], actionInstruction: ix, setupInstructions: [], requiredSigners: [payer], details: {}, warnings: [] },
+    feePayer: payer, recentBlockhash: fixtureBlockhash, lastValidBlockHeight: 100,
+  });
+  const unsigned = Buffer.from(wire.bytes).toString("base64");
+  const { bytes, message, messageBytes } = parseUnsignedTrade(unsigned, payer);
+  assert.doesNotThrow(() => assertCompiledTrade(message, [ix]));
+  assert.throws(() => assertCompiledTrade(message, [{ ...ix, data: Uint8Array.of(0) }]), /unexpected-compiled-accounts/);
+  assert.throws(() => assertTradeInstructions([{ ...ix, programAddress: TOKEN }], [ix]), /unexpected-instructions/);
+  assert.throws(() => assertTradeInstructions([{ ...ix, accounts: ix.accounts?.map(acc => ({ ...acc, role: AccountRole.WRITABLE_SIGNER })) }], [ix]));
+  assert.throws(() => parseUnsignedTrade(unsigned, maker), /invalid-message-accounts/);
+  const signature = sign(null, messageBytes, privateKey);
+  const signed = Buffer.from(bytes);
+  signature.copy(signed, 1);
+  assert.equal(verifiedTradeSignature(signed.toString("base64"), unsigned, payer), base58Encode(signature));
+  signed[30] ^= 1;
+  assert.equal(verifiedTradeSignature(signed.toString("base64"), unsigned, payer), null);
+  signed[30] ^= 1;
+  signed[signed.length - 1] ^= 1;
+  assert.equal(verifiedTradeSignature(signed.toString("base64"), unsigned, payer), null);
+});
+
+test("transaction-specific balance and CPI evidence verifies partial fills and rejects incorrect effects", async () => {
+  const { rpc, order, vault } = await fixture("ask");
+  const plan = await buildTradePlan(rpc, taker, { operation: "fill", side: "ask", price: String(price), lots: "2", order });
+  const effects: EffectPlan = { ...plan.effects, created: [] };
+  const review: TradeReview = { ...plan.review, fee: "5000", rent: "0", sol: "100000" };
+  const [quote, base] = effects.transfers;
+  const keys = [taker, maker, order, vault, quote.from, quote.to, base.to, BASE, QUOTE, TOKEN];
+  const balances = (source: number, makerQuote: number, vault: number, takerBase: number) =>
+    [[4, QUOTE, taker, source], [5, QUOTE, maker, makerQuote], [3, BASE, order, vault], [6, BASE, taker, takerBase]]
+      .map(([accountIndex, mint, owner, amount]) => ({
+        accountIndex: Number(accountIndex), mint: String(mint), owner: String(owner), programId: TOKEN,
+        uiTokenAmount: { amount: String(amount), decimals: 6 },
+      }));
+  const preBalances = [100_000, 10, 12, 15, 5, 5, 5, 5, 5, 5].map(BigInt);
+  const postBalances = [95_000, 10, 12, 15, 5, 5, 5, 5, 5, 5].map(BigInt);
+  const meta = {
+    fee: BigInt(5000), preBalances, postBalances,
+    preTokenBalances: balances(10_000, 0, 50_000, 0),
+    postTokenBalances: balances(6000, 4000, 30_000, 20_000),
+  };
+  const result = checkBalanceEffects(keys, review, effects, meta);
+  assert.ok(result);
+  assert.equal(result.closesOrder, false);
+  const inner = [{ index: 0, instructions: effects.transfers.map(transfer => ({
+    programIdIndex: 9,
+    accounts: [transfer.from, transfer.mint, transfer.to, transfer.authority].map(key => keys.indexOf(key)),
+    data: base58Encode(Buffer.concat([Uint8Array.of(12), u64(BigInt(transfer.atoms)), Uint8Array.of(6)])),
+  })) }];
+  assert.equal(checkInnerEffects(keys, review, effects, result, inner), true);
+  assert.equal(checkInnerEffects(keys, review, effects, result, null), false);
+  inner[0].instructions[0].accounts[2] = 6;
+  assert.equal(checkInnerEffects(keys, review, effects, result, inner), false);
+  assert.equal(checkBalanceEffects(keys, review, effects, { ...meta, postTokenBalances: balances(6000, 4000, 30_000, 19_999) }), null);
+  assert.equal(checkBalanceEffects(keys, review, effects, { ...meta, fee: BigInt(5001) }), null);
+});

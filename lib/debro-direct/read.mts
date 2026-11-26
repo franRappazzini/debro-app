@@ -5,6 +5,7 @@ import {
   DEVNET_PROGRAM_ID,
   DeBroError,
   getMarket,
+  listOrders,
   listOpenOrders,
   prepareMakerOnboarding,
 } from "@debro-direct/sdk";
@@ -75,13 +76,21 @@ export async function readDevnetSnapshot(walletAddress?: string): Promise<Direct
   const rpc = createDevnetRpc();
   const genesisHash = await assertDevnetRpc(rpc);
   const market = await getMarket(rpc);
-  const orders = (await listOpenOrders(rpc, { market })).map(toOrderDTO);
+  const orders = (walletAddress
+    ? (await listOrders(rpc, { market })).filter(order => order.isFillable ||
+      order.isExpired && order.maker === walletAddress)
+    : await listOpenOrders(rpc, { market })).map(toOrderDTO);
 
   let tokens: readonly DirectTokenDTO[] | null = null;
   let onboarding: DirectSnapshotDTO["onboarding"] = null;
+  let lamports: string | undefined;
   if (walletAddress) {
     const maker = address(walletAddress);
-    const result = await prepareMakerOnboarding({ rpc, maker });
+    const [result, sol] = await Promise.all([
+      prepareMakerOnboarding({ rpc, maker }),
+      rpc.getBalance(maker, { commitment: "confirmed" }).send(),
+    ]);
+    lamports = String(sol.value);
     const statuses = result.tokenAccounts.map((account, index) => ({
       symbol: index === 0 ? "dSTOCK" : "dUSDC",
       mint: String(account.mint),
@@ -119,6 +128,7 @@ export async function readDevnetSnapshot(walletAddress?: string): Promise<Direct
     },
     orders,
     walletAddress: walletAddress ?? null,
+    lamports,
     tokens,
     onboarding,
     error: null,

@@ -1,0 +1,48 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import { createFaucetSql } from "../lib/debro-direct/faucet/database-config.mts";
+import type { PreparedTrade } from "../lib/debro-direct/trading-chain.mts";
+import { tradingLedger } from "../lib/debro-direct/trading-ledger.mts";
+import { fixtureMaker } from "./fixtures/debro-direct.mts";
+
+const url = process.env.DEBRO_DIRECT_TRADING_TEST_DATABASE_URL;
+test("trading journal serializes reservations, grants, broadcasts and settlement", { skip: !url }, async () => {
+  const parsed = new URL(url!);
+  assert.ok(["127.0.0.1", "localhost"].includes(parsed.hostname) && parsed.pathname.startsWith("/debro_trade_test"));
+  const sql = createFaucetSql(parsed.toString());
+  try {
+    const schema = readFileSync(new URL("../db/migrations/0003_debro_direct_trading.sql", import.meta.url), "utf8");
+    await sql.unsafe(schema);
+    await sql.unsafe(schema);
+    await sql`TRUNCATE debro_direct.trades`;
+    const ledger = tradingLedger(sql);
+    const owner = { userId: "fixture", wallet: fixtureMaker };
+    const intruder = { ...owner, userId: "other" };
+    const preparation: PreparedTrade = {
+      review: { wallet: fixtureMaker, maker: fixtureMaker, intent: { operation: "setup" }, setupAccounts: 0,
+        order: null, baseAtoms: null, quoteAtoms: null, refundAtoms: null, refundMint: null,
+        fee: "5000", rent: "20", sol: "10000", makerState: null },
+      effects: { created: [], transfers: [] }, unsigned: "offline", blockhash: "offline", lastValidBlockHeight: "100",
+    };
+    const attempts = await Promise.allSettled(Array.from({ length: 6 }, () => ledger.reserveReview(owner, preparation)));
+    const reservations = attempts.filter(result => result.status === "fulfilled");
+    assert.equal(reservations.length, 1);
+    const { id } = reservations[0].value;
+    assert.equal(await ledger.current(intruder, id), null);
+    assert.equal(await ledger.beginSigning(intruder, id), null);
+    const grants = await Promise.all(Array.from({ length: 6 }, () => ledger.beginSigning(owner, id)));
+    assert.equal(grants.filter(Boolean).length, 1);
+    const submissions = await Promise.all(Array.from({ length: 6 }, () => ledger.beginSubmission(owner, id, "offline-signature")));
+    assert.equal(submissions.filter(Boolean).length, 1);
+    await sql`UPDATE debro_direct.trades SET expires_at = statement_timestamp() - interval '1 hour' WHERE id = ${id}`;
+    assert.equal((await ledger.current(owner, null))?.status, "pending");
+    assert.equal(await ledger.discard(owner, id), null);
+    await assert.rejects(ledger.reserveReview(owner, preparation), /trade-in-progress/);
+    assert.equal(await ledger.settle(owner, id, "wrong-signature", { status: "finalized" }), null);
+    assert.equal((await ledger.settle(owner, id, "offline-signature", { status: "finalized" }))?.status, "finalized");
+    assert.equal((await ledger.reserveReview(owner, preparation)).status, "prepared");
+  } finally {
+    await sql.end({ timeout: 2 });
+  }
+});

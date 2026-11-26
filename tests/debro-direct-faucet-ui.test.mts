@@ -29,14 +29,10 @@ test("demo-token UI hides internals and keeps the claim button non-functional", 
   assert.match(t("direct.faucet.notice"), /no financial value/u);
 });
 
-test("H3C corrections: completed signing text, Maker State PDA, no duplicate faucet note", () => {
-  const panel = readFileSync(new URL("../app/debro-direct/direct-wallet-panel.tsx", import.meta.url), "utf8");
-  assert.match(panel, /direct\.prepare\.signed/u);
+test("Trading review identifies Maker State PDA without duplicating faucet copy", () => {
+  const panel = readFileSync(new URL("../app/debro-direct/direct-trading-panel.tsx", import.meta.url), "utf8");
   assert.match(panel, /direct\.field\.makerState/u);
   assert.doesNotMatch(panel, /direct\.ata\.future/u);
   const { t } = getI18n();
-  assert.match(t("direct.prepare.signed"), /NOT cryptographically verified/u);
   assert.equal(t("direct.field.makerState"), "Maker State PDA");
-  assert.doesNotMatch(t("direct.prepare.ready"), /Awaiting your wallet signature/u);
-  assert.doesNotMatch(t("direct.prepare.signed"), /Awaiting your wallet signature/u);
 });

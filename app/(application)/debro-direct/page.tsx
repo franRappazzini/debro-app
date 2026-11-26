@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { connection } from "next/server";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { readDevnetSnapshot } from "@/lib/debro-direct/read.mts";
-import { lifecycleLabel, shortenAddress } from "@/lib/debro-direct/view.mts";
+import { formatAtomsDisplay, shortenAddress } from "@/lib/debro-direct/view.mts";
 import DirectWalletPanel from "@/app/debro-direct/direct-wallet-panel";
 
 export const metadata = { robots: { index: false, follow: false } };
@@ -36,14 +36,9 @@ async function DirectSnapshotSection() {
     snapshot = null;
   }
 
-  if (snapshot === null) {
-    return <p className="direct-status" data-level="error" role="alert">{t("direct.error")}</p>;
-  }
-
   return <>
-    <div className="direct-grid">
-      <section className="direct-card" aria-labelledby="direct-market-title">
-        <h2 id="direct-market-title">{t("direct.section.market")}</h2>
+    {snapshot && <details className="direct-card direct-marketDetails">
+        <summary>{t("direct.section.market")}</summary>
         <p className="direct-meta">
           {t("direct.genesis")}: {shortenAddress(snapshot.genesisHash, 10, 8)}<br />
           {t("direct.checkedAt")}: {snapshot.checkedAt}
@@ -54,48 +49,13 @@ async function DirectSnapshotSection() {
           <dt>{t("direct.field.tokenProgram")}</dt><dd>{shortenAddress(snapshot.market.tokenProgram, 6, 6)}</dd>
           <dt>{t("direct.field.baseMint")}</dt><dd>{shortenAddress(snapshot.market.baseMint, 6, 6)}</dd>
           <dt>{t("direct.field.quoteMint")}</dt><dd>{shortenAddress(snapshot.market.quoteMint, 6, 6)}</dd>
-          <dt>{t("direct.field.lotSize")}</dt><dd>{snapshot.market.baseLotSize}</dd>
-          <dt>{t("direct.field.priceTick")}</dt><dd>{snapshot.market.priceTick}</dd>
+          <dt>{t("direct.field.lotSize")}</dt><dd>{formatAtomsDisplay(snapshot.market.baseLotSize, snapshot.market.baseDecimals)} dSTOCK</dd>
+          <dt>{t("direct.field.priceTick")}</dt><dd>{formatAtomsDisplay(snapshot.market.priceTick, snapshot.market.quoteDecimals)} {t("direct.trade.perLot")}</dd>
           <dt>{t("direct.field.decimals")}</dt><dd>{snapshot.market.baseDecimals} / {snapshot.market.quoteDecimals}</dd>
           <dt>{t("direct.field.version")}</dt><dd>{snapshot.market.version}</dd>
           <dt>{t("direct.field.bump")}</dt><dd>{snapshot.market.bump}</dd>
         </dl>
-      </section>
-
-      <section className="direct-card" aria-labelledby="direct-orders-title">
-        <h2 id="direct-orders-title">{t("direct.section.orders")}</h2>
-        <p className="direct-meta">{t("direct.orders.count")}: {snapshot.orders.length}</p>
-        {snapshot.orders.length === 0
-          ? <div className="direct-empty">
-            <strong>{t("direct.orders.emptyTitle")}</strong>
-            <p>{t("direct.orders.emptyBody")}</p>
-          </div>
-          : <table className="direct-table">
-            <thead>
-              <tr>
-                <th scope="col">{t("direct.table.side")}</th>
-                <th scope="col">{t("direct.table.price")}</th>
-                <th scope="col">{t("direct.table.lots")}</th>
-                <th scope="col">{t("direct.table.base")}</th>
-                <th scope="col">{t("direct.table.quote")}</th>
-                <th scope="col">{t("direct.table.status")}</th>
-                <th scope="col">{t("direct.table.maker")}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {snapshot.orders.map((order) => <tr key={order.address}>
-                <td>{order.side}</td>
-                <td>{order.priceDisplay}</td>
-                <td>{order.remainingLots}</td>
-                <td>{order.remainingBase}</td>
-                <td>{order.remainingQuote}</td>
-                <td>{lifecycleLabel(order.lifecycle)}</td>
-                <td>{shortenAddress(order.maker)}</td>
-              </tr>)}
-            </tbody>
-          </table>}
-      </section>
-    </div>
-    <DirectWalletPanel />
+      </details>}
+    <DirectWalletPanel initial={snapshot} />
   </>;
 }
