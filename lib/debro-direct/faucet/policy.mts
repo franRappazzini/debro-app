@@ -56,6 +56,11 @@ export type ClaimDecision =
 const day = 24 * 60 * 60 * 1000;
 const keyPattern = /^[A-Za-z0-9_-]{16,64}$/u;
 
+/** Single source of truth for the key syntax used by policy and orchestration. */
+export function isValidIdempotencyKey(value: unknown): value is string {
+  return typeof value === "string" && keyPattern.test(value);
+}
+
 /**
  * Decide against a consistent snapshot. Callers must obtain the snapshot and
  * insert the pending record atomically (unique key) before any payout; two
@@ -69,7 +74,7 @@ export function evaluateClaim(
   if (
     typeof request.wallet !== "string" || request.wallet.length === 0 ||
     typeof request.userId !== "string" || request.userId.length === 0 ||
-    !keyPattern.test(request.idempotencyKey) ||
+    !isValidIdempotencyKey(request.idempotencyKey) ||
     !Number.isFinite(request.now)
   ) return { kind: "deny", reason: "invalid-request" };
 

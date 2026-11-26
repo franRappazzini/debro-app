@@ -34,64 +34,50 @@ function input(over: Partial<ClaimInput> = {}): ClaimInput {
   };
 }
 
-test("disabled configuration stops before authentication or any payout path", async () => {
+test("disabled configuration and missing store still stop before any claim path", async () => {
+  assert.deepEqual(await handleFaucetClaim(input({
+    config: { ok: false, reason: "disabled" },
+  })), { ok: false, code: "disabled" });
+  assert.deepEqual(await handleFaucetClaim(input({ store: null })), {
+    ok: false, code: "claim-store-unavailable",
+  });
+});
+
+test("the public handler is hard-disabled even with a store and fully valid input", async () => {
+  const store = createTestClaimStore();
   let accessCalls = 0;
   let inventoryCalls = 0;
   const result = await handleFaucetClaim(input({
-    config: { ok: false, reason: "disabled" },
-    access: async () => { accessCalls += 1; return { ok: false, reason: null, userId: null, wallet: null }; },
-    inventory: async () => { inventoryCalls += 1; return inventory; },
+    store,
+    access: async (token, recipient) => {
+      accessCalls += 1;
+      return allowAccess(token, recipient);
+    },
+    inventory: async (recipient) => {
+      inventoryCalls += 1;
+      assert.equal(recipient, wallet);
+      return inventory;
+    },
   }));
-  assert.deepEqual(result, { ok: false, code: "disabled" });
-  assert.equal(accessCalls, 0);
-  assert.equal(inventoryCalls, 0);
+  assert.deepEqual(result, { ok: false, code: "distribution-not-activated" });
+  assert.deepEqual(await store.list(), [], "public path created no claim");
+  assert.equal(accessCalls, 0, "public path performs no authentication work");
+  assert.equal(inventoryCalls, 0, "public path performs no RPC work");
 });
 
-test("unauthenticated, unassociated and invalid recipients are rejected", async () => {
-  const cases = [
-    [{ token: undefined }, "unauthenticated"],
-    [{ wallet: other }, "unauthorized-wallet"],
-    [{ wallet: "not-an-address" }, "invalid-wallet"],
-  ] as const;
-  for (const [over, expected] of cases) {
-    assert.deepEqual(await handleFaucetClaim(input(over)), { ok: false, code: expected });
-  }
-});
-
-test("no persistent store blocks a claim even with every other gate satisfied", async () => {
-  assert.deepEqual(await handleFaucetClaim(input({ store: null })), { ok: false, code: "claim-store-unavailable" });
-});
-
-test("cooldown, inventory, SOL and RPC failures are surfaced distinctly", async () => {
-  const store = createTestClaimStore();
-  await store.insertIfAbsent({
-    idempotencyKey: "old-key-abcdef123456", wallet, userId: "did:privy:synthetic-a",
-    createdAt: now - 1000, status: "confirmed", signature: "sig",
-  });
-  assert.deepEqual(await handleFaucetClaim(input({ store })), { ok: false, code: "cooldown" });
-  assert.deepEqual(await handleFaucetClaim(input({ inventory: async () => ({ error: "rpc" }) })),
-    { ok: false, code: "rpc-failure" });
-  assert.deepEqual(await handleFaucetClaim(input({ inventory: async () => ({ ...inventory, mintsVerified: false }) })),
-    { ok: false, code: "mint-verification-failed" });
-  assert.deepEqual(await handleFaucetClaim(input({ inventory: async () => ({ ...inventory, inventorySufficient: false }) })),
-    { ok: false, code: "inventory-exhausted" });
-  assert.deepEqual(await handleFaucetClaim(input({ inventory: async () => ({ ...inventory, solSufficient: false }) })),
-    { ok: false, code: "insufficient-distributor-sol" });
-});
-
-test("an otherwise eligible claim still stops at the activation gate with no broadcast", async () => {
-  const store = createTestClaimStore();
-  const first = await handleFaucetClaim(input({ store }));
-  assert.deepEqual(first, { ok: false, code: "distribution-not-activated" });
-  const replay = await handleFaucetClaim(input({ store }));
-  assert.deepEqual(replay, { ok: false, code: "distribution-not-activated" });
-  assert.equal((await store.list()).length, 0, "no persisted claim was created");
+test("the unsafe snapshot plus policy evaluation path is gone from the service", () => {
+  const service = readFileSync(new URL("../lib/debro-direct/faucet/service.mts", import.meta.url), "utf8");
+  assert.doesNotMatch(service, /\.list\(\)/u, "no snapshot read remains");
+  assert.doesNotMatch(service, /evaluateClaim/u, "no second policy evaluation remains");
+  assert.match(service, /store\.reserve\(/u, "the sole reservation path is the atomic store");
+  assert.match(service, /distribution-not-activated/u);
 });
 
 test("no faucet module or route can sign, send, airdrop or import an authority key", () => {
   const paths = [
     "lib/debro-direct/faucet/amounts.mts", "lib/debro-direct/faucet/policy.mts",
     "lib/debro-direct/faucet/gates.mts", "lib/debro-direct/faucet/service.mts",
+    "lib/debro-direct/faucet/reservation-server.mts",
     "lib/debro-direct/faucet/inventory.mts", "lib/debro-direct/faucet/access.mts",
     "app/api/debro-direct/faucet/claim/route.ts", "app/api/debro-direct/faucet/status/route.ts",
   ];
