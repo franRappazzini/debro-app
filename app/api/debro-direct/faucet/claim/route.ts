@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
   }
   const payload = body as { wallet?: unknown; mode?: unknown } | null;
   const mode = payload?.mode ?? "claim";
-  if (mode !== "status" && mode !== "claim") {
+  if (mode !== "status" && mode !== "claim" && mode !== "resume") {
     return NextResponse.json({ error: "invalid-request" }, { status: 400, headers: noStore });
   }
   // An explicit bearer is required because this endpoint can reserve and pay.

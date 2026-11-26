@@ -27,7 +27,7 @@ export interface ClaimExecution {
 }
 
 export interface ClaimInput extends ReservationInput {
-  readonly mode: "claim" | "status";
+  readonly mode: "claim" | "resume" | "status";
   readonly execution: ClaimExecution | null;
 }
 
@@ -138,14 +138,21 @@ export async function handleFaucetClaim(input: ClaimInput): Promise<ClaimResult>
       return reject(access.reason ?? "unauthenticated");
     }
     const { wallet, userId } = access;
-    let claim = key === undefined
-      ? await store.findPendingPayoutClaim(wallet, userId)
-      : await store.find(key);
+    let claim = key === undefined ? null : await store.find(key);
     if (claim && (claim.wallet !== wallet || claim.userId !== userId)) {
       return reject("idempotency-key-conflict");
     }
-    if (!claim && key !== undefined && input.mode === "status") {
-      claim = await store.findPendingPayoutClaim(wallet, userId);
+    if (input.mode !== "claim" || !claim) {
+      const active = await store.findRecoverableClaim(wallet, userId);
+      if (active && (active.wallet !== wallet || active.userId !== userId)) {
+        return reject("claim-store-unavailable");
+      }
+      if (input.mode === "resume" && !active) return outcome("absent");
+      if (active) {
+        // A new claim key must not take over an existing reservation. Recovery
+        // explicitly uses its stored identity and cannot create a claim.
+        return await progressClaim(store, execution, active, input.mode === "claim" ? "status" : input.mode);
+      }
     }
     if (!claim && input.mode === "claim") {
       const result = await reserveFaucetClaim({ ...input, access: async () => access });

@@ -36,9 +36,11 @@ function saveKey(scope: string, key: string) {
   try { window.localStorage.setItem(scope, key); } catch { /* keep the in-memory key */ }
 }
 
-function stateFor(body: { state?: string; error?: string }, mode: "claim" | "status"): State {
+type Mode = "claim" | "resume" | "status";
+
+function stateFor(body: { state?: string; error?: string }, mode: Mode): State {
   switch (body.state) {
-    case "absent": return mode === "status" ? "ready" : "error";
+    case "absent": return mode === "claim" ? "error" : "ready";
     case "reserved":
     case "pending":
     case "confirmed":
@@ -68,7 +70,7 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
   const refreshRef = useRef(refreshBalances);
   useEffect(() => { refreshRef.current = refreshBalances; }, [refreshBalances]);
 
-  const check = useCallback(async (mode: "claim" | "status", key: string | null) => {
+  const check = useCallback(async (mode: Mode, key: string | null) => {
     if (request.current) return;
     const controller = new AbortController();
     request.current = controller;
@@ -126,6 +128,10 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
   // new claim from a timer, a reload, or a transport retry.
   const claim = () => {
     if (request.current) return;
+    if (state === "reserved") {
+      void check("resume", null);
+      return;
+    }
     const key = state === "failed" || state === "confirmed"
       ? crypto.randomUUID()
       : (currentKey.current ?? crypto.randomUUID());
@@ -133,8 +139,8 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
     currentKey.current = key;
     void check("claim", key);
   };
-  const checkOnly = state === "pending" || state === "error";
-  const disabled = busy || state === "loading" || state === "unauthorized";
+  const checkOnly = state === "pending" || state === "error" || state === "unauthorized";
+  const disabled = busy || state === "loading";
   return <>
     <p className="direct-status" role="status" aria-live="polite">
       {t(copy[busy && state !== "loading" ? "processing" : state])}

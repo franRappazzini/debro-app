@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePrivy } from "@privy-io/react-auth";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { shortenAddress } from "@/lib/debro-direct/view.mts";
 import { useDirectSolanaWallet } from "@/lib/debro-direct/wallet/privy-adapter";
@@ -29,6 +30,7 @@ interface BalanceEntry {
 
 export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO }) {
   const { t } = getI18n();
+  const { login } = usePrivy();
   const wallet = useDirectSolanaWallet();
   const address = wallet.selected?.address ?? null;
   const [entry, setEntry] = useState<WalletScoped<BalanceEntry> | null>(null);
@@ -77,7 +79,12 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
       <h2 id="faucet-wallet-title">{t("direct.faucet.wallet")}</h2>
       {!wallet.ready
         ? <p className="direct-status">{t("auth.resolving")}</p>
-        : !address
+        : !wallet.authenticated
+          ? <>
+            <p className="direct-status">{t("direct.faucet.state.unauthorized")}</p>
+            <button type="button" className="direct-button" onClick={login}>{t("auth.continue")}</button>
+          </>
+          : !address
           ? <>
             <p className="direct-status">{t("direct.wallet.none")}</p>
             <div className="direct-actions">

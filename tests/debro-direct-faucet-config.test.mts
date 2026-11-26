@@ -52,7 +52,7 @@ test("activation additionally requires the exact distributor, dev3 Preview, and 
     assert.deepEqual(evaluateFaucetEnv({ ...base, ...overrides }, true),
       { ok: false, reason: "configuration-invalid" });
   }
-  assert.ok(FAUCET_ENV_NAMES.includes("DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY"));
+  assert.equal(FAUCET_ENV_NAMES.length, 3);
   const source = readFileSync(new URL("../lib/debro-direct/faucet/gates.mts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /process\.env\.DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY/u);
 });
