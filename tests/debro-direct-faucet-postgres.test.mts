@@ -76,6 +76,27 @@ const configOk: FaucetConfigResult = {
   ok: true, config: { distributor: walletB, policy: DEFAULT_CLAIM_POLICY },
 };
 
+/**
+ * Test-only cap. The production default is 1,000; the small-cap contention
+ * checks below use 25 so they stay fast and deterministic. Only the injected
+ * store policy is lowered, never the production default or the public route.
+ */
+const SMALL_CAP_CLAIM_POLICY: ClaimPolicy = {
+  ...DEFAULT_CLAIM_POLICY,
+  globalMaxClaims: 25,
+};
+const smallCapConfig: FaucetConfigResult = {
+  ok: true, config: { distributor: walletB, policy: SMALL_CAP_CLAIM_POLICY },
+};
+
+test("production global cap is 1,000 and test-only contention cap is 25", () => {
+  assert.equal(DEFAULT_CLAIM_POLICY.globalMaxClaims, 1000);
+  assert.equal(SMALL_CAP_CLAIM_POLICY.globalMaxClaims, 25);
+  assert.equal(SMALL_CAP_CLAIM_POLICY.cooldownMs, DEFAULT_CLAIM_POLICY.cooldownMs);
+  assert.equal(SMALL_CAP_CLAIM_POLICY.maxPerWalletPerDay, DEFAULT_CLAIM_POLICY.maxPerWalletPerDay);
+  assert.equal(SMALL_CAP_CLAIM_POLICY.maxPerUserPerDay, DEFAULT_CLAIM_POLICY.maxPerUserPerDay);
+});
+
 function req(over: Partial<ClaimRequest> = {}): ClaimRequest {
   return {
     wallet: walletA,
@@ -98,6 +119,7 @@ interface Seed {
 describe("durable faucet store against real PostgreSQL", { skip: url === null }, () => {
   let sql: FaucetSql;
   let store: DurableClaimStore;
+  let smallCapStore: DurableClaimStore;
 
   function reservation(over: Partial<ReservationInput> = {}): ReservationInput {
     return {
@@ -117,6 +139,7 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
     sql = createFaucetSql(url!, { max: 6 });
     await sql.unsafe(migration);
     store = createPostgresClaimStore(sql, DEFAULT_CLAIM_POLICY, () => base);
+    smallCapStore = createPostgresClaimStore(sql, SMALL_CAP_CLAIM_POLICY, () => base);
   });
 
   beforeEach(async () => {
@@ -232,18 +255,18 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
     assert.equal((await store.list()).length, 1);
   });
 
-  test("concurrent distinct wallets cannot exceed the global claim budget", async () => {
+  test("concurrent distinct wallets cannot exceed the test-only 25-claim budget", async () => {
     const results = await Promise.all(Array.from({ length: 30 }, (_, index) =>
-      store.reserve(req({
+      smallCapStore.reserve(req({
         wallet: `wallet-${String(index).padStart(3, "0")}`,
         userId: `did:privy:user-${String(index).padStart(3, "0")}`,
         idempotencyKey: `budget-key-${String(index).padStart(7, "0")}`,
       }))));
     assert.equal(results.filter((result) => result.kind === "reserved").length,
-      DEFAULT_CLAIM_POLICY.globalMaxClaims);
+      SMALL_CAP_CLAIM_POLICY.globalMaxClaims);
     assert.ok(results.filter((result) => result.kind === "denied")
       .every((result) => result.reason === "global-budget"));
-    assert.equal((await store.list()).length, 25);
+    assert.equal((await store.list()).length, SMALL_CAP_CLAIM_POLICY.globalMaxClaims);
   });
 
   test("wallet cooldown and per-wallet/per-user caps are enforced under the lock", async () => {
@@ -284,14 +307,28 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
     assert.equal((await store.list()).length, 1);
   });
 
-  test("global budget counts non-failed claims, including old ones", async () => {
-    await seed(Array.from({ length: 25 }, (_, index) => ({
+  test("global budget counts pending and confirmed claims, including old ones", async () => {
+    await seed(Array.from({ length: SMALL_CAP_CLAIM_POLICY.globalMaxClaims }, (_, index) => ({
       key: `global-key-${String(index).padStart(7, "0")}`,
       wallet: `global-wallet-${index}`,
       user: `did:privy:global-${index}`,
       createdAt: base - 25 * 3_600_000,
+      status: index % 2 === 0 ? "pending" : "confirmed",
+      signature: index % 2 === 0 ? null : `sig-global-${String(index).padStart(7, "0")}`,
     })));
-    assert.deepEqual(await store.reserve(req()), { kind: "denied", reason: "global-budget" });
+    assert.deepEqual(await smallCapStore.reserve(req()), { kind: "denied", reason: "global-budget" });
+  });
+
+  test("failed claims still do not consume the global budget", async () => {
+    await seed(Array.from({ length: SMALL_CAP_CLAIM_POLICY.globalMaxClaims + 5 }, (_, index) => ({
+      key: `failed-global-key-${String(index).padStart(6, "0")}`,
+      wallet: `failed-wallet-${index}`,
+      user: `did:privy:failed-${index}`,
+      createdAt: base - 1000,
+      status: "failed",
+    })));
+    assert.equal((await smallCapStore.reserve(req())).kind, "reserved");
+    assert.equal((await store.list()).length, SMALL_CAP_CLAIM_POLICY.globalMaxClaims + 6);
   });
 
   test("failure after the decision rolls back and releases the lock", async () => {
@@ -398,19 +435,22 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
     assert.equal((await store.list()).length, 1);
   });
 
-  test("the global claim budget holds under concurrent internal reservations", async () => {
+  test("the global budget holds under concurrent internal reservations at the test-only cap", async () => {
     const results = await Promise.all(Array.from({ length: 30 }, (_, index) => {
       const wallet = `wallet-budget-${String(index).padStart(3, "0")}`;
       return reserveFaucetClaim(reservation({
+        store: smallCapStore,
+        config: smallCapConfig,
         wallet,
         idempotencyKey: `atomic-budget-key-${String(index).padStart(6, "0")}`,
         access: async () => ({ ok: true, reason: null, userId: `did:privy:budget-${index}`, wallet }),
       }));
     }));
-    assert.equal(results.filter((item) => item.kind === "reserved").length, DEFAULT_CLAIM_POLICY.globalMaxClaims);
+    assert.equal(results.filter((item) => item.kind === "reserved").length,
+      SMALL_CAP_CLAIM_POLICY.globalMaxClaims);
     assert.ok(results.filter((item) => item.kind === "denied").every((item) =>
       item.kind === "denied" && item.reason === "global-budget"));
-    assert.equal((await store.list()).length, DEFAULT_CLAIM_POLICY.globalMaxClaims);
+    assert.equal((await store.list()).length, SMALL_CAP_CLAIM_POLICY.globalMaxClaims);
   });
 
   test("a retry with the same key but a different identity is denied, never inserted", async () => {

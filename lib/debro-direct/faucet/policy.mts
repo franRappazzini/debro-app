@@ -28,15 +28,19 @@ export interface ClaimPolicy {
 }
 
 /**
- * 25 claims = 50 dSTOCK and 500 dUSDC, within the verified 2,000-token supply
- * and the observed holder balances. Owner approval may lower, never bypass,
- * these caps.
+ * Lifetime global budget: 1,000 claims = 2,000 dSTOCK and 20,000 dUSDC at the
+ * fixed per-claim amounts. The Human Owner reported a distributor inventory of
+ * 4,000 dSTOCK and 40,000 dUSDC (2,000 full claims), so this budget reserves
+ * 50% of that owner-reported inventory as a holdback. Those balances were not
+ * independently verified on chain by the application. All non-failed claims
+ * count toward the lifetime budget; there is no reset, rolling window or
+ * automatic replenishment. Owner approval may lower, never bypass, these caps.
  */
 export const DEFAULT_CLAIM_POLICY: ClaimPolicy = {
   cooldownMs: 24 * 60 * 60 * 1000,
   maxPerWalletPerDay: 1,
   maxPerUserPerDay: 3,
-  globalMaxClaims: 25,
+  globalMaxClaims: 1000,
 };
 
 export type ClaimDenyReason =

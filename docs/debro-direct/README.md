@@ -243,7 +243,8 @@ or program redeployment was created.
 - Fixed per claim: **2 dSTOCK** (`2000000` atoms) and **20 dUSDC** (`20000000`
   atoms); users cannot choose amounts.
 - Cooldown 24 hours, at most 1 claim per wallet and 3 per user per day, at most
-  **25 claims globally** (50 dSTOCK and 500 dUSDC — within the verified supply).
+  **1,000 claims globally** (2,000 dSTOCK and 20,000 dUSDC, leaving 50% of the
+  owner-reported inventory as a reserve; see H3D-3D below).
 - Distributor SOL floor: `0.01` SOL, covering two recipient ATA creations and
   two transfers with headroom. The distributor, not the recipient, pays ATA rent.
 - Configuration is validated only on the server; the public status endpoint
@@ -400,9 +401,10 @@ Every reservation goes through one `sql.begin` transaction in
 Two requests with different keys therefore cannot both observe the same free
 quota. `list`, `find` and `update` never create a reservation, and the
 `ClaimStore.insertIfAbsent` compatibility method delegates to the same locked
-reservation path. The fixed policy is unchanged: 2 dSTOCK and 20 dUSDC, 24-hour
-cooldown, one claim per wallet per day, three per Privy user per day and 25
-claims globally. Users cannot choose amounts.
+reservation path. The fixed policy is unchanged except for the global cap:
+2 dSTOCK and 20 dUSDC, 24-hour cooldown, one claim per wallet per day, three
+per Privy user per day and 1,000 claims globally (see H3D-3D below). Users
+cannot choose amounts.
 
 ### Idempotency, cooldowns and error recovery
 
@@ -465,3 +467,32 @@ token program, verified Devnet genesis hash and per-token amounts) only. Nothing
 here can sign, broadcast or confirm; a separately authorized future milestone
 would have to add that. The faucet stays disabled (`available: false`) and no
 route, claim, balance or database record is changed by this capability.
+
+## H3D-3D — increased global claim budget (distribution still disabled)
+
+The Human Owner funded the dedicated Devnet distributor wallet
+`fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN` and reported final balances of
+**4,000 dSTOCK** and **40,000 dUSDC**. These inventory figures were supplied by
+the Human Owner; the application has **not** independently verified the current
+on-chain balances of that wallet. No token was minted or transferred by this
+change.
+
+Four distinct quantities must not be confused:
+
+| Quantity | Value | Notes |
+| --- | --- | --- |
+| Fixed amount per claim | 2 dSTOCK (`2000000` atoms) and 20 dUSDC (`20000000` atoms) | Unchanged. Users cannot choose amounts. |
+| Global claim limit | **1,000 lifetime claims** (up from 25) | All non-failed (`pending` and `confirmed`) historical claims count; `failed` claims still do not. No reset, rolling window or replenishment. |
+| Actual distributor token inventory | 4,000 dSTOCK and 40,000 dUSDC reported by the Human Owner | Owner-reported only, not independently verified by the application. Theoretically supports 2,000 full claims. |
+| Recipient wallet limits | 24-hour cooldown, at most 1 claim per wallet and 3 per user per day | Unchanged. Idempotency and replay checks are unchanged. |
+
+A 1,000-claim budget spends **2,000 dSTOCK** and **20,000 dUSDC**, leaving the
+other 50% of the owner-reported inventory as a reserve.
+
+`DEFAULT_CLAIM_POLICY.globalMaxClaims` in
+`lib/debro-direct/faucet/policy.mts` is now exactly `1000`. The PostgreSQL
+contention tests use a test-only policy with `globalMaxClaims: 25` so the
+small-cap concurrency checks stay small and deterministic; the production
+default is never lowered in those tests. The public claim route remains
+hard-disabled (`distribution-not-activated`), and no reservation, payout,
+signing, transfer or on-chain state change is enabled by this policy update.
