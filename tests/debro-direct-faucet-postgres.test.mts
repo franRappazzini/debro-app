@@ -824,7 +824,9 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
     const role = "faucet_restricted_probe";
     await sql.unsafe(`DO $$ BEGIN
       IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${role}') THEN
-        CREATE ROLE ${role} LOGIN;
+        CREATE ROLE ${role} LOGIN PASSWORD 'local-test-only';
+      ELSE
+        ALTER ROLE ${role} WITH LOGIN PASSWORD 'local-test-only';
       END IF;
     END $$`);
     await sql.unsafe(`GRANT USAGE ON SCHEMA debro_direct TO ${role}`);
