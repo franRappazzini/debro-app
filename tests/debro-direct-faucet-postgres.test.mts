@@ -16,6 +16,13 @@ import {
   type FaucetSql,
 } from "../lib/debro-direct/faucet/database-config.mts";
 import { checkFaucetStorage } from "../lib/debro-direct/faucet/database-health-core.mts";
+import type { FaucetConfigResult } from "../lib/debro-direct/faucet/gates.mts";
+import type { FaucetInventoryDTO } from "../lib/debro-direct/faucet/inventory-rules.mts";
+import {
+  reserveFaucetClaim,
+  type FaucetReservationResult,
+  type ReservationInput,
+} from "../lib/debro-direct/faucet/service.mts";
 import {
   createPostgresClaimStore,
   type DurableClaimStore,
@@ -56,8 +63,18 @@ const migration = readFileSync(
 );
 const base = 1_800_000_000_000;
 const walletA = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
+const walletB = "976z3xF7CaYHm5ayY1sPSVDKH8RS48jAji12sGdeq3e8";
 const userA = "did:privy:synthetic-a";
 const userB = "did:privy:synthetic-b";
+
+const inventoryOk: FaucetInventoryDTO = {
+  genesisHash: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+  mintsVerified: true, inventorySufficient: true, solSufficient: true,
+  missingRecipientAccounts: true, distributorBalanceLamports: "100000000",
+};
+const configOk: FaucetConfigResult = {
+  ok: true, config: { distributor: walletB, policy: DEFAULT_CLAIM_POLICY },
+};
 
 function req(over: Partial<ClaimRequest> = {}): ClaimRequest {
   return {
@@ -81,6 +98,20 @@ interface Seed {
 describe("durable faucet store against real PostgreSQL", { skip: url === null }, () => {
   let sql: FaucetSql;
   let store: DurableClaimStore;
+
+  function reservation(over: Partial<ReservationInput> = {}): ReservationInput {
+    return {
+      token: "valid-token",
+      wallet: walletA,
+      idempotencyKey: "atomic-key-000000001",
+      config: configOk,
+      store,
+      access: async () => ({ ok: true, reason: null, userId: userA, wallet: walletA }),
+      inventory: async () => inventoryOk,
+      now: () => base,
+      ...over,
+    };
+  }
 
   before(async () => {
     sql = createFaucetSql(url!, { max: 6 });
@@ -325,5 +356,115 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
       await sql.unsafe("INSERT INTO debro_direct.faucet_claim_lock (id) VALUES (1)");
     }
     assert.equal(await checkFaucetStorage(() => sql), "ready", "restored lock row");
+  });
+
+  test("internal reservation creates exactly one pending claim through the atomic store", async () => {
+    const key = "atomic-key-000000001";
+    assert.deepEqual(await reserveFaucetClaim(reservation()), {
+      kind: "reserved", idempotencyKey: key, distributed: false,
+    });
+    const claims = await store.list();
+    assert.deepEqual(claims.map((row) => row.idempotencyKey), [key]);
+    assert.equal(claims[0]!.status, "pending");
+    assert.equal(claims[0]!.signature, null);
+  });
+
+  test("an existing pending claim replays without a second reservation", async () => {
+    const key = "atomic-key-000000002";
+    assert.equal((await reserveFaucetClaim(reservation({ idempotencyKey: key }))).kind, "reserved");
+    assert.deepEqual(await reserveFaucetClaim(reservation({ idempotencyKey: key })), {
+      kind: "replay", idempotencyKey: key, distributed: false,
+    });
+    assert.equal((await store.list()).length, 1);
+  });
+
+  test("concurrent claims with one idempotency key create exactly one pending claim", async () => {
+    const key = "atomic-key-000000003";
+    const results = await Promise.all(Array.from({ length: 10 }, () =>
+      reserveFaucetClaim(reservation({ idempotencyKey: key }))));
+    assert.equal(results.filter((item) => item.kind === "reserved").length, 1);
+    assert.equal(results.filter((item) => item.kind === "replay").length, 9);
+    assert.equal((await store.list()).length, 1);
+  });
+
+  test("concurrent different keys from one wallet cannot bypass the caps", async () => {
+    const results = await Promise.all(Array.from({ length: 10 }, (_, index) =>
+      reserveFaucetClaim(reservation({
+        idempotencyKey: `atomic-wallet-key-${String(index).padStart(6, "0")}`,
+      }))));
+    assert.equal(results.filter((item) => item.kind === "reserved").length, 1);
+    assert.ok(results.filter((item) => item.kind === "denied").every((item) =>
+      item.kind === "denied" && (item.reason === "cooldown" || item.reason === "wallet-limit")));
+    assert.equal((await store.list()).length, 1);
+  });
+
+  test("the global claim budget holds under concurrent internal reservations", async () => {
+    const results = await Promise.all(Array.from({ length: 30 }, (_, index) => {
+      const wallet = `wallet-budget-${String(index).padStart(3, "0")}`;
+      return reserveFaucetClaim(reservation({
+        wallet,
+        idempotencyKey: `atomic-budget-key-${String(index).padStart(6, "0")}`,
+        access: async () => ({ ok: true, reason: null, userId: `did:privy:budget-${index}`, wallet }),
+      }));
+    }));
+    assert.equal(results.filter((item) => item.kind === "reserved").length, DEFAULT_CLAIM_POLICY.globalMaxClaims);
+    assert.ok(results.filter((item) => item.kind === "denied").every((item) =>
+      item.kind === "denied" && item.reason === "global-budget"));
+    assert.equal((await store.list()).length, DEFAULT_CLAIM_POLICY.globalMaxClaims);
+  });
+
+  test("a retry with the same key but a different identity is denied, never inserted", async () => {
+    const key = "atomic-key-000000008";
+    assert.equal((await reserveFaucetClaim(reservation({ idempotencyKey: key }))).kind, "reserved");
+    assert.deepEqual(await reserveFaucetClaim(reservation({
+      idempotencyKey: key,
+      wallet: walletB,
+      access: async () => ({ ok: true, reason: null, userId: userB, wallet: walletB }),
+    })), { kind: "denied", reason: "idempotency-key-conflict" });
+    assert.equal((await store.list()).length, 1);
+  });
+
+  test("a database failure rolls back and reports unavailable without leaking SQL details", async () => {
+    await sql.unsafe(
+      "CREATE FUNCTION debro_test_fail_reserve() RETURNS trigger LANGUAGE plpgsql AS 'BEGIN RAISE EXCEPTION ''injected failure''; END'",
+    );
+    await sql.unsafe(
+      "CREATE TRIGGER debro_test_fail_reserve_claims BEFORE INSERT ON debro_direct.faucet_claims FOR EACH ROW EXECUTE FUNCTION debro_test_fail_reserve()",
+    );
+    let result: FaucetReservationResult;
+    try {
+      result = await reserveFaucetClaim(reservation({ idempotencyKey: "atomic-key-000000006" }));
+    } finally {
+      await sql.unsafe("DROP TRIGGER debro_test_fail_reserve_claims ON debro_direct.faucet_claims");
+      await sql.unsafe("DROP FUNCTION debro_test_fail_reserve()");
+    }
+    assert.deepEqual(result, { kind: "unavailable", reason: "claim-store-unavailable" });
+    assert.doesNotMatch(JSON.stringify(result), /injected failure|PL\/pgSQL|constraint/u);
+    assert.equal((await store.list()).length, 0, "failed transaction left no claim");
+    assert.equal((await reserveFaucetClaim(reservation({
+      idempotencyKey: "atomic-key-000000006",
+    }))).kind, "reserved", "lock was released after rollback");
+  });
+
+  test("a missing singleton lock row blocks reservation and changes no record", async () => {
+    await sql.unsafe("DELETE FROM debro_direct.faucet_claim_lock WHERE id = 1");
+    try {
+      assert.deepEqual(await reserveFaucetClaim(reservation()), {
+        kind: "unavailable", reason: "claim-store-unavailable",
+      });
+    } finally {
+      await sql.unsafe("INSERT INTO debro_direct.faucet_claim_lock (id) VALUES (1)");
+    }
+    assert.equal((await store.list()).length, 0);
+  });
+
+  test("caller-supplied time never overrides the store clock", async () => {
+    const key = "atomic-key-000000009";
+    const year = 365 * 24 * 3_600_000;
+    const result = await reserveFaucetClaim(reservation({
+      idempotencyKey: key, now: () => base + year,
+    }));
+    assert.equal(result.kind, "reserved");
+    assert.equal((await store.find(key))?.createdAt, base);
   });
 });
