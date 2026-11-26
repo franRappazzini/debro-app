@@ -8,6 +8,9 @@ import {
   atomsToDisplay, FAUCET_DECIMALS, FAUCET_TOKENS, FORBIDDEN_MINT_AUTHORITY,
   FORBIDDEN_UPGRADE_AUTHORITY, isAllowedDistributor,
 } from "../lib/debro-direct/faucet/amounts.mts";
+import type { FaucetConfigResult } from "../lib/debro-direct/faucet/gates.mts";
+import type { FaucetInventoryDTO } from "../lib/debro-direct/faucet/inventory-rules.mts";
+import { handleFaucetClaim, type ClaimInput } from "../lib/debro-direct/faucet/service.mts";
 
 const wallet = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
 const other = "976z3xF7CaYHm5ayY1sPSVDKH8RS48jAji12sGdeq3e8";
@@ -31,6 +34,56 @@ test("fixed integer amounts and verified six-decimal precision", () => {
   assert.equal(isAllowedDistributor(FORBIDDEN_MINT_AUTHORITY), false);
   assert.equal(isAllowedDistributor(FORBIDDEN_UPGRADE_AUTHORITY), false);
   assert.equal(isAllowedDistributor(wallet), true);
+});
+
+test("production policy has exactly the approved global cap and unchanged limits", () => {
+  assert.deepEqual(DEFAULT_CLAIM_POLICY, {
+    cooldownMs: 24 * 60 * 60 * 1000,
+    maxPerWalletPerDay: 1,
+    maxPerUserPerDay: 3,
+    globalMaxClaims: 1000,
+  });
+  assert.equal(DEFAULT_CLAIM_POLICY.globalMaxClaims, 1000);
+});
+
+test("the production global budget allows 999 claims and denies the 1,000th", () => {
+  const claims = (count: number) => Array.from({ length: count }, (_, index) =>
+    record({
+      idempotencyKey: `b${index}-key-abcdef123456`,
+      wallet: other,
+      userId: `did:privy:budget-${index}`,
+      createdAt: now - 25 * 3_600_000,
+    }));
+  assert.equal(evaluateClaim(request(), claims(999), DEFAULT_CLAIM_POLICY).kind, "allow");
+  assert.deepEqual(evaluateClaim(request(), claims(1000), DEFAULT_CLAIM_POLICY),
+    { kind: "deny", reason: "global-budget" });
+});
+
+test("pending and confirmed claims both count toward the global limit", () => {
+  for (const status of ["pending", "confirmed"] as const) {
+    const claims = Array.from({ length: DEFAULT_CLAIM_POLICY.globalMaxClaims }, (_, index) =>
+      record({
+        idempotencyKey: `h${index}-key-abcdef123456`,
+        wallet: other,
+        userId: `did:privy:history-${index}`,
+        createdAt: now - 25 * 3_600_000,
+        status,
+      }));
+    assert.deepEqual(evaluateClaim(request(), claims, DEFAULT_CLAIM_POLICY),
+      { kind: "deny", reason: "global-budget" });
+  }
+});
+
+test("failed claims still do not consume cooldown, daily or global quota", () => {
+  const failed = Array.from({ length: DEFAULT_CLAIM_POLICY.globalMaxClaims + 5 }, (_, index) =>
+    record({
+      idempotencyKey: `f${index}-key-abcdef123456`,
+      wallet: request().wallet,
+      userId: request().userId,
+      createdAt: now - 1000,
+      status: "failed",
+    }));
+  assert.equal(evaluateClaim(request(), failed, DEFAULT_CLAIM_POLICY).kind, "allow");
 });
 
 test("cooldown, daily wallet/user caps and global budget all fail closed", () => {
@@ -81,4 +134,25 @@ test("malformed requests and key reuse by another user are rejected", () => {
     { kind: "deny", reason: "invalid-request" });
   assert.deepEqual(evaluateClaim(request(), [record({ idempotencyKey: request().idempotencyKey, userId: "another" })], DEFAULT_CLAIM_POLICY),
     { kind: "deny", reason: "idempotency-key-conflict" });
+});
+
+test("the higher global cap does not activate the public faucet", async () => {
+  const store = createTestClaimStore();
+  const config: FaucetConfigResult = {
+    ok: true, config: { distributor: other, policy: DEFAULT_CLAIM_POLICY },
+  };
+  const inventory: FaucetInventoryDTO = {
+    genesisHash: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG",
+    mintsVerified: true, inventorySufficient: true, solSufficient: true,
+    missingRecipientAccounts: true, distributorBalanceLamports: "100000000",
+  };
+  const input: ClaimInput = {
+    token: "valid-token", wallet, idempotencyKey: request().idempotencyKey, now,
+    config, store,
+    access: async () => ({ ok: true, reason: null, userId: request().userId, wallet }),
+    inventory: async () => inventory,
+    policy: DEFAULT_CLAIM_POLICY,
+  };
+  assert.deepEqual(await handleFaucetClaim(input), { ok: false, code: "distribution-not-activated" });
+  assert.deepEqual(await store.list(), [], "the public path created no claim");
 });
