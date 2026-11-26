@@ -29,7 +29,7 @@ test("Owner-pinned replacement distributor is independently validated before any
   assert.equal(readPrivySignerConfig(full).ok, true);
   assert.equal(readPrivySignerConfig({}).ok, false);
   const amounts = readFileSync(new URL("../lib/debro-direct/faucet/amounts.mts", import.meta.url), "utf8");
-  assert.match(amounts, /OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string \\| null = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";/u);
+  assert.match(amounts, /OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string \| null = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";/u);
   assert.match(amounts, /FAUCET_DISTRIBUTOR_ADDRESS = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";/u);
   assert.match(amounts, /LEGACY_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";/u);
   assert.deepEqual(readPrivySignerConfig({ ...full,
@@ -38,9 +38,13 @@ test("Owner-pinned replacement distributor is independently validated before any
 });
 
 test("missing runtime policy prevents a signer, and the public faucet remains disabled", () => {
-  const disabled = { ...full, DEBRO_DIRECT_FAUCET_PRIVY_POLICY_ID: undefined };\n  const saved = new Map(Object.entries(disabled).map(([key]) => [key, process.env[key]]));
+  const disabled = { ...full, DEBRO_DIRECT_FAUCET_PRIVY_POLICY_ID: undefined };
+  const saved = new Map(Object.entries(disabled).map(([key]) => [key, process.env[key]]));
   try {
-    for (const [key, value] of Object.entries(disabled)) {\n      if (value === undefined) delete process.env[key];\n      else process.env[key] = value;\n    }
+    for (const [key, value] of Object.entries(disabled)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
     assert.equal(getFaucetPayoutSigner(), null);
     assert.equal(readFaucetConfig(null).ok, false);
   } finally {
