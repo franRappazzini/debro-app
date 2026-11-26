@@ -501,8 +501,8 @@ test("no alternative signing path, no fallback signer and no live-policy claim",
   assert.doesNotMatch(signerSource, /exportPrivateKey|exportSeedPhrase|generateAuthorizationSignatures/u);
   assert.doesNotMatch(signerSource, /wallets\(\)\.create|policies\(\)\.create/u);
   assert.doesNotMatch(configSource, /return\s+\{[^}]*signFaucetPayout/u);
-  assert.match(docs, /Mock tests only prove/u);
-  assert.match(docs, /not proof of\s+live provider-policy enforcement/u);
+  assert.match(docs, /Mock and local policy-model tests prove only/u);
+  assert.match(docs, /not proof of\s+live provider-policy\s+enforcement/u);
   const transfer = getTransferCheckedInstructionDataDecoder().decode(
     messageCodec.decode((await canonicalRequest()).messageBytes).instructions[1]!.data!,
   );

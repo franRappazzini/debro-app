@@ -7,9 +7,11 @@
  * signing time DeBro reads the live policy and wallet and refuses to sign unless
  * they still match this document.
  *
- * Privy evaluates these conditions per Solana instruction. Conditions that need
- * whole-transaction knowledge remain DeBro's responsibility; see
- * docs/debro-direct/privy-signer.md for the enforcement split.
+ * Privy evaluates these conditions per Solana instruction and applies DENY
+ * precedence, defaulting to DENY when no rule matches. There is deliberately no
+ * wildcard DENY rule: because DENY wins over ALLOW, such a rule would block even
+ * the legitimate signTransaction rules. Conditions that need whole-transaction
+ * knowledge remain DeBro's responsibility; see docs/debro-direct/privy-signer.md.
  */
 
 import { isDeepStrictEqual } from "node:util";
@@ -48,7 +50,7 @@ export interface ExpectedPrivyFaucetPolicy {
 }
 
 export interface ExpectedPrivyFaucetPolicyInput {
-  /** Derived, pinned source ATAs of the approved distributor. */
+  /** Derived source ATAs of the approved distributor, ordered as FAUCET_TOKENS. */
   readonly sourceAtas: readonly string[];
 }
 
@@ -78,30 +80,35 @@ export async function buildExpectedPrivyFaucetPolicy(
     name: EXPECTED_PRIVY_POLICY_NAME,
     chain_type: "solana" as const,
     rules: Object.freeze([
+      // DENY takes precedence over ALLOW, so these are hard stops on every
+      // method that is not part of the sign-only faucet flow.
       { name: "deny-sign-message", method: "signMessage", action: "DENY", conditions: [always] },
       { name: "deny-sign-and-send-transaction", method: "signAndSendTransaction", action: "DENY", conditions: [always] },
-      { name: "deny-raw-message-bytes", method: "signRawMessageBytes", action: "DENY", conditions: [always] },
-      { name: "deny-transaction-bytes", method: "signTransactionBytes", action: "DENY", conditions: [always] },
       { name: "deny-private-key-export", method: "exportPrivateKey", action: "DENY", conditions: [] },
       { name: "deny-seed-phrase-export", method: "exportSeedPhrase", action: "DENY", conditions: [] },
+      // No wildcard DENY: Privy denies by default when no rule resolves, and a
+      // wildcard DENY would override the legitimate signTransaction ALLOW rules.
       {
         name: "allow-ata-creation", method: "signTransaction", action: "ALLOW",
         conditions: [
           { field_source: "solana_program_instruction", field: "programId", operator: "eq", value: ASSOCIATED_TOKEN_PROGRAM_ADDRESS },
         ],
       },
-      {
-        name: "allow-fixed-demo-token-transfers", method: "signTransaction", action: "ALLOW",
+      // Separate, precisely correlated rules: each token's mint is bound to its
+      // own fixed amount, source ATA and authority in a single rule.
+      ...FAUCET_TOKENS.map((token, index) => ({
+        name: `allow-${token.symbol.toLowerCase()}-transfer`,
+        method: "signTransaction",
+        action: "ALLOW",
         conditions: [
           { field_source: "solana_program_instruction", field: "programId", operator: "eq", value: FAUCET_TOKEN_PROGRAM },
           { field_source: "solana_token_program_instruction", field: "instructionName", operator: "eq", value: "TransferChecked" },
           { field_source: "solana_token_program_instruction", field: "TransferChecked.authority", operator: "eq", value: FAUCET_DISTRIBUTOR_ADDRESS },
-          { field_source: "solana_token_program_instruction", field: "TransferChecked.mint", operator: "in", value: FAUCET_TOKENS.map((token) => token.mint) },
-          { field_source: "solana_token_program_instruction", field: "TransferChecked.amount", operator: "in", value: FAUCET_TOKENS.map((token) => token.perClaimAtoms.toString()) },
-          { field_source: "solana_token_program_instruction", field: "TransferChecked.source", operator: "in", value: [...derived] },
+          { field_source: "solana_token_program_instruction", field: "TransferChecked.mint", operator: "eq", value: token.mint },
+          { field_source: "solana_token_program_instruction", field: "TransferChecked.amount", operator: "eq", value: token.perClaimAtoms.toString() },
+          { field_source: "solana_token_program_instruction", field: "TransferChecked.source", operator: "eq", value: derived[index] },
         ],
-      },
-      { name: "deny-all-other-actions", method: "*", action: "DENY", conditions: [always] },
+      })),
     ]),
   });
 }

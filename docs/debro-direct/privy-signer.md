@@ -76,18 +76,40 @@ signed wire; the journal-before-send guarantee is preserved.
 
 The Owner must create a `chain_type: 'solana'`, `version: '1.0'` policy in the
 isolated `dev3` Privy app with the exact ordered rules produced by
-`buildExpectedPrivyFaucetPolicy()`. In summary:
+`buildExpectedPrivyFaucetPolicy()`.
 
-- `DENY` `signMessage`, `signAndSendTransaction`, `signTransactionBytes`,
-  `signRawMessageBytes`.
-- `DENY` `exportPrivateKey` and `exportSeedPhrase`.
-- `ALLOW` `signTransaction` ATA-creation instructions from the Associated Token
-  Account program only.
-- `ALLOW` `signTransaction` SPL Token `TransferChecked` instructions with
-  authority = distributor, mint ∈ {dSTOCK, dUSDC}, amount ∈ {2,000,000,
-  20,000,000} atoms and source ∈ {the two pinned distributor ATAs}.
-- `DENY` everything else (`*` catch-all). No System Program instruction is
-  allowlisted, so arbitrary SOL transfers are denied.
+Privy's documented evaluation model (policy overview and the Privy policy-engine
+blog post) is:
+
+- A policy **defaults to DENY**: if no rule resolves for an RPC method, the
+  request is denied. Methods with no rule must not be used.
+- **DENY takes precedence over ALLOW.** A matching DENY wins even if an ALLOW
+  rule also matches.
+- For Solana, **every instruction** in the transaction must resolve to ALLOW.
+
+Consequently the policy deliberately contains **no wildcard `*` DENY rule**. A
+wildcard DENY would match every request, override the legitimate `signTransaction`
+ALLOW rules and block all payouts. Deny-by-default is preserved by omission: any
+method or instruction with no ALLOW rule is denied.
+
+The resulting rule set is:
+
+- `DENY` `signMessage` and `signAndSendTransaction` (explicit hard stops).
+- `DENY` `exportPrivateKey` and `exportSeedPhrase` (empty conditions, per Privy's
+  key-export rule convention).
+- `ALLOW` `signTransaction` instructions whose `programId` is the Associated
+  Token Account program. This is the only field the current
+  `solana_program_instruction` source exposes; it cannot constrain which ATA is
+  created, its owner, its mint or the payer. See "Remaining risks" below.
+- Two separately correlated `ALLOW` `signTransaction` rules for SPL Token
+  `TransferChecked`: one binds dSTOCK's mint **and** `2000000` atoms **and** the
+  dSTOCK source ATA **and** the distributor authority; the other does the same
+  for dUSDC and `20000000` atoms. A swapped mint/amount/source combination does
+  not match either rule. Combined `in` lists were removed because they allowed
+  cross-token combinations.
+- No System Program rule is present, so a top-level SOL transfer resolves to
+  DENY. `signRawMessageBytes` and `signTransactionBytes` are intentionally absent:
+  they are valid schema methods but apply only to Tron and Sui, not to Solana.
 
 The policy is owned by an Owner-controlled key quorum. The application
 authorization key is registered as an **additional signer** (indirectly, via a
@@ -98,33 +120,58 @@ owners or signers, or export the wallet; only the Owner quorum can.
 
 | Condition | Privy | DeBro validator | Limitation / note |
 | --- | --- | --- | --- |
-| Only `signTransaction`, no broadcast | Yes (method rules) | Yes (only API called) | `signAndSendTransaction` explicitly denied |
+| Only `signTransaction`, no broadcast | Yes (method rules + default DENY) | Yes (only API called) | `signAndSendTransaction` explicitly denied |
 | No arbitrary message signing / key export | Yes | Yes | Method-level restrictions |
-| Allowed programs (SPL Token + ATA) | Yes, per instruction | Yes | System program not allowlisted |
-| Exact mints and fixed amounts | Per instruction (`in` lists) | Exact, whole transaction | Privy cannot bind mint ↔ amount per transfer |
-| Approved distributor token accounts | Per instruction (`source` list) | Exact ATA derivation | Privy list is static; DeBro derives sources |
+| Allowed programs (SPL Token + ATA) | Yes, per instruction | Yes | System program has no ALLOW rule |
+| Exact mints and fixed amounts | Yes, per instruction in two correlated rules | Exact, whole transaction | Privy still cannot bind a destination or count instructions |
+| Approved distributor token accounts | Yes, per instruction (`source` eq) | Exact ATA derivation | Privy's source list is static |
 | Canonical recipient ATAs | No | Yes | Recipient varies per claim; cannot be pinned in a policy |
-| Exactly two transfers / no extra instructions | **No** | Yes | Privy evaluates each instruction independently; N permitted instructions still pass |
-| No authority changes | Partly (only TransferChecked allowed) | Yes | DeBro byte compare rejects any other token instruction |
+| Exactly two transfers / no extra instructions | **No** | Yes | Privy evaluates each instruction independently; repeated permitted instructions can still pass |
+| No authority changes | Partly (only `TransferChecked` allowed) | Yes | DeBro byte compare rejects any other token instruction |
 | No SOL transfers | Yes (no System ALLOW rule) | Yes | ATA creation's internal CPI is not a top-level instruction |
 | Exactly one signer, distributor is fee payer | No | Yes | Whole-transaction header check |
 | Unchanged compiled message / blockhash | No | Yes | Byte-for-byte comparison plus Ed25519 verification |
 | Devnet context | No | Yes | Pinned genesis hash, `solana:devnet` config, Vercel preview `dev3` gate |
-| Cumulative spend / claim budget | No | Yes (durable claim policy) | 1,000 lifetime claims is the budget control; repeated permitted signatures are not capped by Privy |
+| Cumulative spend / claim budget | **No** | Yes (durable claim policy) | See "Remaining risks" below |
 
-**Fail-closed conclusion:** Privy can restrict the *method* and evaluate
-*per-instruction* token conditions, but it cannot enforce the whole-transaction
-invariants DeBro requires (exact instruction count, amount↔mint↔destination
-correlation, canonical ATA derivation, single signer, unchanged message,
-cumulative budget). Those are enforced by DeBro's byte-exact validator and
-durable claim policy. There is no unrestricted signing fallback: if the adapter
-cannot prove the compiled message and live policy are unchanged, it throws and
-the existing pipeline returns `signing-failed` without journaling or sending.
+**Fail-closed conclusion:** Privy restricts the *method* and evaluates
+*per-instruction* token conditions; it cannot enforce the whole-transaction
+invariants DeBro requires (exact instruction count, destination/ATA derivation,
+single signer, unchanged message, cumulative budget). Those are enforced by
+DeBro's byte-exact validator and durable claim policy. There is no unrestricted
+signing fallback: if the adapter cannot prove the compiled message and live
+policy are unchanged, it throws and the existing pipeline returns
+`signing-failed` without journaling or sending.
 
-Mock tests only prove the adapter's logic. Mock verification is **not proof of
-live provider-policy enforcement** and is not evidence that a Privy policy is
-configured or enforced. Live verification requires the Owner's isolated Devnet
-environment and a bounded canary.
+### Remaining risks
+
+- **Compromised runtime authorization credentials.** If the server-held P-256
+  authorization key is stolen, an attacker can submit `signTransaction` requests
+  that satisfy the per-instruction policy (for example, many individually valid
+  `TransferChecked` instructions, or ATA-program instructions with arbitrary
+  accounts). Privy will enforce only the policy, not DeBro's whole-transaction
+  intent. Mitigations: the additional-signer/quorum ownership split, short
+  `request_expiry`, deterministic idempotency keys, byte-exact DeBro validation,
+  journal-before-send, the 1,000-claim durable budget and the documented
+  kill switch (disable the flag and revoke the runtime signing permission).
+- **No provider-enforced cumulative claim budget.** Privy's stateful `reference`
+  aggregations are documented as Ethereum-only; there is no Solana aggregation
+  that caps total spend. The 1,000 lifetime claims and per-wallet/per-user limits
+  exist only in DeBro's atomic Neon reservation. Repeated signed-but-never-sent
+  transactions are not capped by Privy.
+- **ATA-program ALLOW is broad.** The installed policy schema exposes only
+  `programId` for `solana_program_instruction`, so Privy cannot verify that the
+  ATA program instruction creates the canonical recipient ATA with the approved
+  mint/owner or that the distributor is the payer. DeBro's byte-exact validator
+  is the effective control.
+- **Policy shape is pinned by deep equality.** If Privy adds or normalizes rule
+  fields, verification fails closed (availability risk, not a safety bypass).
+
+Mock and local policy-model tests prove only our adapter logic and our reading
+of the documented model. They are **not proof of live provider-policy
+enforcement** and are not evidence that a Privy policy is configured or
+enforced. Live verification requires the Owner's isolated Devnet environment and
+a bounded canary.
 
 ## 5. Distributor address migration
 
