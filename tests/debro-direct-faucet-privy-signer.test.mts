@@ -34,7 +34,7 @@ registerHooks({
     if (url !== amountsModule) return loaded;
     let source = String(loaded.source);
     const pin = /export const FAUCET_DISTRIBUTOR_ADDRESS = "[1-9A-HJ-NP-Za-km-z]+";/u;
-    const approval = /OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string \| null = null;/u;
+    const approval = /OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string \| null = "[1-9A-HJ-NP-Za-km-z]+";/u;
     assert.match(source, pin);
     assert.match(source, approval);
     source = source.replace(pin, `export const FAUCET_DISTRIBUTOR_ADDRESS = "${distributor}";`)
