@@ -496,3 +496,30 @@ small-cap concurrency checks stay small and deterministic; the production
 default is never lowered in those tests. The public claim route remains
 hard-disabled (`distribution-not-activated`), and no reservation, payout,
 signing, transfer or on-chain state change is enabled by this policy update.
+
+## H3D-3E1 — read-only payout preflight (distribution still disabled)
+
+`lib/debro-direct/faucet/payout-preflight.mts` is a server-only, read-only step
+that runs before any offline payout preparation. It checks the Devnet genesis
+hash, the exact dedicated distributor, both mint accounts, both distributor
+source ATAs (program, mint, authority, initialized state and balance), the
+derived recipient ATAs (and any existing recipient account's program, mint and
+authority), and the distributor's SOL against both the configured floor and the
+RPC-quoted rent exemption for every missing ATA. Recipient token-account
+addresses and balances are never supplied by a caller.
+
+A successful check returns `ready` with verified source/recipient account data,
+whether ATA creation is required, the RPC-quoted rent and estimated cost, and
+the offline instructions produced by the unchanged
+`buildFaucetPayoutInstructions()`. Any failure returns `unavailable` with a
+safe reason code only. Fixed amounts (2 dSTOCK / 20 dUSDC), the 1,000 global
+cap, reservation logic, PostgreSQL and the disabled public claim route are
+untouched. There is no key access, signer, signing, sending, simulation,
+minting, transfer or database write.
+
+A one-off read-only Devnet RPC check (not application code) on 2026-11-26
+observed the distributor's two source ATAs holding `4000000000` dSTOCK atoms
+(4,000 dSTOCK) and `40000000000` dUSDC atoms (40,000 dUSDC), with
+`8999990000` lamports for fees and ATA rent. A synthetic recipient with no ATAs
+returned `ready` with two idempotent ATA creations and two checked transfers.
+Nothing was signed, submitted or written on chain.
