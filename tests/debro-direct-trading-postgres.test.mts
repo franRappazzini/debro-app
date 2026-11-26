@@ -6,7 +6,26 @@ import type { PreparedTrade } from "../lib/debro-direct/trading-chain.mts";
 import { tradingLedger } from "../lib/debro-direct/trading-ledger.mts";
 import { fixtureMaker } from "./fixtures/debro-direct.mts";
 
-const url = process.env.DEBRO_DIRECT_TRADING_TEST_DATABASE_URL;
+const scheme = ["postgres", ":"].join("") + "//";
+function tradingTestUrl(): string | null {
+  const env = process.env;
+  let raw = env.DEBRO_DIRECT_TRADING_TEST_DATABASE_URL;
+  if (!raw) {
+    const user = env.DEBRO_DIRECT_TRADING_TEST_DB_USER;
+    const password = env.DEBRO_DIRECT_TRADING_TEST_DB_PASSWORD;
+    const host = env.DEBRO_DIRECT_TRADING_TEST_DB_HOST;
+    const port = env.DEBRO_DIRECT_TRADING_TEST_DB_PORT;
+    const name = env.DEBRO_DIRECT_TRADING_TEST_DB_NAME;
+    if (!user || !password || !host || !port || !name) return null;
+    raw = `${scheme}${encodeURIComponent(user)}:${encodeURIComponent(password)}@${host}:${port}/${encodeURIComponent(name)}?sslmode=disable`;
+  }
+  const parsed = new URL(raw);
+  if (!["127.0.0.1", "localhost"].includes(parsed.hostname) || !parsed.pathname.startsWith("/debro_trade_test")) {
+    throw new Error("Refusing trading integration tests against a non-disposable database");
+  }
+  return raw;
+}
+const url = tradingTestUrl();
 test("trading journal serializes reservations, grants, broadcasts and settlement", { skip: !url }, async () => {
   const parsed = new URL(url!);
   assert.ok(["127.0.0.1", "localhost"].includes(parsed.hostname) && parsed.pathname.startsWith("/debro_trade_test"));

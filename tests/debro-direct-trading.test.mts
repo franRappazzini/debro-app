@@ -186,3 +186,85 @@ test("transaction-specific balance and CPI evidence verifies partial fills and r
   assert.equal(checkBalanceEffects(keys, review, effects, { ...meta, postTokenBalances: balances(6000, 4000, 30_000, 19_999) }), null);
   assert.equal(checkBalanceEffects(keys, review, effects, { ...meta, fee: BigInt(5001) }), null);
 });
+
+test("cancel reconciliation verifies escrow closure and the full maker refund", async () => {
+  const { rpc, order, vault, mint } = await fixture("ask");
+  const plan = await buildTradePlan(rpc, maker, { operation: "cancel", order });
+  const effects: EffectPlan = { ...plan.effects, created: [] };
+  const review: TradeReview = { ...plan.review, fee: "5000", rent: "0", sol: "100000" };
+  assert.equal(review.wallet, maker, "the cancelling maker is the fee payer");
+  assert.ok(effects.vault && effects.allEscrowRefund && review.order && review.maker);
+
+  const escrow = BigInt(50_000);
+  const makerAta = await deriveAssociatedTokenAddress(maker, mint);
+  const keys = [maker, order, vault, makerAta, mint, TOKEN];
+  const rows = (index: number, owner: string, amount: bigint) => ({
+    accountIndex: index, mint: String(mint), owner, programId: TOKEN,
+    uiTokenAmount: { amount: String(amount), decimals: 6 },
+  });
+  const preBalances = [100_000, 1_000_000, 2_000_000, 1_000_000, 1, 1].map(BigInt);
+  const postBalances = [3_095_000, 0, 0, 1_000_000, 1, 1].map(BigInt);
+  const meta = {
+    fee: BigInt(5_000), preBalances, postBalances,
+    preTokenBalances: [rows(2, order, escrow)],
+    postTokenBalances: [rows(3, maker, escrow)],
+  };
+  const result = checkBalanceEffects(keys, review, effects, meta);
+  assert.ok(result, "a fully closed escrow with refund is valid");
+  assert.equal(result.closesOrder, true);
+  assert.equal(result.refundAtoms, String(escrow));
+  assert.equal(result.transfers.length, 1, "the refund is reconstituted as one transfer");
+
+  const inner = [{ index: 0, instructions: [
+    { programIdIndex: 5, accounts: [2, 4, 3, 1], data: base58Encode(Buffer.concat([Uint8Array.of(12), u64(escrow), Uint8Array.of(6)])) },
+    { programIdIndex: 5, accounts: [2, 0, 1], data: base58Encode(Uint8Array.of(9)) },
+  ] }];
+  assert.equal(checkInnerEffects(keys, review, effects, result, inner), true, "transfer + close CPI are both verified");
+  assert.equal(checkInnerEffects(keys, review, effects, result, [{ index: 0, instructions: inner[0].instructions.slice(0, 1) }]), false,
+    "a missing close CPI must fail reconciliation");
+  assert.equal(checkBalanceEffects(keys, review, effects, {
+    ...meta, postTokenBalances: [rows(2, order, escrow)],
+  }), null, "a vault that still holds its balance is not closed");
+});
+
+test("full-fill reconciliation closes escrow with zero refund", async () => {
+  const { rpc, order, vault } = await fixture("ask");
+  const plan = await buildTradePlan(rpc, taker, { operation: "fill", side: "ask", price: String(price), lots: String(lot), order });
+  const effects: EffectPlan = { ...plan.effects, created: [] };
+  const review: TradeReview = { ...plan.review, fee: "5000", rent: "0", sol: "100000" };
+  assert.ok(effects.vault && effects.allEscrowRefund && review.order && review.maker);
+  const [quote, base] = effects.transfers;
+  const keys = [taker, maker, order, vault, quote.from, quote.to, base.to, BASE, QUOTE, TOKEN];
+  const rows = (index: number, mint: string, owner: string, amount: bigint) => ({
+    accountIndex: index, mint: String(mint), owner, programId: TOKEN,
+    uiTokenAmount: { amount: String(amount), decimals: 6 },
+  });
+  const preBalances = [100_000, 100_000, 1_000_000, 2_000_000, 1_000_000, 1_000_000, 1_000_000, 1, 1, 1].map(BigInt);
+  const postBalances = [95_000, 3_100_000, 0, 0, 1_000_000, 1_000_000, 1_000_000, 1, 1, 1].map(BigInt);
+  const meta = {
+    fee: BigInt(5_000), preBalances, postBalances,
+    preTokenBalances: [
+      rows(3, base.mint, order, BigInt(50_000)), rows(4, quote.mint, taker, BigInt(20_000)),
+      rows(5, quote.mint, maker, BigInt(0)), rows(6, base.mint, taker, BigInt(0)),
+    ],
+    postTokenBalances: [
+      rows(4, quote.mint, taker, BigInt(10_000)), rows(5, quote.mint, maker, BigInt(10_000)), rows(6, base.mint, taker, BigInt(50_000)),
+    ],
+  };
+  const result = checkBalanceEffects(keys, review, effects, meta);
+  assert.ok(result, "a full fill that consumes all escrow is valid");
+  assert.equal(result.closesOrder, true);
+  assert.equal(result.refundAtoms, "0", "a full fill refunds no residual escrow");
+  assert.equal(result.transfers.length, 2, "no refund transfer is added");
+
+  const cpi = (transfer: typeof quote) => ({
+    programIdIndex: 9,
+    accounts: [transfer.from, transfer.mint, transfer.to, transfer.authority].map(key => keys.indexOf(key)),
+    data: base58Encode(Buffer.concat([Uint8Array.of(12), u64(BigInt(transfer.atoms)), Uint8Array.of(6)])),
+  });
+  const inner = [{ index: 0, instructions: [
+    cpi(quote), cpi(base),
+    { programIdIndex: 9, accounts: [3, 1, 2], data: base58Encode(Uint8Array.of(9)) },
+  ] }];
+  assert.equal(checkInnerEffects(keys, review, effects, result, inner), true);
+});
