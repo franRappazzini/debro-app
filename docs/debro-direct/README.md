@@ -596,3 +596,24 @@ no agent merges, marks ready, provisions secrets, applies the Neon migration or
 enables a live signing path. The disabled default, null signer provider and all
 Owner gates are intentional in this change and must not be removed to make a
 check pass.
+
+## H3D-3F — Privy server-wallet signer adapter (distribution still disabled)
+
+A server-only adapter now implements `FaucetPayoutSigner` with the installed
+`@privy-io/node@0.42.0` `wallets().solana().signTransaction()` API. DeBro still
+submits and reconciles; Privy only signs the exact compiled message. The adapter
+rebuilds the canonical payout from the existing instruction builder, rejects any
+changed message, decodes the signed wire and returns exactly the 64-byte
+distributor Ed25519 signature. It re-verifies the live wallet and a pinned,
+Owner-owned restrictive policy on every call. It never calls `signMessage`,
+`signAndSendTransaction`, key export or wallet/policy mutation.
+
+The currently funded distributor is unchanged. The replacement Privy wallet's
+public address does not exist yet and is not invented: it must be approved and
+pinned by the Human Owner in reviewed source. Until then
+`getFaucetPayoutSigner()` returns `null` and every claim path stays at
+`distribution-not-activated`. See [`privy-signer.md`](privy-signer.md) for the
+exact SDK APIs, policy design, the Privy-versus-DeBro enforcement boundary,
+unavoidable policy limitations and the Owner provisioning runbook. Mock tests in
+`tests/debro-direct-faucet-privy-signer.test.mts` verify offline adapter logic
+only; they are explicitly not proof of live provider-policy enforcement.

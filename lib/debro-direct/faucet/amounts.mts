@@ -9,7 +9,30 @@ import { DIRECT_DSTOCK_MINT, DIRECT_DUSDC_MINT, DIRECT_PROGRAM_ID } from "../con
 
 export const FAUCET_DECIMALS = 6;
 export const FAUCET_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+
+/**
+ * The currently funded Devnet distributor. It is intentionally left untouched by
+ * this milestone: no key is imported, no inventory is migrated and no policy is
+ * attached to it. It is exported separately so the Privy signer can prove that a
+ * replacement address is a genuinely new, Owner-approved wallet.
+ */
+export const LEGACY_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
+
+/**
+ * The single authoritative distributor identity used by every validation module,
+ * source-ATA derivation, configuration check and test.
+ */
 export const FAUCET_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
+
+/**
+ * Human-Owner-approved public address of the replacement Privy-managed server
+ * wallet. It is `null` until the Owner creates a new wallet and pins its address
+ * here in a separately reviewed code change. It is deliberately NOT an environment
+ * variable: an arbitrary configured public key can never silently become the
+ * distributor. While it is null (or differs from FAUCET_DISTRIBUTOR_ADDRESS) the
+ * Privy signer is unavailable and the faucet stays disabled.
+ */
+export const OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string | null = null;
 
 /**
  * Correctly decoded from the 82-byte SPL Mint accounts on Devnet (COption at
