@@ -15,6 +15,7 @@ import {
   createFaucetSql,
   type FaucetSql,
 } from "../lib/debro-direct/faucet/database-config.mts";
+import { checkFaucetStorage } from "../lib/debro-direct/faucet/database-health-core.mts";
 import {
   createPostgresClaimStore,
   type DurableClaimStore,
@@ -290,5 +291,39 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
       idempotencyKey: "retry-key-000000001", now: base + 1000,
     })), { kind: "denied", reason: "cooldown" });
     assert.equal((await store.list()).length, 1, "retry did not create a second payout reservation");
+  });
+
+  test("health check is ready with the migrated tables and singleton lock", async () => {
+    assert.equal(await checkFaucetStorage(() => sql), "ready");
+    const locks = await sql`SELECT id FROM debro_direct.faucet_claim_lock`;
+    assert.deepEqual(locks.map((row) => row.id), [1]);
+  });
+
+  test("health check ignores claim rows and never changes them", async () => {
+    const first = await store.reserve(req());
+    assert.equal(first.kind, "reserved");
+    assert.equal(await checkFaucetStorage(() => sql), "ready");
+    assert.deepEqual((await store.list()).map((row) => row.idempotencyKey), [req().idempotencyKey]);
+  });
+
+  test("health check is unavailable when a required table is missing", async () => {
+    for (const table of ["faucet_claims", "faucet_claim_lock"]) {
+      await sql.unsafe(`ALTER TABLE debro_direct.${table} RENAME TO ${table}_health_hidden`);
+      try {
+        assert.equal(await checkFaucetStorage(() => sql), "unavailable", `missing ${table}`);
+      } finally {
+        await sql.unsafe(`ALTER TABLE debro_direct.${table}_health_hidden RENAME TO ${table}`);
+      }
+    }
+  });
+
+  test("health check is unavailable when the singleton lock row is missing", async () => {
+    await sql.unsafe("DELETE FROM debro_direct.faucet_claim_lock WHERE id = 1");
+    try {
+      assert.equal(await checkFaucetStorage(() => sql), "unavailable");
+    } finally {
+      await sql.unsafe("INSERT INTO debro_direct.faucet_claim_lock (id) VALUES (1)");
+    }
+    assert.equal(await checkFaucetStorage(() => sql), "ready", "restored lock row");
   });
 });
