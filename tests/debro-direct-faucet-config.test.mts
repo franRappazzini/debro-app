@@ -55,6 +55,9 @@ test("activation additionally requires the exact distributor, dev3 Preview, and 
   assert.equal(FAUCET_ENV_NAMES.length, 3);
   const source = readFileSync(new URL("../lib/debro-direct/faucet/gates.mts", import.meta.url), "utf8");
   assert.doesNotMatch(source, /process\.env\.DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY/u);
+  const example = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+  assert.doesNotMatch(example, /DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY/u,
+    "the environment example must not provision an obsolete private-key variable");
 });
 
 test("public status never claims availability or exposes endpoints and secrets", () => {
