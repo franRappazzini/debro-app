@@ -11,9 +11,8 @@ export const FAUCET_DECIMALS = 6;
 export const FAUCET_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
 /**
- * The currently funded Devnet distributor. It is intentionally left untouched by
- * this milestone: no key is imported, no inventory is migrated and no policy is
- * attached to it. It is exported separately so the Privy signer can prove that a
+ * The legacy funded Devnet distributor. Its keys, token inventory and
+ * on-chain authority are not imported or migrated by this source-only change. It is exported separately so the Privy signer can prove that a
  * replacement address is a genuinely new, Owner-approved wallet.
  */
 export const LEGACY_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
@@ -22,17 +21,17 @@ export const LEGACY_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri2
  * The single authoritative distributor identity used by every validation module,
  * source-ATA derivation, configuration check and test.
  */
-export const FAUCET_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
+export const FAUCET_DISTRIBUTOR_ADDRESS = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";
 
 /**
  * Human-Owner-approved public address of the replacement Privy-managed server
- * wallet. It is `null` until the Owner creates a new wallet and pins its address
- * here in a separately reviewed code change. It is deliberately NOT an environment
- * variable: an arbitrary configured public key can never silently become the
- * distributor. While it is null (or differs from FAUCET_DISTRIBUTOR_ADDRESS) the
- * Privy signer is unavailable and the faucet stays disabled.
+ * wallet. The Owner has supplied the new address for this separately reviewed
+ * code change. This is deliberately NOT an environment variable: an arbitrary
+ * runtime public key cannot silently become the distributor. Address approval
+ * does not authorize signing, fund transfers or faucet activation. The signer
+ * still requires all independent server-only credentials and explicit gates.
  */
-export const OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string | null = null;
+export const OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string | null = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";
 
 /**
  * Correctly decoded from the 82-byte SPL Mint accounts on Devnet (COption at
