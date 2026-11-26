@@ -9,7 +9,7 @@ import { DEFAULT_CLAIM_POLICY, type ClaimRecord } from "../lib/debro-direct/fauc
 import { handleFaucetClaim, type ClaimInput } from "../lib/debro-direct/faucet/service.mts";
 
 const wallet = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
-const distributor = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
+const distributor = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";
 const userId = "did:privy:offline-user";
 const key = "claim-key-abcdef123456";
 const now = 1_800_000_000_000;

@@ -34,7 +34,7 @@ registerHooks({
     if (url !== amountsModule) return loaded;
     let source = String(loaded.source);
     const pin = /export const FAUCET_DISTRIBUTOR_ADDRESS = "[1-9A-HJ-NP-Za-km-z]+";/u;
-    const approval = /OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string \| null = null;/u;
+    const approval = /OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string \| null = "[1-9A-HJ-NP-Za-km-z]+";/u;
     assert.match(source, pin);
     assert.match(source, approval);
     source = source.replace(pin, `export const FAUCET_DISTRIBUTOR_ADDRESS = "${distributor}";`)
@@ -487,7 +487,7 @@ test("configuration is minimal, server-only and never trusts a wallet id alone",
   assert.deepEqual(readPrivySignerConfig({ ...full, DEBRO_DIRECT_FAUCET_PRIVY_OWNER_KEY_QUORUM_ID: config.signerKeyQuorumId }),
     { ok: false, reason: "identifier-invalid" });
   const amounts = readFileSync(new URL("../lib/debro-direct/faucet/amounts.mts", import.meta.url), "utf8");
-  assert.match(amounts, /OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string \| null = null;/u);
+  assert.match(amounts, /OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string \| null = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";/u);
   assert.equal(verifyExpectedPrivyPolicy({ ...expectedPolicy, rules: [] }, config.ownerKeyQuorumId, expectedPolicy), false);
 });
 

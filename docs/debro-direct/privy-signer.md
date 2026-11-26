@@ -1,7 +1,6 @@
 # DeBro Direct — Privy server-wallet faucet signer (H3D-3F)
 
-Status: **implemented, disabled, offline-verified only.** No Privy wallet, key,
-policy, signature, transfer or deployment was created or activated by this work.
+Status: **signer implemented; replacement distributor address Owner-approved and source-pinned; faucet disabled.** The Human Owner created the Privy wallet and authorization quorums independently. This code-only PR does not create or attach any Privy policy, install secrets, fund wallets, sign, transfer, or activate distribution.
 
 ## 1. What changed
 
@@ -175,37 +174,88 @@ a bounded canary.
 
 ## 5. Distributor address migration
 
-The funded distributor `fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN` is
-unchanged, untouched and not imported. The replacement address must be pinned in
-`OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS` (currently `null`) **and** must equal
-the single authoritative `FAUCET_DISTRIBUTOR_ADDRESS` constant used by every
-validator, ATA derivation and test. Until the Owner approves and pins a new
-address in reviewed code, `readPrivySignerConfig()` returns
-`distributor-not-approved` and `getFaucetPayoutSigner()` returns `null`.
+The existing funded distributor `fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN`
+is preserved as `LEGACY_DISTRIBUTOR_ADDRESS`; its balances and keys are untouched.
+The Human Owner approved the new Privy Server Wallet
+`Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv` (Privy wallet ID
+`q4sityjyz8hke0qixgxl82ph`). Its address is now pinned in **both**
+`OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS` and the single authoritative
+`FAUCET_DISTRIBUTOR_ADDRESS` constant. This is a source-level identity change,
+**not** permission to sign or distribute: absent valid runtime credentials, an
+installed exact policy, the sole wallet policy attachment, and the explicit
+`DEBRO_DIRECT_FAUCET_ENABLED` + Owner-approval gates, the faucet remains disabled.
+The environment `DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS` also needs to match
+the new pinned address before any later, separately authorized activation.
 
-## 6. Operator provisioning (Owner only — none of this was done here)
+## 6. Offline policy export (safe; no external actions)
 
-1. In the isolated `dev3` Privy app, create a **new** Solana Devnet server
-   wallet. Record its public address; do not import any existing key.
-2. Create an Owner-controlled P-256 authorization key and key quorum; register
-   it as the owner of both the wallet and the policy. Create a separate runtime
-   authorization key and signer key quorum for the application. Never give the
-   runtime key owner privileges.
-3. Create the restrictive policy with the exact rules from
-   `buildExpectedPrivyFaucetPolicy()` and assign the Owner quorum as its owner.
-   Attach it to the wallet as its sole `policy_ids` entry and to the runtime
-   signer quorum as its override policy.
-4. Have the Human Owner approve the new public address and pin it in reviewed
-   source (`OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS` and
-   `FAUCET_DISTRIBUTOR_ADDRESS`).
-5. Provision the eight server-only environment variables in `.env.example` in
-   the isolated `dev3` Vercel Preview only. Never use user tokens or Mainnet.
-6. Independently transfer existing dSTOCK/dUSDC to the new wallet's ATAs and
-   fund it with Devnet SOL out of band. Verify balances and genesis hash.
-7. Re-run this repository's full CI, then authorize a bounded Devnet canary;
-   keep `DEBRO_DIRECT_FAUCET_ENABLED` off until then.
+From the repository root using the project’s Node 26 toolchain and installed
+dependencies:
 
-Stopping distribution remains the documented runbook in the main
-`docs/debro-direct/README.md`: disable the flag on **all** enabled deployments
-and revoke the runtime signing permission, while preserving the journal for
-reconciliation.
+```sh
+node scripts/export-dev3-faucet-privy-policy.mjs > /tmp/debro-dev3-faucet-privy-policy.json
+```
+
+The script calls the existing `buildExpectedPrivyFaucetPolicy()` and emits one
+JSON **provisioning specification**, not an installed Privy resource or a
+credential. Its `owner_id` is pinned to the Human Owner's key quorum; its SPL
+source ATAs are derived from the approved distributor and the fixed demo-token
+mints. It refuses to run if the source-pinned distributor no longer matches the
+Owner-approved address. No network calls, Privy SDK clients or private keys are
+used. The policy name is `debro-direct-faucet-devnet-sign-only`.
+
+The provisioning specification must be checked against the **current exact
+Privy policy creation schema** before any Owner-authorized creation. It includes
+no server-assigned policy ID, no rule IDs and no assertion that a live policy
+has been installed. Privy's stored canonical policy must match the
+`verifyExpectedPrivyPolicy()` comparison, including rule order.
+
+## 7. Owner-only provisioning sequence (not performed by this PR)
+
+Identities the Human Owner supplied:
+
+| Item | Identifier |
+| --- | --- |
+| New Solana Devnet wallet | `Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv` |
+| Privy wallet ID | `q4sityjyz8hke0qixgxl82ph` |
+| Owner quorum ID (1-of-1) | `n606kib2fyf8wjjk17zkfq0s` |
+| Runtime signer quorum ID (1-of-1) | `mqajyikzdw7cv79udmsn2a0k` |
+
+1. **Inspect the policy export** and independently verify the on-chain
+   network/mints and new distributor source ATAs. Use the isolated Dev3 Privy
+   application; do not import the legacy distributor private key.
+2. **Create the restrictive Solana policy** only after the Owner verifies its
+   API schema and exact rules. Set its owner to the existing Owner quorum
+   `n606kib2fyf8wjjk17zkfq0s`. Record its new policy ID out of band; never
+   invent a policy ID or substitute another policy.
+3. **Attach the policy as the wallet's sole policy ID**, and attach the
+   existing runtime quorum `mqajyikzdw7cv79udmsn2a0k` as an additional
+   signer **with that policy as its override policy**, never as the Owner and
+   never without the restriction. Check the live wallet/policy snapshots
+   against `verifySigningSetup()` before attempting signatures.
+4. **Provision only server-side secrets** in Vercel Preview for Git branch
+   `dev3`: use the exact eight `DEBRO_DIRECT_FAUCET_PRIVY_*` fields in
+   `.env.example`. Supply the runtime P-256 private key as base64 PKCS#8,
+   never the Owner key, user JWT, Solana key, or a public key.
+   Update the existing Dev3-scoped
+   `DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS` to the newly pinned address.
+   Neither this documentation nor this PR changes Vercel configuration.
+5. **Before funding**, verify the actual provider-policy behavior with
+   approved sign-only requests: one valid payout transaction that Privy signs
+   but does not broadcast; denied attempts for invalid mints, amounts,
+   sources, unsupported methods, and unwanted programs. Do not infer provider
+   enforcement from mocks. The Dev3 faucet activation flags must stay off.
+6. **After an additional explicit Owner funding authorization**, transfer
+   only a small bounded quantity of fictional Devnet dSTOCK/dUSDC plus the
+   minimum required Devnet SOL to the new wallet's associated token accounts.
+   The previously funded wallet and mint authority are not signing providers.
+   Validate Devnet genesis, balances and ATAs on chain.
+7. **Canary requires separate Owner approval**. Re-run CI and deployment checks,
+   activate only isolated Dev3, test one real bounded claim, and reconcile its
+   finalized on-chain signature and Neon journal before public access.
+   Existing 24h per-wallet cooldown and global 1,000-claim cap remain intact.
+
+The faucet must remain OFF through steps 1–6. An address pin is not an
+activation decision. Disable every enabled deployment and revoke runtime
+signing authorization to stop distribution while preserving journal state.
+

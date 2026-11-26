@@ -88,7 +88,7 @@ test("the public faucet stays disabled and no claim can be reserved", () => {
   assert.deepEqual(evaluateFaucetEnv({
     DEBRO_DIRECT_FAUCET_ENABLED: "1",
     DEBRO_DIRECT_FAUCET_OWNER_APPROVED: "owner-approved-h3d-devnet",
-    DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN",
+    DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS: "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv",
     VERCEL_ENV: "preview",
     VERCEL_GIT_COMMIT_REF: "dev3",
   }), { ok: false, reason: "distribution-not-activated" });
