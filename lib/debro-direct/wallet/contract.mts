@@ -72,6 +72,7 @@ export interface SignOutcome {
   readonly status: "structurally-valid-unverified" | "unsupported-wallet" | "rejected" | "error";
   readonly inspection: WireInspection | null;
   readonly message: string;
+  readonly signed?: Uint8Array;
 }
 
 /**
@@ -99,5 +100,6 @@ export function classifySignResult(signed: Uint8Array, unsigned: Uint8Array): Si
     status: "structurally-valid-unverified",
     inspection,
     message: "Structurally valid signed v0 response. Ed25519 signature NOT cryptographically verified. Nothing was broadcast.",
+    signed,
   };
 }

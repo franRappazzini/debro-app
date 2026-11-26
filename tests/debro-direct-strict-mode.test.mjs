@@ -1,230 +1,150 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import vm from "node:vm";
 import ts from "typescript";
-import { jsx as realJsx, jsxs as realJsxs, Fragment } from "react/jsx-runtime";
+import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
+import * as config from "../lib/debro-direct/config.mts";
 import { getI18n } from "../lib/i18n/index.mts";
-import { shortenAddress, walletSetupState } from "../lib/debro-direct/view.mts";
-import { visibleValue } from "../lib/debro-direct/wallet/state.mts";
+import * as intent from "../lib/debro-direct/trading-intent.mts";
+import * as view from "../lib/debro-direct/view.mts";
+import { base64ToBytes } from "../lib/debro-direct/wire.mts";
+import { fixtureMaker as address } from "./fixtures/debro-direct.mts";
 
-const walletA = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
-const walletB = "976z3xF7CaYHm5ayY1sPSVDKH8RS48jAji12sGdeq3e8";
-
-const prepared = {
-  operation: "demo-bid",
-  feePayer: walletA,
-  recentBlockhash: "11111111111111111111111111111111",
-  lastValidBlockHeight: "100",
-  byteLength: 279,
-  unsignedBase64: "AQ==",
-  requiredSigners: [walletA],
-  details: { makerStateAddress: "3WJdbWqh4itXsX4BF6yKDLmUD9GPXP2fnhcDsLshitPG" },
-  warnings: [],
+const wallet = { address, source: "Fixture", chains: ["solana:devnet"] };
+const trade = {
+  id: "fixture", status: "prepared", signature: null,
+  review: { wallet: address, maker: address, intent: { operation: "setup" }, setupAccounts: 2, fee: "5000", rent: "20", sol: "100000" },
 };
+const signed = { status: "structurally-valid-unverified", signed: Uint8Array.of(1) };
+const grant = { active: true, unsigned: "AQ==", result: { ...trade, status: "signing" } };
+const pending = { active: true, result: { ...trade, status: "pending", signature: "fixtureTx" } };
+const responds = data => ({ ok: true, json: async () => data });
 
-/** Minimal hook runtime: real component code, controlled effect lifecycle. */
-function loadPanel({ sign, fetchImpl, rpcConfigured = true }) {
-  const slots = [];
+const compiledCode = ts.transpileModule(
+  readFileSync(new URL("../app/debro-direct/direct-trading-panel.tsx", import.meta.url), "utf8"),
+  { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText;
+
+/** Render the real component with controlled hooks and a scripted HTTP boundary. */
+async function loadPanel({ sign, active = true, authorize = async () => grant }) {
+  let index = 0;
+  const state = [];
   const effects = [];
-  const captured = [];
-  let hookIndex = 0;
-  let lastCallback = null;
-
+  const controls = [];
+  const calls = [];
   const react = {
     useState(initial) {
-      const index = hookIndex++;
-      if (slots[index] === undefined) slots[index] = { value: initial };
-      const slot = slots[index];
-      return [slot.value, (next) => {
-        slot.value = typeof next === "function" ? next(slot.value) : next;
-      }];
+      const i = index++;
+      if (!(i in state)) state[i] = initial;
+      return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }];
     },
     useRef(initial) {
-      const index = hookIndex++;
-      if (slots[index] === undefined) slots[index] = { current: initial };
-      return slots[index];
+      const i = index++;
+      state[i] ??= { current: initial };
+      return state[i];
     },
-    useCallback(fn) {
-      hookIndex++;
-      lastCallback = fn;
-      return fn;
-    },
-    useEffect(fn) {
-      hookIndex++;
-      effects.push({ fn, cleanup: undefined });
-      return undefined;
-    },
+    useCallback(fn) { return fn; },
+    useEffect(fn) { effects.push({ fn }); },
+    useLayoutEffect(fn) { effects.push({ fn }); },
   };
-  const record = (jsx, tag, props, key) => {
-    captured.push({ type: tag, props });
-    return jsx(tag, props, key);
+  const record = inner => (tag, props, key) => {
+    if (tag === "button") controls.push(props);
+    return inner(tag, props, key);
   };
-  const jsxRuntime = {
-    jsx: (type, props, key) => record(realJsx, type, props, key),
-    jsxs: (type, props, key) => record(realJsxs, type, props, key),
-    Fragment,
-  };
-
-  const source = ts.transpileModule(
-    readFileSync(new URL("../app/debro-direct/direct-wallet-panel.tsx", import.meta.url), "utf8"),
-    {
-      compilerOptions: {
-        jsx: ts.JsxEmit.ReactJSX,
-        module: ts.ModuleKind.CommonJS,
-        target: ts.ScriptTarget.ES2022,
-      },
-    },
-  ).outputText;
   const compiled = { exports: {} };
-  vm.runInNewContext(source, {
-    exports: compiled.exports,
-    module: compiled,
-    Error,
-    fetch: fetchImpl,
+  vm.runInNewContext(compiledCode, {
+    exports: compiled.exports, module: compiled, Error, AbortController, btoa, setTimeout, clearTimeout,
+    fetch: async (url, options) => {
+      if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders: [] });
+      const { action, wallet } = JSON.parse(options.body);
+      assert.equal(wallet, address);
+      assert.equal(options.headers.Authorization, "Bearer fixture-token");
+      calls.push(action);
+      if (action === "status") return responds({ active, result: trade });
+      if (action === "authorize") return responds(await authorize());
+      if (action === "submit") return responds(pending);
+      throw new Error("Unexpected request");
+    },
     require(name) {
       if (name === "react") return react;
-      if (name === "react/jsx-runtime") return jsxRuntime;
+      if (name === "react/jsx-runtime") return { jsx: record(jsx), jsxs: record(jsxs), Fragment };
+      if (name === "next/link") return { default: ({ children, ...props }) => jsx("a", { ...props, children }) };
+      if (name === "@privy-io/react-auth") return { usePrivy: () => ({ getAccessToken: async () => "fixture-token" }) };
       if (name.includes("i18n")) return { getI18n };
-      if (name.includes("debro-direct/wire")) {
-        return { base64ToBytes: (value) => Uint8Array.from(Buffer.from(value, "base64")) };
-      }
-      if (name.includes("debro-direct/view")) return { shortenAddress, walletSetupState };
-      if (name.includes("debro-direct/rpc-config")) {
-        return {
-          readDevnetRpcConfig: () => rpcConfigured
-            ? { ok: true, endpoints: { httpUrl: "https://rpc.example", websocketUrl: "wss://rpc.example" } }
-            : { ok: false, reason: "missing-http-url" },
-        };
-      }
-      if (name.includes("privy-adapter")) {
-        return { useDirectSolanaWallet: () => ({
-          ready: true, authenticated: true, wallets: [], selected: null,
-          connect: () => {}, select: () => {}, sign,
-        }) };
-      }
-      if (name.includes("wallet/state")) {
-        return { isStaleRequest: (a, b) => a !== b, visibleValue };
-      }
-      throw new Error(`Unexpected import: ${name}`);
+      if (name.includes("trading-intent")) return intent;
+      if (name.includes("/config")) return config;
+      if (name.includes("/view")) return view;
+      if (name.includes("/wire")) return { base64ToBytes };
+      throw new Error("Unexpected import " + name);
     },
   });
-
-  const render = (address) => {
-    hookIndex = 0;
-    effects.length = 0;
-    captured.length = 0;
-    lastCallback = null;
-    const html = renderToStaticMarkup(realJsx(compiled.exports.PreparePanel, { address, sign }));
-    return html;
-  };
-  const setupAll = () => { for (const effect of effects) effect.cleanup = effect.fn(); };
-  const cleanupAll = () => { for (const effect of effects) effect.cleanup?.(); };
-  const strictModeCycle = () => { setupAll(); cleanupAll(); setupAll(); };
-  const click = async () => {
-    const button = captured.find((entry) => entry.type === "button" && entry.props.onClick);
-    assert.ok(button, "prepare button was rendered");
-    assert.ok(lastCallback, "useCallback captured the prepare handler");
-    await lastCallback();
-  };
-  const snapshot = () => structuredClone(slots.map((slot) => slot.value ?? null));
-
-  return { render, setupAll, cleanupAll, strictModeCycle, click, snapshot, slots, effects, captured, fetchImpl };
+  function render() {
+    index = 0;
+    controls.length = 0;
+    return renderToStaticMarkup(jsx(compiled.exports.DirectTradingPanel, { wallet, sign, initial: null }));
+  }
+  const setup = () => effects.forEach(effect => { effect.cleanup = effect.fn(); });
+  const cleanup = () => effects.forEach(effect => effect.cleanup?.());
+  render();
+  // Strict Mode replays effects once. State must remain live for the second setup.
+  setup();
+  cleanup();
+  setup();
+  await setImmediate();
+  render();
+  const authorizeButton = controls.find(button => button.children === getI18n().t("direct.trade.authorize"));
+  return { authorizeButton, cleanup, render, calls };
 }
 
-test("PreparePanel updates its result after a Strict Mode setup/cleanup/setup cycle", async () => {
+test("Strict Mode preserves the explicit authorization step and blocks a double click", async () => {
   let signCalls = 0;
-  const sign = async (_bytes, signer) => {
-    signCalls += 1;
-    assert.equal(signer, walletA);
-    return {
-      status: "structurally-valid-unverified",
-      inspection: { signature: "abc", cryptographicallyVerified: false },
-      message: "structurally valid",
-    };
-  };
-  const fetchImpl = async () => ({ ok: true, json: async () => prepared });
-  const panel = loadPanel({ sign, fetchImpl });
-  panel.render(walletA);
-  panel.strictModeCycle();
-  await panel.click();
-  assert.equal(signCalls, 1);
-  assert.equal(panel.slots[4].current, true, "ref is true while mounted after Strict Mode cycle");
-
-  const html = panel.render(walletA);
-  assert.match(html, /Structurally valid signed v0 response/u);
-  assert.match(html, /NOT cryptographically verified/u);
-  assert.doesNotMatch(html, /verified signature/u);
-
-  // Prepared state is bound to wallet A and hidden for wallet B.
-  assert.ok(visibleValue(panel.slots[0].value, walletA));
-  assert.equal(visibleValue(panel.slots[0].value, walletB), null);
-});
-
-test("PreparePanel discards async results that resolve after unmount", async () => {
-  let signCalls = 0;
-  const sign = async () => { signCalls += 1; return { status: "error", inspection: null, message: "late" }; };
-  let resolveFetch;
-  const fetchImpl = () => new Promise((resolve) => { resolveFetch = resolve; });
-  const panel = loadPanel({ sign, fetchImpl });
-  panel.render(walletA);
-  panel.strictModeCycle();
-  const pending = panel.click();
-  const afterStart = panel.snapshot();
-  panel.cleanupAll();
-  assert.equal(panel.slots[4].current, false, "ref is false after cleanup");
-  resolveFetch({ ok: true, json: async () => prepared });
-  await pending;
-  assert.deepEqual(panel.snapshot(), afterStart, "late response did not change mounted state");
-  assert.equal(signCalls, 0, "unmounted panel never requested a signature");
-});
-
-test("the panel has no automatic signing or broadcast path", () => {
-  const source = readFileSync(
-    new URL("../app/debro-direct/direct-wallet-panel.tsx", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(source, /signAndSendTransaction|sendTransaction|broadcast\(/u);
-});
-
-test("missing RPC configuration disables signing and never fetches or signs", async () => {
-  let signCalls = 0;
-  let fetchCalls = 0;
-  const panel = loadPanel({
-    rpcConfigured: false,
-    sign: async () => { signCalls += 1; return { status: "error", inspection: null, message: "unexpected" }; },
-    fetchImpl: async () => { fetchCalls += 1; return { ok: true, json: async () => prepared }; },
-  });
-  const html = panel.render(walletA);
-  assert.match(html, /Devnet signing is unavailable/u);
-  const button = panel.captured.find((entry) => entry.type === "button" && entry.props.onClick);
-  assert.ok(button?.props.disabled, "the prepare button is disabled");
-  panel.strictModeCycle();
-  await panel.click();
+  const panel = await loadPanel({ sign: async (_bytes, payer) => {
+    assert.equal(payer, address);
+    signCalls++;
+    return signed;
+  } });
+  assert.ok(panel.authorizeButton);
   assert.equal(signCalls, 0);
-  assert.equal(fetchCalls, 0);
-  assert.equal(panel.slots[0].value, null, "no prepared bytes were stored");
+  await Promise.all([panel.authorizeButton.onClick(), panel.authorizeButton.onClick()]);
+  assert.equal(signCalls, 1);
+  assert.deepEqual(panel.calls, ["status", "authorize", "submit"]);
+  const html = panel.render();
+  assert.match(html, /Finalized effects are still unverified/u);
+  assert.doesNotMatch(html, /Transaction finalized and its Devnet effects verified/u);
+  panel.cleanup();
 });
 
-test("a signing failure is shown inline without a full-page crash", async () => {
-  const panel = loadPanel({
-    sign: async () => { throw new Error("rpc request failed"); },
-    fetchImpl: async () => ({ ok: true, json: async () => prepared }),
+test("a disabled server gate exposes no authorization control", async () => {
+  const panel = await loadPanel({ active: false, sign: async () => assert.fail("No wallet prompt") });
+  assert.equal(panel.authorizeButton, undefined);
+  assert.match(panel.render(), /signing and submission are disabled/u);
+  panel.cleanup();
+});
+
+test("switching wallets while authorization is pending discards the response", async () => {
+  let release;
+  const panel = await loadPanel({
+    authorize: () => new Promise(resolve => { release = resolve; }),
+    sign: async () => assert.fail("Stale wallet was prompted"),
   });
-  panel.render(walletA);
-  panel.strictModeCycle();
-  await panel.click();
-  const html = panel.render(walletA);
-  assert.match(html, /rpc request failed/u);
-  assert.doesNotMatch(html, /No operation prepared yet/u);
-  assert.equal(visibleValue(panel.slots[0].value, walletA)?.operation, "demo-bid");
+  const authorizing = panel.authorizeButton.onClick();
+  await setImmediate();
+  panel.cleanup();
+  release(grant);
+  await authorizing;
+  assert.deepEqual(panel.calls, ["status", "authorize"]);
 });
 
-test("no developer-only signing claim or raw onboarding JSON is rendered", () => {
-  const source = readFileSync(
-    new URL("../app/debro-direct/direct-wallet-panel.tsx", import.meta.url),
-    "utf8",
-  );
-  assert.doesNotMatch(source, /direct\.signing\.finding|JSON\.stringify\(state\.data\.onboarding\)/u);
+test("switching wallets while the old prompt is open suppresses submission", async () => {
+  let release;
+  const panel = await loadPanel({ sign: () => new Promise(resolve => { release = resolve; }) });
+  const authorizing = panel.authorizeButton.onClick();
+  await setImmediate();
+  panel.cleanup();
+  release(signed);
+  await authorizing;
+  assert.deepEqual(panel.calls, ["status", "authorize"]);
 });

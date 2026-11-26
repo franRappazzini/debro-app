@@ -149,6 +149,32 @@ jobs:
         run: npm ci
       - name: Migration and concurrency checks (disposable local database)
         run: node --test tests/debro-direct-faucet-postgres.test.mts
+      - name: Create disposable trading journal database
+        env:
+          DEBRO_DIRECT_TRADING_TEST_DB_USER: faucet_test
+          DEBRO_DIRECT_TRADING_TEST_DB_PASSWORD: local-test-only
+          DEBRO_DIRECT_TRADING_TEST_DB_HOST: 127.0.0.1
+          DEBRO_DIRECT_TRADING_TEST_DB_PORT: "5432"
+          DEBRO_DIRECT_TRADING_TEST_DB_NAME: debro_trade_test
+        run: |
+          node --input-type=module -e '
+          import postgres from "postgres";
+          const env = process.env;
+          const scheme = ["postgres", ":"].join("") + "//";
+          const admin = `${scheme}${env.DEBRO_DIRECT_FAUCET_TEST_DB_USER}:${env.DEBRO_DIRECT_FAUCET_TEST_DB_PASSWORD}@${env.DEBRO_DIRECT_FAUCET_TEST_DB_HOST}:${env.DEBRO_DIRECT_FAUCET_TEST_DB_PORT}/${env.DEBRO_DIRECT_FAUCET_TEST_DB_NAME}`;
+          const sql = postgres(admin, { max: 1 });
+          try { await sql.unsafe(`CREATE DATABASE ${env.DEBRO_DIRECT_TRADING_TEST_DB_NAME}`); }
+          catch (error) { if (!/already exists/u.test(String(error))) throw error; }
+          await sql.end();
+          '
+      - name: Trading journal checks (disposable local database)
+        env:
+          DEBRO_DIRECT_TRADING_TEST_DB_USER: faucet_test
+          DEBRO_DIRECT_TRADING_TEST_DB_PASSWORD: local-test-only
+          DEBRO_DIRECT_TRADING_TEST_DB_HOST: 127.0.0.1
+          DEBRO_DIRECT_TRADING_TEST_DB_PORT: "5432"
+          DEBRO_DIRECT_TRADING_TEST_DB_NAME: debro_trade_test
+        run: node --test tests/debro-direct-trading-postgres.test.mts
 
   merge-development:
     name: Auto-merge safe internal PRs to development
