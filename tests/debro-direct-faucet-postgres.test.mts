@@ -820,6 +820,36 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
     }
   });
 
+  test("activation readiness requires journal privileges, not just table existence", async () => {
+    const role = "faucet_restricted_probe";
+    await sql.unsafe(`DO $$ BEGIN
+      IF NOT EXISTS (SELECT FROM pg_roles WHERE rolname = '${role}') THEN
+        CREATE ROLE ${role} LOGIN;
+      END IF;
+    END $$`);
+    await sql.unsafe(`GRANT USAGE ON SCHEMA debro_direct TO ${role}`);
+    await sql.unsafe(`GRANT SELECT, INSERT, UPDATE ON debro_direct.faucet_claims TO ${role}`);
+    await sql.unsafe(`GRANT SELECT, UPDATE ON debro_direct.faucet_claim_lock TO ${role}`);
+    await sql.unsafe(`REVOKE ALL ON debro_direct.faucet_payout_attempts FROM ${role}`);
+
+    const restrictedUrl = new URL(url!);
+    restrictedUrl.username = role;
+    // A password is required by the URL parser; the disposable DB uses trust auth.
+    restrictedUrl.password = "local-test-only";
+    const restricted = createFaucetSql(restrictedUrl.toString(), { max: 1, connectTimeout: 1 });
+    try {
+      assert.equal(await checkFaucetStorage(() => restricted), "ready", "baseline schema is visible");
+      assert.equal(await checkFaucetStorage(() => restricted, true), "unavailable", "journal privileges are required");
+    } finally {
+      await restricted.end({ timeout: 1 }).catch(() => {});
+      await sql.unsafe(`REVOKE ALL ON debro_direct.faucet_claims FROM ${role}`);
+      await sql.unsafe(`REVOKE ALL ON debro_direct.faucet_claim_lock FROM ${role}`);
+      await sql.unsafe(`REVOKE ALL ON debro_direct.faucet_payout_attempts FROM ${role}`);
+      await sql.unsafe(`REVOKE ALL ON SCHEMA debro_direct FROM ${role}`);
+      await sql.unsafe(`DROP ROLE ${role}`);
+    }
+  });
+
   test("health check ignores claim rows and never changes them", async () => {
     const first = await store.reserve(req());
     assert.equal(first.kind, "reserved");

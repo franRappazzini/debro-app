@@ -36,9 +36,12 @@ function fixture() {
     async insertIfAbsent() { throw new Error("Unexpected bypass of reservation"); },
     async update() { throw new Error("Unexpected unguarded update"); },
     async close() {},
-    async findPendingPayoutClaim(recipient, user) {
-      return attempt && [...claims.values()].find((claim) =>
-        claim.wallet === recipient && claim.userId === user && claim.status === "pending") || null;
+    async findRecoverableClaim(recipient, user) {
+      // Mirrors the durable store: the latest pending claim for the verified
+      // wallet and user, including an unprepared reservation that can be resumed.
+      return [...claims.values()]
+        .filter((claim) => claim.wallet === recipient && claim.userId === user && claim.status === "pending")
+        .sort((a, b) => b.createdAt - a.createdAt)[0] ?? null;
     },
     async findPayout() { return attempt; },
     async expireUnpreparedPayout() { return false; },

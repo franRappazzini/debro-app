@@ -53,7 +53,11 @@ test("the probe is read-only, never selects claim records and never reads the en
   assert.match(core, /to_regclass\('debro_direct\.faucet_claims'\)/u);
   assert.match(core, /to_regclass\('debro_direct\.faucet_claim_lock'\)/u);
   assert.match(core, /bool_and\(id = 1\)/u);
-  assert.doesNotMatch(core, /\b(INSERT|UPDATE|DELETE|TRUNCATE|CREATE|ALTER|DROP|GRANT|REVOKE)\b/iu);
+  // Privilege names appear only as has_table_privilege arguments; no DML/DDL
+  // statement may be issued by the probe.
+  assert.doesNotMatch(core, /\b(INSERT\s+INTO|UPDATE\s+\S+\s+SET|DELETE\s+FROM|TRUNCATE\s+TABLE|CREATE\s+(TABLE|SCHEMA|INDEX)|ALTER\s+TABLE|DROP\s+(TABLE|SCHEMA)|GRANT\s+\w|REVOKE\s+\w)\b/iu);
+  assert.match(core, /has_table_privilege\(/u, "activation checks runtime table privileges");
+  assert.match(core, /has_schema_privilege\(/u, "activation checks schema usage");
   assert.doesNotMatch(core, /FROM debro_direct\.faucet_claims/u, "claim rows are never read");
   assert.doesNotMatch(core, /process\.env|postgres\(/u);
 
