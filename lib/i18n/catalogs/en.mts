@@ -385,7 +385,7 @@ export const en = {
   "direct.faucet.state.eligible": "You may request the fixed demo-token amounts below.",
   "direct.faucet.state.processing": "Processing your demo token claim…",
   "direct.faucet.state.reserved": "Your claim is reserved. Resume it to try preparing the payout again.",
-  "direct.faucet.state.pending": "Your claim is awaiting a verified Devnet outcome. Check its status here.",
+  "direct.faucet.state.pending": "Your claim is awaiting a verified Devnet outcome. We check its status automatically; you can also check here.",
   "direct.faucet.state.success": "Your demo token payout finalized on Devnet.",
   "direct.faucet.state.failed": "This claim ended without a payout. You can request a new claim.",
   "direct.faucet.state.cooldown": "A recent claim is still within this wallet’s 24-hour limit.",

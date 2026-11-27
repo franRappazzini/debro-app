@@ -58,6 +58,23 @@ export interface TokenStatusLike {
   readonly balance: bigint | null;
 }
 
+/** Public, already-validated observations reused by the payout preflight. */
+export interface FaucetObservedSourceAccount {
+  readonly mint: string;
+  readonly address: string;
+  readonly owner: string;
+  readonly balance: bigint | null;
+  readonly exists: boolean;
+}
+
+export interface FaucetObservedRecipientAccount {
+  readonly mint: string;
+  readonly derivedAddress: string;
+  readonly address: string | null;
+  readonly exists: boolean;
+  readonly programAddress: string | null;
+}
+
 export interface FaucetInventoryDTO {
   readonly genesisHash: string;
   readonly mintsVerified: boolean;
@@ -65,6 +82,9 @@ export interface FaucetInventoryDTO {
   readonly solSufficient: boolean;
   readonly missingRecipientAccounts: boolean;
   readonly distributorBalanceLamports: string;
+  /** Optional observation payload; callers may supply an equivalent snapshot in tests. */
+  readonly observedSourceAccounts?: readonly FaucetObservedSourceAccount[];
+  readonly observedRecipientAccounts?: readonly FaucetObservedRecipientAccount[];
 }
 
 /** The deployed mints must keep the exact program, precision and authority. */

@@ -105,5 +105,15 @@ export async function readFaucetInventory(
     solSufficient: hasEnoughSol(lamports),
     missingRecipientAccounts: recipientNeedsAccounts(recipientAccounts),
     distributorBalanceLamports: String(lamports),
+    // Carry the already-read public account state into payout preflight so the
+    // same accounts are not fetched twice in one claim.
+    observedSourceAccounts: distributorStatuses.map((status) => ({
+      mint: String(status.mint), address: String(status.address), owner: String(status.owner),
+      balance: status.balance, exists: status.exists,
+    })),
+    observedRecipientAccounts: recipientAccounts.map((account) => ({
+      mint: String(account.mint), derivedAddress: account.derivedAddress, address: account.address,
+      exists: account.exists, programAddress: account.programAddress,
+    })),
   };
 }

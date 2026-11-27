@@ -58,6 +58,18 @@ function loadRead({ httpUrl = HTTP, genesisHash = GENESIS } = {}) {
         };
       }
       if (name === "./view.mts") return { formatAtomsDisplay };
+      if (name === "./faucet/rpc-transport.mts") {
+        return {
+          createFaucetRpc: (url) => {
+            calls.rpcUrls.push(url);
+            return {
+              getGenesisHash: () => ({
+                send: async () => { calls.genesisRequests += 1; return genesisHash; },
+              }),
+            };
+          },
+        };
+      }
       throw new Error(`Unexpected import: ${name}`);
     },
   });

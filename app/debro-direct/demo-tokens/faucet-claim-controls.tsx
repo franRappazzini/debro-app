@@ -67,6 +67,7 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
   const [busy, setBusy] = useState(false);
   const request = useRef<AbortController | null>(null);
   const currentKey = useRef<string | null>(null);
+  const autoChecks = useRef(0);
   const refreshRef = useRef(refreshBalances);
   useEffect(() => { refreshRef.current = refreshBalances; }, [refreshBalances]);
 
@@ -124,8 +125,21 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
     };
   }, [check, storageKey]);
 
-  // Pending is deliberately a read/reconciliation action. Never initiate a
-  // new claim from a timer, a reload, or a transport retry.
+  // A pending payout is reconciled with read-only status requests. Bound the
+  // automatic checks so an unresolved claim never polls forever, and never
+  // initiate a new claim from a timer, a reload or a transport retry.
+  useEffect(() => {
+    if (state !== "pending") autoChecks.current = 0;
+  }, [state]);
+  useEffect(() => {
+    if (state !== "pending" || busy || autoChecks.current >= 8) return;
+    const timer = window.setTimeout(() => {
+      autoChecks.current += 1;
+      void check("status", currentKey.current);
+    }, 15_000);
+    return () => window.clearTimeout(timer);
+  }, [state, busy, check]);
+
   const claim = () => {
     if (request.current) return;
     if (state === "reserved") {

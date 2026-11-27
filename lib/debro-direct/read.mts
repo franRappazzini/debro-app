@@ -1,6 +1,6 @@
 import "server-only";
 
-import { address, createSolanaRpc } from "@debro-direct/solana-kit";
+import { address } from "@debro-direct/solana-kit";
 import {
   DEVNET_PROGRAM_ID,
   DeBroError,
@@ -10,6 +10,7 @@ import {
   prepareMakerOnboarding,
 } from "@debro-direct/sdk";
 import { isDevnetGenesisHash } from "./config.mts";
+import { createFaucetRpc } from "./faucet/rpc-transport.mts";
 import { readDevnetRpcConfig } from "./rpc-config.mts";
 import { formatAtomsDisplay } from "./view.mts";
 import type { DirectOrderDTO, DirectSnapshotDTO, DirectTokenDTO } from "./types.mts";
@@ -24,7 +25,7 @@ export function createDevnetRpc() {
   if (!config.ok) {
     throw new Error(`Devnet RPC configuration unavailable: ${config.reason}`);
   }
-  return createSolanaRpc(config.endpoints.httpUrl);
+  return createFaucetRpc(config.endpoints.httpUrl);
 }
 
 /** Fail closed if the RPC is not the verified Devnet cluster. */

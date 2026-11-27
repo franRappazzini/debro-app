@@ -4,7 +4,9 @@ import { registerHooks } from "node:module";
 import test from "node:test";
 import {
   createSolanaRpcFromTransport, SolanaError,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_MIN_CONTEXT_SLOT_NOT_REACHED,
   SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+  SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR,
   SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND,
   SOLANA_ERROR__TRANSACTION_ERROR__UNKNOWN,
   type RpcTransport,
@@ -101,6 +103,7 @@ async function fixture(missing: readonly string[] = ["dSTOCK", "dUSDC"]) {
     sendResponse: undefined as string | undefined,
     sendError: undefined as Error | undefined,
     timeout: undefined as string | undefined,
+    errors: {} as Record<string, unknown>,
   };
   const atSlot = (value: unknown, slot = 11) => ({ context: { slot }, value });
   // Kit omits `commitment` when it equals the RPC's finalized default.
@@ -110,6 +113,7 @@ async function fixture(missing: readonly string[] = ["dSTOCK", "dUSDC"]) {
     const { id, method, params } = payload as { id: string; method: string; params: readonly unknown[] };
     calls.push({ method, params });
     if (rpcState.timeout === method) throw new DOMException("RPC deadline", "TimeoutError");
+    if (Object.hasOwn(rpcState.errors, method)) throw rpcState.errors[method];
     let result: unknown;
     switch (method) {
       case "getGenesisHash": result = rpcState.genesis; break;
@@ -345,7 +349,7 @@ test("the signed wire first reaches RPC through the journal winner's single subm
   assert.equal(sends.length, 1);
   assert.deepEqual(sends[0]!.params, [
     signedWire,
-    { encoding: "base64", minContextSlot: BigInt(11), maxRetries: BigInt(0), skipPreflight: false, preflightCommitment: "confirmed" },
+    { encoding: "base64", maxRetries: BigInt(0), skipPreflight: false, preflightCommitment: "confirmed" },
   ]);
   const simulated = Buffer.from(String(calls.find(({ method }) => method === "simulateTransaction")!.params[0]), "base64");
   assert.deepEqual(simulated.subarray(1, 65), Buffer.alloc(64));
@@ -558,7 +562,7 @@ test("first-send timeout is diagnosed safely and never rebroadcast", async () =>
   assert.equal(lines.length, 1);
   const line = lines[0]!;
   assert.deepEqual(Object.keys(line).sort(), [
-    "blockhash", "code", "event", "hint", "lastValidBlockHeight", "observedBlockHeight", "signature", "stage",
+    "blockhash", "code", "event", "hint", "lastValidBlockHeight", "observedBlockHeight", "rpcErrorCode", "signature", "stage",
   ].sort());
   assert.equal(line.event, "debro_direct_faucet_payout_diagnostic");
   assert.equal(line.stage, "submit");
@@ -647,6 +651,24 @@ test("both missing recipient ATAs are created and verified exactly", async () =>
   assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: identity(attempt) }), "delivered");
 });
 
+test("zero-SOL recipients with none, one or both ATAs receive both fixed tokens", async () => {
+  for (const missing of [["dSTOCK", "dUSDC"], ["dUSDC"], []]) {
+    const f = await fixture(missing);
+    // The recipient has no SOL: only the distributor is the fee payer and the
+    // instruction list creates every missing ATA at the distributor's expense.
+    const attempt = await f.prepared();
+    const request = f.signingRequests[0]!;
+    assert.equal(request.recipientAtasToCreate.length, missing.length);
+    const message = inspect(attempt);
+    assert.equal(message.staticAccounts[0], distributor);
+    assert.equal(message.instructions.filter((ix) => message.staticAccounts[ix.programAddressIndex] ===
+      ASSOCIATED_TOKEN_PROGRAM_ADDRESS).length, missing.length);
+    f.rpcState.transaction = finalizedFixture(attempt, request, request.recipientAtasToCreate);
+    assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: identity(attempt) }),
+      "delivered");
+  }
+});
+
 test("lastValidBlockHeight is inclusive: equality is not expiry", async () => {
   const f = await fixture();
   const attempt = await f.prepared();
@@ -717,4 +739,69 @@ test("only exactly one explicit null status counts as authoritative absence", as
   assert.deepEqual(await reconcileFaucetPayoutAttemptDetailed({
     rpc: missingValue.rpc, recipient, attempt: identity(attempt),
   }), { verdict: "uncertain", diagnostic: "unknown-outcome" });
+});
+
+test("a rate-limited pre-send check is never reported as a send rejection", async () => {
+  const f = await fixture();
+  const attempt = await f.prepared();
+  f.rpcState.errors.getBlockHeight = new SolanaError(SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR as never, {
+    statusCode: 429,
+  } as never);
+  const { value, lines } = await captureDiagnostics(() =>
+    submitFaucetPayoutAttemptDetailed(attempt, identity(attempt)));
+  assert.deepEqual(value, { outcome: "uncertain", diagnostic: "rpc-rate-limited" });
+  assert.equal(f.calls.filter(({ method }) => method === "sendTransaction").length, 0);
+  assert.equal(lines[0]!.stage, "submit");
+  assert.equal(lines[0]!.code, "rpc-rate-limited");
+  assert.equal(lines[0]!.rpcErrorCode, 429);
+  assert.doesNotMatch(JSON.stringify(lines[0]), new RegExp(`${recipient}|messageHash|signedBytes|privateKey`, "u"));
+});
+
+test("context-slot rejection and unclassified RPC responses get closed diagnostics", async () => {
+  const solanaFailure = (code: number) => new SolanaError(code as never, {} as never);
+
+  const slot = await fixture();
+  const slotAttempt = await slot.prepared();
+  slot.rpcState.sendError = solanaFailure(SOLANA_ERROR__JSON_RPC__SERVER_ERROR_MIN_CONTEXT_SLOT_NOT_REACHED);
+  const { value: slotValue, lines: slotLines } = await captureDiagnostics(() =>
+    submitFaucetPayoutAttemptDetailed(slotAttempt, identity(slotAttempt)));
+  assert.deepEqual(slotValue, { outcome: "uncertain", diagnostic: "context-slot-rejected" });
+  assert.equal(slotLines[0]!.rpcErrorCode, -32016);
+  assert.equal(slotLines[0]!.signature, slotAttempt.signature);
+
+  const unclassified = await fixture();
+  const unclassifiedAttempt = await unclassified.prepared();
+  unclassified.rpcState.sendError = new TypeError("Cannot read properties of undefined (reading 'length')");
+  const { value, lines } = await captureDiagnostics(() =>
+    submitFaucetPayoutAttemptDetailed(unclassifiedAttempt, identity(unclassifiedAttempt)));
+  assert.deepEqual(value, { outcome: "uncertain", diagnostic: "rpc-error" });
+  assert.equal(lines[0]!.code, "rpc-error");
+  assert.equal(lines[0]!.rpcErrorCode, null);
+});
+
+test("only closed numeric codes are logged, never raw RPC error text", async () => {
+  const { classifyFaucetRpcFailureDetailed } = await import("../lib/debro-direct/faucet/payout-diagnostics.mts");
+  const captured: Record<string, unknown>[] = [];
+  const original = console.warn;
+  console.warn = (...args: unknown[]) => {
+    try {
+      const parsed = JSON.parse(args.map(String).join(" ")) as Record<string, unknown>;
+      if (parsed.event === "debro_direct_faucet_payout_diagnostic") captured.push(parsed);
+    } catch { /* ignore unrelated warnings */ }
+  };
+  try {
+    const { logFaucetPayoutDiagnostic } = await import("../lib/debro-direct/faucet/payout-diagnostics.mts");
+    logFaucetPayoutDiagnostic({
+      stage: "submit", code: "rpc-error", rpcErrorCode: 429, signature: "secret-token-value",
+      blockhash: recentBlockhash, lastValidBlockHeight: "250", observedBlockHeight: "251",
+    });
+  } finally {
+    console.warn = original;
+  }
+  assert.equal(captured.length, 1);
+  assert.equal(captured[0]!.rpcErrorCode, 429);
+  assert.equal(captured[0]!.signature, null, "non-public identifiers never reach the log");
+  const { FaucetRpcRateLimitError } = await import("../lib/debro-direct/faucet/payout-diagnostics.mts");
+  assert.deepEqual(classifyFaucetRpcFailureDetailed(new FaucetRpcRateLimitError()),
+    { code: "rpc-rate-limited", rpcErrorCode: 429 });
 });

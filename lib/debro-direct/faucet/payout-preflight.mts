@@ -24,6 +24,9 @@ import {
   FAUCET_DISTRIBUTOR_ADDRESS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS,
   MIN_DISTRIBUTOR_LAMPORTS, isAllowedDistributor,
 } from "./amounts.mts";
+import type {
+  FaucetObservedRecipientAccount, FaucetObservedSourceAccount,
+} from "./inventory-rules.mts";
 import {
   InvalidRecipientAccountError, readFaucetInventory, readFaucetRecipientAccounts, type VerifiedRecipientAccount,
 } from "./inventory.mts";
@@ -146,19 +149,35 @@ export async function preflightFaucetPayout(input: FaucetPreflightInput): Promis
 
   const sdkMints = FAUCET_TOKENS.map((token) => sdkAddress(token.mint));
 
-  let distributorStatuses;
-  let recipientAccounts;
-  try {
-    distributorStatuses = await getTokenAccountsStatus(rpc, sdkAddress(distributor), sdkMints);
-  } catch {
-    // The SDK refuses any account owned by a program other than standard SPL.
-    return unavailable("source-account-invalid");
-  }
-  try {
-    recipientAccounts = await readFaucetRecipientAccounts(rpc, recipient);
-  } catch (error) {
-    if (error instanceof InvalidRecipientAccountError) return unavailable(error.reason);
-    return unavailable("recipient-account-invalid");
+  // readFaucetInventory already fetched these public accounts. Reuse that
+  // observation instead of issuing another four RPC reads for the same data.
+  const observedSources: readonly FaucetObservedSourceAccount[] | undefined = inventory.observedSourceAccounts;
+  const observedRecipients: readonly FaucetObservedRecipientAccount[] | undefined = inventory.observedRecipientAccounts;
+  let distributorStatuses: readonly {
+    readonly address: string; readonly mint: string; readonly exists: boolean; readonly balance: bigint | null;
+  }[];
+  let recipientAccounts: readonly VerifiedRecipientAccount[];
+  if (observedSources && observedRecipients) {
+    distributorStatuses = observedSources;
+    recipientAccounts = observedRecipients.map((account) => ({
+      mint: address(account.mint), derivedAddress: account.derivedAddress, address: account.address,
+      exists: account.exists, programAddress: account.programAddress === null ? null : address(account.programAddress),
+    }));
+  } else {
+    try {
+      distributorStatuses = (await getTokenAccountsStatus(rpc, sdkAddress(distributor), sdkMints)).map((status) => ({
+        address: String(status.address), mint: String(status.mint), exists: status.exists, balance: status.balance,
+      }));
+    } catch {
+      // The SDK refuses any account owned by a program other than standard SPL.
+      return unavailable("source-account-invalid");
+    }
+    try {
+      recipientAccounts = await readFaucetRecipientAccounts(rpc, recipient);
+    } catch (error) {
+      if (error instanceof InvalidRecipientAccountError) return unavailable(error.reason);
+      return unavailable("recipient-account-invalid");
+    }
   }
   if (distributorStatuses.length !== FAUCET_TOKENS.length) {
     return unavailable("rpc-failure");
@@ -182,7 +201,7 @@ export async function preflightFaucetPayout(input: FaucetPreflightInput): Promis
     }
     let source: TokenAccountBalance;
     try {
-      source = await getTokenAccount(rpc, sourceStatus.address);
+      source = await getTokenAccount(rpc, sdkAddress(sourceStatus.address));
     } catch {
       return unavailable("source-account-invalid");
     }

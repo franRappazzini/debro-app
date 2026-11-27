@@ -719,3 +719,56 @@ review is no longer available. Check its status and prepare a fresh review if
 needed."). A fresh review can then be reserved. Non-expiry program errors keep
 the row pending/prepared and fail closed with `simulation-failed`; no raw
 program error is returned to the browser.
+
+## H3D-3J — Devnet faucet payout reliability
+
+Investigation of the 11:34–11:38 UTC incident showed no defect in the payout
+wire: the `createIdempotent` ATA data (`01`), account roles, fixed transfer
+amounts, signature and Kit 5 → Kit 8 message codec are byte-exact, and the
+signed wire is never altered between simulation and send. The distributor has
+ample SOL and both source ATAs are funded (read-only Devnet check).
+
+The failure is an RPC-lifecycle problem:
+
+* A claim made roughly 40 sequential Devnet requests, including duplicate
+  inventory/ATA reads and repeated genesis and blockhash-lifetime checks. A
+  repeated read-only reproduction against the public Devnet endpoint returned
+  `{"code":429,"message":"Connection rate limits exceeded"}`.
+* Kit 8 cannot format an unmapped JSON-RPC code and throws a plain `TypeError`
+  for `429`, so preflight collapsed it to a misleading reason. An HTTP-level
+  429 is a `SolanaError(RPC__TRANSPORT_HTTP_ERROR)` that the old classifier
+  reported as `send-rejected` — even when the failure was a pre-send
+  `getBlockHeight`/`isBlockhashValid` read and no signed wire was sent. The
+  resulting delay aged the deliberately non-refreshed blockhash, so safe
+  reconciliation eventually reported `blockhash-expired`.
+
+Changes in this slice:
+
+* `rpc-transport.mts` mirrors Kit's bigint wire semantics and converts only a
+  numeric JSON-RPC `429` into a closed typed error before Kit can mask it. No
+  payload, URL, header or raw error text is captured.
+* `payout-diagnostics.mts` adds closed codes `rpc-rate-limited`, `rpc-error`,
+  `rpc-precheck-failed` and `context-slot-rejected`, plus an allowlisted numeric
+  `rpcErrorCode` in the structured log line. All other fields stay fixed codes
+  or public identifiers.
+* `submitFaucetPayoutAttemptDetailed` separates pre-send checks from the actual
+  send, so a rate-limited precheck is never called a send rejection. It no
+  longer passes the simulation context slot as `minContextSlot` on `sendTransaction`:
+  authoritative height/validity evidence already proves freshness, while a
+  load-balanced RPC node behind that slot could reject a valid signed wire with
+  `-32016`.
+* Payout preflight reuses the account observations already read by inventory,
+  and redundant post-simulation genesis/lifetime reads were removed. This
+  cuts roughly a dozen requests per claim without weakening the durable CAS,
+  pre-send freshness check or finalized reconciliation.
+* Pending claims now perform up to eight bounded, read-only status rechecks so
+  users are not left clicking for minutes. Status requests never broadcast, and
+  a definitively failed claim is still retryable with a fresh key without
+  consuming the successful-claim cooldown.
+
+The `solana-dev` skill informed these decisions: its transaction lifecycle
+guidance requires simulation and authoritative confirmation, its blockhash
+lifetime warnings explain why extra slow calls age the journaled wire, and its
+W011 rule requires validating RPC responses and classifying errors without
+interpolating raw provider data into logs. No blind retry, no timeout increase,
+no Mainnet activity and no rebroadcast of an ambiguous signed payout was added.
