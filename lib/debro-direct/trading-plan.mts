@@ -2,7 +2,8 @@ import { AccountRole, address, type Address, type Instruction } from "@debro-dir
 import {
   ACCOUNT_SIZES, ASSOCIATED_TOKEN_PROGRAM_ID, DEVNET_DSTOCK_MINT as BASE, DEVNET_DUSDC_MINT as QUOTE,
   DEVNET_MARKET_ADDRESS as MARKET, DEVNET_PROGRAM_ID as PROGRAM, SPL_TOKEN_PROGRAM_ID as TOKEN,
-  SYSTEM_PROGRAM_ID as SYSTEM, deriveAssociatedTokenAddress, deriveMakerStatePda, deriveOrderPda,
+  SYSTEM_PROGRAM_ID as SYSTEM, buildInitializeMakerStateInstruction, buildTokenAccountSetupInstructions,
+  deriveAssociatedTokenAddress, deriveMakerStatePda, deriveOrderPda,
   deriveVaultPda, encodeCancelOrderData, encodeCreateOrderData, encodeFillOrderData,
   encodeInitializeMakerStateData, getMarket, getOrder, getOrderVaultBalance, getTokenAccountOrNull,
   prepareCancelOrder, prepareCreateOrder, prepareFillOrder, prepareMakerOnboarding, type DeBroRpc,
@@ -63,6 +64,84 @@ export async function buildTradePlan(rpc: DeBroRpc, wallet: string, intent: Dire
     return { ata, account };
   }
 
+  /**
+   * Prepare only the accounts this exact operation needs. Fills never touch the
+   * taker's Maker State, so a taker is never asked to initialize one. Setup is
+   * always its own signed transaction: the SDK's prepare* helpers must read the
+   * finalized on-chain state (MakerState.nextOrderId, existing ATAs and funded
+   * balances) before they can safely build the trading instruction.
+   */
+  if (intent.operation !== "setup") {
+    const onboarding = await prepareMakerOnboarding({ rpc, maker: payer, config });
+    const cancelledOrder = intent.operation === "cancel"
+      ? await getOrder(rpc, address(intent.order), config) : null;
+    if (cancelledOrder && cancelledOrder.maker !== payer) throw new Error("not-order-owner");
+    const requiredMints: readonly Address[] = cancelledOrder
+      ? [cancelledOrder.side === "ask" ? BASE : QUOTE] : [BASE, QUOTE];
+    // A cancel reads Maker State; a create initializes/writes it. A fill does not.
+    const needMakerState = intent.operation !== "fill" && onboarding.makerState === null;
+    const missingMints = requiredMints.filter(mint =>
+      !onboarding.tokenAccounts.some(account => account.mint === mint && account.exists));
+    const fillOrder = intent.operation === "fill" ? await getOrder(rpc, address(intent.order), config) : null;
+    const makerMissing: { mint: Address; ata: Address }[] = [];
+    if (fillOrder) {
+      for (const mint of [BASE, QUOTE]) {
+        const ata = await deriveAssociatedTokenAddress(fillOrder.maker, mint);
+        if (await getTokenAccountOrNull(rpc, ata, config) === null) makerMissing.push({ mint, ata });
+      }
+    }
+    if (needMakerState || missingMints.length > 0 || makerMissing.length > 0) {
+      const setupInstructions: Instruction[] = [];
+      const policy: Instruction[] = [];
+      const setupEffects: TradeEffects = { created: [], transfers: [] };
+      if (needMakerState) {
+        setupInstructions.push(await buildInitializeMakerStateInstruction({
+          maker: payer, marketAddress: MARKET, programAddress: PROGRAM,
+        }));
+        policy.push(expectedInstruction(PROGRAM, [[payer, S], [MARKET, R], [makerState, W], [SYSTEM, R]],
+          encodeInitializeMakerStateData()));
+        setupEffects.created.push({ address: makerState, size: ACCOUNT_SIZES.MakerState });
+      }
+      for (const mint of missingMints) {
+        const ata = await deriveAssociatedTokenAddress(payer, mint);
+        policy.push(expectedInstruction(ASSOCIATED_TOKEN_PROGRAM_ID,
+          [[payer, S], [ata, W], [payer, R], [mint, R], [SYSTEM, R], [TOKEN, R]], Uint8Array.of(1)));
+        setupEffects.created.push({ address: ata, size: TOKEN_ACCOUNT_SIZE, mint, owner: payer });
+      }
+      if (missingMints.length > 0) {
+        const tokenSetup = await buildTokenAccountSetupInstructions({ payer, owner: payer, mints: missingMints });
+        setupInstructions.push(...tokenSetup.instructions);
+      }
+      for (const account of makerMissing) {
+        policy.push(expectedInstruction(ASSOCIATED_TOKEN_PROGRAM_ID,
+          [[payer, S], [account.ata, W], [fillOrder!.maker, R], [account.mint, R], [SYSTEM, R], [TOKEN, R]],
+          Uint8Array.of(1)));
+        setupEffects.created.push({ address: account.ata, size: TOKEN_ACCOUNT_SIZE,
+          mint: account.mint, owner: fillOrder!.maker });
+      }
+      if (makerMissing.length > 0) {
+        const makerSetup = await buildTokenAccountSetupInstructions({
+          payer, owner: fillOrder!.maker, mints: makerMissing.map(account => account.mint),
+        });
+        setupInstructions.push(...makerSetup.instructions);
+      }
+      assertTradeInstructions(setupInstructions, policy);
+      return {
+        review: {
+          wallet, intent: { operation: "setup" } as DirectIntent, maker: wallet, order: null,
+          baseAtoms: null, quoteAtoms: null, refundAtoms: null, refundMint: null,
+          setupAccounts: missingMints.length + makerMissing.length,
+          makerState: needMakerState ? String(makerState) : null,
+          fee: "0", rent: "0", sol: "0",
+        },
+        effects: setupEffects,
+        prepared: { instructions: setupInstructions, actionInstruction: setupInstructions[0],
+          setupInstructions: [], requiredSigners: [payer], details: {}, warnings: [] },
+        followUp: intent,
+      };
+    }
+  }
+
   if (intent.operation === "setup") {
     const setup = await prepareMakerOnboarding({ rpc, maker: payer, config });
     instructions = setup.instructions;
@@ -86,6 +165,7 @@ export async function buildTradePlan(rpc: DeBroRpc, wallet: string, intent: Dire
     const { side } = intent;
     const price = BigInt(intent.price);
     const baseLots = BigInt(intent.lots);
+    if (price % market.priceTick !== BigInt(0)) throw new Error("invalid-price");
     const baseAtoms = market.baseLotSize * baseLots;
     const quoteAtoms = price * baseLots;
     if (baseAtoms > MAX_TRADE_ATOMS || quoteAtoms > MAX_TRADE_ATOMS) throw new Error("amount-limit");

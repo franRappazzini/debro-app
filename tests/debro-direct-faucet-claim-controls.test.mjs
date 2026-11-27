@@ -96,6 +96,17 @@ function loadControls({ storedKey = null, responseFor = () => ({ state: "pending
       if (name === "@privy-io/react-auth") {
         return { usePrivy: () => ({ user: { id: "user-a" }, getAccessToken: async () => "token" }) };
       }
+      if (name === "../transaction-progress") {
+        return { default: ({ phase, message, onRetry, onDismiss, longWait }) => jsxRuntime.jsx("section", {
+          className: `direct-progress direct-progress-${phase}`,
+          children: [
+            jsxRuntime.jsx("strong", { children: message ?? `phase:${phase}` }, "title"),
+            longWait ? jsxRuntime.jsx("p", { children: "long wait" }, "long") : null,
+            onRetry ? jsxRuntime.jsx("button", { type: "button", onClick: onRetry, children: "retry" }, "retry") : null,
+            onDismiss ? jsxRuntime.jsx("button", { type: "button", onClick: onDismiss, children: "dismiss" }, "dismiss") : null,
+          ],
+        }) };
+      }
       throw new Error(`Unexpected import: ${name}`);
     },
   });

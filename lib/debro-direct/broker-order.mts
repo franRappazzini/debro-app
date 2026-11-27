@@ -1,0 +1,73 @@
+/** Pure broker-form logic shared by the trading panel and its offline tests. */
+
+import type { DirectIntent, Side } from "./trading-intent.mts";
+import type { DirectOrderDTO } from "./types.mts";
+import {
+  pricePerLotAtomsToPerStock, pricePerStockToPerLotAtoms,
+  stockAmountToLots, totalFromAtoms, type MarketUnits,
+} from "./trading-units.mts";
+
+export type SortedBook = {
+  readonly asks: readonly DirectOrderDTO[];
+  readonly bids: readonly DirectOrderDTO[];
+  readonly spread: string | null;
+};
+
+/** Asks rise from the best (lowest) sell price; bids fall from the best (highest) buy price. */
+export function sortBook(orders: readonly DirectOrderDTO[], units: MarketUnits | null): SortedBook {
+  const asks = orders.filter(order => order.side === "ask")
+    .sort((a, b) => Number(BigInt(a.price) - BigInt(b.price)));
+  const bids = orders.filter(order => order.side === "bid")
+    .sort((a, b) => Number(BigInt(b.price) - BigInt(a.price)));
+  const bestAsk = asks[0];
+  const bestBid = bids[0];
+  const spread = units && bestAsk && bestBid && BigInt(bestAsk.price) > BigInt(bestBid.price)
+    ? pricePerLotAtomsToPerStock(BigInt(bestAsk.price) - BigInt(bestBid.price), units) : null;
+  return { asks, bids, spread };
+}
+
+/** Selecting an ask prepares a buy; selecting a bid prepares a sell. */
+export function fillSide(orderSide: Side): Side {
+  return orderSide === "ask" ? "bid" : "ask";
+}
+
+/** Exact values shown when a row is selected. */
+export function selectionValues(order: DirectOrderDTO, units: MarketUnits | null) {
+  return {
+    side: fillSide(order.side),
+    price: units ? pricePerLotAtomsToPerStock(order.price, units) : null,
+    amount: units ? order.remainingBase : null,
+  };
+}
+
+/**
+ * A fill always pins the exact on-chain order identity and price. The selected
+ * price is never re-derived from rounded display text. The protocol side stays
+ * the order's side; `fillSide` is only the user-facing Buy/Sell action.
+ */
+export function fillIntent(order: DirectOrderDTO, lots: bigint): DirectIntent {
+  return { operation: "fill", order: order.address, side: order.side,
+    price: order.price, lots: String(lots) };
+}
+
+export type FormIntent = { intent: DirectIntent; priceAtoms: bigint; lots: bigint; total: string } |
+  { error: "invalid-price" | "invalid-amount" | "invalid-tick" };
+
+/** Convert a new limit order from displayed units into exact protocol integers. */
+export function createIntent(side: Side, price: string, amount: string, units: MarketUnits | null): FormIntent {
+  if (!units) return { error: "invalid-price" };
+  const priceAtoms = pricePerStockToPerLotAtoms(price, units);
+  if (priceAtoms === null) return { error: "invalid-price" };
+  if (priceAtoms % BigInt(units.priceTick) !== BigInt(0)) return { error: "invalid-tick" };
+  const lots = stockAmountToLots(amount, units);
+  if (lots === null) return { error: "invalid-amount" };
+  return {
+    intent: { operation: "create", side, price: String(priceAtoms), lots: String(lots) },
+    priceAtoms, lots, total: totalFromAtoms(priceAtoms, lots, units),
+  };
+}
+
+/** Current displayed total for either a new order or a selected fill. */
+export function displayedTotal(priceAtoms: bigint | null, lots: bigint | null, units: MarketUnits | null): string | null {
+  return priceAtoms !== null && lots !== null && units ? totalFromAtoms(priceAtoms, lots, units) : null;
+}

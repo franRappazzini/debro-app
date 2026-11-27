@@ -29,10 +29,15 @@ test("demo-token UI hides internals and keeps the claim button non-functional", 
   assert.match(t("direct.faucet.notice"), /no financial value/u);
 });
 
-test("Trading review identifies Maker State PDA without duplicating faucet copy", () => {
+test("Trading UI uses broker copy without exposing Maker State internals", () => {
   const panel = readFileSync(new URL("../app/debro-direct/direct-trading-panel.tsx", import.meta.url), "utf8");
-  assert.match(panel, /direct\.field\.makerState/u);
+  assert.doesNotMatch(panel, /direct\.field\.makerState/u);
   assert.doesNotMatch(panel, /direct\.ata\.future/u);
+  assert.match(panel, /direct\.form\.buy/u);
+  assert.match(panel, /direct\.form\.sell/u);
+  assert.match(panel, /direct\.form\.price/u);
   const { t } = getI18n();
-  assert.equal(t("direct.field.makerState"), "Maker State PDA");
+  assert.equal(t("direct.success.orderPlaced"), "Order placed");
+  assert.equal(t("direct.success.tradeExecuted"), "Trade executed");
+  assert.equal(t("direct.success.accountReady"), "Account ready");
 });

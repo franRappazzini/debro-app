@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { getI18n } from "@/lib/i18n/index.mts";
+import TransactionProgress, { type ProgressPhase } from "../transaction-progress";
 
 const copy = {
   loading: "direct.faucet.state.loadingClaim",
@@ -58,6 +59,17 @@ function stateFor(body: { state?: string; error?: string }, mode: Mode): State {
     case "unauthorized-wallet": return "unauthorized";
     default: return "error";
   }
+}
+
+function phaseFor(state: State, busy: boolean, mode: Mode): ProgressPhase | null {
+  if (state === "loading") return "preparing";
+  if (state === "confirmed") return "success";
+  if (state === "failed" || state === "error" || state === "cooldown" ||
+    state === "limited" || state === "unauthorized") return "failure";
+  if (busy && mode === "status") return "confirming";
+  if (busy) return "submitting";
+  if (state === "pending" || state === "reserved" || state === "processing" || state === "checking") return "confirming";
+  return null;
 }
 
 function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props & {
@@ -148,6 +160,20 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
     return () => window.clearTimeout(timer);
   }, [state, busy, check]);
 
+  // When the user comes back to the tab, resume read-only tracking instead of
+  // asking them to press a status button or starting a new payout.
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const resume = () => {
+      if (document.visibilityState === "visible" && autoChecks.current >= 8) {
+        autoChecks.current = 0;
+        setAutoPaused(false);
+      }
+    };
+    document.addEventListener("visibilitychange", resume);
+    return () => document.removeEventListener("visibilitychange", resume);
+  }, []);
+
   const claim = () => {
     if (request.current) return;
     if (state === "reserved") {
@@ -161,21 +187,22 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
     currentKey.current = key;
     void check("claim", key);
   };
-  const checkOnly = state === "pending" || state === "error" || state === "unauthorized";
-  const disabled = busy || state === "loading";
-  const statusKey: keyof typeof copy = busy && state !== "loading"
-    ? activeMode === "status" ? "checking" : "processing"
-    : autoPaused && state === "pending" ? "pendingPaused" : state;
+
+  const phase = phaseFor(state, busy, activeMode);
+  const retryable = state === "failed" || state === "cooldown" || state === "limited" ||
+    state === "unauthorized" || state === "error";
+  const message = phase === "success" ? t("direct.success.demoTokensReceived")
+    : phase === "failure" ? t(copy[state])
+      : autoPaused && state === "pending" ? t(copy.pendingPaused)
+        : busy && activeMode === "status" ? t(copy.checking) : null;
   return <>
-    <p className="direct-status" role="status" aria-live={busy && activeMode === "status" ? "off" : "polite"}>
-      {t(copy[statusKey])}
-    </p>
-    <div className="direct-actions">
-      <button type="button" className="direct-button" disabled={disabled}
-        onClick={checkOnly ? () => void check("status", currentKey.current) : claim}>
-        {t(checkOnly ? "direct.faucet.checkClaim" : state === "reserved"
-          ? "direct.faucet.resumeClaim" : "direct.faucet.action")}
-      </button>
-    </div>
+    {phase && <TransactionProgress phase={phase} context="faucet" message={message}
+      longWait={phase === "confirming" && state === "pending"}
+      onRetry={retryable ? claim : undefined} />}
+    {!phase && <p className="direct-status" role="status">{t(copy[state])}</p>}
+    {!phase && state !== "loading" && <div className="direct-actions">
+      <button type="button" className="direct-button" disabled={busy}
+        onClick={claim}>{t("direct.faucet.action")}</button>
+    </div>}
   </>;
 }

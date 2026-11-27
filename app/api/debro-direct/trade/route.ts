@@ -1,14 +1,14 @@
 import { NextRequest, NextResponse } from "next/server";
 import { verifyFaucetRecipient } from "@/lib/debro-direct/faucet/access.mts";
 import { explicitDevnetTradingActivation } from "@/lib/debro-direct/trading-activation.mts";
-import { prepareTrade } from "@/lib/debro-direct/trading-chain.mts";
+import { InsufficientSolError, prepareTrade } from "@/lib/debro-direct/trading-chain.mts";
 import { parseIntent } from "@/lib/debro-direct/trading-intent.mts";
 import { publicTrade } from "@/lib/debro-direct/trading-ledger.mts";
 import { grantSigning, readTradeStatus, submitSignedTrade, tradeLedger } from "@/lib/debro-direct/trading-server.mts";
 import { integrationErrorCode } from "@/lib/debro-direct/read.mts";
 
 const knownErrors = new Set([
-  "amount-limit", "daily-limit", "insufficient-sol", "invalid-signature", "review-unavailable",
+  "amount-limit", "daily-limit", "insufficient-sol", "invalid-price", "invalid-signature", "review-unavailable",
   "not-order-owner", "self-fill", "setup-complete", "setup-required", "simulation-failed",
   "stale-order", "trade-in-progress", "trading-disabled",
 ]);
@@ -58,6 +58,9 @@ export async function POST(request: NextRequest) {
     if (payload.action === "status") {
       return json({ active, result: ledger ? await readTradeStatus(ledger, owner, id) : null });
     }
+    if (payload.action === "history") {
+      return json({ active, history: ledger ? await ledger.history(owner) : [] });
+    }
     if (!id || !ledger) return json({ error: "invalid-request" }, 400);
     if (payload.action === "discard") {
       const result = await ledger.discard(owner, id);
@@ -71,6 +74,9 @@ export async function POST(request: NextRequest) {
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     const code = integrationErrorCode(error);
+    if (error instanceof InsufficientSolError) {
+      return json({ error: "insufficient-sol", requiredSol: String(error.required), availableSol: String(error.available) }, 409);
+    }
     return json({ error: knownErrors.has(message) ? message : code ?? "trade-unavailable" }, 409);
   }
 }

@@ -60,6 +60,9 @@ test("trading journal serializes reservations, grants, broadcasts and settlement
     await assert.rejects(ledger.reserveReview(owner, preparation), /trade-in-progress/);
     assert.equal(await ledger.settle(owner, id, "wrong-signature", { status: "finalized" }), null);
     assert.equal((await ledger.settle(owner, id, "offline-signature", { status: "finalized" }))?.status, "finalized");
+    const history = await ledger.history(owner);
+    assert.ok(history.some(entry => entry.id === id && entry.outcome === "ready"));
+    assert.equal((await ledger.history(intruder)).some(entry => entry.id === id), false);
     assert.equal((await ledger.reserveReview(owner, preparation)).status, "prepared");
   } finally {
     await sql.end({ timeout: 2 });

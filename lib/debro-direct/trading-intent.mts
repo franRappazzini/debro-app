@@ -30,6 +30,8 @@ export type TradeResult = {
   review: TradeReview;
   closesOrder?: boolean;
   refundAtoms?: string;
+  /** The user's original intent, attached server-side to an automatic setup trade. */
+  followUp?: DirectIntent | null;
 };
 
 // Keep fictional-token exposure bounded per operation, with exact integer arithmetic.

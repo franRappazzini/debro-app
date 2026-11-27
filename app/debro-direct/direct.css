@@ -319,9 +319,179 @@
   margin: 0.75rem 0.5rem 0 0;
 }
 
+/* Broker trading layout: order book left, order form right, ledger below. */
+.direct-marketBar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+  padding: 0.5rem 0 1rem;
+  color: #535c73;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.direct-tradingLayout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(18rem, 0.9fr);
+  gap: 1.25rem;
+  align-items: start;
+}
+
+.direct-bottomGrid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+.direct-bookCard { margin-bottom: 0; }
+.direct-bookHeading {
+  margin: 1rem 0 0.35rem;
+  font-size: 0.75rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #535c73;
+}
+.direct-bookHeading:first-of-type { margin-top: 0; }
+
+.direct-bookTable { font-variant-numeric: tabular-nums; }
+.direct-bookTable th,
+.direct-bookTable td { padding: 0.4rem 0.35rem; }
+.direct-bookTable th:not(:first-child),
+.direct-bookTable td:not(:first-child) { text-align: right; }
+.direct-bookTable tbody tr { cursor: pointer; }
+.direct-bookTable tbody tr:hover { background: #f4f7fd; }
+.direct-bookTable tbody tr:focus-visible { outline: 2px solid #315fbd; outline-offset: -2px; }
+.direct-bookTable .direct-ownOrder { background: #f0f4fb; }
+.direct-rowButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.direct-num { font-variant-numeric: tabular-nums; }
+.direct-buy { color: #1a7f5a; }
+.direct-sell { color: #b3261e; }
+.direct-spread { margin: 0.65rem 0; color: #535c73; font-size: 0.8rem; }
+
+.direct-formCard { margin-bottom: 0; }
+.direct-sideToggle { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+.direct-sideButton {
+  min-height: 2.6rem;
+  border: 1px solid #d9deeb;
+  border-radius: 0.4rem;
+  background: #fff;
+  color: #141b3d;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.direct-sideActive.direct-sideButton {
+  border-color: #141b3d;
+  background: #141b3d;
+  color: #fff;
+}
+.direct-sideButton[aria-pressed="true"][class*="bid"] { border-color: #1a7f5a; }
+.direct-selectedOrder {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+  padding: 0.6rem;
+  border: 1px solid #d9deeb;
+  border-radius: 0.4rem;
+  font-size: 0.8rem;
+}
+.direct-linkButton {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #315fbd;
+  font: inherit;
+  font-size: 0.8rem;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.direct-formTotals {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.35rem;
+  margin: 0;
+  font-size: 0.85rem;
+}
+.direct-formTotals dt { color: #535c73; }
+.direct-formTotals dd { margin: 0; font-weight: 700; }
+
+.direct-progress {
+  display: flex;
+  gap: 0.75rem;
+  align-items: flex-start;
+  margin: 1.25rem 0;
+  padding: 1rem;
+  border: 1px solid #d9deeb;
+  border-left: 4px solid #141b3d;
+  border-radius: 0.4rem;
+  background: #fff;
+  font-size: 0.85rem;
+}
+.direct-progressBody { flex: 1; min-width: 0; }
+.direct-progressIcon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.4rem;
+  height: 1.4rem;
+  flex: 0 0 1.4rem;
+  color: #141b3d;
+  font-weight: 700;
+}
+.direct-progress-success { border-left-color: #1a7f5a; }
+.direct-progress-success .direct-progressIcon { color: #1a7f5a; }
+.direct-progress-failure { border-left-color: #b3261e; }
+.direct-progress-failure .direct-progressIcon { color: #b3261e; }
+.direct-spinner {
+  width: 1.1rem;
+  height: 1.1rem;
+  border: 2px solid #d9deeb;
+  border-top-color: #141b3d;
+  border-radius: 50%;
+  animation: direct-spin 0.8s linear infinite;
+}
+@keyframes direct-spin { to { transform: rotate(360deg); } }
+
+.direct-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
+.direct-tabs button {
+  padding: 0.45rem 0.7rem;
+  border: 1px solid #d9deeb;
+  border-radius: 0.4rem;
+  background: #fff;
+  color: #535c73;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.direct-tabs .direct-tabActive { border-color: #141b3d; color: #141b3d; font-weight: 700; }
+
+@media (max-width: 48rem) {
+  .direct-tradingLayout { grid-template-columns: minmax(0, 1fr); }
+  .direct-bottomGrid { grid-template-columns: minmax(0, 1fr); }
+}
+
 @media (max-width: 31rem) {
   .direct-fields {
     grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.5fr);
     column-gap: 0.5rem;
   }
+  .direct-bookTable th,
+  .direct-bookTable td { padding: 0.35rem 0.2rem; font-size: 0.75rem; }
+  .direct-sideButton { min-height: 2.75rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .direct-spinner { animation-duration: 2.4s; }
+  *, *::before, *::after { scroll-behavior: auto !important; }
 }
