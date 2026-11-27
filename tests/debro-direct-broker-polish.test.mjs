@@ -37,6 +37,7 @@ function loadOrderBook() {
       if (name.includes("trading-intent")) return {};
       if (name.includes("/types")) return {};
       if (name.includes("/wire")) return {};
+      if (["next/link", "./demo-market-layout", "./trade-review-dialog", "./trading-activity"].includes(name)) return { default: () => null };
       if (name.includes("transaction-progress")) return { default: () => null };
       if (name.includes("/wallet/")) return {};
       if (name === "@privy-io/react-auth") return { usePrivy: () => ({}) };
@@ -75,12 +76,14 @@ test("each order row has exactly one native selection button", () => {
   for (const button of buttons) {
     assert.equal(button.type, "button");
     assert.equal(button.tabIndex, undefined, "native buttons are keyboard focusable");
-    assert.match(button["aria-label"], /Amount \(dSTOCK\)/u);
+    assert.match(button["aria-label"], /dUSDC · [\d.]+ dSTOCK/u);
   }
-  const bodies = html.match(/<tbody>[\s\S]*?<\/tbody>/gu) ?? [];
-  const rows = bodies.flatMap(body => body.match(/<tr[\s\S]*?<\/tr>/gu) ?? []);
+  const rows = html.match(/<tr[^>]+direct-depthRow[\s\S]*?<\/tr>/gu) ?? [];
   assert.equal(rows.length, 3);
   for (const row of rows) assert.equal((row.match(/<button/gu) ?? []).length, 1, "no nested/competing controls");
+  assert.ok(html.indexOf("10.1</button>") < html.indexOf("10</button>"), "best ask is nearest the spread");
+  assert.ok(html.indexOf("10</button>") < html.indexOf("Spread"), "asks precede the spread");
+  assert.ok(html.indexOf("Spread") < html.indexOf("9.9</button>"), "bids follow the spread");
   assert.match(html, /direct-ownBadge/u);
   const ownButton = buttons.find(button => button["aria-label"].includes("Your order"));
   assert.match(ownButton["aria-label"], /Your order/u);
@@ -93,7 +96,7 @@ test("a single price-button click selects the exact order once", () => {
   renderToStaticMarkup(realJsx(OrderBook, {
     orders: [ask, bid, owned], wallet, market, onSelect: value => selected.push(value),
   }));
-  const askButton = rowButtons(captured).find(button => button["aria-label"].includes("10 0.3"));
+  const askButton = rowButtons(captured).find(button => button["aria-label"].includes("Buy · 10 dUSDC · 0.3 dSTOCK"));
   askButton.onClick();
   assert.equal(selected.length, 1);
   assert.deepEqual(selected[0], ask, "exact order identity is preserved");
@@ -112,4 +115,15 @@ test("disabled and owned rows never trigger selection", () => {
   const ownButton = rowButtons(enabledCaptured).find(button => button["aria-label"].includes("Your order"));
   ownButton.onClick();
   assert.equal(selected.length, 0, "self-fill is not offered");
+});
+
+test("selected order and depth display come from the supplied order and quantity", () => {
+  const { OrderBook } = loadOrderBook();
+  const smaller = { ...bid, remainingLots: "15", remainingBase: "0.15" };
+  const html = renderToStaticMarkup(realJsx(OrderBook, { orders: [ask, smaller], wallet, market, selected: bid.address, onSelect() {} }));
+  assert.match(html, /direct-depth-bid" data-selected="true" style="background-size:50% 100%"/u);
+  assert.match(html, /aria-pressed="true" aria-label="Sell/u);
+  const empty = renderToStaticMarkup(realJsx(OrderBook, { orders: [], market }));
+  assert.match(empty, /No open orders/u);
+  assert.doesNotMatch(empty, /direct-depthRow/u);
 });

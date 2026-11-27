@@ -58,7 +58,8 @@ test("book sorting, spread and display totals use only supplied orders", () => {
   assert.equal(book.spread, "0.2");
   assert.equal(sortBook([], units).spread, null);
   assert.equal(sortBook(asks, units).spread, null, "no spread without a bid");
-  assert.equal(sortBook([order("x", "ask", "1000000", "1"), order("y", "bid", "1000000", "1")], units).spread, null);
+  assert.equal(sortBook([order("x", "ask", "1000000", "1"), order("y", "bid", "1000000", "1")], units).spread, "0");
+  assert.equal(sortBook([order("x", "ask", "99000", "1"), order("y", "bid", "100000", "1")], units).spread, "-0.1");
 });
 
 test("selecting an ask prepares a buy fill pinned to the exact order", () => {

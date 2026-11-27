@@ -40,14 +40,13 @@ test("the catalog carries the SOL label and no stale 'DeBro does not send SOL' c
   assert.doesNotMatch(catalog, /DeBro does not send SOL|trusted Solana Devnet source/iu);
 });
 
-test("demo-token UI hides internals and keeps the claim button non-functional", () => {
+test("demo-token UI hides internals and disables claims when unavailable", () => {
   const panel = readFileSync(new URL("../app/debro-direct/demo-tokens/demo-tokens-panel.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(panel, /JSON\.stringify|unsignedBase64|signedTransaction|signature|instruction/u);
   assert.match(panel, /disabled/u);
   assert.doesNotMatch(panel, /onClick=\{\(\) => void/u);
-  const nav = readFileSync(new URL("../app/debro-direct/direct-nav.tsx", import.meta.url), "utf8");
-  assert.match(nav, /\/debro-direct\/demo-tokens/u);
-  assert.match(nav, /aria-current/u);
+  const trading = readFileSync(new URL("../app/debro-direct/direct-trading-panel.tsx", import.meta.url), "utf8");
+  assert.match(trading, /href="\/demo-tokens"/u);
   const { t } = getI18n();
   assert.match(t("direct.faucet.notice"), /no financial value/u);
 });
@@ -58,7 +57,7 @@ test("Trading UI uses broker copy without exposing Maker State internals", () =>
   assert.doesNotMatch(panel, /direct\.ata\.future/u);
   assert.match(panel, /direct\.form\.buy/u);
   assert.match(panel, /direct\.form\.sell/u);
-  assert.match(panel, /direct\.form\.price/u);
+  assert.match(panel, /demo\.limitPrice/u);
   const { t } = getI18n();
   assert.equal(t("direct.success.orderPlaced"), "Order placed");
   assert.equal(t("direct.success.tradeExecuted"), "Trade executed");

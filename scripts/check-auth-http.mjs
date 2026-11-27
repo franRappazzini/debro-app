@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { existsSync, writeFileSync, unlinkSync } from "node:fs";
+import { writeFileSync, unlinkSync } from "node:fs";
+import { loginDestination } from "../lib/auth/navigation.mts";
 import { setTimeout as pause } from "node:timers/promises";
 
 // Build with synthetic env so this test never handles the Owner's credentials.
@@ -59,19 +60,9 @@ try {
   const b = token({ sub: "did:privy:offline-b", sid: "offline-b" });
   const bad = [undefined, "malformed", token({ exp: now - 5 }), token({ aud: "wrong-app" }), token({ iss: "wrong-issuer" }), token({ sid: undefined }), token({}, generateKeyPairSync("ec", { namedCurve: "prime256v1" }).privateKey)];
   const request = (path, cookie, headers = {}) => fetch(origin + path + (headers.RSC ? "?_rsc" : ""), { redirect: "manual", headers: { ...(cookie ? { Cookie: `privy-token=${cookie}` } : {}), ...headers } });
-  if (existsSync("app/(application)/debro-direct/page.tsx")) {
-    const response = await request("/debro-direct");
-    assert.equal(response.status, 200);
-    assert.match(await response.text(), /direct-shellMain/u);
-    passed++;
-  }
-  if (existsSync("app/(application)/debro-direct/demo-tokens/page.tsx")) {
-    const response = await request("/debro-direct/demo-tokens");
-    assert.equal(response.status, 200);
-    assert.match(await response.text(), /direct-shellMain/u);
-    passed++;
-  }
-  for (const path of ["/missing-404-check", "/missing-404-check/nested", "/design-preview/missing-404-check"]) {
+  for (const path of ["/missing-404-check", "/missing-404-check/nested", "/design-preview",
+    "/design-preview/discover", "/design-preview/portfolio", "/design-preview/assets/aaplx",
+    "/debro-direct", "/debro-direct/demo-tokens"]) {
     for (const value of [undefined, a]) {
       const response = await request(path, value);
       const body = await response.text();
@@ -85,7 +76,7 @@ try {
     }
   }
   for (const value of [undefined, a]) {
-    const response = await request("/design-preview/assets/missing-404-check", value);
+    const response = await request("/assets/missing-404-check", value);
     const body = await response.text();
     if (process.env.DEBRO_OFFLINE_CATALOG_MODE !== "error") {
       // A request-time catalog lookup may follow Next's streamed 200 + noindex convention.
@@ -98,7 +89,7 @@ try {
     }
     passed++;
   }
-  for (const path of ["/", "/login"]) {
+  for (const path of ["/login"]) {
     const response = await request(path);
     const body = await response.text();
     assert.equal(response.status, 200);
@@ -171,14 +162,19 @@ try {
   assert.match(quotes.headers.get("cache-control"), /no-store/u); passed++;
   assert.equal((await request("/api/assets/prices?asset=..", a)).status, 400); passed++;
   assert.equal((await request("/api/assets/prices?asset=aaplx", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
-  const routes = ["/design-preview", "/design-preview/discover", "/design-preview/portfolio", "/design-preview/assets/apple"];
-  for (const path of routes) {
+  const routes = {
+    "/": "broker-home", "/discover": "Discover", "/portfolio": "Portfolio",
+    "/assets/aaplx": "AssetContent", "/assets/debro-demo": "direct-marketPage", "/demo-tokens": "direct-funding",
+  };
+  for (const [path, marker] of Object.entries(routes)) {
     for (const headers of [{}, { RSC: "1" }]) {
       for (const value of [undefined, "malformed", token({ exp: now - 5 })]) {
         const response = await request(path, value, headers);
         const body = await response.text();
         assert.ok(new URL(response.headers.get("location") || response.headers.get("x-nextjs-redirect") || "/", origin).pathname === "/login" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body), `${path}: denied response status=${response.status} rsc=${Boolean(headers.RSC)} location=${response.headers.get("location")} length=${body.length}`);
-        for (const privateMarker of ["Estimated xStock holdings value", "broker-home", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-", "TEST27p", "CH1436219187"]) {
+        const location = response.headers.get("location") || response.headers.get("x-nextjs-redirect");
+        assert.ok(location === loginDestination(path) || body.includes(loginDestination(path)), `${path}: intended route lost`);
+        for (const privateMarker of ["Estimated xStock holdings value", "broker-home", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-", "TEST27p", "CH1436219187", "direct-marketPage", "direct-funding"]) {
           assert.ok(!body.includes(privateMarker), `${path}: denied response leaked brokerage content`);
         }
         assert.match(response.headers.get("cache-control"), /no-store/u);
@@ -188,6 +184,7 @@ try {
         const response = await request(path, value, headers);
         const body = await response.text();
         assert.ok(body.includes(expected), `${path}: verified identity missing`);
+        if (!headers.RSC && path !== "/assets/aaplx") assert.ok(body.includes(marker), `${path}: page content missing`);
         assert.ok(!body.includes(other), `${path}: another identity leaked`);
         // Catalog metadata now comes exclusively from the separately authorized
         // API above. HTML/RSC still require their own request-time verification.
@@ -198,13 +195,23 @@ try {
       }
     }
   }
-  for (const path of ["/", "/login"]) {
+  for (const [path, destination] of [["/login", "/"], ["/login?next=%2Fassets%2Fdebro-demo", "/assets/debro-demo"],
+    ["/login?next=https%3A%2F%2Fother.invalid", "/"]]) {
     const response = await request(path, a);
     const body = await response.text();
-    assert.ok(response.headers.get("location") === "/design-preview" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body));
+    assert.ok(response.headers.get("location") === destination || body.includes(`NEXT_REDIRECT;replace;${destination};`), path);
     assert.ok(!body.includes("Welcome to DeBro"), "Returning verified user must not receive the login card");
     passed++;
   }
+  const callback = "privy_oauth_code=offline-code&privy_oauth_state=offline-state&privy_oauth_provider=google&next=%2Fdemo-tokens";
+  const rootCallback = await request(`/?${callback}`, a);
+  assert.ok(rootCallback.headers.get("location") === `/login?${callback}` || (await rootCallback.text()).includes(`/login?${callback}`));
+  const loginCallback = await request(`/login?${callback}`, a);
+  assert.equal(loginCallback.status, 200);
+  const callbackBody = await loginCallback.text();
+  assert.ok(!callbackBody.includes("NEXT_REDIRECT"));
+  assert.ok(callbackBody.includes("/demo-tokens"));
+  passed += 2;
   console.log(`${passed} offline HTTP checks passed against the built application: official SDK verification, HTML/RSC authorization, API isolation and neutral redirects. No live sessions or external services used.`);
   if (process.argv.includes("--serve-browser")) {
     const cookiePath = "/tmp/debro-xstocks-browser-cookie.txt";

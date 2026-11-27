@@ -18,13 +18,13 @@ async function until(expression) {
 function goto(path) { run("goto", ["--url", `http://localhost:3001${path}`]); }
 function capture(name) { copyFileSync(run("screenshot").path, `${directory}/${name}.png`); }
 const evidence = [];
-for (const [script,subdirectory,path] of [["check-broker-browser.mjs","home","/design-preview"],["check-financial-tables-browser.mjs","tables","/design-preview/discover"],["check-asset-detail-browser.mjs","detail","/design-preview/assets/apple"]]) {
+for (const [script,subdirectory,path] of [["check-broker-browser.mjs","home","/"],["check-financial-tables-browser.mjs","tables","/discover"],["check-asset-detail-browser.mjs","detail","/assets/apple"]]) {
   goto(path);
   execFileSync(process.execPath, [`scripts/${script}`,page], { stdio: "inherit", env: { ...process.env, DEBRO_BROWSER_EVIDENCE_DIR: `${directory}/${subdirectory}` } });
   evidence.push({ script, result: "pass" });
 }
-// The preview-only viewport policy leaves browser zoom available.
-goto("/design-preview");
+// The broker viewport policy leaves browser zoom available.
+goto("/");
 assert.ok(evaluate("document.querySelector('meta[name=viewport]').content.includes('interactive-widget=resizes-content')"));
 assert.ok(evaluate("!document.querySelector('meta[name=viewport]').content.includes('user-scalable=no')"));
 run("viewport", ["--width", "320", "--height", "420", "--mobile"]);
@@ -54,33 +54,30 @@ capture("search-landscape");
 run("keypress", ["--key", "Escape"]);
 evidence.push({ landscapePhone: "844×390", navigationAndModalFit: "pass" });
 // Check skip-link alignment after scrolling past sticky navigation.
-goto("/design-preview/discover");
+goto("/discover");
 run("viewport", ["--width", "390", "--height", "844", "--mobile"]);
-await until("document.querySelectorAll('tbody tr').length===25");
+await until("document.querySelectorAll('tbody tr:not(.broker-featuredRow)').length===25");
 act("window.scrollTo(0,600);document.querySelector('.skip-link').click()");
 await until("document.activeElement.id==='main-content'");
 const geometry = evaluate(`({main:document.querySelector('main').getBoundingClientRect().top,header:document.querySelector('.broker-header').getBoundingClientRect().bottom})`);
 assert.ok(geometry.main >= geometry.header);
 evidence.push({ skipLinkClearOfStickyHeader: "pass" });
 // Unknown assets report unavailability without inventing successful content.
-goto("/design-preview/assets/not-in-demo");
+goto("/assets/not-in-demo");
 await until("document.querySelector('h1')?.textContent==='Asset unavailable'");
 assert.equal(evaluate("document.querySelectorAll('.broker-tradeActions').length"),0);
 capture("asset-unavailable");
 // Longest instrument identity and expanded mint fit narrow mobile layouts.
-goto("/design-preview/assets/air-products-and-chemicals");
+goto("/assets/air-products-and-chemicals");
 run("viewport", ["--width", "320", "--height", "844", "--mobile"]);
 await until("!!document.querySelector('.broker-technical summary')");
 act("document.querySelector('.broker-technical summary').click()");
 assert.equal(evaluate("document.documentElement.scrollWidth>innerWidth"),false);
 evidence.push({ unavailableAssetAndLongMetadata: "pass" });
-// The unrelated root keeps its original content and default viewport policy.
+// The canonical root is now the authenticated broker home.
 goto("/");
-assert.equal(evaluate("document.querySelector('h1').textContent"),"Clarity comes first.");
-assert.equal(evaluate("!!document.querySelector('.broker-shell')"),false);
-assert.equal(evaluate("document.querySelector('meta[name=viewport]').content.includes('interactive-widget')"),false);
-evidence.push({ originalPublicRoot: "pass" });
-goto("/design-preview");
+await until("!!document.querySelector('main.broker-home') && !!document.querySelector('.broker-shell')");
+evidence.push({ authenticatedHome: "pass" });
 run("viewport", ["--width", "1440", "--height", "900"]);
 writeFileSync(`${directory}/integration-checks.json`, JSON.stringify(evidence,null,2)+"\n");
-console.log("Pass: full brokerage regression, reduced-height modal, skip link, unavailable asset, long metadata and preserved public root.");
+console.log("Pass: full brokerage regression, reduced-height modal, skip link, unavailable asset, long metadata and authenticated home.");

@@ -1,511 +1,175 @@
-.direct-shell {
-  max-width: 68rem;
-  margin: 0 auto;
-  padding: 1.5rem 1.25rem 3rem;
+.direct-marketPage { padding-block-start: 24px; }
+.direct-marketPage > .broker-backLink { margin-bottom: 12px; }
+.direct-identity { align-items: center; padding-bottom: 22px; border-bottom: 1px solid var(--border); margin-bottom: 22px; }
+.direct-identity .broker-demoIcon { width: 48px; height: 48px; }
+.direct-identityTitle { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
+.direct-identity .broker-detailCompany p { margin: 4px 0 0; }
+.direct-quotes { display: flex; flex-wrap: wrap; align-items: stretch; margin: 0; gap: 8px 20px; }
+.direct-quotes > div { min-width: 96px; padding-left: 14px; border-left: 1px solid var(--border); }
+.direct-quotes dt { color: var(--secondary); font-size: 12px; }
+.direct-quotes dd { margin: 2px 0 0; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.direct-quotes small { color: var(--secondary); font-size: 11px; font-weight: 400; }
+
+.direct-tradingLayout { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+.direct-marketAside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+@media (min-width: 768px) and (max-width: 1023px) {
+  .direct-tradingLayout { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .direct-chart { grid-column: 1 / -1; }
+}
+@media (min-width: 1024px) {
+  .direct-tradingLayout { grid-template-columns: minmax(0, 1.86fr) minmax(0, 1fr); column-gap: 24px; grid-template-rows: max-content 1fr; }
+  .direct-marketAside { grid-column: 2; grid-row: 1 / 3; }
+  .direct-bookCard { grid-column: 1; }
+}
+@media (min-width: 1024px) and (min-height: 865px) {
+  .direct-marketAside { position: sticky; top: 145px; max-height: calc(100dvh - 161px); overflow: auto; scrollbar-width: thin; }
 }
 
-.direct-header {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: center;
-  justify-content: space-between;
-  padding-bottom: 1rem;
-  border-bottom: 2px solid #141b3d;
-}
+.direct-card { min-width: 0; padding: 16px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); }
+.direct-card h2, .direct-reviewDialog h2 { margin: 0; color: var(--navy); font-size: 16px; font-weight: 600; }
+.direct-card h2 + .direct-list, .direct-card h2 + .direct-fields { margin-top: 12px; }
+.direct-note, .direct-meta, .direct-footer { margin: 8px 0 0; color: var(--secondary); font-size: 12px; overflow-wrap: anywhere; }
+.direct-footer { margin-top: 24px; padding-top: 12px; border-top: 1px solid var(--border); }
+.direct-status { margin: 8px 0 0; padding: 9px 12px; background: #f6f8fa; border-radius: var(--radius); font-size: 13px; }
+.direct-status[data-level="error"], .direct-validation { color: #a3222c; }
+.direct-validation { margin: 0; font-size: 12px; }
+.direct-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.direct-button, .direct-walletControls select { min-height: 40px; padding: 6px 12px; border: 1px solid var(--navy); border-radius: var(--radius); background: var(--navy); color: white; font-size: 13px; font-weight: 600; }
+.direct-buttonSecondary, .direct-walletControls select { background: white; border-color: var(--border); color: var(--navy); }
+.direct-button:hover:enabled { background: #263660; }
+.direct-buttonSecondary:hover:enabled { background: #f3f6fa; }
+.direct-button:disabled { opacity: .45; }
+.direct-linkButton, .broker-shell .direct-fundsLink, .broker-shell .direct-explorer { display: inline-flex; align-items: center; min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--focus); font-size: 12px; text-align: left; text-decoration: underline; text-underline-offset: 3px; }
+.direct-linkButton:disabled { opacity: .55; }
+.direct-fields, .direct-formTotals { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 7px 12px; margin: 0; font-size: 13px; }
+.direct-fields dt, .direct-formTotals dt { color: var(--secondary); }
+.direct-fields dd, .direct-formTotals dd { margin: 0; text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.direct-balanceRow { display: contents; }
 
-.direct-brand {
-  font-size: 1.25rem;
-  font-weight: 700;
-  color: #141b3d;
-  text-decoration: none;
-}
+.direct-chart { padding: 18px; }
+.direct-chartHeader, .direct-bookTitle, .direct-walletHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.direct-chartHeader p { margin: 2px 0 0; }
+.direct-ranges { display: flex; gap: 3px; }
+.direct-ranges button { min-width: 36px; min-height: 36px; padding: 0 4px; border: 1px solid transparent; border-radius: var(--radius); background: none; color: var(--secondary); font-size: 12px; }
+.direct-ranges button:hover { background: #f5f7fa; }
+.direct-ranges button[aria-pressed="true"] { border-color: #dce4f0; background: #eef3fa; color: var(--navy); font-weight: 600; }
+.direct-chartUnit { margin: 12px 0 5px; text-align: right; }
+.direct-chartPlot { display: grid; grid-template-columns: minmax(0, 1fr) minmax(34px, auto); gap: 8px; align-items: stretch; }
+.direct-chartPlot svg { display: block; width: 100%; height: clamp(155px, 25vw, 260px); overflow: visible; }
+.direct-chartGrid { fill: none; stroke: #e8ecf2; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.direct-chartLine { fill: none; stroke: #243e72; stroke-width: 2; vector-effect: non-scaling-stroke; stroke-linejoin: round; }
+.direct-chartArea { fill: #f0f4fa; fill-opacity: .66; }
+.direct-chartPrices, .direct-chartTimes { display: flex; justify-content: space-between; color: var(--secondary); font-size: 11px; font-variant-numeric: tabular-nums; }
+.direct-chartPrices { flex-direction: column; text-align: right; margin: -7px 0; }
+.direct-chartTimes { grid-column: 1; gap: 4px; }
+.direct-chartZone { text-align: right; font-size: 11px; }
 
-.direct-brand span {
-  font-weight: 400;
-  color: #535c73;
-}
+.direct-bookCard { padding: 0; }
+.direct-bookTitle { padding: 14px 16px; }
+.direct-bookScroll { overflow-x: auto; }
+.direct-bookScroll:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.direct-walletControls select:focus-visible { outline: 2px solid var(--focus); outline-offset: 3px; }
+.direct-bookTable { width: 100%; min-width: 290px; border-collapse: separate; border-spacing: 0; font-size: 13px; font-variant-numeric: tabular-nums; }
+.direct-bookTable :where(th, td) { padding: 7px 16px; text-align: right; border-top: 1px solid #edf0f4; white-space: nowrap; }
+.direct-bookTable thead th { color: var(--secondary); font-size: 11px; font-weight: 600; background: #f7f9fb; }
+.direct-bookLabel th { text-align: left; color: var(--secondary); font-size: 12px; font-weight: 600; background: #fafbfd; }
+.direct-depthRow { position: relative; background-position: right; background-repeat: no-repeat; }
+.direct-depth-ask { background-image: linear-gradient(#b3261e13, #b3261e13); }
+.direct-depth-bid { background-image: linear-gradient(#16704c16, #16704c16); }
+.direct-depthRow:hover, .direct-depthRow:focus-within { background-color: #f6f8fb; }
+.direct-depthRow[data-selected] { background-color: #ebf1fc; outline: 1px solid #93acd8; outline-offset: -1px; }
+.direct-depthRow td { height: 40px; padding-block: 0; }
+.direct-rowButton { padding: 0; border: 0; background: transparent; color: inherit; font: inherit; font-weight: 600; }
+.direct-rowButton:enabled::after { content: ""; position: absolute; inset: 0; }
+.direct-rowButton:focus-visible::after { outline: 2px solid var(--focus); outline-offset: -2px; }
+.direct-ownBadge { margin-right: 5px; color: var(--secondary); font-size: 11px; }
+.direct-buy { color: #176b48; }
+.direct-sell { color: #ac2635; }
+.direct-bookTable .direct-spread { text-align: left; color: var(--secondary); background: #f1f4f8; font-size: 12px; }
+.direct-spread strong { color: var(--navy); margin-left: 8px; }
+.direct-bookEmpty, .direct-bookCard > .direct-note { padding: 14px 16px; margin: 0; color: var(--secondary); font-size: 13px; text-align: left; }
+.direct-bookCard > .direct-bookEmpty, .direct-bookCard > .direct-note { border-top: 1px solid var(--border); }
 
-.direct-nav {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  font-size: 0.875rem;
-}
+.direct-walletControls { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px; margin-top: 6px; }
+.direct-walletControls strong { font: 500 13px ui-monospace, monospace; }
+.direct-walletControls select { max-width: 100%; }
+.direct-wallet > .direct-note { margin-top: 2px; }
+.direct-wallet > .direct-button { margin-top: 8px; }
+.direct-sideToggle { display: grid; grid-template-columns: 1fr 1fr; margin-top: 12px; gap: 6px; }
+.direct-sideButton { min-height: 40px; border: 1px solid var(--border); border-radius: var(--radius); background: white; color: var(--secondary); font-weight: 600; }
+.direct-sideButton[aria-pressed="true"][data-side="bid"] { border-color: #a0cbb8; background: #edf7f2; color: #176b48; }
+.direct-sideButton[aria-pressed="true"][data-side="ask"] { border-color: #e6b6bc; background: #fcf1f2; color: #ac2635; }
+.direct-orderType { display: flex; justify-content: space-between; gap: 12px; margin: 12px 0; color: var(--secondary); font-size: 12px; }
+.direct-orderType strong { color: var(--navy); }
+.direct-selectedOrder { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 8px; padding: 0 8px; margin: 0 0 10px; border: 1px solid #dce4f0; border-radius: var(--radius); background: #f5f8fc; color: var(--navy); font-size: 12px; }
+.direct-form { display: grid; gap: 8px; }
+.direct-form label { display: grid; gap: 4px; color: var(--navy); font-size: 13px; font-weight: 600; }
+.direct-form input { min-width: 0; width: 100%; height: 42px; padding: 0 10px; border: 1px solid #a7b0c1; border-radius: var(--radius); background: white; color: var(--navy); font-size: 16px; font-variant-numeric: tabular-nums; }
+.direct-form input[readonly], .direct-form input:disabled { background: #f5f7fa; }
+.direct-form input[aria-invalid="true"] { border-color: #ac2635; }
+.direct-formTotals { margin: 3px 0; padding-top: 8px; border-top: 1px solid var(--border); }
+.direct-form .direct-note { margin: 0; }
+.direct-reviewButton { width: 100%; }
+.direct-walletBalances .direct-validation { margin-top: 10px; }
 
-.direct-navItem {
-  color: #141b3d;
-  text-decoration: none;
-  padding: 0.25rem 0;
-}
+.direct-activity { margin-top: 20px; padding: 0; }
+.direct-tabs { display: flex; gap: 16px; padding: 0 16px; border-bottom: 1px solid var(--border); }
+.direct-tabs button { min-height: 44px; padding: 0 2px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: var(--secondary); font-size: 13px; white-space: nowrap; }
+.direct-tabs [aria-selected="true"] { border-bottom-color: var(--navy); color: var(--navy); font-weight: 600; }
+.direct-activityPanel { min-height: 70px; padding: 12px 16px; }
+.direct-activityPanel > .direct-fields { max-width: 360px; }
+.direct-activityPanel > .direct-note { margin: 10px 0; }
+.direct-list { margin: 0; padding: 0; list-style: none; font-size: 13px; }
+.direct-list li { padding: 8px 0; border-bottom: 1px solid #edf0f4; }
+.direct-list li:last-child { border-bottom: 0; }
+.direct-activityList li { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 8px; align-items: center; font-variant-numeric: tabular-nums; }
+.direct-activityList li > :last-child { justify-self: end; }
+.direct-activityList .direct-meta { margin: 0; }
+.direct-pending { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; padding: 7px 16px; background: #f4f7fc; font-size: 12px; }
 
-.direct-navItem[aria-current="page"] {
-  font-weight: 700;
-  border-bottom: 3px solid #141b3d;
-}
+.direct-reviewDialog { position: fixed; inset: 0; width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 1px solid var(--border); border-radius: var(--radius); color: var(--text); background: var(--surface); box-shadow: 0 12px 45px #141b3d25; }
+.direct-reviewDialog[open] { display: flex; flex-direction: column; }
+.direct-reviewDialog::backdrop { background: #141b3d55; }
+.direct-reviewDialog header { padding: 16px 20px; border-bottom: 1px solid var(--border); }
+.direct-reviewBody { overflow: auto; padding: 14px 20px; }
+.direct-reviewBody > .direct-note:first-child { margin: 0 0 8px; }
+.direct-reviewDialog footer { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; padding: 14px 20px; border-top: 1px solid var(--border); }
 
-.direct-navPlanned {
-  color: #535c73;
-  cursor: not-allowed;
-}
-
-.direct-navPlanned small {
-  display: block;
-  font-size: 0.7rem;
-  color: #7a8296;
-}
-
-.direct-hero {
-  margin: 2rem 0 1.5rem;
-}
-
-.direct-eyebrow {
-  margin: 0 0 0.5rem;
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #535c73;
-}
-
-.direct-hero h1 {
-  margin: 0 0 0.75rem;
-  font-size: clamp(1.5rem, 4vw, 2.25rem);
-}
-
-.direct-intro {
-  max-width: 48rem;
-  line-height: 1.6;
-  color: #535c73;
-}
-
-.direct-badge {
-  display: inline-block;
-  margin-top: 0.75rem;
-  padding: 0.25rem 0.6rem;
-  border: 1px solid #141b3d;
-  border-radius: 999px;
-  font-size: 0.75rem;
-  font-weight: 700;
-}
-
-.direct-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
-  gap: 1.25rem;
-  align-items: start;
-}
-
-.direct-card {
-  margin: 0 0 1.25rem;
-  padding: 1.25rem;
-  border: 1px solid #d9deeb;
-  border-radius: 0.75rem;
-  background: #fff;
-}
-
-.direct-card h2 {
-  margin: 0 0 0.75rem;
-  font-size: 1.1rem;
-}
-
-.direct-card h3 {
-  margin: 1rem 0 0.5rem;
-  font-size: 0.95rem;
-}
-
-.direct-meta {
-  margin: 0 0 1rem;
-  font-size: 0.75rem;
-  color: #535c73;
-  overflow-wrap: anywhere;
-}
-
-.direct-fields {
-  display: grid;
-  grid-template-columns: minmax(8rem, 1fr) 2fr;
-  gap: 0.4rem 1rem;
-  margin: 0;
-  font-size: 0.85rem;
-}
-
-.direct-fields dt {
-  color: #535c73;
-}
-
-.direct-fields dd {
-  margin: 0;
-  overflow-wrap: anywhere;
-}
-
-.direct-table {
-  width: 100%;
-  border-collapse: collapse;
-  font-size: 0.8rem;
-}
-
-.direct-table th,
-.direct-table td {
-  padding: 0.5rem 0.4rem;
-  border-bottom: 1px solid #e6e9f2;
-  text-align: left;
-  overflow-wrap: anywhere;
-}
-
-.direct-table th {
-  color: #535c73;
-  font-weight: 600;
-}
-
-.direct-empty {
-  padding: 1rem;
-  border: 1px dashed #b9c0d2;
-  border-radius: 0.5rem;
-  background: #fafbfe;
-}
-
-.direct-empty strong {
-  display: block;
-  margin-bottom: 0.35rem;
-}
-
-.direct-empty p {
-  margin: 0;
-  color: #535c73;
-  font-size: 0.9rem;
-}
-
-.direct-list {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.85rem;
-}
-
-.direct-list li {
-  padding: 0.6rem 0;
-  border-bottom: 1px solid #e6e9f2;
-}
-
-.direct-actions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.6rem;
-  margin: 1rem 0;
-}
-
-.direct-button {
-  padding: 0.6rem 0.9rem;
-  border: 1px solid #141b3d;
-  border-radius: 0.4rem;
-  background: #141b3d;
-  color: #fff;
-  font: inherit;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-
-.direct-button:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.direct-buttonSecondary {
-  background: #fff;
-  color: #141b3d;
-}
-
-.direct-status {
-  padding: 0.75rem;
-  border-left: 4px solid #535c73;
-  background: #fafbfe;
-  font-size: 0.85rem;
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-
-.direct-status[data-level="success"] {
-  border-left-color: #1a7f5a;
-}
-
-.direct-status[data-level="error"] {
-  border-left-color: #b3261e;
-}
-
-.direct-note {
-  margin: 0.75rem 0 0;
-  font-size: 0.8rem;
-  color: #535c73;
-  line-height: 1.5;
-}
-
-.direct-footer {
-  margin-top: 1.5rem;
-  padding-top: 1rem;
-  border-top: 1px solid #d9deeb;
-  font-size: 0.8rem;
-  color: #535c73;
-  line-height: 1.5;
-}
-
-.direct-marketDetails summary {
-  cursor: pointer;
-  font-weight: 700;
-}
-
-.direct-marketDetails[open] summary {
-  margin-bottom: 0.85rem;
-}
-
-.direct-wallets li,
-.direct-orderList li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.75rem;
-}
-
-.direct-orderList .direct-note {
-  margin-top: 0.25rem;
-}
-
-.direct-balanceRow {
-  display: contents;
-}
-
-.direct-form {
-  display: grid;
-  gap: 0.75rem;
-}
-
-.direct-form label {
-  display: grid;
-  gap: 0.25rem;
-  font-size: 0.85rem;
-  font-weight: 600;
-}
-
-.direct-form input,
-.direct-form select {
-  width: 100%;
-  min-height: 2.6rem;
-  padding: 0.45rem 0.6rem;
-  border: 1px solid #b9c0d2;
-  border-radius: 0.4rem;
-  background: #fff;
-  color: #141b3d;
-  font: inherit;
-}
-
-.direct-form .direct-note,
-.direct-form .direct-actions {
-  margin: 0;
-}
-
-.direct-form > .direct-button {
-  justify-self: start;
-}
-
-.direct-actions a.direct-button {
-  text-decoration: none;
-}
-
-.direct-reviewFields {
-  margin: 0.75rem 0 1rem;
-}
-
-.direct-reviewFields ~ .direct-button {
-  margin: 0.75rem 0.5rem 0 0;
-}
-
-/* Broker trading layout: order book left, order form right, ledger below. */
-.direct-marketBar {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
-  padding: 0.5rem 0 1rem;
-  color: #535c73;
-  font-size: 0.8rem;
-  font-weight: 600;
-}
-
-.direct-tradingLayout {
-  display: grid;
-  grid-template-columns: minmax(0, 1.25fr) minmax(18rem, 0.9fr);
-  gap: 1.25rem;
-  align-items: start;
-}
-
-.direct-bottomGrid {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 1.25rem;
-}
-
-.direct-bookCard { margin-bottom: 0; }
-.direct-bookHeading {
-  margin: 1rem 0 0.35rem;
-  font-size: 0.75rem;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: #535c73;
-}
-.direct-bookHeading:first-of-type { margin-top: 0; }
-
-.direct-bookTable { font-variant-numeric: tabular-nums; }
-.direct-bookTable th,
-.direct-bookTable td { padding: 0.4rem 0.35rem; }
-.direct-bookTable th:not(:first-child),
-.direct-bookTable td:not(:first-child) { text-align: right; }
-/* A single button per row owns selection; its hit area covers the whole row. */
-.direct-bookTable tbody tr { position: relative; }
-.direct-bookTable tbody tr:hover { background: #f4f7fd; }
-.direct-bookTable .direct-ownOrder { background: #f0f4fb; }
-.direct-ownBadge {
-  display: block;
-  margin-top: 0.15rem;
-  color: #535c73;
-  font-size: 0.7rem;
-  font-weight: 700;
-}
-.direct-rowButton {
-  position: static;
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  font-variant-numeric: tabular-nums;
-  text-align: left;
-  text-decoration: underline;
-  text-underline-offset: 0.15rem;
-  cursor: pointer;
-}
-.direct-rowButton::after { content: ""; position: absolute; inset: 0; }
-.direct-rowButton:focus-visible { outline: 2px solid #315fbd; outline-offset: 2px; }
-.direct-rowButton:disabled { text-decoration: none; cursor: default; }
-.direct-num { font-variant-numeric: tabular-nums; }
-.direct-buy { color: #1a7f5a; }
-.direct-sell { color: #b3261e; }
-.direct-spread { margin: 0.65rem 0; color: #535c73; font-size: 0.8rem; }
-
-.direct-formCard { margin-bottom: 0; }
-.direct-sideToggle { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
-.direct-sideButton {
-  min-height: 2.6rem;
-  border: 1px solid #d9deeb;
-  border-radius: 0.4rem;
-  background: #fff;
-  color: #141b3d;
-  font: inherit;
-  font-weight: 700;
-  cursor: pointer;
-}
-.direct-sideActive.direct-sideButton {
-  border-color: #141b3d;
-  background: #141b3d;
-  color: #fff;
-}
-.direct-sideButton[aria-pressed="true"][class*="bid"] { border-color: #1a7f5a; }
-.direct-selectedOrder {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  gap: 0.5rem;
-  margin: 0.75rem 0 0;
-  padding: 0.6rem;
-  border: 1px solid #d9deeb;
-  border-radius: 0.4rem;
-  font-size: 0.8rem;
-}
-.direct-linkButton {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: #315fbd;
-  font: inherit;
-  font-size: 0.8rem;
-  text-decoration: underline;
-  cursor: pointer;
-}
-.direct-formTotals {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.35rem;
-  margin: 0;
-  font-size: 0.85rem;
-}
-.direct-formTotals dt { color: #535c73; }
-.direct-formTotals dd { margin: 0; font-weight: 700; }
-
-.direct-progress {
-  display: flex;
-  gap: 0.75rem;
-  align-items: flex-start;
-  margin: 1.25rem 0;
-  padding: 1rem;
-  border: 1px solid #d9deeb;
-  border-left: 4px solid #141b3d;
-  border-radius: 0.4rem;
-  background: #fff;
-  font-size: 0.85rem;
-}
+.direct-progress { display: flex; gap: 10px; align-items: flex-start; margin: 12px 0 0; padding: 12px; border: 1px solid var(--border); border-left: 3px solid var(--navy); border-radius: var(--radius); background: white; color: var(--text); font-size: 13px; }
+.direct-toast { position: fixed; bottom: max(20px, env(safe-area-inset-bottom)); right: max(20px, env(safe-area-inset-right)); z-index: 8; width: min(390px, calc(100% - 32px)); margin: 0; box-shadow: 0 6px 24px #141b3d1a; }
 .direct-progressBody { flex: 1; min-width: 0; }
-.direct-progressIcon {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.4rem;
-  height: 1.4rem;
-  flex: 0 0 1.4rem;
-  color: #141b3d;
-  font-weight: 700;
-}
-.direct-progress-success { border-left-color: #1a7f5a; }
-.direct-progress-success .direct-progressIcon { color: #1a7f5a; }
-.direct-progress-failure { border-left-color: #b3261e; }
-.direct-progress-failure .direct-progressIcon { color: #b3261e; }
-.direct-spinner {
-  width: 1.1rem;
-  height: 1.1rem;
-  border: 2px solid #d9deeb;
-  border-top-color: #141b3d;
-  border-radius: 50%;
-  animation: direct-spin 0.8s linear infinite;
-}
+.direct-progressBody .direct-meta { display: inline-flex; align-items: center; min-height: 34px; margin: 0; text-decoration: underline; }
+.direct-progressBody .direct-actions { margin-top: 6px; }
+.direct-toastStep { display: block; color: var(--secondary); font-size: 12px; margin-bottom: 3px; }
+.direct-progressIcon { display: inline-grid; place-items: center; width: 20px; height: 20px; flex: 0 0 20px; font-weight: 700; }
+.direct-progress-success { border-left-color: #176b48; }
+.direct-progress-success .direct-progressIcon { color: #176b48; }
+.direct-progress-failure { border-left-color: #ac2635; }
+.direct-progress-failure .direct-progressIcon { color: #ac2635; }
+.direct-spinner { width: 15px; height: 15px; border: 2px solid var(--border); border-top-color: var(--navy); border-radius: 50%; animation: direct-spin .8s linear infinite; }
 @keyframes direct-spin { to { transform: rotate(360deg); } }
 
-.direct-tabs { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-bottom: 0.75rem; }
-.direct-tabs button {
-  padding: 0.45rem 0.7rem;
-  border: 1px solid #d9deeb;
-  border-radius: 0.4rem;
-  background: #fff;
-  color: #535c73;
-  font: inherit;
-  font-size: 0.85rem;
-  cursor: pointer;
-}
-.direct-tabs .direct-tabActive { border-color: #141b3d; color: #141b3d; font-weight: 700; }
+.direct-funding { padding-top: 24px; }
+.direct-fundingHeader { margin: 16px 0 24px; }
+.direct-fundingHeader h1 { margin: 0 0 6px; }
+.direct-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(245px, 100%), 1fr)); gap: 16px; align-items: start; }
 
+@media (max-width: 900px) {
+  .direct-toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+}
 @media (max-width: 48rem) {
-  .direct-tradingLayout { grid-template-columns: minmax(0, 1fr); }
-  .direct-bottomGrid { grid-template-columns: minmax(0, 1fr); }
+  .direct-identity { align-items: flex-start; gap: 12px; }
+  .direct-toast { left: 50%; right: auto; transform: translateX(-50%); }
+  .direct-button, .direct-sideButton, .direct-form input, .direct-ranges button, .direct-walletControls select { min-height: 44px; }
+  .direct-depthRow td { height: 44px; }
+  .direct-activityList li { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .direct-activityList li > :last-child { justify-self: start; }
 }
-
-@media (max-width: 31rem) {
-  .direct-fields {
-    grid-template-columns: minmax(6rem, 1fr) minmax(0, 1.5fr);
-    column-gap: 0.5rem;
-  }
-  .direct-bookTable th,
-  .direct-bookTable td { padding: 0.35rem 0.2rem; font-size: 0.75rem; }
-  .direct-sideButton { min-height: 2.75rem; }
+@media (max-width: 400px) {
+  .direct-bookTable :where(th, td) { padding-inline: 9px; }
+  .direct-chart { padding-inline: 12px; }
+  .direct-chartTimes span:nth-child(even) { display: none; }
 }
-
 @media (prefers-reduced-motion: reduce) {
-  .direct-spinner { animation-duration: 2.4s; }
-  *, *::before, *::after { scroll-behavior: auto !important; }
+  .direct-spinner { animation: none; }
 }

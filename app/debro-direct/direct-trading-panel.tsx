@@ -1,27 +1,31 @@
 "use client";
 
+import Link from "next/link";
 import { usePrivy } from "@privy-io/react-auth";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { DIRECT_DSTOCK_MINT, isDevnetChain } from "@/lib/debro-direct/config.mts";
 import {
-  type DirectIntent, type Side, type TradeResult, type TradeReview,
+  MAX_TRADE_ATOMS, type DirectIntent, type Side, type TradeResult, type TradeReview,
 } from "@/lib/debro-direct/trading-intent.mts";
 import type { TradeHistoryEntry } from "@/lib/debro-direct/trading-ledger.mts";
 import type { DirectMarketDTO, DirectOrderDTO, DirectSnapshotDTO } from "@/lib/debro-direct/types.mts";
 import { formatAtomsDisplay, shortenAddress } from "@/lib/debro-direct/view.mts";
 import {
-  baseAtomsToStock, pricePerLotAtomsToPerStock, pricePerStockToPerLotAtoms,
+  atomsToDecimal, baseAtomsToStock, pricePerLotAtomsToPerStock, pricePerStockToPerLotAtoms,
   stockAmountToLots, tickDisplay, totalFromAtoms, type MarketUnits,
 } from "@/lib/debro-direct/trading-units.mts";
 import {
-  canConfirmOrder, createIntent, displayedTotal, fillIntent, intentActionSide, reviewLabelKey,
-  reviewPaysBase, selectionValues, sortBook, userActionSide, visibleCopyFeedback,
+  canConfirmOrder, createIntent, displayedTotal, fillIntent, intentActionSide, maximumOrderLots, reviewLabelKey,
+  reviewPaysBase, selectionValues, sortBook, userActionSide,
 } from "@/lib/debro-direct/broker-order.mts";
 import type { SignErrorCode, WalletCandidate } from "@/lib/debro-direct/wallet/contract.mts";
 import type { DirectWalletState } from "@/lib/debro-direct/wallet/privy-adapter";
 import { base64ToBytes } from "@/lib/debro-direct/wire.mts";
 import TransactionProgress, { type ProgressPhase } from "./transaction-progress";
+import DemoMarketLayout from "./demo-market-layout";
+import TradeReviewDialog from "./trade-review-dialog";
+import TradingActivity from "./trading-activity";
 
 type ApiReply = {
   active: boolean;
@@ -86,78 +90,90 @@ const unitsOf = (market: DirectMarketDTO | undefined): MarketUnits | null => mar
 } : null;
 
 function operationLabel(intent: DirectIntent): string {
-  if (intent.operation === "setup") return t("direct.success.accountReady");
-  if (intent.operation === "cancel") return t("direct.trade.cancel");
+  if (intent.operation === "setup") return t("demo.setupStepOne");
+  if (intent.operation === "cancel") return t("demo.reviewCancellation");
   const actionSide = intentActionSide(intent);
   return t(actionSide ? reviewLabelKey(actionSide) : "direct.form.reviewBuy");
 }
 
 function successMessage(result: TradeResult): string {
   const operation = result.review.intent.operation;
-  if (operation === "create") return t("direct.success.orderPlaced");
-  if (operation === "fill") return t("direct.success.tradeExecuted");
-  if (operation === "cancel") return t("direct.success.orderCanceled");
+  if (operation === "create") return t("demo.toastPlaced");
+  if (operation === "fill") return t("demo.toastFilled");
+  if (operation === "cancel") return t("demo.toastCanceled");
   return t("direct.success.accountReady");
 }
 
 /** A broker-style order book: separate asks/bids, price amounts and totals. */
-export function DirectOrderBook({ orders, wallet, market, disabled, onSelect }: {
+export function DirectOrderBook({ orders, wallet, market, loading, disabled, selected, onSelect }: {
   orders: readonly DirectOrderDTO[] | null;
   wallet?: string;
   market?: DirectMarketDTO;
+  loading?: boolean;
   disabled?: boolean;
+  selected?: string;
   onSelect?: (order: DirectOrderDTO) => void;
 }) {
   const units = unitsOf(market);
   const { asks, bids, spread } = sortBook(orders ?? [], units);
-  const columns = <thead><tr>
-    <th scope="col">{t("direct.table.price")}</th>
-    <th scope="col">{t("direct.table.amount")}</th>
-    <th scope="col">{t("direct.table.total")}</th>
-  </tr></thead>;
+  const maxLots = (orders ?? []).reduce((largest, order) => {
+    const lots = BigInt(order.remainingLots);
+    return lots > largest ? lots : largest;
+  }, BigInt(0));
 
-  function table(rows: readonly DirectOrderDTO[], emptyKey: "direct.form.emptyAsks" | "direct.form.emptyBids") {
-    if (rows.length === 0) return <p className="direct-note">{t(emptyKey)}</p>;
-    return <table className="direct-table direct-bookTable">
-      {columns}
-      <tbody>{rows.map(order => {
-        const price = units ? pricePerLotAtomsToPerStock(order.price, units) : null;
-        const owned = Boolean(wallet && wallet === order.maker);
-        const selectable = !disabled && Boolean(onSelect) && !owned;
-        return <tr key={order.address} className={owned ? "direct-ownOrder" : undefined}>
-          <td className={order.side === "ask" ? "direct-sell" : "direct-buy"}>
-            {/* One native button per row: mouse and keyboard share a single handler. */}
-            <button type="button" className="direct-rowButton" disabled={!selectable}
-              aria-label={`${owned ? t("direct.trade.yourOrder") + " · " : ""}${sideLabel(order.side)} ${price ?? order.priceDisplay} ${order.remainingBase} ${t("direct.table.amount")}`}
-              onClick={() => { if (selectable) onSelect?.(order); }}>
-              {price ?? "—"}
-              {owned && <span className="direct-ownBadge">{t("direct.trade.yourOrder")}</span>}
-            </button>
-          </td>
-          <td className="direct-num">{order.remainingBase}</td>
-          <td className="direct-num">{units ? totalFromAtoms(BigInt(order.price), BigInt(order.remainingLots), units) : order.remainingQuote}</td>
-        </tr>;
-      })}</tbody>
-    </table>;
+  function rows(entries: readonly DirectOrderDTO[]) {
+    return entries.map(order => {
+      const price = units ? pricePerLotAtomsToPerStock(order.price, units) : null;
+      const ownOrder = wallet === order.maker;
+      const selectable = !disabled && Boolean(onSelect) && !ownOrder && price !== null;
+      const depth = maxLots ? Number(BigInt(order.remainingLots) * BigInt(10_000) / maxLots) / 100 : 0;
+      const isSelected = selected === order.address;
+      return <tr key={order.address} className={`direct-depthRow direct-depth-${order.side}`}
+        data-selected={isSelected || undefined}
+        style={{ backgroundSize: `${depth}% 100%` }}>
+        <td className={order.side === "ask" ? "direct-sell" : "direct-buy"}>
+          {ownOrder && <span className="direct-ownBadge" aria-hidden="true">{t("direct.trade.yourOrder")}</span>}
+          <button type="button" className="direct-rowButton" disabled={!selectable} aria-pressed={isSelected}
+            aria-label={`${ownOrder ? t("direct.trade.yourOrder") + " · " + sideLabel(order.side) : sideLabel(order.side === "ask" ? "bid" : "ask")} · ${price ?? "—"} dUSDC · ${order.remainingBase} dSTOCK`}
+            onClick={() => { if (selectable) onSelect?.(order); }}>
+            {price ?? "—"}
+          </button>
+        </td>
+        <td>{order.remainingBase}</td>
+        <td>{units ? totalFromAtoms(BigInt(order.price), BigInt(order.remainingLots), units) : order.remainingQuote}</td>
+      </tr>;
+    });
   }
 
   return <section className="direct-card direct-bookCard" aria-labelledby="direct-orders-title">
-    <h2 id="direct-orders-title">{t("direct.section.orders")}</h2>
-    {orders === null ? <p className="direct-status" role="status">{t("direct.error")}</p> : <>
-      <h3 className="direct-bookHeading">{t("direct.section.asks")}</h3>
-      {table(asks, "direct.form.emptyAsks")}
-      <p className="direct-spread" aria-live="polite">
-        {t("direct.table.spread")}: {spread ?? "—"} {t("direct.form.price")}
-      </p>
-      <h3 className="direct-bookHeading">{t("direct.section.bids")}</h3>
-      {table(bids, "direct.form.emptyBids")}
-    </>}
+    <div className="direct-bookTitle"><h2 id="direct-orders-title">{t("demo.orderBook")}</h2><span className="broker-secondary">dSTOCK / dUSDC</span></div>
+    {orders === null ? <p className="direct-note" role="status">{t(loading ? "direct.loading" : "direct.error")}</p> :
+      !orders.length ? <p className="direct-bookEmpty">{t("demo.emptyBook")}</p> :
+      <div className="direct-bookScroll" role="region" tabIndex={0} aria-labelledby="direct-orders-title">
+        <table className="direct-bookTable">
+          <thead><tr>
+            <th scope="col">{t("demo.bookPrice")}</th>
+            <th scope="col">{t("direct.table.amount")}</th>
+            <th scope="col">{t("direct.table.total")}</th>
+          </tr></thead>
+          <tbody aria-label={t("direct.section.asks")}>
+            <tr className="direct-bookLabel"><th colSpan={3} scope="rowgroup">{t("direct.section.asks")}</th></tr>
+            {asks.length ? rows([...asks].reverse()) : <tr><td colSpan={3} className="direct-bookEmpty">{t("direct.form.emptyAsks")}</td></tr>}
+          </tbody>
+          <tbody><tr><td colSpan={3} className="direct-spread">{t("direct.table.spread")} <strong>{spread === null ? "—" : `${spread} dUSDC`}</strong></td></tr></tbody>
+          <tbody aria-label={t("direct.section.bids")}>
+            <tr className="direct-bookLabel"><th colSpan={3} scope="rowgroup">{t("direct.section.bids")}</th></tr>
+            {bids.length ? rows(bids) : <tr><td colSpan={3} className="direct-bookEmpty">{t("direct.form.emptyBids")}</td></tr>}
+          </tbody>
+        </table>
+      </div>}
   </section>;
 }
 
-export function DirectTradingPanel({ wallet, sign, initial }: {
+export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   wallet: WalletCandidate;
   sign: DirectWalletState["sign"];
+  walletStatus: (locked: boolean) => ReactNode;
   initial: DirectSnapshotDTO | null;
 }) {
   const { getAccessToken } = usePrivy();
@@ -170,6 +186,10 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const [trade, setTrade] = useState<TradeResult | null>(null);
   const [preview, setPreview] = useState<TradeReview | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  const [reviewHidden, setReviewHidden] = useState(false);
+  const [setupStep, setSetupStep] = useState<1 | 2 | null>(null);
+  const [staleSelection, setStaleSelection] = useState(false);
+  const [pendingToastHidden, setPendingToastHidden] = useState(false);
   const [phase, setPhase] = useState<ProgressPhase | null>(null);
   const [progressMessage, setProgressMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -181,13 +201,12 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const [priceInput, setPriceInput] = useState("");
   const [amountInput, setAmountInput] = useState("");
   const [selected, setSelected] = useState<DirectOrderDTO | null>(null);
-  const [history, setHistory] = useState<readonly TradeHistoryEntry[]>([]);
-  const [tab, setTab] = useState<"open" | "history" | "balances">("open");
-  const [copyFeedback, setCopyFeedback] = useState<{ address: string; state: "copied" | "error" } | null>(null);
+  const [history, setHistory] = useState<readonly TradeHistoryEntry[] | null>(null);
+  const [historyError, setHistoryError] = useState(false);
   const running = useRef(false);
   const continuedSetup = useRef<string | null>(null);
   const mounted = useRef(false);
-  const reviewHeading = useRef<HTMLHeadingElement>(null);
+  const ticketHeading = useRef<HTMLHeadingElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     mounted.current = true;
@@ -245,8 +264,12 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const loadHistory = useCallback(async () => {
     try {
       const reply = await api({ action: "history" });
-      if (mounted.current) setHistory(reply.history ?? []);
-    } catch { /* history is secondary; the trade flow stays usable */ }
+      if (!mounted.current) return;
+      setHistory(reply.history ?? []);
+      setHistoryError(false);
+    } catch {
+      if (mounted.current) setHistoryError(true);
+    }
   }, [api]);
   useEffect(() => {
     const timer = setTimeout(() => void loadHistory(), 0);
@@ -258,9 +281,9 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     if (result.review.intent.operation !== "setup" || !result.followUp ||
       continuedSetup.current === result.id) return;
     continuedSetup.current = result.id;
+    setSetupStep(2);
     setTimeout(() => {
       if (!mounted.current) return;
-      setProgressMessage(t("direct.success.accountReady"));
       const followUp = result.followUp!;
       void perform(async () => {
         const prepared = await requestPreparation(followUp);
@@ -272,8 +295,9 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const status = trade?.status;
   const tradeId = trade?.id;
   useEffect(() => {
-    if (busy || (mode !== "unknown" && status !== "pending") ||
-      (status === "pending" && (!tradeId || pollAttempts.current >= 8))) return;
+    const tracking = status === "pending" || uncertain;
+    if (busy || (mode !== "unknown" && !tracking) ||
+      (tracking && (!tradeId || pollAttempts.current >= 8))) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
@@ -282,22 +306,25 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         if (controller.signal.aborted) return;
         setMode(response.active ? "active" : "disabled");
         const next = response.result;
+        if (uncertain && next && next.status !== "signing" && next.status !== "prepared") setUncertain(false);
         if (next) {
           setTrade(next);
           if (next.status === "finalized") {
             pollAttempts.current = 0;
             setPollExhausted(false);
-            setPhase("success");
-            setProgressMessage(successMessage(next));
+            if (tracking) {
+              setPhase("success");
+              setProgressMessage(successMessage(next));
+            }
             setReload(value => value + 1);
             void loadHistory();
             scheduleContinue(next);
-          } else if (next.status === "failed") {
+          } else if (next.status === "failed" && tracking) {
             setPhase("failure");
-            setProgressMessage(t("direct.error.blockchain"));
+            setProgressMessage(next.signature ? t("direct.error.blockchain") : t("direct.trade.reviewExpired"));
           }
         }
-        if (next?.status === "pending") {
+        if (next?.status === "pending" || (uncertain && (!next || next.status === "signing" || next.status === "prepared"))) {
           pollAttempts.current += 1;
           setPollExhausted(pollAttempts.current >= 8);
           if (pollAttempts.current < 8) timer = setTimeout(check, 6_000);
@@ -305,7 +332,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
       } catch {
         if (!controller.signal.aborted) {
           setProblem(t("direct.trade.unavailable"));
-          if (status === "pending") {
+          if (tracking) {
             pollAttempts.current += 1;
             setPollExhausted(pollAttempts.current >= 8);
             if (pollAttempts.current < 8) timer = setTimeout(check, 7_000);
@@ -317,13 +344,13 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     return () => { controller.abort(); clearTimeout(timer); };
   // scheduleContinue is a local helper over the same stable refs and api callback.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, busy, mode, status, tradeId, pollEpoch, loadHistory]);
+  }, [api, busy, mode, status, tradeId, pollEpoch, loadHistory, uncertain]);
 
   // A returning user resumes read-only tracking of an unresolved transaction.
   useEffect(() => {
     if (typeof document === "undefined") return;
     const resume = () => {
-      if (document.visibilityState === "visible" && status === "pending" && pollAttempts.current >= 8) {
+      if (document.visibilityState === "visible" && (status === "pending" || uncertain) && pollAttempts.current >= 8) {
         pollAttempts.current = 0;
         setPollExhausted(false);
         setPollEpoch(value => value + 1);
@@ -331,9 +358,24 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     };
     document.addEventListener("visibilitychange", resume);
     return () => document.removeEventListener("visibilitychange", resume);
-  }, [status]);
+  }, [status, uncertain]);
 
-  const visiblePhase: ProgressPhase | null = phase ?? (status === "pending" ? "confirming" : null);
+  useEffect(() => {
+    if (phase !== "submitted") return;
+    const timeout = setTimeout(() => setPhase("confirming"), 1600);
+    return () => clearTimeout(timeout);
+  }, [phase]);
+
+  useEffect(() => {
+    if (phase !== "success") return;
+    const timeout = setTimeout(() => { setPhase(null); setProgressMessage(null); }, 5000);
+    return () => clearTimeout(timeout);
+  }, [phase, tradeId]);
+
+  const pending = status === "pending" || uncertain;
+  const visiblePhase: ProgressPhase | null = pending
+    ? pendingToastHidden ? null : phase === "submitted" ? phase : "confirming"
+    : phase;
 
   async function perform(action: () => Promise<void>) {
     if (running.current) return;
@@ -345,18 +387,19 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     } catch (error) {
       if (mounted.current) {
         const detail = (error as Error & { detail?: ApiReply }).detail;
-        if (detail?.error === "simulation-failed" && selected) {
-          setSelected(null);
+        if (selected && (detail?.error === "simulation-failed" || detail?.error === "stale-order")) {
+          setStaleSelection(true);
           setReload(value => value + 1);
           setProblem(t("direct.form.staleSelection"));
         } else if (detail?.error === "insufficient-sol") {
           const needed = detail.requiredSol ? formatAtomsDisplay(detail.requiredSol, 9) : null;
           setProblem(needed ? t("direct.insufficientSol") + " " + needed + " SOL" : t("direct.insufficientSol"));
-        } else if (detail?.error === "review-unavailable" || detail?.error === "simulation-failed") {
+        } else if (detail?.error === "review-unavailable" || (error instanceof Error && error.message === "review-unavailable")) {
           // An expired review can never be authorized. Drop it so a fresh one
           // can be prepared with the same form values, without a page reload.
           setTrade(null);
           setPreview(null);
+          setSetupStep(null);
           setProblem(t("direct.trade.reviewExpired"));
         } else {
           setProblem(errorText(error));
@@ -377,6 +420,8 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   async function requestPreparation(intent: DirectIntent) {
     setPhase("preparing");
     setProgressMessage(null);
+    setReviewHidden(false);
+    setPendingToastHidden(false);
     const response = await api({ action: "prepare", intent });
     if (!mounted.current) return null;
     setMode(response.active ? "active" : "disabled");
@@ -407,11 +452,25 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     }
     setPhase("submitting");
     const bytes = btoa(String.fromCharCode(...signed.signed));
-    const submitted = await api({ action: "submit", id, signed: bytes });
+    let submitted: ApiReply;
+    try {
+      submitted = await api({ action: "submit", id, signed: bytes });
+    } catch (error) {
+      if (mounted.current && !(error as Error & { detail?: ApiReply }).detail) {
+        pollAttempts.current = 0;
+        setPollExhausted(false);
+        setUncertain(true);
+      }
+      throw error;
+    }
     if (!mounted.current) return false;
     const next = submitted.result;
-    setTrade(next);
+    if (next) setTrade(next);
     setUncertain(!next);
+    if (!next || next.status === "pending") {
+      pollAttempts.current = 0;
+      setPollExhausted(false);
+    }
     if (next?.status === "finalized") {
       setPhase("success");
       setProgressMessage(successMessage(next));
@@ -419,22 +478,27 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
       void loadHistory();
       scheduleContinue(next);
     } else if (next?.status === "pending") {
+      setPhase("submitted");
+    } else if (!next) {
       setPhase("confirming");
-      pollAttempts.current = 0;
-      setPollExhausted(false);
+    } else {
+      setProblem(next.status === "failed" ? t("direct.error.blockchain") : t("direct.trade.interrupted"));
+      setPhase("failure");
     }
     return true;
   }
 
   /** One user action drives preparation, optional account setup and the trade review. */
   function start(intent: DirectIntent) {
+    setSetupStep(null);
     void perform(async () => {
       const prepared = await requestPreparation(intent);
       if (!prepared) return;
       if (prepared.result?.review.intent.operation === "setup") {
         const setup = prepared.result;
+        setSetupStep(1);
         setPhase("account");
-        setProgressMessage(t("direct.progress.twoApprovals"));
+        setProgressMessage(null);
         await yieldToPaint();
         if (!mounted.current) return;
         const approved = await authorize(setup.id);
@@ -451,46 +515,54 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   function confirmOrder() {
     if (!confirmAvailable) return Promise.resolve();
     const id = trade!.id;
+    setReviewHidden(true);
     return perform(async () => { await authorize(id); });
   }
 
   function cancelSelection() {
     setSelected(null);
-    setPhase(null);
-    setPreview(null);
+    setStaleSelection(false);
+    setPriceInput("");
+    setAmountInput("");
     setProblem(null);
   }
 
   function discard() {
-    if (!tradeId) { setPreview(null); setProblem(null); return; }
+    setReviewHidden(true);
+    setSetupStep(null);
+    if (preview || !tradeId) { setPreview(null); setProblem(null); return; }
+    if (pending || (status !== "prepared" && status !== "signing")) return;
     void perform(async () => {
-      try {
-        const response = await api({ action: "discard", id: tradeId });
-        if (!mounted.current) return;
-        setTrade(response.result);
-        setPreview(null);
-        setPhase(null);
-        setProblem(null);
-      } catch {
-        // The row may already be gone after expiry; clear local state anyway.
-        if (!mounted.current) return;
-        setTrade(null);
-        setPreview(null);
-        setPhase(null);
-        setProblem(null);
-      }
+      const response = await api({ action: "discard", id: tradeId });
+      if (!mounted.current) return;
+      setTrade(response.result);
+      setPreview(null);
+      setPhase(null);
     });
   }
 
   function selectOrder(order: DirectOrderDTO) {
+    if (!units || order.maker === address) return;
     const values = selectionValues(order, units);
-    if (values.price !== null) setPriceInput(values.price);
-    if (values.amount !== null) setAmountInput(values.amount);
+    if (values.price === null) return;
+    const payToken = values.side === "ask" ? "dSTOCK" : "dUSDC";
+    const available = tokens.find(token => token.symbol === payToken)?.balance ?? null;
+    const costPerLot = values.side === "ask" ? BigInt(units.baseLotSize) : BigInt(order.price);
+    const orderLots = BigInt(order.remainingLots);
+    const maxTradeLots = maximumOrderLots(BigInt(order.price), units);
+    const maxWalletLots = available === null ? orderLots : BigInt(available) / costPerLot;
+    const lots = [orderLots, maxTradeLots, maxWalletLots].reduce((a, b) => a < b ? a : b);
+    setPriceInput(values.price);
+    setAmountInput(lots > BigInt(0) ? baseAtomsToStock(lots * BigInt(units.baseLotSize), units) : "");
     setSide(values.side);
     setSelected(order);
+    setStaleSelection(false);
     setPreview(null);
     setProblem(null);
-    if (amountInputRef.current) requestAnimationFrame(() => amountInputRef.current?.focus());
+    requestAnimationFrame(() => {
+      amountInputRef.current?.focus({ preventScroll: true });
+      amountInputRef.current?.scrollIntoView({ block: "center" });
+    });
   }
 
   const review = preview ?? trade?.review ?? null;
@@ -498,11 +570,9 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     trade, wallet: address, active: mode === "active", devnet, busy, uncertain,
     informationalPreview: preview !== null,
   });
-  const reviewVisible = Boolean(review) && (preview !== null ||
-    status === "prepared" || status === "signing" || status === "pending");
-  useEffect(() => {
-    if (reviewVisible) reviewHeading.current?.focus();
-  }, [reviewVisible]);
+  const reviewVisible = Boolean(review && (review.intent.operation !== "setup" || preview) && !reviewHidden &&
+    !busy && !pending && (preview || status === "prepared"));
+  const interrupted = !pending && !busy && !reviewVisible && (status === "prepared" || status === "signing");
 
   const currentPriceAtoms = selected && units ? BigInt(selected.price)
     : units && priceInput ? pricePerStockToPerLotAtoms(priceInput, units) : null;
@@ -513,11 +583,19 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const invalidPriceFormat = Boolean(!selected && priceInput.trim() !== "" && currentPriceAtoms === null);
   const invalidAmountFormat = Boolean(amountInput.trim() !== "" && currentLots === null);
   const total = displayedTotal(currentPriceAtoms, currentLots, units);
-  const formError = problem && phase === "failure" ? problem : null;
-  const phaseActive = visiblePhase !== null && visiblePhase !== "success" && visiblePhase !== "failure";
-  const selectionDisabled = busy || uncertain || mode === "unknown" || reviewVisible || phaseActive;
-  const actionDisabled = selectionDisabled ||
-    tooLarge || invalidTick || !units || !currentPriceAtoms || !currentLots;
+  const payToken = side === "ask" ? "dSTOCK" : "dUSDC";
+  const tokens = snapshot?.tokens ?? [];
+  const availableToken = tokens.find(token => token.symbol === payToken);
+  const availableAtoms = availableToken?.balance == null ? null : BigInt(availableToken.balance);
+  const costPerLot = units && side === "ask" ? BigInt(units.baseLotSize) : currentPriceAtoms;
+  const amountLimit = Boolean(currentPriceAtoms && currentLots && units &&
+    (currentPriceAtoms > MAX_TRADE_ATOMS || currentLots > maximumOrderLots(currentPriceAtoms, units)));
+  const insufficientBalance = availableAtoms !== null && costPerLot !== null &&
+    (currentLots !== null ? costPerLot * currentLots > availableAtoms : Boolean(selected && costPerLot > availableAtoms));
+  const continuingSetup = setupStep === 2 && status === "finalized" && trade?.review.intent.operation === "setup" && phase !== "failure";
+  const selectionDisabled = busy || pending || continuingSetup || mode === "unknown" || reviewVisible || interrupted || !devnet;
+  const actionDisabled = selectionDisabled || staleSelection ||
+    tooLarge || invalidTick || amountLimit || insufficientBalance || !units || !currentPriceAtoms || !currentLots;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -540,161 +618,179 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     start({ operation: "cancel", order: addressToCancel });
   }
 
-  async function copyAddress() {
-    try {
-      if (!navigator?.clipboard?.writeText) throw new Error("clipboard-unavailable");
-      await navigator.clipboard.writeText(address);
-      if (mounted.current) setCopyFeedback({ address, state: "copied" });
-    } catch {
-      if (mounted.current) setCopyFeedback({ address, state: "error" });
-    }
-  }
-
   const openOrders = (snapshot?.orders ?? []).filter(order => order.maker === address);
-  const copyState = visibleCopyFeedback(copyFeedback, address);
-  const tokens = snapshot?.tokens ?? [];
-  const explorer = trade?.signature
-    ? "https://explorer.solana.com/tx/" + trade.signature + "?cluster=devnet" : null;
+  const marketSnapshot = snapshot ?? initial;
+  const balanceList = <dl className="direct-fields">
+    <dt>SOL</dt><dd>{snapshot?.lamports ? formatAtomsDisplay(snapshot.lamports, 9) : "—"}</dd>
+    {(["dSTOCK", "dUSDC"] as const).map(symbol => <div className="direct-balanceRow" key={symbol}>
+      <dt>{symbol}</dt><dd>{tokens.find(token => token.symbol === symbol)?.balanceDisplay ?? "—"}</dd>
+    </div>)}
+  </dl>;
 
   return <>
-    <div className="direct-marketBar">
-      <span>{t("direct.broker.subtitle")}</span>
-      <span>{mode === "active" ? t("direct.trade.enabled") : mode === "disabled"
-        ? t("direct.trade.disabled") : t("direct.trade.checking")}</span>
-    </div>
-    {!devnet && <p className="direct-status" data-level="error" role="alert">{t("direct.trade.unsupportedChain")}</p>}
-    {snapshotError && <p className="direct-status" data-level="error" role="alert">{t("direct.error")}</p>}
+    <DemoMarketLayout snapshot={marketSnapshot}
+      book={<DirectOrderBook orders={marketSnapshot?.orders ?? null} wallet={address}
+        market={marketSnapshot?.market} disabled={selectionDisabled} selected={selected?.address} onSelect={selectOrder} />}
+      ticket={<>
+        {walletStatus(busy || reviewVisible)}
+        <section className="direct-card direct-formCard" aria-labelledby="direct-create-title">
+          <h2 id="direct-create-title" ref={ticketHeading} tabIndex={-1}>{t("direct.section.placeOrder")}</h2>
+          <div className="direct-sideToggle" role="group" aria-label={t("direct.table.side")}>
+            {(["bid", "ask"] as const).map(option => <button key={option} type="button" data-side={option}
+              className="direct-sideButton" aria-pressed={side === option} disabled={selectionDisabled || Boolean(selected)}
+              onClick={() => setSide(option)}>{sideLabel(option)}</button>)}
+          </div>
+          <p className="direct-orderType">{t("demo.orderType")} <strong>{t(selected ? "demo.fill" : "demo.limit")}</strong></p>
+          {selected && <div className="direct-selectedOrder">
+            <span>{t(side === "bid" ? "direct.trade.fillAsk" : "direct.trade.fillBid")}</span>
+            <button type="button" className="direct-linkButton" disabled={selectionDisabled} onClick={cancelSelection}>{t("direct.form.cancelSelection")}</button>
+          </div>}
+          <form className="direct-form" onSubmit={onSubmit}>
+            <label>{t(selected ? "demo.bookPrice" : "demo.limitPrice")}
+              <input required inputMode="decimal" value={priceInput} readOnly={Boolean(selected)} disabled={selectionDisabled}
+                aria-invalid={invalidPriceFormat || invalidTick} aria-describedby={invalidPriceFormat || invalidTick ? "direct-price-error" : undefined}
+                onChange={event => setPriceInput(event.target.value)} />
+            </label>
+            {invalidPriceFormat && <p id="direct-price-error" className="direct-validation" role="alert">{t("direct.form.invalidPriceFormat")}</p>}
+            {invalidTick && units && <p id="direct-price-error" className="direct-validation" role="alert">{t("direct.form.invalidPriceIncrement")} {tickDisplay(units, true)} dUSDC.</p>}
+            <label>{t("direct.form.amount")}
+              <input ref={amountInputRef} required inputMode="decimal" value={amountInput} disabled={selectionDisabled}
+                aria-invalid={invalidAmountFormat || tooLarge || amountLimit || insufficientBalance}
+                aria-describedby={invalidAmountFormat || tooLarge || amountLimit || insufficientBalance ? "direct-amount-error" : undefined}
+                onChange={event => setAmountInput(event.target.value)} />
+            </label>
+            {(invalidAmountFormat || tooLarge || amountLimit || insufficientBalance) && <p id="direct-amount-error" className="direct-validation" role="alert">
+              {t(invalidAmountFormat ? "direct.form.invalidAmountIncrement" : tooLarge ? "direct.form.quantityTooLarge"
+                : amountLimit ? "direct.trade.amountLimit" : "direct.trade.insufficientTokens")}
+            </p>}
+            {staleSelection && <p className="direct-validation" role="alert">{t("direct.form.staleSelection")}</p>}
+            <dl className="direct-formTotals">
+              <dt>{t("direct.form.total")}</dt><dd>{total ?? "—"} dUSDC</dd>
+              <dt>{t("demo.available")}</dt><dd>{availableToken?.balanceDisplay ?? "—"} {payToken}</dd>
+            </dl>
+            {selected && <p className="direct-note">{t("direct.form.fillNotice")}</p>}
+            {!devnet && <p className="direct-validation" role="alert">{t("direct.trade.unsupportedChain")}</p>}
+            {mode === "disabled" && <p className="direct-note">{t("direct.trade.disabled")}</p>}
+            {mode === "unknown" && <div>
+              <p className="direct-note" role="status">{problem ?? t("direct.trade.checking")}</p>
+              {problem && <button className="direct-linkButton" type="button" onClick={() => {
+                setProblem(null);
+                setPollEpoch(value => value + 1);
+              }}>{t("direct.progress.retry")}</button>}
+            </div>}
+            <button className="direct-button direct-reviewButton" type="submit" disabled={actionDisabled}>
+              {t(reviewLabelKey(userActionSide(selected?.side ?? null, side)))}
+            </button>
+          </form>
+          <Link className="direct-fundsLink" href="/demo-tokens">{t("demo.getFunds")}</Link>
+        </section>
+        <section className="direct-card direct-walletBalances"><h2>{t("demo.available")}</h2>{balanceList}
+          {snapshotError && <p className="direct-validation" role="status">{t("direct.error")}</p>}
+        </section>
+      </>} />
 
-    <div className="direct-tradingLayout">
-      <DirectOrderBook orders={snapshot?.orders ?? initial?.orders ?? null} wallet={address}
-        market={snapshot?.market ?? initial?.market} disabled={selectionDisabled} onSelect={selectOrder} />
-
-      <section className="direct-card direct-formCard" aria-labelledby="direct-create-title">
-        <h2 id="direct-create-title">{t("direct.section.placeOrder")}</h2>
-        <div className="direct-sideToggle" role="group" aria-label={t("direct.table.side")}>
-          {(["bid", "ask"] as const).map(option => <button key={option} type="button"
-            className={`direct-sideButton ${side === option ? "direct-sideActive" : ""}`}
-            aria-pressed={side === option}
-            onClick={() => { setSide(option); if (selected) cancelSelection(); }}>
-            {sideLabel(option)}
-          </button>)}
-        </div>
-        <p className="direct-note">{t("direct.form.limitOrder")}</p>
-        {selected && <div className="direct-selectedOrder" role="status">
-          <span>{t(reviewLabelKey(userActionSide(selected.side, side)))} · {shortenAddress(selected.address, 6, 6)}</span>
-          <button type="button" className="direct-linkButton" onClick={cancelSelection}>{t("direct.form.cancelSelection")}</button>
-        </div>}
-        <form className="direct-form" onSubmit={onSubmit}>
-          <label>{t("direct.form.price")}
-            <input required inputMode="decimal" value={priceInput} disabled={busy || phaseActive || reviewVisible}
-              onChange={event => { setPriceInput(event.target.value); if (selected) cancelSelection(); }} />
-          </label>
-          <label>{t("direct.form.amount")}
-            <input ref={amountInputRef} required inputMode="decimal" value={amountInput}
-              disabled={busy || phaseActive || reviewVisible}
-              onChange={event => setAmountInput(event.target.value)} />
-          </label>
-          <dl className="direct-formTotals">
-            <dt>{t("direct.form.total")}</dt><dd className="direct-num">{total ?? "—"} dUSDC</dd>
-            <dt>{t("direct.form.available")}</dt>
-            <dd className="direct-num">{tokens.find(token => token.symbol === (side === "ask" ? "dSTOCK" : "dUSDC"))?.balanceDisplay ?? "—"}</dd>
-          </dl>
-          <p className="direct-note">{selected ? t("direct.form.fillNotice") : units ?
-            `${t("direct.form.newOrderNotice")} ${t("direct.form.escrowNotice")} ${t("direct.form.tickPrefix")} ${tickDisplay(units, true)} ${t("direct.form.price")}.` : ""}</p>
-          {invalidPriceFormat && <p className="direct-status" data-level="error" role="alert">{t("direct.form.invalidPriceFormat")}</p>}
-          {invalidAmountFormat && <p className="direct-status" data-level="error" role="alert">{t("direct.form.invalidAmountIncrement")}</p>}
-          {tooLarge && <p className="direct-status" data-level="error" role="alert">{t("direct.form.quantityTooLarge")}</p>}
-          {invalidTick && <p className="direct-status" data-level="error" role="alert">{t("direct.form.invalidPriceIncrement")}</p>}
-          {formError && <p className="direct-status" data-level="error" role="alert">{formError}</p>}
-          <button className="direct-button" type="submit" disabled={actionDisabled}>
-            {t(reviewLabelKey(userActionSide(selected?.side ?? null, side)))}
-          </button>
-        </form>
-      </section>
-    </div>
-
-    {visiblePhase && <TransactionProgress phase={visiblePhase} context={
-      trade?.review.intent.operation === "setup" || review?.intent.operation === "setup" ? "account"
-        : trade?.review.intent.operation === "cancel" ? "cancel" : "order"
-    } message={progressMessage} error={visiblePhase === "failure" ? problem : null}
-      signature={explorer ? trade?.signature : null}
+    {visiblePhase && !reviewVisible && <TransactionProgress toast phase={visiblePhase}
+      context={trade?.review.intent.operation === "setup" ? "account" : "order"}
+      step={((setupStep === 1 && busy) || (pending && trade?.review.intent.operation === "setup"))
+        ? t("demo.setupStepOne") : setupStep === 2 && busy ? t("demo.setupStepTwo") : undefined}
+      message={visiblePhase === "success" || visiblePhase === "failure" ? progressMessage : null}
+      error={visiblePhase === "failure" ? problem : null}
+      signature={pending || visiblePhase === "success" || visiblePhase === "failure" ? trade?.signature : null}
       longWait={visiblePhase === "confirming" && pollExhausted}
-      onDismiss={visiblePhase === "failure" || visiblePhase === "success" ? () => { setPhase(null); setProblem(null); } : undefined} />}
+      onDismiss={pending ? () => setPendingToastHidden(true) :
+        visiblePhase === "failure" || visiblePhase === "success" ? () => { setPhase(null); setProblem(null); } : undefined} />}
 
-    {reviewVisible && review && <section className="direct-card" aria-labelledby="direct-review-title">
-      <h2 id="direct-review-title" ref={reviewHeading} tabIndex={-1}>{operationLabel(review.intent)}</h2>
+    {reviewVisible && review && <TradeReviewDialog title={operationLabel(review.intent)}
+      confirmation={t(review.intent.operation === "cancel" ? "demo.confirmCancellation" : "direct.trade.confirmOrder")}
+      onCancel={() => { discard(); ticketHeading.current?.focus({ preventScroll: true }); }}
+      onConfirm={confirmAvailable ? () => { ticketHeading.current?.focus({ preventScroll: true }); return confirmOrder(); } : undefined}>
+      {setupStep === 2 && <p className="direct-note">{t("demo.setupStepTwo")}</p>}
+      {mode === "disabled" && <p className="direct-status">{t("direct.trade.disabled")}</p>}
       <ReviewDetails review={review} units={units} />
-      {confirmAvailable && review.intent.operation !== "setup" &&
-        <button className="direct-button" type="button" onClick={confirmOrder}>
-          {t("direct.trade.confirmOrder")}</button>}
-      {(preview || status === "prepared" || status === "signing") &&
-        <button className="direct-button direct-buttonSecondary" type="button" disabled={busy || uncertain}
-          onClick={discard}>{t("direct.trade.discard")}</button>}
-    </section>}
+    </TradeReviewDialog>}
 
-    <div className="direct-bottomGrid">
-      <section className="direct-card" aria-labelledby="direct-open-title">
-        <div className="direct-tabs" role="tablist" aria-label={t("direct.section.orders")}>
-          {(["open", "history", "balances"] as const).map(option => <button key={option} type="button"
-            role="tab" aria-selected={tab === option} className={tab === option ? "direct-tabActive" : undefined}
-            onClick={() => setTab(option)}>{t(option === "open" ? "direct.section.openOrders"
-              : option === "history" ? "direct.section.history" : "direct.section.balances")}</button>)}
-        </div>
-        {tab === "open" && (openOrders.length === 0 ? <p className="direct-note">{t("direct.orders.emptyTitle")}</p>
-          : <ul className="direct-list">{openOrders.map(order => <li key={order.address}>
-            <span>{sideLabel(order.side)} · {units ? pricePerLotAtomsToPerStock(order.price, units) ?? order.priceDisplay : order.priceDisplay} {t("direct.form.priceUnitShort")} · {order.remainingBase} dSTOCK</span>
+    <TradingActivity notice={<>
+      {pending && <div className="direct-pending" role={pendingToastHidden ? "status" : undefined}>
+        <span>{t(uncertain ? "demo.pendingUnknown" : "direct.history.pending")}{pollExhausted && <> · {t("demo.pollPaused")}</>}</span>
+        {trade?.signature && <ExplorerLink signature={trade.signature} />}
+        {pollExhausted && <button className="direct-linkButton" type="button" onClick={() => {
+          pollAttempts.current = 0;
+          setPollExhausted(false);
+          setPollEpoch(value => value + 1);
+          setPendingToastHidden(false);
+        }}>{t("demo.checkTransaction")}</button>}
+      </div>}
+      {interrupted && <div className="direct-pending">
+        <span>{t("direct.trade.interrupted")}</span>
+        <button type="button" className="direct-linkButton" onClick={discard}>{t("direct.trade.discard")}</button>
+      </div>}
+    </>} open={!snapshot ? <p className="direct-note">{t(snapshotError ? "direct.error" : "direct.loading")}</p> :
+          openOrders.length === 0 ? <p className="direct-note">{t("direct.orders.emptyTitle")}</p>
+          : <ul className="direct-list direct-activityList">{openOrders.map(order => <li key={order.address}>
+            <span className={order.side === "bid" ? "direct-buy" : "direct-sell"}>{sideLabel(order.side)}</span>
+            <span>{units ? pricePerLotAtomsToPerStock(order.price, units) ?? "—" : "—"} {t("direct.form.priceUnitShort")}</span>
+            <span>{order.remainingBase} dSTOCK</span>
             <button type="button" className="direct-button direct-buttonSecondary"
-              disabled={actionDisabled} onClick={() => onCancelOrder(order.address)}>{t("direct.trade.cancel")}</button>
-          </li>)}</ul>)}
-        {tab === "history" && (history.length === 0 ? <p className="direct-note">{t("direct.history.empty")}</p>
-          : <ul className="direct-list">{history.map(entry => <li key={entry.id}>
-            <span>{t(`direct.history.${entry.outcome}`)} · {entry.side ? sideLabel(entry.side) : entry.operation}</span>
-            <span className="direct-meta">{new Date(entry.createdAt).toLocaleString()}</span>
-          </li>)}</ul>)}
-        {tab === "balances" && <dl className="direct-fields">
-          <dt>SOL</dt><dd>{snapshot?.lamports ? formatAtomsDisplay(snapshot.lamports, 9) : "—"}</dd>
-          {tokens.map(token => <div className="direct-balanceRow" key={token.mint}>
-            <dt>{token.symbol}</dt><dd>{token.exists ? token.balanceDisplay : t("direct.balances.missing")}</dd>
-          </div>)}
-        </dl>}
-        <div className="direct-actions">
-          <button className="direct-button direct-buttonSecondary" type="button"
-            onClick={() => void copyAddress()} aria-label={t("direct.copyAddress")}>
-            {copyState === "copied" ? t("direct.copied")
-              : copyState === "error" ? t("direct.copyFailed") : t("direct.copyAddress")}
-          </button>
-        </div>
-      </section>
-    </div>
+              disabled={selectionDisabled} onClick={() => onCancelOrder(order.address)}>{t("direct.trade.cancel")}</button>
+          </li>)}</ul>}
+      history={<>
+        {historyError && <div className="direct-pending" role="status"><span>{t("demo.historyUnavailable")}</span>
+          <button className="direct-linkButton" type="button" onClick={() => void loadHistory()}>{t("direct.progress.retry")}</button></div>}
+        {!history ? !historyError && <p className="direct-note" role="status">{t("demo.historyLoading")}</p>
+          : history.length === 0 ? !historyError && <p className="direct-note">{t("direct.history.empty")}</p>
+          : <ul className="direct-list direct-activityList">{history.map(entry => <li key={entry.id}>
+            <strong>{t(`direct.history.${entry.outcome}`)}</strong>
+            <span>{entry.side ? sideLabel(userActionSide(entry.operation === "fill" ? entry.side : null, entry.side)) : "—"}</span>
+            <time className="direct-meta" dateTime={new Date(entry.createdAt).toISOString()}>{getI18n().date(new Date(entry.createdAt), { dateStyle: "medium", timeStyle: "short" })}</time>
+            {entry.signature && <ExplorerLink signature={entry.signature} />}
+          </li>)}</ul>}
+      </>}
+      balances={balanceList} />
   </>;
+}
+
+function ExplorerLink({ signature }: { signature: string }) {
+  return <a className="direct-meta direct-explorer" href={`https://explorer.solana.com/tx/${signature}?cluster=devnet`}
+    target="_blank" rel="noreferrer">{t("direct.trade.signature")} ↗</a>;
 }
 
 function ReviewDetails({ review, units }: { review: TradeReview; units: MarketUnits | null }) {
   const { intent } = review;
+  const actionSide = intentActionSide(intent);
   const tradeIntent = intent.operation === "create" || intent.operation === "fill" ? intent : null;
-  const operationTokens = tradeIntent && review.baseAtoms !== null && review.quoteAtoms !== null && units;
-  const asking = reviewPaysBase(intent);
+  const paysBase = reviewPaysBase(intent);
   const price = tradeIntent && units ? pricePerLotAtomsToPerStock(tradeIntent.price, units) : null;
-  const amount = units ? baseAtomsToStock(review.baseAtoms ?? "0", units) : null;
-  const total = tradeIntent && units ? totalFromAtoms(BigInt(tradeIntent.price), BigInt(tradeIntent.lots), units) : null;
+  const amount = units && review.baseAtoms !== null ? baseAtomsToStock(review.baseAtoms, units) : null;
+  const total = units && review.quoteAtoms !== null ? atomsToDecimal(review.quoteAtoms, units.quoteDecimals) : null;
+  const refundIsBase = review.refundMint === DIRECT_DSTOCK_MINT;
+  const refundDecimals = refundIsBase ? units?.baseDecimals : units?.quoteDecimals;
+  const hasAmounts = amount !== null && total !== null;
+  const pays = paysBase ? `${amount} dSTOCK` : `${total} dUSDC`;
+  const receives = paysBase ? `${total} dUSDC` : `${amount} dSTOCK`;
+
   return <>
-    {intent.operation === "setup" && <p className="direct-note">{t("direct.progress.twoApprovals")}</p>}
-    {intent.operation === "create" && <p className="direct-note">{t("direct.form.escrowNotice")}</p>}
     <dl className="direct-fields direct-reviewFields">
-      {operationTokens && <>
-        <dt>{t("direct.table.price")}</dt>
-        <dd>{price ?? formatAtomsDisplay(tradeIntent?.price ?? "0")} dUSDC per dSTOCK</dd>
+      <dt>{t("demo.action")}</dt><dd>{actionSide ? sideLabel(actionSide) : t(intent.operation === "setup" ? "direct.trade.setup" : "direct.trade.cancel")}</dd>
+      {intent.operation === "cancel" && review.order && <><dt>{t("direct.trade.orderAddress")}</dt>
+        <dd title={review.order}>{shortenAddress(review.order, 6, 6)}</dd></>}
+      {tradeIntent && <>
+        <dt>{t("demo.orderType")}</dt><dd>{t(intent.operation === "fill" ? "demo.fill" : "demo.limit")}</dd>
+        <dt>{t("demo.bookPrice")}</dt><dd>{price ?? "—"}</dd>
         <dt>{t("direct.form.amount")}</dt><dd>{amount ?? "—"} dSTOCK</dd>
         <dt>{t("direct.form.total")}</dt><dd>{total ?? "—"} dUSDC</dd>
-        <dt>{intent.operation === "create" ? t("direct.trade.escrow") : t("direct.trade.pay")}</dt>
-        <dd>{asking ? `${amount} dSTOCK` : `${total} dUSDC`}</dd>
-        <dt>{intent.operation === "create" ? t("direct.trade.receiveIfFilled") : t("direct.trade.receive")}</dt>
-        <dd>{asking ? `${total} dUSDC` : `${amount} dSTOCK`}</dd>
+        {hasAmounts && <>
+          <dt>{t("direct.trade.pay")}</dt><dd>{pays}</dd>
+          <dt>{t(intent.operation === "create" ? "direct.trade.receiveIfFilled" : "direct.trade.receive")}</dt><dd>{receives}</dd>
+          {intent.operation === "create" && <><dt>{t("direct.trade.escrow")}</dt><dd>{pays}</dd></>}
+        </>}
       </>}
-      {review.refundAtoms && <><dt>{t("direct.trade.refundEstimate")}</dt>
-        <dd>{formatAtomsDisplay(review.refundAtoms)} {review.refundMint === DIRECT_DSTOCK_MINT ? "dSTOCK" : "dUSDC"}</dd></>}
+      {review.refundAtoms !== null && <><dt>{t("direct.trade.refundEstimate")}</dt>
+        <dd>{formatAtomsDisplay(review.refundAtoms, refundDecimals)} {refundIsBase ? "dSTOCK" : "dUSDC"}</dd></>}
+      {review.fee && <><dt>{t("demo.estimatedFee")}</dt><dd>{formatAtomsDisplay(review.fee, 9)} SOL</dd></>}
+      {review.rent && BigInt(review.rent) > BigInt(0) && <><dt>{t("direct.trade.rent")}</dt><dd>{formatAtomsDisplay(review.rent, 9)} SOL</dd></>}
     </dl>
-    {intent.operation === "create" && <p className="direct-note">{t("direct.form.newOrderNotice")}</p>}
-    {intent.operation === "fill" && <p className="direct-note">{t("direct.trade.fillRace")}</p>}
+    <p className="direct-note">{t(intent.operation === "create" ? "direct.form.newOrderNotice"
+      : intent.operation === "cancel" ? "direct.trade.cancelRefund"
+        : intent.operation === "setup" ? "direct.progress.twoApprovals" : "direct.trade.fillRace")}</p>
   </>;
 }
