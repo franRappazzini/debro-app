@@ -8,7 +8,9 @@ import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import * as config from "../lib/debro-direct/config.mts";
 import { getI18n } from "../lib/i18n/index.mts";
+import * as brokerOrder from "../lib/debro-direct/broker-order.mts";
 import * as intent from "../lib/debro-direct/trading-intent.mts";
+import * as units from "../lib/debro-direct/trading-units.mts";
 import * as view from "../lib/debro-direct/view.mts";
 import { base64ToBytes } from "../lib/debro-direct/wire.mts";
 import { fixtureMaker as address } from "./fixtures/debro-direct.mts";
@@ -16,7 +18,9 @@ import { fixtureMaker as address } from "./fixtures/debro-direct.mts";
 const wallet = { address, source: "Fixture", chains: ["solana:devnet"] };
 const trade = {
   id: "fixture", status: "prepared", signature: null,
-  review: { wallet: address, maker: address, intent: { operation: "setup" }, setupAccounts: 2, fee: "5000", rent: "20", sol: "100000" },
+  review: { wallet: address, maker: address, intent: { operation: "create", side: "bid", price: "100000", lots: "1" },
+    baseAtoms: "10000", quoteAtoms: "100000", order: null, refundAtoms: null, refundMint: null,
+    setupAccounts: 0, makerState: null, fee: "5000", rent: "20", sol: "100000" },
 };
 const signed = { status: "structurally-valid-unverified", signed: Uint8Array.of(1) };
 const grant = { active: true, unsigned: "AQ==", result: { ...trade, status: "signing" } };
@@ -29,12 +33,21 @@ const compiledCode = ts.transpileModule(
 ).outputText;
 
 /** Render the real component with controlled hooks and a scripted HTTP boundary. */
-async function loadPanel({ sign, active = true, authorize = async () => grant }) {
+async function loadPanel({ sign, active = true, authorize = async () => grant,
+  reviewTrade = trade, orders = [], fakeTimers = null }) {
   let index = 0;
   const state = [];
   const effects = [];
   const controls = [];
+  const inputs = [];
   const calls = [];
+  const timerQueue = [];
+  const schedule = (fn, ms) => {
+    const entry = { fn, ms, fired: false, cancelled: false };
+    (fakeTimers ?? timerQueue).push(entry);
+    return entry;
+  };
+  const cancel = (entry) => { if (entry && typeof entry === "object") entry.cancelled = true; };
   const react = {
     useState(initial) {
       const i = index++;
@@ -52,18 +65,22 @@ async function loadPanel({ sign, active = true, authorize = async () => grant })
   };
   const record = inner => (tag, props, key) => {
     if (tag === "button") controls.push(props);
+    if (tag === "input") inputs.push(props);
     return inner(tag, props, key);
   };
   const compiled = { exports: {} };
-  vm.runInNewContext(compiledCode, {
-    exports: compiled.exports, module: compiled, Error, AbortController, btoa, setTimeout, clearTimeout,
+  const sandbox = {
+    exports: compiled.exports, module: compiled, Error, AbortController, btoa,
+    setTimeout: fakeTimers ? schedule : setTimeout, clearTimeout: fakeTimers ? cancel : clearTimeout,
     fetch: async (url, options) => {
-      if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders: [] });
+      if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders,
+        market: { baseLotSize: "10000", priceTick: "100", baseDecimals: 6, quoteDecimals: 6 } });
       const { action, wallet } = JSON.parse(options.body);
       assert.equal(wallet, address);
       assert.equal(options.headers.Authorization, "Bearer fixture-token");
       calls.push(action);
-      if (action === "status") return responds({ active, result: trade });
+      if (action === "status") return responds({ active, result: reviewTrade });
+      if (action === "history") return responds({ active, history: [] });
       if (action === "authorize") return responds(await authorize());
       if (action === "submit") return responds(pending);
       throw new Error("Unexpected request");
@@ -71,6 +88,12 @@ async function loadPanel({ sign, active = true, authorize = async () => grant })
     require(name) {
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx: record(jsx), jsxs: record(jsxs), Fragment };
+      if (name === "./transaction-progress") {
+        return { default: ({ phase, message }) => jsx("section", { className: `direct-progress-${phase}` }, message ?? phase),
+          progressTitle: () => "" };
+      }
+      if (name.includes("trading-units")) return units;
+      if (name.includes("broker-order")) return brokerOrder;
       if (name === "next/link") return { default: ({ children, ...props }) => jsx("a", { ...props, children }) };
       if (name === "@privy-io/react-auth") return { usePrivy: () => ({ getAccessToken: async () => "fixture-token" }) };
       if (name.includes("i18n")) return { getI18n };
@@ -80,10 +103,12 @@ async function loadPanel({ sign, active = true, authorize = async () => grant })
       if (name.includes("/wire")) return { base64ToBytes };
       throw new Error("Unexpected import " + name);
     },
-  });
+  };
+  vm.runInNewContext(compiledCode, sandbox);
   function render() {
     index = 0;
     controls.length = 0;
+    inputs.length = 0;
     return renderToStaticMarkup(jsx(compiled.exports.DirectTradingPanel, { wallet, sign, initial: null }));
   }
   const setup = () => effects.forEach(effect => { effect.cleanup = effect.fn(); });
@@ -95,9 +120,31 @@ async function loadPanel({ sign, active = true, authorize = async () => grant })
   setup();
   await setImmediate();
   render();
-  const authorizeButton = controls.find(button => button.children === getI18n().t("direct.trade.authorize"));
-  return { authorizeButton, cleanup, render, calls };
+  const authorizeButton = controls.find(button => button.children === getI18n().t("direct.trade.confirmOrder"));
+  return { authorizeButton, cleanup, render, inputs, timerQueue,
+    calls: () => calls.filter(action => action !== "history") };
 }
+
+test("pending confirmation polls exactly eight times with backoff and then stops", async () => {
+  const pendingTrade = { ...trade, status: "pending", signature: "fixture-signature" };
+  const queue = [];
+  const panel = await loadPanel({ reviewTrade: pendingTrade, fakeTimers: queue,
+    sign: async () => assert.fail("No wallet prompt expected") });
+  await setImmediate();
+  for (let round = 0; round < 12; round++) {
+    const timer = queue.find(entry => !entry.fired && !entry.cancelled && entry.ms >= 6000);
+    if (!timer) break;
+    timer.fired = true;
+    await timer.fn();
+    await setImmediate();
+  }
+  const statuses = panel.calls().filter(action => action === "status").length;
+  assert.equal(statuses, 8, "bounded, read-only status checks");
+  assert.equal(queue.some(entry => !entry.fired && !entry.cancelled && entry.ms >= 6000), false,
+    "no queued check timer after the bound");
+  assert.match(panel.render(), /direct-progress-confirming/u);
+  panel.cleanup();
+});
 
 test("Strict Mode preserves the explicit authorization step and blocks a double click", async () => {
   let signCalls = 0;
@@ -110,10 +157,10 @@ test("Strict Mode preserves the explicit authorization step and blocks a double 
   assert.equal(signCalls, 0);
   await Promise.all([panel.authorizeButton.onClick(), panel.authorizeButton.onClick()]);
   assert.equal(signCalls, 1);
-  assert.deepEqual(panel.calls, ["status", "authorize", "submit"]);
+  assert.deepEqual(panel.calls(), ["status", "authorize", "submit"]);
   const html = panel.render();
-  assert.match(html, /Finalized effects are still unverified/u);
-  assert.doesNotMatch(html, /Transaction finalized and its Devnet effects verified/u);
+  assert.match(html, /direct-progress-confirming/u);
+  assert.doesNotMatch(html, /Order placed/u);
   panel.cleanup();
 });
 
@@ -131,20 +178,53 @@ test("switching wallets while authorization is pending discards the response", a
     sign: async () => assert.fail("Stale wallet was prompted"),
   });
   const authorizing = panel.authorizeButton.onClick();
-  await setImmediate();
+  await new Promise((resolve) => setTimeout(resolve, 1));
   panel.cleanup();
   release(grant);
   await authorizing;
-  assert.deepEqual(panel.calls, ["status", "authorize"]);
+  assert.deepEqual(panel.calls(), ["status", "authorize"]);
+});
+
+test("filling an ask shows payment in dUSDC and receipt in dSTOCK", async () => {
+  const fillTrade = { ...trade, review: { ...trade.review,
+    intent: { operation: "fill", order: "order-exact", side: "ask", price: "100000", lots: "1" } } };
+  const panel = await loadPanel({ reviewTrade: fillTrade, sign: async () => assert.fail("No prompt expected") });
+  const html = panel.render();
+  const payAt = html.indexOf("Pay");
+  assert.match(html.slice(payAt, payAt + 120), /dUSDC/u);
+  const receiveAt = html.indexOf("Receive");
+  assert.match(html.slice(receiveAt, receiveAt + 120), /dSTOCK/u);
+  panel.cleanup();
+});
+
+test("malformed price and off-lot amounts show actionable messages", async () => {
+  const panel = await loadPanel({ sign: async () => assert.fail("No prompt expected") });
+  const [priceInput, amountInput] = panel.inputs.filter(input => input.inputMode === "decimal");
+  amountInput.onChange({ target: { value: "0.015" } });
+  assert.match(panel.render(), /whole lots of 0.01 dSTOCK/u);
+  priceInput.onChange({ target: { value: "abc" } });
+  assert.match(panel.render(), /Enter a valid price/u);
+  panel.cleanup();
+});
+
+test("the user's own order is labelled for screen readers and visually", async () => {
+  const ownOrder = { address: "own-order", maker: address, side: "ask", price: "100000",
+    priceDisplay: "10", remainingLots: "30", remainingBase: "0.3", remainingQuote: "3",
+    lifecycle: "open", expiresAt: null };
+  const panel = await loadPanel({ orders: [ownOrder], sign: async () => assert.fail("No prompt expected") });
+  const html = panel.render();
+  assert.match(html, /aria-label="Your order · Sell/u);
+  assert.ok(html.includes('direct-ownBadge">Your order'), "owned row shows a visible badge");
+  panel.cleanup();
 });
 
 test("switching wallets while the old prompt is open suppresses submission", async () => {
   let release;
   const panel = await loadPanel({ sign: () => new Promise(resolve => { release = resolve; }) });
   const authorizing = panel.authorizeButton.onClick();
-  await setImmediate();
+  await new Promise((resolve) => setTimeout(resolve, 1));
   panel.cleanup();
   release(signed);
   await authorizing;
-  assert.deepEqual(panel.calls, ["status", "authorize"]);
+  assert.deepEqual(panel.calls(), ["status", "authorize"]);
 });

@@ -1,19 +1,48 @@
 import { randomUUID } from "node:crypto";
 import type { JSONValue, Sql } from "postgres";
 import type { PreparedTrade } from "./trading-chain.mts";
-import type { TradeResult, TradeStatus } from "./trading-intent.mts";
+import type { DirectIntent, Side, TradeResult, TradeStatus } from "./trading-intent.mts";
 
 export type TradeOwner = { userId: string; wallet: string };
 
 export type TradeRow = {
   id: string; status: TradeStatus; preparation: PreparedTrade; signature: string | null;
   closes_order: boolean | null; refund_atoms: string | null;
+  created_at?: string | Date;
 };
+
+export type TradeHistoryEntry = {
+  readonly id: string;
+  readonly status: TradeStatus;
+  readonly createdAt: string;
+  readonly signature: string | null;
+  readonly operation: DirectIntent["operation"];
+  readonly side: Side | null;
+  readonly outcome: "pending" | "placed" | "executed" | "partial" | "canceled" | "ready" | "failed";
+};
+
+export function historyEntry(row: TradeRow): TradeHistoryEntry {
+  const intent = row.preparation.review.intent;
+  const side = "side" in intent ? intent.side : null;
+  let outcome: TradeHistoryEntry["outcome"] = "pending";
+  if (row.status === "failed") outcome = "failed";
+  else if (row.status === "finalized") {
+    if (intent.operation === "create") outcome = "placed";
+    else if (intent.operation === "fill") outcome = row.closes_order ? "executed" : "partial";
+    else if (intent.operation === "cancel") outcome = "canceled";
+    else outcome = "ready";
+  }
+  return {
+    id: row.id, status: row.status, createdAt: String(row.created_at ?? ""), signature: row.signature,
+    operation: intent.operation, side, outcome,
+  };
+}
 
 export function publicTrade(row: TradeRow): TradeResult {
   return {
     id: row.id, status: row.status, review: row.preparation.review, signature: row.signature,
     closesOrder: row.closes_order ?? undefined, refundAtoms: row.refund_atoms ?? undefined,
+    followUp: row.preparation.followUp ?? null,
   };
 }
 
@@ -105,5 +134,15 @@ export function tradingLedger(sql: Sql) {
     return row ?? null;
   }
 
-  return { current, reserveReview, beginSigning, beginSubmission, discard, settle };
+  // Wallet-scoped, read-only journal. Never returns rows owned by another user.
+  async function history({ userId, wallet }: TradeOwner): Promise<TradeHistoryEntry[]> {
+    const rows = await sql<TradeRow[]>`
+      SELECT id, status, preparation, signature, closes_order, refund_atoms, created_at
+      FROM debro_direct.trades WHERE user_id = ${userId} AND wallet = ${wallet}
+      ORDER BY created_at DESC LIMIT 12
+    `;
+    return rows.map(historyEntry);
+  }
+
+  return { current, reserveReview, beginSigning, beginSubmission, discard, settle, history };
 }

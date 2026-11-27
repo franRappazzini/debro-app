@@ -37,6 +37,14 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
   const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
+    if (typeof window === "undefined") return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") setReloadKey(value => value + 1);
+    }, 20_000);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
     if (!address) return;
     const requested = address;
     let cancelled = false;
@@ -130,12 +138,6 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
                 </div>
               </li>)}
             </ul>}
-      <div className="direct-actions">
-        <button type="button" className="direct-button direct-buttonSecondary"
-          onClick={() => setReloadKey((value) => value + 1)}>
-          {t("direct.refresh")}
-        </button>
-      </div>
     </section>
 
     <section className="direct-card" aria-labelledby="faucet-claim-title">

@@ -27,7 +27,20 @@ export type PreparedTrade = {
   unsigned: string;
   blockhash: string;
   lastValidBlockHeight: string;
+  /** Only present for an automatic preparation transaction. */
+  followUp?: DirectIntent | null;
 };
+
+export class InsufficientSolError extends Error {
+  readonly required: bigint;
+  readonly available: bigint;
+  constructor(required: bigint, available: bigint) {
+    super("insufficient-sol");
+    this.name = "InsufficientSolError";
+    this.required = required;
+    this.available = available;
+  }
+}
 
 export async function checkedTradeRpc() {
   const rpc = createDevnetRpc();
@@ -74,9 +87,10 @@ export async function prepareTrade(wallet: string, intent: DirectIntent): Promis
   const fee = feeResult.value;
   const rent = rents.reduce((sum, item) => sum + item, BigInt(0));
   if (fee === null || fee <= BigInt(0) || fee > BigInt(100_000) || rent > BigInt(20_000_000)) throw new Error("fee-unavailable");
-  if (solResult.value < fee + rent) throw new Error("insufficient-sol");
+  if (solResult.value < fee + rent) throw new InsufficientSolError(fee + rent, solResult.value);
   const prepared = {
     unsigned, blockhash: lifetime.blockhash, lastValidBlockHeight: String(lifetime.lastValidBlockHeight),
+    followUp: plan.followUp ?? null,
     review: { ...plan.review, fee: String(fee), rent: String(rent), sol: String(solResult.value) },
     effects: { ...plan.effects, created: plan.effects.created.map((account, index) => ({ ...account, rent: String(rents[index]) })) },
   };
