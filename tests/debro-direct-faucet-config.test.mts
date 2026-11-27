@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { base58Decode } from "../lib/debro-direct/address.mts";
 import {
   evaluateFaucetEnv, FAUCET_ENV_NAMES,
 } from "../lib/debro-direct/faucet/gates.mts";
@@ -60,6 +61,22 @@ test("activation additionally requires the exact distributor, dev3 Preview, and 
     "the environment example must not provision an obsolete private-key variable");
 });
 
+test("the original funded distributor is pinned and the old replacement wallet is gone", () => {
+  assert.equal(FAUCET_DISTRIBUTOR_ADDRESS, "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN");
+  assert.equal(base58Decode(FAUCET_DISTRIBUTOR_ADDRESS)?.length, 32);
+  const amounts = readFileSync(new URL("../lib/debro-direct/faucet/amounts.mts", import.meta.url), "utf8");
+  assert.doesNotMatch(amounts, /Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv/u);
+  assert.doesNotMatch(amounts, /OWNER_APPROVED_PRIVY|LEGACY_DISTRIBUTOR/u);
+});
+
+test("the example provisions one blank server-only keypair secret and no Privy signer settings", () => {
+  const example = readFileSync(new URL("../.env.example", import.meta.url), "utf8");
+  assert.match(example, /^DEBRO_DIRECT_FAUCET_DEVNET_KEYPAIR_B64=$/mu);
+  assert.equal(example.match(/DEBRO_DIRECT_FAUCET_DEVNET_KEYPAIR_B64/gu)?.length, 1);
+  assert.doesNotMatch(example, /NEXT_PUBLIC_.*KEYPAIR/u);
+  assert.doesNotMatch(example, /DEBRO_DIRECT_FAUCET_PRIVY_(WALLET|POLICY|APP|OWNER|SIGNER|AUTHORIZATION)/u);
+});
+
 test("public status never claims availability or exposes endpoints and secrets", () => {
   const status = faucetStatus("claim-store-unavailable");
   assert.equal(status.available, false);
@@ -71,9 +88,12 @@ test("public status never claims availability or exposes endpoints and secrets",
 
 test("no faucet module imports Mainnet configuration or a signing key", () => {
   const root = new URL("../lib/debro-direct/faucet/", import.meta.url);
-  for (const name of ["gates.mts", "server-config.mts", "access.mts", "inventory.mts", "service.mts"]) {
+  for (const name of ["gates.mts", "server-config.mts", "access.mts", "inventory.mts", "service.mts",
+    "devnet-keypair-signer.mts"]) {
     const source = readFileSync(new URL(name, root), "utf8");
     assert.doesNotMatch(source, /solana:mainnet|api\.mainnet/u, name);
     assert.doesNotMatch(source, /process\.env\.[A-Z_]*DISTRIBUTOR_KEY/u, name);
   }
+  const signer = readFileSync(new URL("devnet-keypair-signer.mts", root), "utf8");
+  assert.doesNotMatch(signer, /NEXT_PUBLIC_|console\.|process\.stdout/u);
 });

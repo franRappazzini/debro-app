@@ -11,27 +11,14 @@ export const FAUCET_DECIMALS = 6;
 export const FAUCET_TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 
 /**
- * The legacy funded Devnet distributor. Its keys, token inventory and
- * on-chain authority are not imported or migrated by this source-only change. It is exported separately so the Privy signer can prove that a
- * replacement address is a genuinely new, Owner-approved wallet.
- */
-export const LEGACY_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
-
-/**
  * The single authoritative distributor identity used by every validation module,
- * source-ATA derivation, configuration check and test.
+ * source-ATA derivation, configuration check and test. It is the original,
+ * already-funded Devnet distributor restored for the isolated Dev3 faucet. The
+ * private key is never present in source: the server-only signer derives its
+ * public address from the provisioned keypair and refuses to sign unless it
+ * matches this pinned address.
  */
-export const FAUCET_DISTRIBUTOR_ADDRESS = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";
-
-/**
- * Human-Owner-approved public address of the replacement Privy-managed server
- * wallet. The Owner has supplied the new address for this separately reviewed
- * code change. This is deliberately NOT an environment variable: an arbitrary
- * runtime public key cannot silently become the distributor. Address approval
- * does not authorize signing, fund transfers or faucet activation. The signer
- * still requires all independent server-only credentials and explicit gates.
- */
-export const OWNER_APPROVED_PRIVY_DISTRIBUTOR_ADDRESS: string | null = "Cf5pS7DwXu3y5nzZP6LcmuVZA8uUd1Pvi61Fan9oMvwv";
+export const FAUCET_DISTRIBUTOR_ADDRESS = "fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN";
 
 /**
  * Correctly decoded from the 82-byte SPL Mint accounts on Devnet (COption at
