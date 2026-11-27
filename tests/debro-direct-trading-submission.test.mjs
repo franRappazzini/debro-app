@@ -10,15 +10,32 @@ const source = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 
-function harness({ enabled = true, valid = true, established = true, simulationFails = false } = {}) {
+function harness({ enabled = true, valid = true, established = true, simulationFails = false,
+  simulationCode = null } = {}) {
   const owner = { userId: "owner", wallet: "payer" };
   const calls = [];
   const preparation = { unsigned: "stored unsigned", review: { wallet: "payer" } };
   let row = { id: "fixture", status: "prepared", preparation };
+  let code = simulationCode;
+  class TradeSimulationError extends Error {
+    constructor(value) { super(value); this.code = value; }
+  }
   const compiled = { exports: {} };
   const ledger = {
     current: async () => row,
+    discard: async (givenOwner, id) => {
+      assert.equal(givenOwner, owner);
+      assert.equal(id, row.id);
+      calls.push("review discarded");
+      if (row.status !== "prepared" && row.status !== "signing") return null;
+      row = { ...row, status: "failed" };
+      return row;
+    },
     beginSigning: async () => {
+      if (row.status !== "prepared") {
+        calls.push("grant blocked");
+        return null;
+      }
       calls.push("grant committed");
       row = { ...row, status: "signing" };
       return row;
@@ -55,10 +72,12 @@ function harness({ enabled = true, valid = true, established = true, simulationF
       } };
       if (name.includes("trading-chain")) return {
         checkedTradeRpc: async () => ({ rpc, minContextSlot: 100 }),
+        TradeSimulationError,
         simulateTrade: async (...args) => {
-          assert.equal(args.length, 3);
+          assert.equal(args.length, 4);
           assert.equal(args[2], preparation);
           calls.push(preparation.unsigned);
+          if (code) throw new TradeSimulationError(code);
           if (simulationFails) throw new Error("simulation failed");
         },
         reconcileTrade: async () => { calls.push("reconcile"); return null; },
@@ -68,6 +87,8 @@ function harness({ enabled = true, valid = true, established = true, simulationF
   });
   return {
     calls,
+    row: () => row,
+    setSimulationCode: (value) => { code = value; },
     grant: () => compiled.exports.grantSigning(ledger, owner, row.id),
     submit: () => compiled.exports.submitSignedTrade(ledger, owner, row.id, "signed wire"),
   };
@@ -102,4 +123,40 @@ test("gates, unsuccessful simulation, invalid signature and lost journal CAS pre
   await competing.grant();
   await competing.submit();
   assert.equal(competing.calls.includes("signed wire"), false);
+});
+
+test("an expired review is discarded and reported as review-unavailable before signing", async () => {
+  const expired = harness({ simulationCode: "blockhash-expired" });
+  await assert.rejects(expired.grant(), /review-unavailable/);
+  assert.equal(expired.row().status, "failed");
+  assert.deepEqual(expired.calls, ["stored unsigned", "review discarded"]);
+});
+
+test("a non-expiry simulation error fails closed without releasing the review", async () => {
+  const failed = harness({ simulationCode: "simulation-failed" });
+  await assert.rejects(failed.grant(), /simulation-failed/);
+  assert.equal(failed.row().status, "prepared");
+  assert.equal(failed.calls.includes("review discarded"), false);
+});
+
+test("an expired signing review is never submitted after the wallet signed", async () => {
+  const expired = harness();
+  await expired.grant();
+  expired.setSimulationCode("blockhash-expired");
+  await assert.rejects(expired.submit(), /review-unavailable/);
+  assert.equal(expired.row().status, "failed");
+  assert.equal(expired.calls.includes("signed wire"), false);
+  assert.equal(expired.calls.includes("local verification"), false);
+  assert.equal(expired.calls.includes("signature committed"), false);
+});
+
+test("repeated clicks grant once and replayed submissions reconcile without resending", async () => {
+  const repeated = harness();
+  const grants = await Promise.allSettled([repeated.grant(), repeated.grant(), repeated.grant()]);
+  assert.equal(grants.filter(result => result.status === "fulfilled").length, 1);
+  assert.equal(repeated.calls.filter(call => call === "grant committed").length, 1);
+  assert.equal(await (await repeated.submit()).status, "pending");
+  assert.equal((await repeated.submit()).status, "pending");
+  assert.equal(repeated.calls.filter(call => call === "signed wire").length, 1);
+  assert.equal(repeated.calls.filter(call => call === "reconcile").length, 1);
 });

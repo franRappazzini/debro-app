@@ -1,7 +1,10 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
-import { address, signature, type Base64EncodedWireTransaction } from "@debro-direct/solana-kit";
+import {
+  address, blockhash, getSolanaErrorFromTransactionError, signature,
+  SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND, type Base64EncodedWireTransaction,
+} from "@debro-direct/solana-kit";
 import {
   compileUnsignedTransaction, DEVNET_PROGRAM_ID, DEVNET_DSTOCK_MINT, DEVNET_DUSDC_MINT, SPL_TOKEN_PROGRAM_ID,
 } from "@debro-direct/sdk";
@@ -77,22 +80,105 @@ export async function prepareTrade(wallet: string, intent: DirectIntent): Promis
     review: { ...plan.review, fee: String(fee), rent: String(rent), sol: String(solResult.value) },
     effects: { ...plan.effects, created: plan.effects.created.map((account, index) => ({ ...account, rent: String(rents[index]) })) },
   };
-  await simulateTrade(rpc, minContextSlot, prepared);
+  await simulateTrade(rpc, minContextSlot, prepared, "prepare");
   return prepared;
+}
+
+export type TradeSimulationStage = "prepare" | "authorize" | "submit";
+
+/** Closed, non-sensitive simulation outcome. The public API never sees the raw error. */
+export type TradeSimulationCode = "blockhash-expired" | "simulation-failed";
+
+export class TradeSimulationError extends Error {
+  readonly code: TradeSimulationCode;
+  constructor(code: TradeSimulationCode) {
+    super(code);
+    this.name = "TradeSimulationError";
+    this.code = code;
+  }
+}
+
+const base58Id = /^[1-9A-HJ-NP-Za-km-z]{32,88}$/u;
+const decimalHeight = /^(0|[1-9][0-9]{0,19})$/u;
+
+function safeField(value: unknown, pattern: RegExp): string | null {
+  return typeof value === "string" && pattern.test(value) ? value : null;
+}
+
+function logSimulation(
+  stage: TradeSimulationStage, code: TradeSimulationCode, prepared: PreparedTrade,
+  evidence: { height: bigint | null; valid: boolean | null },
+) {
+  // Only fixed codes and public block identifiers/heights. Never transaction
+  // bytes, wallets, errors, RPC URLs, tokens or database details.
+  console.warn(JSON.stringify({
+    event: "debro_direct_trade_simulation",
+    stage,
+    code,
+    blockhash: safeField(prepared.blockhash, base58Id),
+    lastValidBlockHeight: safeField(prepared.lastValidBlockHeight, decimalHeight),
+    observedBlockHeight: evidence.height === null ? null : String(evidence.height),
+    blockhashValid: evidence.valid,
+  }));
+}
+
+function isBlockhashNotFound(error: unknown): boolean {
+  if (error === "BlockhashNotFound") return true;
+  try {
+    return getSolanaErrorFromTransactionError(error as never).context.__code ===
+      SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND;
+  } catch {
+    return false;
+  }
+}
+
+async function lifetimeEvidence(
+  rpc: TradeRpc, minContextSlot: Awaited<ReturnType<typeof checkedTradeRpc>>["minContextSlot"],
+  prepared: PreparedTrade,
+) {
+  const empty = { height: null as bigint | null, valid: null as boolean | null, expired: false };
+  const expiry = safeField(prepared.lastValidBlockHeight, decimalHeight);
+  const recent = safeField(prepared.blockhash, base58Id);
+  if (expiry === null || recent === null || !safeField(String(minContextSlot), decimalHeight)) return empty;
+  try {
+    const [height, validity] = await Promise.all([
+      rpc.getBlockHeight({ commitment: tradeCommitment, minContextSlot }).send(),
+      rpc.isBlockhashValid(blockhash(recent), { commitment: tradeCommitment, minContextSlot }).send(),
+    ]);
+    const observed = typeof height === "bigint" ? height : null;
+    const valid = typeof validity.value === "boolean" ? validity.value : null;
+    // lastValidBlockHeight is inclusive: only a strictly greater height expires it.
+    return { height: observed, valid, expired: observed !== null && observed > BigInt(expiry) && valid === false };
+  } catch {
+    return empty;
+  }
 }
 
 export async function simulateTrade(
   rpc: TradeRpc, minContextSlot: Awaited<ReturnType<typeof checkedTradeRpc>>["minContextSlot"],
-  prepared: PreparedTrade,
+  prepared: PreparedTrade, stage: TradeSimulationStage,
 ) {
   const { message } = parseUnsignedTrade(prepared.unsigned, prepared.review.wallet);
-  const { value } = await rpc.simulateTransaction(prepared.unsigned as Base64EncodedWireTransaction, {
-    encoding: "base64", commitment: tradeCommitment, minContextSlot,
-    sigVerify: false, replaceRecentBlockhash: false,
-  }).send();
-  if (value.err !== null) throw new Error("simulation-failed");
-  if (!checkBalanceEffects(message.staticAccounts, prepared.review, prepared.effects, value)) {
-    throw new Error("simulation-effects-unverified");
+  let result;
+  try {
+    result = await rpc.simulateTransaction(prepared.unsigned as Base64EncodedWireTransaction, {
+      encoding: "base64", commitment: tradeCommitment, minContextSlot,
+      sigVerify: false, replaceRecentBlockhash: false,
+    }).send();
+  } catch {
+    logSimulation(stage, "simulation-failed", prepared, { height: null, valid: null });
+    throw new TradeSimulationError("simulation-failed");
+  }
+  if (result.value.err !== null) {
+    const evidence = await lifetimeEvidence(rpc, minContextSlot, prepared);
+    const code: TradeSimulationCode = isBlockhashNotFound(result.value.err) || evidence.expired
+      ? "blockhash-expired" : "simulation-failed";
+    logSimulation(stage, code, prepared, evidence);
+    throw new TradeSimulationError(code);
+  }
+  if (!checkBalanceEffects(message.staticAccounts, prepared.review, prepared.effects, result.value)) {
+    logSimulation(stage, "simulation-failed", prepared, { height: null, valid: null });
+    throw new TradeSimulationError("simulation-failed");
   }
 }
 

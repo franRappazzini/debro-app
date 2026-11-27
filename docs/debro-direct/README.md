@@ -696,3 +696,26 @@ emitted as a server-side structured log line and is not necessarily included in
 the terminal API response. A pending `signature-unknown` diagnostic means the
 recorded lifetime is still live: wait for expiry, then recheck. Do not delete
 journal rows, reset the claim, reuse the old signature or move funds manually.
+
+## H3D-3I — Trade review simulation diagnostics
+
+A prepared review is bound to the blockhash captured when it was created. A
+later `authorize` or `submit` re-simulates that exact stored wire with
+`replaceRecentBlockhash: false`; once the blockhash has passed
+`lastValidBlockHeight` (inclusive) Devnet answers `BlockhashNotFound`, and the
+review can never be signed or submitted.
+
+`lib/debro-direct/trading-chain.mts` now classifies simulation failures into
+`blockhash-expired` or `simulation-failed` and emits one structured server log
+line per failure:
+
+`{"event":"debro_direct_trade_simulation","stage":"prepare"|"authorize"|"submit","code":...,"blockhash":...,"lastValidBlockHeight":...,"observedBlockHeight":...,"blockhashValid":...}`
+
+Only fixed codes and public block identifiers/heights are logged; no unsigned
+or signed bytes, wallets, Privy tokens, RPC URLs, SQL details or raw errors.
+When expiry is proven, the owned prepared/signing row is discarded durably and
+the API returns the existing user-readable `review-unavailable` state ("This
+review is no longer available. Check its status and prepare a fresh review if
+needed."). A fresh review can then be reserved. Non-expiry program errors keep
+the row pending/prepared and fail closed with `simulation-failed`; no raw
+program error is returned to the browser.
