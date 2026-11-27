@@ -1,8 +1,10 @@
 /**
- * Independent, byte-exact validation of the compiled faucet payout that reaches
- * the Privy signer. This module deliberately reuses the repository's authoritative
- * instruction builder and fixed amounts; it does not define a second policy for
- * mints, destinations or transfer sizes.
+ * Independent, byte-exact validation of the compiled faucet payout before any
+ * signer is called. It is shared by the Dev3 keypair signer; the historical
+ * filename is kept because this is the existing canonical validator. This module
+ * deliberately reuses the repository's authoritative instruction builder and
+ * fixed amounts; it does not define a second policy for mints, destinations or
+ * transfer sizes.
  *
  * It is pure: no environment access, network call, key creation or database write.
  */
@@ -36,17 +38,14 @@ export type FaucetSigningValidationCode =
   | "incorrect-network"
   | "invalid-lifetime"
   | "invalid-transaction"
-  | "invalid-response"
   | "invalid-signature"
-  | "setup-verification-failed"
-  | "privy-denied"
-  | "privy-unavailable";
+  | "signing-failed";
 
 export class FaucetSigningValidationError extends Error {
   readonly code: FaucetSigningValidationCode;
 
   constructor(code: FaucetSigningValidationCode) {
-    super(`Privy faucet signing rejected: ${code}`);
+    super(`Faucet signing rejected: ${code}`);
     this.name = "FaucetSigningValidationError";
     this.code = code;
   }
@@ -154,19 +153,6 @@ export async function validateFaucetSigningRequest(
   return expected;
 }
 
-/** Legacy wire with exactly one empty signature slot. Never broadcast here. */
-export function buildUnsignedFaucetWire(messageBytes: Uint8Array): Uint8Array {
-  if (!(messageBytes instanceof Uint8Array)) fail("invalid-transaction");
-  return Uint8Array.from(Buffer.concat([Buffer.of(1), Buffer.alloc(signatureLength), Buffer.from(messageBytes)]));
-}
-
-function decodeStrictBase64(value: unknown): Buffer | null {
-  if (typeof value !== "string" || value.length === 0 || value.length % 4 !== 0 ||
-      !/^[A-Za-z0-9+/]+={0,2}$/u.test(value)) return null;
-  const bytes = Buffer.from(value, "base64");
-  return bytes.toString("base64") === value ? bytes : null;
-}
-
 function distributorPublicKey(distributorAddress: string) {
   const raw = base58Decode(distributorAddress);
   if (!raw || raw.length !== 32) fail("invalid-distributor");
@@ -187,24 +173,4 @@ export function verifyDistributorEd25519Signature(
   } catch {
     return false;
   }
-}
-
-/**
- * Decode Privy's signed transaction response, prove the compiled message is
- * byte-for-byte unchanged, prove there is exactly one signature slot, then
- * return only the distributor's Ed25519 signature.
- */
-export function extractDistributorSignature(
-  response: unknown, expectedMessage: Uint8Array, distributorAddress: string,
-): Uint8Array {
-  if (response === null || typeof response !== "object") fail("invalid-response");
-  const body = response as Record<string, unknown>;
-  if (body.encoding !== "base64" || !("signed_transaction" in body)) fail("invalid-response");
-  const wire = decodeStrictBase64(body.signed_transaction);
-  if (!wire || wire.length !== signatureSlotOffset + expectedMessage.length ||
-      wire[0] !== 1) fail("invalid-response");
-  const signature = wire.subarray(1, signatureSlotOffset);
-  if (!wire.subarray(signatureSlotOffset).equals(Buffer.from(expectedMessage))) fail("invalid-response");
-  if (!verifyDistributorEd25519Signature(expectedMessage, signature, distributorAddress)) fail("invalid-signature");
-  return Uint8Array.from(signature);
 }

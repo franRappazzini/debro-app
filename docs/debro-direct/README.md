@@ -5,6 +5,13 @@ brokerage app, Jupiter integration, authentication, sessions, Mainnet configurat
 or the Solana program. No transaction is signed silently, broadcast or confirmed by
 application code.
 
+**Current Dev3 faucet signing state:** the Privy policy/quorum server-wallet path
+was removed in favour of one server-managed Devnet keypair. See
+[H3D-3G](#h3d-3g--simplified-devnet-keypair-signer-distribution-still-disabled)
+and [`devnet-keypair-signer.md`](devnet-keypair-signer.md). Earlier milestone
+notes below are a chronological record; the H3D-3G section is authoritative for
+the signer.
+
 ## Prerequisites verified
 
 | Check | Result |
@@ -264,22 +271,25 @@ or program redeployment was created.
   and recipient ATA status are read before any decision. Confirmation and exact
   per-token balance deltas are used for reconciliation; submission is never
   reported as delivery.
-- Every claim path terminates at `distribution-not-activated`: there is no key
-  import, instruction builder, signer, sender, simulator or airdrop call anywhere
-  in the faucet code. Even setting all environment flags still returns
-  `claim-store-unavailable`.
+- At this historical milestone every claim path terminated at
+  `distribution-not-activated`: there was no key import, instruction builder,
+  signer, sender, simulator or airdrop call in the faucet code. Later milestones
+  added the gated payout pipeline described below.
 
 ### Required environment variables (names only)
 
 `DEBRO_DIRECT_FAUCET_ENABLED`, `DEBRO_DIRECT_FAUCET_OWNER_APPROVED`,
 `DEBRO_DIRECT_FAUCET_DISTRIBUTOR_ADDRESS`, `DEBRO_DIRECT_FAUCET_COOLDOWN_MS`.
 
-This milestone reads **no** distributor private key from the environment. There
-is no `DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY` activation variable: raw key material
-is never provisioned to the application, logged, committed or read by any faucet
-module. A future, separately authorized change must provision a bounded,
-sign-only provider for the existing distributor public address (see the gated
-execution section below). See `.env.example` for disabled placeholders.
+At this historical milestone no distributor private key was read from the
+environment and there was no `DEBRO_DIRECT_FAUCET_DISTRIBUTOR_KEY` activation
+variable: raw key material was never provisioned to the application, logged,
+committed or read by a faucet module. A later, separately authorized change was
+required to provision a bounded sign-only path for the existing distributor.
+
+Superseded by H3D-3G below: the isolated Dev3 signer now reads exactly one
+server-only keypair secret (`DEBRO_DIRECT_FAUCET_DEVNET_KEYPAIR_B64`), still
+behind the activation gates. See `.env.example` for disabled placeholders.
 
 ### Blocker requiring Owner decision
 
@@ -597,9 +607,12 @@ enables a live signing path. The disabled default, null signer provider and all
 Owner gates are intentional in this change and must not be removed to make a
 check pass.
 
-## H3D-3F — Privy server-wallet signer adapter (distribution still disabled)
+## H3D-3F — Privy server-wallet signer adapter (superseded by H3D-3G)
 
-A server-only adapter now implements `FaucetPayoutSigner` with the installed
+**Superseded:** this adapter, its policy/quorum requirements and its provisioning
+script were removed by H3D-3G below. This section is retained only as history.
+
+A server-only adapter implemented `FaucetPayoutSigner` with the installed
 `@privy-io/node@0.42.0` `wallets().solana().signTransaction()` API. DeBro still
 submits and reconciles; Privy only signs the exact compiled message. The adapter
 rebuilds the canonical payout from the existing instruction builder, rejects any
@@ -608,12 +621,40 @@ distributor Ed25519 signature. It re-verifies the live wallet and a pinned,
 Owner-owned restrictive policy on every call. It never calls `signMessage`,
 `signAndSendTransaction`, key export or wallet/policy mutation.
 
-The currently funded distributor is unchanged. The replacement Privy wallet's
-public address does not exist yet and is not invented: it must be approved and
-pinned by the Human Owner in reviewed source. Until then
-`getFaucetPayoutSigner()` returns `null` and every claim path stays at
-`distribution-not-activated`. See [`privy-signer.md`](privy-signer.md) for the
-exact SDK APIs, policy design, the Privy-versus-DeBro enforcement boundary,
-unavoidable policy limitations and the Owner provisioning runbook. Mock tests in
-`tests/debro-direct-faucet-privy-signer.test.mts` verify offline adapter logic
-only; they are explicitly not proof of live provider-policy enforcement.
+At that historical point the funded distributor was unchanged and the proposed
+replacement Privy address had not been approved or pinned, so
+`getFaucetPayoutSigner()` returned `null` and every claim path stayed at
+`distribution-not-activated`. H3D-3G removed that replacement address, the
+`privy-signer.md` runbook, the policy export and the mock-provider tests; see the
+[current Dev3 keypair-signer runbook](devnet-keypair-signer.md).
+
+## H3D-3G — Simplified Devnet keypair signer (distribution still disabled)
+
+The Dev3 faucet now uses a single server-managed Devnet keypair instead of a
+Privy policy/quorum server wallet. The original, already-funded distributor
+`fauHuPyafGvU9ghA1Gj94GFGePQmkBERg4ri26TTwAN` is restored as the single pinned
+address in `amounts.mts`; the replacement Privy wallet address and its approval
+constant were removed. Privy user authentication and associated-wallet checks
+are untouched.
+
+`lib/debro-direct/faucet/devnet-keypair-signer.mts` implements
+`FaucetPayoutSigner`, guarded to `VERCEL_ENV=preview` and
+`VERCEL_GIT_COMMIT_REF=dev3`. It decodes the one server-only secret
+`DEBRO_DIRECT_FAUCET_DEVNET_KEYPAIR_B64` (base64 Solana CLI keypair JSON),
+derives its public address, requires it to match the pinned distributor, and
+signs only the message returned by the existing
+`validateFaucetSigningRequest()`. It returns exactly the 64-byte Ed25519
+signature; there is no broadcast, key export, Privy policy or quorum. The secret
+is never placed in `NEXT_PUBLIC_*`, logs, API responses, GitHub or source.
+
+All existing faucet behavior is preserved: fixed 2 dSTOCK + 20 dUSDC amounts,
+per-wallet and per-user limits, 1,000 lifetime claims, atomic Neon reservation,
+journaling before send, finalized reconciliation and canonical transaction
+validation. The public faucet stays disabled until a separately authorized
+Devnet canary: signer provisioning is not activation, and the enabled/Owner/DB
+gates still fail closed. No key was accessed, no secret configured, no
+transaction sent and no funds moved by this change.
+
+See [`devnet-keypair-signer.md`](devnet-keypair-signer.md) for the one required
+Vercel secret and its exact scope. Offline tests live in
+`tests/debro-direct-faucet-devnet-keypair-signer.test.mts`.
