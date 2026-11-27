@@ -98,7 +98,6 @@ export type FaucetPayoutPreparation = Readonly<
 interface PreparedWire {
   readonly rpc: FaucetPayoutRpc;
   readonly lifetime: Lifetime;
-  readonly minContextSlot: Slot;
   readonly base64: Base64EncodedWireTransaction;
 }
 
@@ -266,7 +265,7 @@ export async function prepareFaucetPayoutAttempt(input: {
       get signedBytes() { return Uint8Array.from(wire); },
     };
     Object.freeze(Object.defineProperty(attempt, "signedBytes", { enumerable: false }));
-    preparedWires.set(attempt, { rpc, lifetime, minContextSlot: simulatedSlot, base64 });
+    preparedWires.set(attempt, { rpc, lifetime, base64 });
     return { status: "prepared", attempt };
   } catch {
     return { status: "unavailable", reason };
@@ -303,7 +302,7 @@ export async function submitFaucetPayoutAttemptDetailed(
   if (!prepared) return report("unknown-outcome");
   // Consume before any RPC, including on an expired blockhash or ambiguous send.
   preparedWires.delete(attempt);
-  const { rpc, lifetime, minContextSlot, base64 } = prepared;
+  const { rpc, lifetime, base64 } = prepared;
   if (attempt.signature !== journaledRecord.signature || attempt.messageHash !== journaledRecord.messageHash ||
       attempt.blockhash !== journaledRecord.blockhash ||
       attempt.lastValidBlockHeight !== journaledRecord.lastValidBlockHeight) {
@@ -315,14 +314,23 @@ export async function submitFaucetPayoutAttemptDetailed(
   let observedBlockHeight: bigint | null = null;
   try {
     if (!await checkDevnet(rpc)) return report("rpc-error");
-    const lifetimeEvidence = await readLifetime(rpc, lifetime.blockhash, minContextSlot);
+    // No context-slot floor here either: the simulation slot may belong to a
+    // different backend of a load-balanced endpoint and can reject a healthy
+    // node with -32016 before the wire is ever sent.
+    const lifetimeEvidence = await readLifetime(rpc, lifetime.blockhash, BigInt(0));
     observedBlockHeight = lifetimeEvidence.height;
     if (isExpired(lifetimeEvidence, lifetime)) return report("blockhash-expired", observedBlockHeight);
     if (!isFresh(lifetimeEvidence, lifetime)) return report("unknown-outcome", observedBlockHeight);
   } catch (error) {
     const failure = classifyFaucetRpcFailureDetailed(error);
-    return report(failure.code === "unknown-outcome" ? "rpc-precheck-failed" : failure.code,
-      observedBlockHeight, failure.rpcErrorCode);
+    // No send happened here, so no send/preflight classification may escape
+    // this stage even if the RPC returned an unallowlisted Solana error code.
+    const code: FaucetPayoutDiagnosticCode =
+      failure.code === "unknown-outcome" || failure.code === "send-rejected" ||
+      failure.code === "preflight-rejected"
+        ? "rpc-precheck-failed"
+        : failure.code;
+    return report(code, observedBlockHeight, failure.rpcErrorCode);
   }
   try {
     // A send is *not* a stale-read guard. `minContextSlot` is deliberately

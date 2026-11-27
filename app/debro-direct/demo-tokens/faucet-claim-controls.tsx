@@ -8,8 +8,10 @@ const copy = {
   loading: "direct.faucet.state.loadingClaim",
   ready: "direct.faucet.state.eligible",
   processing: "direct.faucet.state.processing",
+  checking: "direct.faucet.state.checking",
   reserved: "direct.faucet.state.reserved",
   pending: "direct.faucet.state.pending",
+  pendingPaused: "direct.faucet.state.pendingPaused",
   confirmed: "direct.faucet.state.success",
   failed: "direct.faucet.state.failed",
   cooldown: "direct.faucet.state.cooldown",
@@ -65,6 +67,8 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
   const { t } = getI18n();
   const [state, setState] = useState<State>("loading");
   const [busy, setBusy] = useState(false);
+  const [activeMode, setActiveMode] = useState<Mode>("status");
+  const [autoPaused, setAutoPaused] = useState(false);
   const request = useRef<AbortController | null>(null);
   const currentKey = useRef<string | null>(null);
   const autoChecks = useRef(0);
@@ -73,6 +77,8 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
 
   const check = useCallback(async (mode: Mode, key: string | null) => {
     if (request.current) return;
+    setActiveMode(mode);
+    if (mode !== "status") setAutoPaused(false);
     const controller = new AbortController();
     request.current = controller;
     setBusy(true);
@@ -134,7 +140,9 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
   useEffect(() => {
     if (state !== "pending" || busy || autoChecks.current >= 8) return;
     const timer = window.setTimeout(() => {
+      if (request.current) return;
       autoChecks.current += 1;
+      if (autoChecks.current >= 8) setAutoPaused(true);
       void check("status", currentKey.current);
     }, 15_000);
     return () => window.clearTimeout(timer);
@@ -155,9 +163,12 @@ function ClaimRequest({ address, storageKey, getToken, refreshBalances }: Props 
   };
   const checkOnly = state === "pending" || state === "error" || state === "unauthorized";
   const disabled = busy || state === "loading";
+  const statusKey: keyof typeof copy = busy && state !== "loading"
+    ? activeMode === "status" ? "checking" : "processing"
+    : autoPaused && state === "pending" ? "pendingPaused" : state;
   return <>
-    <p className="direct-status" role="status" aria-live="polite">
-      {t(copy[busy && state !== "loading" ? "processing" : state])}
+    <p className="direct-status" role="status" aria-live={busy && activeMode === "status" ? "off" : "polite"}>
+      {t(copy[statusKey])}
     </p>
     <div className="direct-actions">
       <button type="button" className="direct-button" disabled={disabled}

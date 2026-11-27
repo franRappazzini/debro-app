@@ -8,8 +8,9 @@ import { resolve as resolveServerOnly } from "./fixtures/server-only-loader.mjs"
 registerHooks({ resolve: resolveServerOnly });
 
 const { createFaucetRpcTransport } = await import("../lib/debro-direct/faucet/rpc-transport.mts");
-const { FaucetRpcRateLimitError, classifyFaucetRpcFailureDetailed } =
-  await import("../lib/debro-direct/faucet/payout-diagnostics.mts");
+const {
+  FaucetRpcHttpError, FaucetRpcRateLimitError, classifyFaucetRpcFailureDetailed,
+} = await import("../lib/debro-direct/faucet/payout-diagnostics.mts");
 
 const url = "https://rpc.devnet.example.invalid";
 
@@ -63,6 +64,41 @@ test("non-rate-limit RPC errors pass through unchanged for Kit to classify", asy
     const transport = createFaucetRpcTransport(url);
     const result = await transport({ payload: { jsonrpc: "2.0", id: "1", method: "sendTransaction", params: [] } });
     assert.equal(Number((result as { error: { code: unknown } }).error.code), -32016);
+  } finally {
+    mocked.restore();
+  }
+});
+
+test("HTTP 429 and other non-2xx responses are classified without reading their bodies", async () => {
+  for (const [status, expected] of [[429, FaucetRpcRateLimitError], [500, FaucetRpcHttpError]] as const) {
+    const mocked = mockFetch("<html>upstream error</html>", status);
+    try {
+      const transport = createFaucetRpcTransport(url);
+      await assert.rejects(
+        transport({ payload: { jsonrpc: "2.0", id: "1", method: "getBalance", params: [] } }),
+        (error: unknown) => error instanceof expected,
+      );
+      const instance = status === 429 ? new FaucetRpcRateLimitError() : new FaucetRpcHttpError(status);
+      assert.deepEqual(classifyFaucetRpcFailureDetailed(instance),
+        status === 429 ? { code: "rpc-rate-limited", rpcErrorCode: 429 } : { code: "rpc-error", rpcErrorCode: null });
+    } finally {
+      mocked.restore();
+    }
+  }
+});
+
+test("integer tokens above Number.MAX_SAFE_INTEGER remain exact bigints", async () => {
+  const mocked = mockFetch(
+    '{"jsonrpc":"2.0","id":"1","result":{"context":{"slot":526850812},"value":9007199254740993}}',
+  );
+  try {
+    const transport = createFaucetRpcTransport(url);
+    const result = await transport({
+      payload: { jsonrpc: "2.0", id: "1", method: "getBalance", params: [] },
+    }) as { result: { context: { slot: unknown }; value: unknown } };
+    assert.equal(result.result.value, BigInt("9007199254740993"));
+    assert.equal(typeof result.result.value, "bigint");
+    assert.equal(result.result.context.slot, BigInt(526_850_812));
   } finally {
     mocked.restore();
   }

@@ -757,6 +757,18 @@ test("a rate-limited pre-send check is never reported as a send rejection", asyn
   assert.doesNotMatch(JSON.stringify(lines[0]), new RegExp(`${recipient}|messageHash|signedBytes|privateKey`, "u"));
 });
 
+test("an unallowlisted Solana error during a pre-send read is a precheck failure, never a send rejection", async () => {
+  const f = await fixture();
+  const attempt = await f.prepared();
+  f.rpcState.errors.isBlockhashValid = new SolanaError(-32005 as never, {} as never);
+  const { value, lines } = await captureDiagnostics(() =>
+    submitFaucetPayoutAttemptDetailed(attempt, identity(attempt)));
+  assert.deepEqual(value, { outcome: "uncertain", diagnostic: "rpc-precheck-failed" });
+  assert.equal(f.calls.filter(({ method }) => method === "sendTransaction").length, 0);
+  assert.equal(lines[0]!.stage, "submit");
+  assert.equal(lines[0]!.code, "rpc-precheck-failed");
+});
+
 test("context-slot rejection and unclassified RPC responses get closed diagnostics", async () => {
   const solanaFailure = (code: number) => new SolanaError(code as never, {} as never);
 

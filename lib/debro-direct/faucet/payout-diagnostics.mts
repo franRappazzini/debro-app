@@ -44,6 +44,17 @@ export class FaucetRpcRateLimitError extends Error {
   }
 }
 
+/** Non-2xx HTTP response from the provider; only the numeric status is retained. */
+export class FaucetRpcHttpError extends Error {
+  readonly statusCode: number;
+
+  constructor(statusCode: number) {
+    super("Devnet RPC unavailable");
+    this.name = "FaucetRpcHttpError";
+    this.statusCode = statusCode;
+  }
+}
+
 const hints: Readonly<Record<FaucetPayoutDiagnosticCode, string>> = {
   "rpc-timeout": "RPC deadline before an authoritative result; recheck status after the blockhash expires.",
   "rpc-rate-limited": "The Devnet RPC provider declined the request; no authoritative delivery. Recheck status after expiry.",
@@ -114,6 +125,9 @@ export function classifyFaucetRpcFailureDetailed(error: unknown): FaucetRpcFailu
   }
   if (error instanceof FaucetRpcRateLimitError || httpStatus(error) === 429 || errorCode(error) === 429) {
     return { code: "rpc-rate-limited", rpcErrorCode: 429 };
+  }
+  if (error instanceof FaucetRpcHttpError) {
+    return { code: "rpc-error", rpcErrorCode: null };
   }
   if (isSolanaError(error, SOLANA_ERROR__RPC__TRANSPORT_HTTP_ERROR)) {
     return { code: "rpc-error", rpcErrorCode: null };
