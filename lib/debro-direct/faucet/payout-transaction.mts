@@ -146,11 +146,16 @@ interface LifetimeEvidence {
   readonly valid: boolean | null;
 }
 
-/** Authoritative Devnet view of the recorded lifetime; never derived from a local clock. */
+/**
+ * Authoritative Devnet view of the recorded lifetime; never derived from a
+ * local clock. Preparation and submission keep the confirmed commitment;
+ * definitive recovery uses finalized evidence to match getTransaction.
+ */
 async function readLifetime(
   rpc: FaucetPayoutRpc, blockhash: Lifetime["blockhash"], minContextSlot: Slot,
+  lifetimeCommitment: "confirmed" | "finalized" = commitment,
 ): Promise<LifetimeEvidence> {
-  const config = { commitment, minContextSlot } as const;
+  const config = { commitment: lifetimeCommitment, minContextSlot } as const;
   const [height, validity] = await Promise.all([
     rpc.getBlockHeight(config).send(rpcDeadline()),
     rpc.isBlockhashValid(blockhash, config).send(rpcDeadline()),
@@ -166,11 +171,12 @@ function isFresh(evidence: LifetimeEvidence, lifetime: Lifetime) {
 }
 
 /**
- * Proof that the recorded blockhash can no longer land: the cluster height has
- * passed lastValidBlockHeight and the RPC reports the blockhash as invalid.
+ * Proof that the recorded blockhash can no longer land: the cluster height is
+ * past lastValidBlockHeight (which is itself still valid) and the RPC reports
+ * the blockhash as invalid.
  */
 function isExpired(evidence: LifetimeEvidence, lifetime: Lifetime) {
-  return evidence.height !== null && evidence.height >= lifetime.lastValidBlockHeight && evidence.valid === false;
+  return evidence.height !== null && evidence.height > lifetime.lastValidBlockHeight && evidence.valid === false;
 }
 
 /** Build from server RPC preflight and simulate before requesting a signature. */
@@ -507,6 +513,11 @@ interface ReconcileInput {
   readonly attempt: FaucetPayoutAttemptRecord;
 }
 
+/** Only one explicit null is authoritative absence; anything else is inconclusive. */
+function hasExplicitMissingSignature(response: { readonly value?: unknown }): boolean {
+  return Array.isArray(response.value) && response.value.length === 1 && response.value[0] === null;
+}
+
 /**
  * Reconcile a durable identity using finalized evidence, without rebuilding a
  * wire or sending. A missing transaction is only terminal once Devnet also has
@@ -543,10 +554,10 @@ export async function reconcileFaucetPayoutAttemptDetailed(
       const statuses = await rpc.getSignatureStatuses([rpcSignature], {
         searchTransactionHistory: true,
       }).send(rpcDeadline());
-      // Any cluster record of the signature requires finalized transaction
-      // evidence before a terminal decision; a status alone is never enough.
-      if (statuses.value?.[0] != null) return hold("unknown-outcome");
-      const evidence = await readLifetime(rpc, blockhash(recent), BigInt(0));
+      // Any cluster record, or a malformed/incomplete response, requires
+      // finalized transaction evidence before a terminal decision.
+      if (!hasExplicitMissingSignature(statuses)) return hold("unknown-outcome");
+      const evidence = await readLifetime(rpc, blockhash(recent), BigInt(0), "finalized");
       if (isExpired(evidence, { blockhash: blockhash(recent), lastValidBlockHeight: expiry })) {
         const code: FaucetPayoutDiagnosticCode = "blockhash-expired";
         logFaucetPayoutDiagnostic({

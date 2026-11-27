@@ -676,19 +676,23 @@ Privy id, wallet, SQL detail or RPC URL. The same safe code is returned as
 without log access.
 
 Recovery only finalizes an undeliverable attempt after Devnet itself proves it:
-no finalized transaction for the recorded signature, no signature status even
-with transaction-history search, **and** authoritative height plus
-`isBlockhashValid` evidence that the recorded blockhash has expired. The
-existing CAS then writes the attempt and claim as `failed`; a fresh claim may
-reserve only after that durable finalization. While the blockhash is still
-live, or any cluster record exists, the claim stays pending and reports
-`signature-unknown` / `unknown-outcome`. No expired wire is ever rebroadcast
-and no second payout is prepared while the prior signature could land.
+no finalized transaction for the recorded signature, an explicit single `null`
+from signature-history search (any other or malformed response is inconclusive),
+**and** finalized block-height plus `isBlockhashValid` evidence that the
+recorded blockhash has expired. `lastValidBlockHeight` is inclusive, so expiry
+requires height **greater than** that value; preparation and submission keep
+the confirmed commitment, while definitive recovery uses finalized evidence to
+match `getTransaction`. The existing CAS then writes the attempt and claim as
+`failed`; a fresh claim may reserve only after that durable finalization. While
+the blockhash is still live, or any cluster record exists, the claim stays
+pending and reports `signature-unknown` / `unknown-outcome`. No expired wire is
+ever rebroadcast and no second payout is prepared while the prior signature
+could land.
 
 For the first canary claim held in `pending`, deploy this change to the
-isolated `dev3` Preview and issue a `status` claim request. A
-`blockhash-expired` diagnostic means the record is finalized as failed and a
-new canary claim may be started with a fresh idempotency key. A
-`signature-unknown` diagnostic means the recorded lifetime is still live:
-wait for expiry, then recheck. Do not delete journal rows, reset the claim,
-reuse the old signature or move funds manually.
+isolated `dev3` Preview and issue a `status` claim request. Successful recovery
+can return `state: "failed"` directly: the `blockhash-expired` diagnostic is
+emitted as a server-side structured log line and is not necessarily included in
+the terminal API response. A pending `signature-unknown` diagnostic means the
+recorded lifetime is still live: wait for expiry, then recheck. Do not delete
+journal rows, reset the claim, reuse the old signature or move funds manually.
