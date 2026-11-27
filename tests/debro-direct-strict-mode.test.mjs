@@ -34,12 +34,13 @@ const compiledCode = ts.transpileModule(
 
 /** Render the real component with controlled hooks and a scripted HTTP boundary. */
 async function loadPanel({ sign, active = true, authorize = async () => grant,
-  reviewTrade = trade, orders = [], fakeTimers = null, navigatorMock = undefined }) {
+  reviewTrade = trade, orders = [], fakeTimers = null, navigatorMock = undefined, prepareReply = undefined }) {
   let index = 0;
   const state = [];
   const effects = [];
   const controls = [];
   const inputs = [];
+  const forms = [];
   const calls = [];
   const timerQueue = [];
   const schedule = (fn, ms) => {
@@ -66,6 +67,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   const record = inner => (tag, props, key) => {
     if (tag === "button") controls.push(props);
     if (tag === "input") inputs.push(props);
+    if (tag === "form") forms.push(props);
     return inner(tag, props, key);
   };
   const compiled = { exports: {} };
@@ -76,11 +78,16 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
     fetch: async (url, options) => {
       if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders,
         market: { baseLotSize: "10000", priceTick: "100", baseDecimals: 6, quoteDecimals: 6 } });
-      const { action, wallet } = JSON.parse(options.body);
+      const payload = JSON.parse(options.body);
+      const { action, wallet } = payload;
       assert.equal(wallet, address);
       assert.equal(options.headers.Authorization, "Bearer fixture-token");
       calls.push(action);
       if (action === "status") return responds({ active, result: reviewTrade });
+      if (action === "prepare") {
+        if (!prepareReply) throw new Error("Unexpected prepare request");
+        return prepareReply(payload.intent);
+      }
       if (action === "history") return responds({ active, history: [] });
       if (action === "authorize") return responds(await authorize());
       if (action === "submit") return responds(pending);
@@ -110,6 +117,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
     index = 0;
     controls.length = 0;
     inputs.length = 0;
+    forms.length = 0;
     return renderToStaticMarkup(jsx(compiled.exports.DirectTradingPanel, { wallet, sign, initial: null }));
   }
   const setup = () => effects.forEach(effect => { effect.cleanup = effect.fn(); });
@@ -122,7 +130,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   await setImmediate();
   render();
   const authorizeButton = controls.find(button => button.children === getI18n().t("direct.trade.confirmOrder"));
-  return { authorizeButton, cleanup, render, inputs, timerQueue, controls,
+  return { authorizeButton, cleanup, render, inputs, timerQueue, controls, forms,
     calls: () => calls.filter(action => action !== "history") };
 }
 
@@ -218,6 +226,98 @@ test("Copy Address reports clipboard failures without unhandled rejections", asy
   await setImmediate();
   assert.match(unavailable.render(), /Couldn(?:&#x27;|')t copy the address/u);
   unavailable.cleanup();
+});
+
+const sellTrade = { ...trade, id: "sell-id", review: { ...trade.review,
+  intent: { operation: "create", side: "ask", price: "100000", lots: "1" } } };
+const fillTrade = { ...trade, id: "fill-id", review: { ...trade.review,
+  intent: { operation: "fill", order: "ask-address", side: "ask", price: "100000", lots: "1" } } };
+const askOrder = { address: "ask-address", maker: "other", side: "ask", price: "100000", priceDisplay: "0.1",
+  remainingLots: "30", remainingBase: "0.3", remainingQuote: "3", lifecycle: "open", expiresAt: null };
+
+async function submitTrade({ side = "buy", preparedTrade, active = true, orders = [], prepareReply, submit = true }) {
+  let authorizeCalls = 0;
+  let signCalls = 0;
+  const panel = await loadPanel({
+    reviewTrade: null, active, orders,
+    prepareReply: prepareReply ?? (() => responds({ active: true, result: preparedTrade })),
+    authorize: async () => { authorizeCalls++; return { ...grant, result: { ...trade, ...preparedTrade, status: "signing" } }; },
+    sign: async () => { signCalls++; return signed; },
+  });
+  panel.render();
+  const [priceInput, amountInput] = panel.inputs.filter(input => input.inputMode === "decimal");
+  priceInput.onChange({ target: { value: "10" } });
+  amountInput.onChange({ target: { value: "0.1" } });
+  if (side === "sell") panel.controls.find(button => button.children === "Sell").onClick();
+  panel.render();
+  if (submit) {
+    panel.forms[0].onSubmit({ preventDefault() {} });
+    await setImmediate();
+    panel.render();
+  }
+  return { panel, authorizeCalls: () => authorizeCalls, signCalls: () => signCalls };
+}
+
+test("Sell order: active prepared trade shows an enabled Confirm button and authorizes once", async () => {
+  const flow = await submitTrade({ side: "sell", preparedTrade: sellTrade });
+  const confirm = flow.panel.controls.find(button => button.children === "Confirm your order");
+  assert.ok(confirm, "Confirm your order is rendered for a real prepared trade");
+  assert.equal(confirm.disabled, undefined, "the button is enabled");
+  assert.equal(flow.panel.controls.some(button => button.children === "Dismiss review"), true);
+  await confirm.onClick();
+  assert.equal(flow.authorizeCalls(), 1);
+  assert.equal(flow.signCalls(), 1);
+  assert.equal(flow.panel.calls().filter(action => action === "authorize").length, 1);
+  flow.panel.cleanup();
+});
+
+test("Buy order: the same confirmation flow applies", async () => {
+  const flow = await submitTrade({ preparedTrade: trade });
+  const confirm = flow.panel.controls.find(button => button.children === "Confirm your order");
+  assert.ok(confirm);
+  await confirm.onClick();
+  assert.equal(flow.authorizeCalls(), 1);
+  assert.equal(flow.signCalls(), 1);
+  flow.panel.cleanup();
+});
+
+test("orderbook Fill: the same confirmation flow applies", async () => {
+  const flow = await submitTrade({ preparedTrade: fillTrade, orders: [askOrder], submit: false });
+  flow.panel.controls.find(button => button.className === "direct-rowButton").onClick();
+  flow.panel.render();
+  flow.panel.forms[0].onSubmit({ preventDefault() {} });
+  await setImmediate();
+  flow.panel.render();
+  const confirm = flow.panel.controls.find(button => button.children === "Confirm your order");
+  assert.ok(confirm);
+  await confirm.onClick();
+  assert.equal(flow.authorizeCalls(), 1);
+  assert.equal(flow.signCalls(), 1);
+  flow.panel.cleanup();
+});
+
+test("informational preview with trading disabled never exposes Confirm", async () => {
+  const flow = await submitTrade({ preparedTrade: trade, active: false,
+    prepareReply: () => responds({ active: false, preview: trade.review, result: null }) });
+  assert.equal(flow.panel.controls.some(button => button.children === "Confirm your order"), false);
+  assert.equal(flow.panel.controls.some(button => button.children === "Dismiss review"), true);
+  flow.panel.cleanup();
+});
+
+test("an expired review clears state and permits a fresh preparation", async () => {
+  let expired = true;
+  const flow = await submitTrade({ preparedTrade: trade,
+    prepareReply: () => expired
+      ? { ok: false, json: async () => ({ error: "review-unavailable" }) }
+      : responds({ active: true, result: trade }) });
+  assert.equal(flow.panel.controls.some(button => button.children === "Confirm your order"), false);
+  assert.match(flow.panel.render(), /no longer available/u);
+  expired = false;
+  flow.panel.forms[0].onSubmit({ preventDefault() {} });
+  await setImmediate();
+  flow.panel.render();
+  assert.ok(flow.panel.controls.find(button => button.children === "Confirm your order"));
+  flow.panel.cleanup();
 });
 
 test("Strict Mode preserves the explicit authorization step and blocks a double click", async () => {

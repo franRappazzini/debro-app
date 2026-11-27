@@ -90,6 +90,25 @@ export function visibleCopyFeedback<T>(feedback: { address: string; state: T } |
   return feedback?.address === address ? feedback.state : null;
 }
 
+/**
+ * Only a real, server-reserved trade may be authorized. An informational
+ * preview (simulated while trading is inactive) must never expose the button.
+ */
+export function canConfirmOrder(input: {
+  trade: { readonly id: string; readonly status: string; readonly review: { readonly wallet: string } } | null;
+  wallet: string;
+  active: boolean;
+  devnet: boolean;
+  busy: boolean;
+  uncertain: boolean;
+  informationalPreview: boolean;
+}): boolean {
+  const { trade } = input;
+  return Boolean(trade && trade.status === "prepared" && trade.id &&
+    trade.review.wallet === input.wallet && input.active && input.devnet &&
+    !input.busy && !input.uncertain && !input.informationalPreview);
+}
+
 /** Whether the user pays dSTOCK (and receives dUSDC) for this intent. */
 export function reviewPaysBase(intent: DirectIntent): boolean {
   if (intent.operation === "create") return intent.side === "ask";
