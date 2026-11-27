@@ -77,5 +77,13 @@ export function logWalletSignDiagnostic(
     signedInstructionCount: closedCount(diff?.signedInstructionCount),
     unsignedLookupCount: closedCount(diff?.unsignedLookupCount),
     signedLookupCount: closedCount(diff?.signedLookupCount),
+    addedInstructionCount: closedCount(diff?.addedInstructionCount),
+    addedComputeBudgetLimitCount: closedCount(diff?.addedComputeBudgetLimitCount),
+    addedComputeBudgetPriceCount: closedCount(diff?.addedComputeBudgetPriceCount),
+    addedComputeBudgetOtherCount: closedCount(diff?.addedComputeBudgetOtherCount),
+    addedUnknownProgramCount: closedCount(diff?.addedUnknownProgramCount),
+    addedAccountKeyCount: closedCount(diff?.addedAccountKeyCount),
+    addedInstructionsAlignment: diff?.addedInstructionsAlignment ?? null,
+    addedInstructionsAllComputeBudget: diff?.addedInstructionsAllComputeBudget ?? null,
   }));
 }

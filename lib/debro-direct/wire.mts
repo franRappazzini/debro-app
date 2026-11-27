@@ -20,6 +20,9 @@
 
 import { base58Decode, base58Encode } from "./address.mts";
 
+/** Public, well-known program id. Used only for internal comparison, never logged. */
+const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+
 export type SignedWireKind = "structurally-valid" | "raw-64-byte-signature" | "invalid";
 export type WireInvalidReason =
   | "none"
@@ -84,6 +87,16 @@ export interface MessageStructuralDiff {
   readonly signedInstructionCount: number | null;
   readonly unsignedLookupCount: number | null;
   readonly signedLookupCount: number | null;
+  /** Closed classification of instructions added by the wallet response. */
+  readonly addedInstructionCount: number | null;
+  readonly addedComputeBudgetLimitCount: number | null;
+  readonly addedComputeBudgetPriceCount: number | null;
+  readonly addedComputeBudgetOtherCount: number | null;
+  readonly addedUnknownProgramCount: number | null;
+  readonly addedAccountKeyCount: number | null;
+  /** Whether the reviewed sequence was found; fallback counts are not attributed. */
+  readonly addedInstructionsAlignment: "matched" | "fallback" | null;
+  readonly addedInstructionsAllComputeBudget: boolean | null;
 }
 
 /** Non-secret structural facts about an untrusted wallet response. */
@@ -311,6 +324,70 @@ function sameNumbers(a: readonly number[], b: readonly number[]): boolean {
   return a.length === b.length && a.every((value, index) => value === b[index]);
 }
 
+function sameParsedInstruction(
+  left: ParsedMessage, a: ParsedInstruction, right: ParsedMessage, b: ParsedInstruction,
+): boolean {
+  const key = (message: ParsedMessage, index: number) => {
+    const account = message.accounts[index];
+    return account ? base58Encode(account) : null;
+  };
+  return key(left, a.programIndex) === key(right, b.programIndex) &&
+    a.accountIndices.length === b.accountIndices.length &&
+    a.accountIndices.every((index, slot) => key(left, index) === key(right, b.accountIndices[slot]!)) &&
+    sameBytes(a.data, b.data);
+}
+
+/**
+ * Classify instructions added by the wallet response by closed category. Extra
+ * instructions may be prepended (wallet setup fees) or appended; the reviewed
+ * instruction sequence is located by resolved program/account identity, never
+ * by raw byte offsets or emitted values.
+ */
+function describeAddedInstructions(expected: ParsedMessage, actual: ParsedMessage, extraCount: number) {
+  let limit = 0;
+  let price = 0;
+  let other = 0;
+  let unknown = 0;
+  let alignedStart = -1;
+  for (let start = 0; start <= extraCount; start += 1) {
+    if (expected.instructions.every((instruction, index) => {
+      const candidate = actual.instructions[start + index];
+      return Boolean(candidate && sameParsedInstruction(expected, instruction, actual, candidate));
+    })) {
+      alignedStart = start;
+      break;
+    }
+  }
+  const fallbackStart = actual.instructions.length - extraCount;
+  const matchStart = alignedStart >= 0 ? alignedStart : fallbackStart;
+  const addedIndices = actual.instructions
+    .map((_, index) => index)
+    .filter((index) => index < matchStart || index >= matchStart + expected.instructions.length);
+  for (const index of addedIndices) {
+    const instruction = actual.instructions[index]!;
+    const program = actual.accounts[instruction.programIndex];
+    if (!program || base58Encode(program) !== COMPUTE_BUDGET_PROGRAM) {
+      unknown += 1;
+      continue;
+    }
+    const discriminator = instruction.data[0];
+    if (discriminator === 2 && instruction.data.length === 5) limit += 1;
+    else if (discriminator === 3 && instruction.data.length === 9) price += 1;
+    else other += 1;
+  }
+  return {
+    addedInstructionCount: bounded(extraCount),
+    addedComputeBudgetLimitCount: bounded(limit),
+    addedComputeBudgetPriceCount: bounded(price),
+    addedComputeBudgetOtherCount: bounded(other),
+    addedUnknownProgramCount: bounded(unknown),
+    addedAccountKeyCount: bounded(actual.accounts.length - expected.accounts.length),
+    addedInstructionsAlignment: (alignedStart >= 0 ? "matched" : "fallback") as "matched" | "fallback",
+    addedInstructionsAllComputeBudget: extraCount > 0 && alignedStart >= 0
+      ? unknown === 0 && other === 0 && limit + price > 0 : null,
+  };
+}
+
 /** Compare two v0 messages and name the first differing component, never its value. */
 export function describeMessageDifference(unsigned: Uint8Array, signed: Uint8Array): MessageStructuralDiff {
   const expected = parseMessage(unsigned);
@@ -325,6 +402,9 @@ export function describeMessageDifference(unsigned: Uint8Array, signed: Uint8Arr
     unsignedAccountKeyCount: null, signedAccountKeyCount: null,
     unsignedInstructionCount: null, signedInstructionCount: null, unsignedLookupCount: null,
     signedLookupCount: null,
+    addedInstructionCount: null, addedComputeBudgetLimitCount: null, addedComputeBudgetPriceCount: null,
+    addedComputeBudgetOtherCount: null, addedUnknownProgramCount: null, addedAccountKeyCount: null,
+    addedInstructionsAlignment: null, addedInstructionsAllComputeBudget: null,
   };
   if (!expected || !actual) return empty;
 
@@ -351,6 +431,13 @@ export function describeMessageDifference(unsigned: Uint8Array, signed: Uint8Arr
     signedInstructionCount: bounded(actual.instructions.length),
     unsignedLookupCount: bounded(expected.lookups.length),
     signedLookupCount: bounded(actual.lookups.length),
+    ...(actual.instructions.length > expected.instructions.length
+      ? describeAddedInstructions(expected, actual, actual.instructions.length - expected.instructions.length)
+      : {
+        addedInstructionCount: null, addedComputeBudgetLimitCount: null, addedComputeBudgetPriceCount: null,
+        addedComputeBudgetOtherCount: null, addedUnknownProgramCount: null, addedAccountKeyCount: null,
+        addedInstructionsAlignment: null, addedInstructionsAllComputeBudget: null,
+      }),
   };
 
   let category: MessageDiffCategory = "none";

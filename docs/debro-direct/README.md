@@ -183,9 +183,19 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
   `instruction-program`, `instruction-accounts`, `instruction-data`,
   `lookup-section`, `non-canonical`, `unparseable`) plus bounded counts,
   comparison booleans (including version and lookup-address equality) and the
-  first differing instruction index. No address,
-  blockhash value, instruction data, signature, transaction byte, encoding,
-  wallet name or raw SDK error is emitted.
+  first differing instruction index. When the returned message has **additional**
+  instructions, closed counters classify them as Compute Budget
+  set-compute-unit-limit, set-compute-unit-price, other Compute Budget, or
+  unknown-program, plus the number of added account keys and whether every added
+  instruction is a **known** Compute Budget limit/price instruction
+  (`addedInstructionsAllComputeBudget`; `addedInstructionsAlignment` reports
+  whether the reviewed sequence was matched or only assumed by fallback). The
+  fixture limit/price values are simulated wallet output, **not** an approved
+  DeBro compute/fee policy — no such policy exists in this repository, and these
+  instructions are never added to the reviewed transaction. Program ids and
+  instruction data are compared internally and never emitted. No address, blockhash value,
+  instruction data, signature, transaction byte, encoding, wallet name or raw
+  SDK error is emitted.
 - A response whose one-signature shortvec prefix is re-encoded in a non-canonical
   multi-byte form is classified `non-canonical-message`, never as a changed
   transaction field. It fails closed: a wallet cannot substitute a re-serialized
