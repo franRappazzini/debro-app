@@ -75,10 +75,11 @@ test("the status response adds storageStatus without exposing credentials or cha
   assert.doesNotMatch(route, /DATABASE_URL|hostname|password|process\.env|console\./iu);
 
   const status = faucetStatus("distribution-not-activated");
-  assert.deepEqual(Object.keys(status).sort(), ["amounts", "available", "cooldownHours", "reason"]);
+  assert.deepEqual(Object.keys(status).sort(), ["amounts", "available", "cooldownHours", "reason", "solAmount"]);
   assert.equal(status.available, false);
   assert.equal(status.reason, "distribution-not-activated");
   assert.deepEqual(status.amounts.map((item) => item.amount), ["2", "20"]);
+  assert.equal(status.solAmount, "0.05 SOL");
   assert.equal(status.cooldownHours, 24);
   const response = { ...status, storageStatus: "ready" as const };
   assert.doesNotMatch(JSON.stringify(response), /postgres|neon|password|secret|@/iu);

@@ -7,12 +7,14 @@ import {
   findAssociatedTokenPda,
   getTransferCheckedInstructionDataDecoder,
 } from "@solana-program/token";
+import { getTransferSolInstructionDataDecoder, SYSTEM_PROGRAM_ADDRESS, TRANSFER_SOL_DISCRIMINATOR } from "@solana-program/system";
 import { AccountRole, address } from "@solana/kit";
 import { base58Encode } from "../lib/debro-direct/address.mts";
 import {
   DIRECT_DSTOCK_MINT, DIRECT_DUSDC_MINT,
 } from "../lib/debro-direct/config.mts";
 import {
+  FAUCET_SOL_LAMPORTS,
   FAUCET_TOKEN_PROGRAM,
   FORBIDDEN_MINT_AUTHORITY,
   FORBIDDEN_UPGRADE_AUTHORITY,
@@ -65,9 +67,9 @@ async function rejects(code: string, over: Partial<FaucetPayoutInput>): Promise<
 
 const source = (path: string) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 
-test("missing both ATAs: setup first, then exactly two checked transfers", async () => {
+test("missing both ATAs: setup, two checked transfers, then exactly one native transfer", async () => {
   const result = await buildFaucetPayoutInstructions(input());
-  assert.equal(result.instructions.length, 4);
+  assert.equal(result.instructions.length, 5);
   assert.equal(result.feePayer, distributor);
   assert.equal(result.authority, distributor);
   assert.equal(result.recipient, recipient);
@@ -90,7 +92,7 @@ test("missing both ATAs: setup first, then exactly two checked transfers", async
     assert.ok(!("signer" in (instruction.accounts?.[0] ?? {})), "no signer object is embedded");
   }
 
-  const transfers = result.instructions.slice(2);
+  const transfers = result.instructions.slice(2, 4);
   assert.ok(transfers.every((instruction) => instruction.programAddress === TOKEN_PROGRAM_ADDRESS));
   const decoded = transfers.map((instruction) => decodeTransfer.decode(instruction.data!));
   assert.deepEqual(decoded.map((item) => [item.amount, item.decimals, item.discriminator]), [
@@ -109,6 +111,19 @@ test("missing both ATAs: setup first, then exactly two checked transfers", async
     assert.equal(instruction.accounts?.[3]?.role, AccountRole.READONLY);
     assert.ok(!("signer" in (instruction.accounts?.[3] ?? {})), "address-only authority, no signer");
   }
+  const sol = result.instructions[4]!;
+  assert.equal(sol.programAddress, SYSTEM_PROGRAM_ADDRESS);
+  assert.deepEqual(sol.accounts?.map((account) => [account.address, account.role]), [
+    [distributor, AccountRole.WRITABLE_SIGNER],
+    [recipient, AccountRole.WRITABLE],
+  ]);
+  assert.deepEqual(getTransferSolInstructionDataDecoder().decode(sol.data!), {
+    discriminator: TRANSFER_SOL_DISCRIMINATOR, amount: FAUCET_SOL_LAMPORTS,
+  });
+  assert.ok(!("signer" in (sol.accounts?.[0] ?? {})), "address-only source, no signer object");
+  assert.deepEqual(result.solTransfer, {
+    source: distributor, destination: recipient, lamports: FAUCET_SOL_LAMPORTS.toString(),
+  });
   assert.deepEqual(result.transfers.map((item) => [item.symbol, item.atoms, item.amount, item.decimals]), [
     ["dSTOCK", "2000000", "2", 6],
     ["dUSDC", "20000000", "20", 6],
@@ -124,10 +139,11 @@ test("both ATAs already exist: no duplicate creation, only two transfers", async
       { mint: DIRECT_DUSDC_MINT, address: await ata(DIRECT_DUSDC_MINT), exists: true },
     ],
   }));
-  assert.equal(result.instructions.length, 2);
-  assert.ok(result.instructions.every((instruction) =>
+  assert.equal(result.instructions.length, 3);
+  assert.ok(result.instructions.slice(0, 2).every((instruction) =>
     instruction.programAddress === TOKEN_PROGRAM_ADDRESS &&
     instruction.data?.[0] === 12));
+  assert.equal(result.instructions[2]!.programAddress, SYSTEM_PROGRAM_ADDRESS);
 });
 
 test("one ATA missing: one creation for that mint plus two transfers", async () => {
@@ -137,12 +153,13 @@ test("one ATA missing: one creation for that mint plus two transfers", async () 
       { mint: DIRECT_DUSDC_MINT, address: null, exists: false },
     ],
   }));
-  assert.equal(result.instructions.length, 3);
+  assert.equal(result.instructions.length, 4);
   const setup = result.instructions[0]!;
   assert.equal(setup.programAddress, ASSOCIATED_TOKEN_PROGRAM_ADDRESS);
   assert.equal(setup.accounts?.[1]?.address, await ata(DIRECT_DUSDC_MINT));
   assert.equal(setup.accounts?.[3]?.address, DIRECT_DUSDC_MINT);
-  assert.ok(result.instructions.slice(1).every((instruction) => instruction.programAddress === TOKEN_PROGRAM_ADDRESS));
+  assert.ok(result.instructions.slice(1, 3).every((instruction) => instruction.programAddress === TOKEN_PROGRAM_ADDRESS));
+  assert.equal(result.instructions[3]!.programAddress, SYSTEM_PROGRAM_ADDRESS);
 });
 
 test("a supplied destination that is not the derived ATA is rejected", async () => {
@@ -220,6 +237,17 @@ test("output contains no key, signer object, RPC endpoint or database detail", a
   assert.doesNotMatch(builder, /sendTransaction|signTransaction|simulateTransaction|requestAirdrop|getLatestBlockhash|createSolanaRpc|postgres\(/u);
   assert.match(builder, /getTransferCheckedInstruction/u);
   assert.match(builder, /getCreateAssociatedTokenIdempotentInstructionDataEncoder/u);
+  assert.match(builder, /getTransferSolInstruction/u);
+});
+
+test("the native leg is always exactly 50,000,000 lamports and is never caller-selectable", async () => {
+  const result = await buildFaucetPayoutInstructions(input());
+  assert.equal(result.instructions.filter((ix) => ix.programAddress === SYSTEM_PROGRAM_ADDRESS).length, 1);
+  assert.equal(result.solTransfer.lamports, "50000000");
+  assert.equal(result.solTransfer.destination, recipient);
+  const builder = source("lib/debro-direct/faucet/payout-instructions.mts");
+  assert.doesNotMatch(builder, /input\.(solAmount|lamports|solLamports)/u);
+  assert.doesNotMatch(builder, /BigInt\(request|from\("sol/u);
 });
 
 test("the claim route delegates to the server entry point for payout", () => {

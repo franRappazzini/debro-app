@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
+import { getTransferSolInstructionDataDecoder, SYSTEM_PROGRAM_ADDRESS, TRANSFER_SOL_DISCRIMINATOR } from "@solana-program/system";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS, TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda,
   getTransferCheckedInstructionDataDecoder,
@@ -17,7 +18,7 @@ import {
   DIRECT_DEVNET_GENESIS_HASH, DIRECT_DSTOCK_MINT, DIRECT_DUSDC_MINT,
 } from "../lib/debro-direct/config.mts";
 import {
-  FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY, MIN_DISTRIBUTOR_LAMPORTS,
+  FAUCET_SOL_LAMPORTS, FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY, MIN_DISTRIBUTOR_LAMPORTS,
 } from "../lib/debro-direct/faucet/amounts.mts";
 import { DEFAULT_CLAIM_POLICY } from "../lib/debro-direct/faucet/policy.mts";
 
@@ -201,12 +202,20 @@ test("healthy distributor and recipient accounts prepare two offline transfers",
     [true, result.recipientAccounts[0]!.derivedAddress],
     [true, result.recipientAccounts[1]!.derivedAddress],
   ]);
-  assert.equal(result.payout.instructions.length, 2);
-  assert.ok(result.payout.instructions.every((item) => item.programAddress === TOKEN_PROGRAM_ADDRESS));
-  assert.deepEqual(result.payout.instructions.map((item) => decodeTransfer.decode(item.data!)).map((item) => item.amount), [
+  assert.equal(result.payout.instructions.length, 3);
+  assert.ok(result.payout.instructions.slice(0, 2).every((item) => item.programAddress === TOKEN_PROGRAM_ADDRESS));
+  assert.deepEqual(result.payout.instructions.slice(0, 2).map((item) => decodeTransfer.decode(item.data!)).map((item) => item.amount), [
     BigInt(2_000_000), BigInt(20_000_000),
   ]);
   assert.equal(result.payout.feePayer, FAUCET_DISTRIBUTOR_ADDRESS);
+  const sol = result.payout.instructions[2]!;
+  assert.equal(sol.programAddress, SYSTEM_PROGRAM_ADDRESS);
+  assert.deepEqual(getTransferSolInstructionDataDecoder().decode(sol.data!), {
+    discriminator: TRANSFER_SOL_DISCRIMINATOR, amount: FAUCET_SOL_LAMPORTS,
+  });
+  assert.deepEqual(result.payout.solTransfer, {
+    source: FAUCET_DISTRIBUTOR_ADDRESS, destination: recipient, lamports: FAUCET_SOL_LAMPORTS.toString(),
+  });
   assert.ok(calls.getMinimumBalanceForRentExemption! >= 1, "rent exemption is read from RPC");
 });
 
@@ -217,7 +226,7 @@ test("recipient missing both ATAs: creation instructions precede the two transfe
   assert.equal(result.ataCreationRequired, true);
   assert.equal(result.missingRecipientAtaCount, 2);
   assert.deepEqual(result.recipientAccounts.map((item) => item.address), [null, null]);
-  assert.equal(result.payout.instructions.length, 4);
+  assert.equal(result.payout.instructions.length, 5);
   const setup = result.payout.instructions.slice(0, 2);
   assert.deepEqual(setup.map((item) => item.programAddress), [
     ASSOCIATED_TOKEN_PROGRAM_ADDRESS, ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
@@ -231,11 +240,12 @@ test("recipient missing one ATA: exactly one creation instruction", async () => 
   if (result.status !== "ready") return;
   assert.equal(result.ataCreationRequired, true);
   assert.equal(result.missingRecipientAtaCount, 1);
-  assert.equal(result.payout.instructions.length, 3);
+  assert.equal(result.payout.instructions.length, 4);
   assert.equal(result.payout.instructions[0]!.programAddress, ASSOCIATED_TOKEN_PROGRAM_ADDRESS);
-  assert.deepEqual(result.payout.instructions.slice(1).map((item) => item.programAddress), [
+  assert.deepEqual(result.payout.instructions.slice(1, 3).map((item) => item.programAddress), [
     TOKEN_PROGRAM_ADDRESS, TOKEN_PROGRAM_ADDRESS,
   ]);
+  assert.equal(result.payout.instructions[3]!.programAddress, SYSTEM_PROGRAM_ADDRESS);
 });
 
 test("a prefunded canonical ATA counts as missing and still prepares idempotent creation", async () => {
@@ -248,7 +258,7 @@ test("a prefunded canonical ATA counts as missing and still prepares idempotent 
     [false, null, recipientAtas.dSTOCK],
     [false, null, recipientAtas.dUSDC],
   ]);
-  assert.equal(result.payout.instructions.length, 4);
+  assert.equal(result.payout.instructions.length, 5);
   assert.equal(result.payout.instructions[0]!.programAddress, ASSOCIATED_TOKEN_PROGRAM_ADDRESS);
   assert.equal(result.payout.instructions[0]!.accounts?.[1]?.address, recipientAtas.dSTOCK);
 });
@@ -305,13 +315,17 @@ test("insufficient token balances are rejected below either fixed amount", async
   assert.deepEqual(lowUsdc.result, { status: "unavailable", reason: "insufficient-token-balance" });
 });
 
-test("SOL must cover both the floor and the RPC-priced ATA creation cost", async () => {
+test("SOL must cover the payout, floor, RPC-priced ATA rent and reserve", async () => {
   const aboveFloorBelowCost = await run({
     lamports: MIN_DISTRIBUTOR_LAMPORTS, rent: BigInt(6_000_000),
   });
   assert.deepEqual(aboveFloorBelowCost.result, { status: "unavailable", reason: "insufficient-sol" });
   const belowFloor = await run({ lamports: MIN_DISTRIBUTOR_LAMPORTS - BigInt(1) });
   assert.deepEqual(belowFloor.result, { status: "unavailable", reason: "insufficient-sol" });
+  const noSolPayoutBudget = await run({
+    lamports: FAUCET_SOL_LAMPORTS + BigInt(2_000_000), rent: BigInt(2_000_000),
+  });
+  assert.deepEqual(noSolPayoutBudget.result, { status: "unavailable", reason: "insufficient-sol" });
 
   const funded = await run({ lamports: MIN_DISTRIBUTOR_LAMPORTS, rent: BigInt(2_000_000) });
   assert.equal(funded.result.status, "ready");
@@ -319,9 +333,10 @@ test("SOL must cover both the floor and the RPC-priced ATA creation cost", async
   assert.equal(funded.result.rentExemptionLamports, "2000000");
   assert.equal(
     funded.result.estimatedCostLamports,
-    (FAUCET_ESTIMATED_FEE_LAMPORTS + BigInt(4_000_000)).toString(),
-    "the static fee floor is not used as a substitute for RPC rent",
+    (FAUCET_SOL_LAMPORTS + FAUCET_ESTIMATED_FEE_LAMPORTS + BigInt(4_000_000)).toString(),
+    "the estimated cost includes the fixed 50,000,000-lamport payout",
   );
+  assert.ok(FAUCET_SOL_LAMPORTS === BigInt(50_000_000));
 });
 
 test("incorrect network and RPC failures fail closed with safe reasons", async () => {

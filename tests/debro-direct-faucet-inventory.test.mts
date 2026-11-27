@@ -7,7 +7,10 @@ import { address } from "@solana/kit";
 import {
   distributorHasInventory, hasEnoughSol, recipientNeedsAccounts, verifyMintFacts,
 } from "../lib/debro-direct/faucet/inventory-rules.mts";
-import { FAUCET_DECIMALS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS, FORBIDDEN_MINT_AUTHORITY } from "../lib/debro-direct/faucet/amounts.mts";
+import {
+  FAUCET_DECIMALS, FAUCET_SOL_LAMPORTS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS,
+  FORBIDDEN_MINT_AUTHORITY, MIN_DISTRIBUTOR_LAMPORTS,
+} from "../lib/debro-direct/faucet/amounts.mts";
 import { base58Decode, base58Encode } from "../lib/debro-direct/address.mts";
 import { resolve as resolveServerOnly } from "./fixtures/server-only-loader.mjs";
 
@@ -37,8 +40,10 @@ test("distributor inventory, SOL floor and missing recipient accounts", () => {
   assert.equal(distributorHasInventory([]), false);
   assert.equal(recipientNeedsAccounts([status(FAUCET_TOKENS[0]!.mint, null, false), status(FAUCET_TOKENS[1]!.mint, BigInt(0))]), true);
   assert.equal(recipientNeedsAccounts(full), false);
-  assert.equal(hasEnoughSol(BigInt(10_000_000)), true);
-  assert.equal(hasEnoughSol(BigInt(9_999_999)), false);
+  assert.ok(MIN_DISTRIBUTOR_LAMPORTS > FAUCET_SOL_LAMPORTS, "the floor reserves the native payout plus costs");
+  assert.equal(hasEnoughSol(MIN_DISTRIBUTOR_LAMPORTS), true);
+  assert.equal(hasEnoughSol(MIN_DISTRIBUTOR_LAMPORTS - BigInt(1)), false);
+  assert.equal(hasEnoughSol(BigInt(10_000_000)), false, "the old token-only floor no longer suffices");
 });
 
 test("server inventory checks Devnet genesis and never submits a transaction", () => {

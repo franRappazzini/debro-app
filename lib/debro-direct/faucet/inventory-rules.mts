@@ -109,6 +109,10 @@ export function recipientNeedsAccounts<T extends Pick<TokenStatusLike, "exists">
   return statuses.some((status) => !status.exists);
 }
 
+/**
+ * `MIN_DISTRIBUTOR_LAMPORTS` already reserves the fixed 0.05 SOL payout, the
+ * transaction fee, ATA rent and a future-fee reserve for one claim.
+ */
 export function hasEnoughSol(lamports: bigint): boolean {
   return lamports >= MIN_DISTRIBUTOR_LAMPORTS;
 }

@@ -1,6 +1,6 @@
 /** Plain status contract shared by the API route and the demo-token page. */
 
-import { atomsToDisplay, FAUCET_TOKENS } from "./amounts.mts";
+import { atomsToDisplay, FAUCET_SOL_DISPLAY, FAUCET_TOKENS } from "./amounts.mts";
 import { DEFAULT_CLAIM_POLICY } from "./policy.mts";
 
 export type FaucetUnavailableReason =
@@ -20,6 +20,8 @@ export interface FaucetStatusDTO {
   readonly available: boolean;
   readonly reason: FaucetUnavailableReason | null;
   readonly amounts: readonly FaucetAmountDTO[];
+  /** Fixed native amount sent with every claim, including its unit. */
+  readonly solAmount: string;
   readonly cooldownHours: number;
 }
 
@@ -32,6 +34,7 @@ export function faucetStatus(reason: FaucetUnavailableReason | null): FaucetStat
       mint: token.mint,
       amount: atomsToDisplay(token.perClaimAtoms),
     })),
+    solAmount: FAUCET_SOL_DISPLAY,
     cooldownHours: Math.round(DEFAULT_CLAIM_POLICY.cooldownMs / 3_600_000),
   };
 }

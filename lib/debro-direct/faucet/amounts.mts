@@ -41,8 +41,29 @@ export const FAUCET_TOKENS = [
 
 export type FaucetSymbol = typeof FAUCET_TOKENS[number]["symbol"];
 
-/** Conservative floor for two ATA creations plus transfers on Devnet. */
-export const MIN_DISTRIBUTOR_LAMPORTS = BigInt(10_000_000);
+/**
+ * The single authoritative native payout: exactly 0.05 Devnet SOL (50,000,000
+ * lamports) per new claim. Fixed for every claim; never client-selectable.
+ */
+export const FAUCET_SOL_LAMPORTS = BigInt(50_000_000);
+/** Human-readable display of the fixed native amount, including its unit. */
+export const FAUCET_SOL_DISPLAY = "0.05 SOL";
+
+/** Conservative allowance for the single-signature transaction fee (no priority fee). */
+export const FAUCET_ESTIMATED_FEE_LAMPORTS = BigInt(100_000);
+/** Conservative per-ATA rent estimate used for the SOL floor before RPC pricing. */
+export const FAUCET_ATA_RENT_ESTIMATE_LAMPORTS = BigInt(2_040_000);
+/** Fixed reserve retained after each claim for future fees and ATA rent. */
+export const FAUCET_SOL_RESERVE_LAMPORTS = BigInt(10_000_000);
+
+/**
+ * Distributor SOL floor: one full native payout, one transaction fee, two ATA
+ * rents and a reserve for future fees. Every claim reserves all of these; the
+ * RPC-priced rent is still checked separately by payout preflight.
+ */
+export const MIN_DISTRIBUTOR_LAMPORTS =
+  FAUCET_SOL_LAMPORTS + FAUCET_ESTIMATED_FEE_LAMPORTS +
+  BigInt(2) * FAUCET_ATA_RENT_ESTIMATE_LAMPORTS + FAUCET_SOL_RESERVE_LAMPORTS;
 
 export function isAllowedDistributor(address: unknown): address is string {
   return (

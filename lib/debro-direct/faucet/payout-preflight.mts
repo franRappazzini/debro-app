@@ -21,7 +21,8 @@ import { base58Decode, isValidSolanaAddress } from "../address.mts";
 import { isDevnetGenesisHash } from "../config.mts";
 import { assertDevnetRpc } from "../read.mts";
 import {
-  FAUCET_DISTRIBUTOR_ADDRESS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS,
+  FAUCET_DISTRIBUTOR_ADDRESS, FAUCET_ESTIMATED_FEE_LAMPORTS, FAUCET_SOL_LAMPORTS,
+  FAUCET_SOL_RESERVE_LAMPORTS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS,
   MIN_DISTRIBUTOR_LAMPORTS, isAllowedDistributor,
 } from "./amounts.mts";
 import type {
@@ -45,8 +46,7 @@ export { FAUCET_DISTRIBUTOR_ADDRESS };
 /** Standard SPL Token account allocation, used for the rent-exemption request. */
 const TOKEN_ACCOUNT_SIZE = BigInt(165);
 
-/** Conservative allowance for the single-signature transaction fee (no priority fee). */
-export const FAUCET_ESTIMATED_FEE_LAMPORTS = BigInt(100_000);
+export { FAUCET_ESTIMATED_FEE_LAMPORTS };
 
 export type FaucetPreflightFailureReason =
   | "incorrect-network"
@@ -229,9 +229,15 @@ export async function preflightFaucetPayout(input: FaucetPreflightInput): Promis
     return unavailable("rpc-failure");
   }
   if (rentExemption <= BigInt(0)) return unavailable("rpc-failure");
-  const estimatedCost = FAUCET_ESTIMATED_FEE_LAMPORTS + rentExemption * BigInt(missingRecipientAtaCount);
+  // Every claim reserves the native payout, the transaction fee, RPC-priced
+  // ATA rent and a fixed reserve for future fees. Stop safely when any part of
+  // that budget cannot be covered.
+  const perClaimCost = FAUCET_SOL_LAMPORTS + FAUCET_ESTIMATED_FEE_LAMPORTS +
+    rentExemption * BigInt(missingRecipientAtaCount) + FAUCET_SOL_RESERVE_LAMPORTS;
+  const estimatedCost = FAUCET_SOL_LAMPORTS + FAUCET_ESTIMATED_FEE_LAMPORTS +
+    rentExemption * BigInt(missingRecipientAtaCount);
   const balance = BigInt(inventory.distributorBalanceLamports);
-  if (balance < MIN_DISTRIBUTOR_LAMPORTS || balance < estimatedCost) {
+  if (balance < MIN_DISTRIBUTOR_LAMPORTS || balance < perClaimCost) {
     return unavailable("insufficient-sol");
   }
 

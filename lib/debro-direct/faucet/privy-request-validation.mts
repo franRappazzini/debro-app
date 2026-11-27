@@ -20,7 +20,8 @@ import {
 import { base58Decode, isValidSolanaAddress } from "../address.mts";
 import { DIRECT_DEVNET_GENESIS_HASH } from "../config.mts";
 import {
-  atomsToDisplay, FAUCET_DECIMALS, FAUCET_DISTRIBUTOR_ADDRESS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS,
+  atomsToDisplay, FAUCET_DECIMALS, FAUCET_DISTRIBUTOR_ADDRESS, FAUCET_SOL_LAMPORTS,
+  FAUCET_TOKEN_PROGRAM, FAUCET_TOKENS,
 } from "./amounts.mts";
 import {
   buildFaucetPayoutInstructions, type FaucetPayoutTransferMetadata,
@@ -71,8 +72,9 @@ function isTransferMetadata(value: unknown): value is FaucetPayoutTransferMetada
 }
 
 /**
- * Recompile the exact transaction that the approved payout construction produces.
- * Any caller-supplied instruction, amount, mint, destination, signer, fee payer or
+ * Recompile the exact transaction that the approved payout construction produces,
+ * including the single fixed native SOL transfer. Any caller-supplied
+ * instruction, amount (token or native), mint, destination, signer, fee payer or
  * blockhash that is not in this compilation changes the bytes and is rejected by
  * the caller's byte comparison.
  */
@@ -145,6 +147,12 @@ export async function validateFaucetSigningRequest(
     });
     if (transfer.source !== source || transfer.destination !== destination) fail("invalid-transaction");
   }
+
+  // The native leg is fixed and never client-selectable. It is also enforced
+  // byte-exactly below by the canonical compilation, which always appends the
+  // authority's 50,000,000-lamport System Program transfer to the recipient.
+  if (request.solAmount !== FAUCET_SOL_LAMPORTS.toString() ||
+      parseU64(request.solAmount) !== FAUCET_SOL_LAMPORTS) fail("invalid-transaction");
 
   if (request.messageBytes instanceof Uint8Array === false) fail("invalid-transaction");
   const expected = await compileValidatedFaucetMessage(request);

@@ -263,6 +263,30 @@ describe("durable faucet store against real PostgreSQL", { skip: url === null },
     });
   });
 
+  test("the fixed SOL leg needs no schema change and cannot produce a second payout", async () => {
+    // Historical token-only claims and their journal rows keep the same shape.
+    // There is no per-claim SOL amount column and no migration is added.
+    for (const table of ["faucet_claims", "faucet_payout_attempts"]) {
+      const columns = await sql`
+        SELECT column_name FROM information_schema.columns
+        WHERE table_schema = 'debro_direct' AND table_name = ${table}
+      `;
+      assert.equal(columns.some((row) => /sol|lamport/i.test(String(row.column_name))), false,
+        `${table} must not encode the fixed SOL amount`);
+    }
+    const key = req().idempotencyKey;
+    assert.equal((await store.reserve(req())).kind, "reserved");
+    const first = payout(1);
+    assert.equal(await store.preparePayout(key, first), true);
+    assert.equal(await store.preparePayout(key, payout(2)), false);
+    const attempts = await sql`
+      SELECT idempotency_key, signature FROM debro_direct.faucet_payout_attempts
+      WHERE idempotency_key = ${key}
+    `;
+    assert.equal(attempts.length, 1, "one durable identity per claim, never a second SOL payment");
+    assert.equal(attempts[0]!.signature, first.signature);
+  });
+
   test("only one contender can prepare a claim and its signature cannot be reused", async () => {
     const key = req().idempotencyKey;
     const reservation = await store.reserve(req());

@@ -9,7 +9,7 @@
  * would have to sign and submit it — nothing here can do either.
  */
 
-import { SYSTEM_PROGRAM_ADDRESS } from "@solana-program/system";
+import { getTransferSolInstruction, SYSTEM_PROGRAM_ADDRESS } from "@solana-program/system";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
   TOKEN_PROGRAM_ADDRESS,
@@ -22,12 +22,14 @@ import {
   address,
   type Address,
   type Instruction,
+  type TransactionSigner,
 } from "@solana/kit";
 import { isValidSolanaAddress } from "../address.mts";
 import { DIRECT_DEVNET_GENESIS_HASH } from "../config.mts";
 import {
   atomsToDisplay,
   FAUCET_DECIMALS,
+  FAUCET_SOL_LAMPORTS,
   FAUCET_TOKENS,
   FAUCET_TOKEN_PROGRAM,
   isAllowedDistributor,
@@ -95,6 +97,13 @@ export interface FaucetPayoutTransferMetadata {
   readonly decimals: number;
 }
 
+/** Public metadata for the single fixed native System Program transfer. */
+export interface FaucetPayoutSolTransferMetadata {
+  readonly source: string;
+  readonly destination: string;
+  readonly lamports: string;
+}
+
 export interface FaucetPayoutInstructions {
   readonly instructions: readonly Instruction[];
   readonly feePayer: string;
@@ -103,6 +112,7 @@ export interface FaucetPayoutInstructions {
   readonly tokenProgram: string;
   readonly genesisHash: string;
   readonly transfers: readonly FaucetPayoutTransferMetadata[];
+  readonly solTransfer: FaucetPayoutSolTransferMetadata;
 }
 
 /**
@@ -133,6 +143,28 @@ function createAssociatedTokenInstruction(
   } satisfies Instruction);
 }
 
+/**
+ * `getTransferSolInstruction` types its source as a TransactionSigner, but the
+ * generator only reads the address. Offline preparation must not hold a signer,
+ * so pass an address-only stand-in and keep only the generated program, data and
+ * account addresses. The source role is restored to writable-signer by the
+ * distributor's existing fee-payer signature; no signer object or key is kept.
+ */
+function createTransferSolInstruction(source: Address, destination: Address): Instruction {
+  const generated = getTransferSolInstruction({
+    source: { address: source } as unknown as TransactionSigner,
+    destination,
+    amount: FAUCET_SOL_LAMPORTS,
+  });
+  return Object.freeze({
+    ...generated,
+    accounts: generated.accounts.map((account, index) => Object.freeze({
+      address: account.address,
+      role: index === 0 ? AccountRole.WRITABLE_SIGNER : account.role,
+    })),
+  } satisfies Instruction);
+}
+
 function validateUniqueMints(
   entries: readonly { readonly mint: string }[],
   code: FaucetPayoutErrorCode,
@@ -148,9 +180,10 @@ function validateUniqueMints(
 
 /**
  * Prepare (never execute) the payout instructions. Account setup comes first,
- * followed by dSTOCK and dUSDC transferChecked instructions in that fixed
- * order. Amounts are the repository's fixed integers at six decimals; callers
- * cannot supply amounts or destination accounts.
+ * followed by dSTOCK and dUSDC transferChecked instructions and finally exactly
+ * one native System Program transfer of FAUCET_SOL_LAMPORTS to the recipient.
+ * Amounts and destinations are the repository's fixed values; callers cannot
+ * supply amounts or destination accounts.
  */
 export async function buildFaucetPayoutInstructions(
   input: FaucetPayoutInput,
@@ -214,13 +247,22 @@ export async function buildFaucetPayoutInstructions(
     });
   }
 
+  // The distributor is fee payer and pays ATA rent; the recipient may hold zero
+  // SOL and own no ATAs. No caller-supplied amount can reach this instruction.
+  const solTransfer = createTransferSolInstruction(distributor, recipient);
+
   return Object.freeze({
-    instructions: Object.freeze([...setup, ...transfers]),
+    instructions: Object.freeze([...setup, ...transfers, solTransfer]),
     feePayer: input.distributor,
     authority: input.distributor,
     recipient: input.recipient,
     tokenProgram: input.tokenProgram,
     genesisHash: DIRECT_DEVNET_GENESIS_HASH,
     transfers: Object.freeze(metadata),
+    solTransfer: Object.freeze({
+      source: input.distributor,
+      destination: input.recipient,
+      lamports: FAUCET_SOL_LAMPORTS.toString(),
+    }),
   });
 }
