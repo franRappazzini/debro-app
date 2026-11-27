@@ -126,8 +126,17 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
   required Kit 5 `rpc` and `rpcSubscriptions` clients; without it Privy throws
   `No RPC configuration found for chain solana:devnet`.
 - The adapter verifies `wallet.address === prepared.feePayer` exactly before
-  signing. Rejections, unsupported signing features, unsupported transaction
-  versions and unsupported networks produce explicit actionable statuses.
+  signing. Every non-verified, non-rejected outcome carries one closed internal
+  code (`unsupported-feature`, `unsupported-version`, `unsupported-network`,
+  `signer-mismatch`, `malformed-response`, `invalid-signature`, `wallet-error`).
+  The trading panel maps only those codes to fixed i18n copy, so unsupported
+  capabilities and wrong signer/network produce clear, actionable errors while
+  raw wallet/SDK error text is never rendered. Rejection and verified statuses
+  keep their existing copy.
+- Offline bridge tests confirm that the exact base64 wire produced by the client
+  (both full-wire and rebuilt-raw-signature paths) is accepted by the server's
+  independent `verifiedTradeSignature`, and that wrong-signer or modified
+  messages are rejected by both boundaries.
 - External Web3 wallets that advertise `solana:signTransaction` sign through
   `ConnectedStandardSolanaWallet.signTransaction({transaction, chain: "solana:devnet"})`,
   the official wrapper of the Wallet Standard feature. Embedded wallets keep

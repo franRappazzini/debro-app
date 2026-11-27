@@ -75,6 +75,7 @@ test("only cryptographically verifiable responses are accepted", async () => {
   assert.equal(outcome.status, "invalid-signature", "arbitrary signature bytes are never accepted");
   assert.equal(outcome.signed, undefined);
   const raw = await classifySignResult(new Uint8Array(64).fill(1), unsigned.bytes, one.address);
-  assert.equal(raw.status, "unsupported-wallet");
+  assert.equal(raw.status, "invalid-signature");
+  assert.equal(raw.code, "invalid-signature");
   assert.equal((await classifySignResult(unsigned.bytes, unsigned.bytes, one.address)).status, "error");
 });

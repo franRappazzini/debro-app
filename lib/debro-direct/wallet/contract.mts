@@ -99,10 +99,29 @@ export function isUserRejection(error: unknown): boolean {
 
 export type SignStatus = "verified" | "invalid-signature" | "unsupported-wallet" | "rejected" | "error";
 
+/**
+ * Closed, internal reason codes for non-verified signing outcomes. The panel
+ * maps these to fixed i18n copy; raw wallet/SDK error text is never rendered.
+ */
+export type SignErrorCode =
+  | "unsupported-feature"
+  | "unsupported-version"
+  | "unsupported-network"
+  | "signer-mismatch"
+  | "malformed-response"
+  | "invalid-signature"
+  | "wallet-error";
+
 export interface SignOutcome {
   readonly status: SignStatus;
   readonly inspection: WireInspection | null;
+  /** Internal diagnostic only; never shown to the user. */
   readonly message: string;
+  /**
+   * Present on every non-verified, non-rejected outcome. Only these closed
+   * codes may be turned into UI copy; `message` is not safe to display.
+   */
+  readonly code?: SignErrorCode;
   /** A broadcastable v0 wire, available only after Ed25519 verification. */
   readonly signed?: Uint8Array;
 }
@@ -127,8 +146,9 @@ export async function classifySignResult(
       await verifyEd25519(signature, unsigned.subarray(65), expectedSigner));
     if (!wire || !verified) {
       return {
-        status: "unsupported-wallet",
+        status: "invalid-signature",
         inspection,
+        code: "invalid-signature",
         message: "The wallet returned a raw signature that could not be verified for this signer and these exact bytes.",
       };
     }
@@ -143,6 +163,7 @@ export async function classifySignResult(
     return {
       status: "error",
       inspection,
+      code: "malformed-response",
       message: "The wallet response is not a structurally valid signed v0 transaction for these bytes.",
     };
   }
@@ -151,6 +172,7 @@ export async function classifySignResult(
     return {
       status: "invalid-signature",
       inspection,
+      code: "invalid-signature",
       message: "The signature did not verify against the exact message and fee payer. Nothing was broadcast.",
     };
   }

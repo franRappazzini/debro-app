@@ -218,19 +218,20 @@ test("malformed responses and unsupported capabilities fail before any signature
   const malformed = loadAdapter({ signTransaction: async () => ({}) });
   const outcome = await malformed.state.sign(unsigned.bytes, signer);
   assert.equal(outcome.status, "error");
-  assert.match(outcome.message, /unexpected signing response|not a structurally valid/u);
+  assert.equal(outcome.code, "malformed-response");
 
   const cases = [
-    { options: { wallets: [wallet({ hasFeature: false })] }, expected: /solana:signTransaction/u },
-    { options: { wallets: [wallet({ featureVersions: ["legacy"] })] }, expected: /v0 transactions/u },
-    { options: { wallets: [wallet({ featureVersions: [] })] }, expected: /v0 transactions/u },
-    { options: { wallets: [wallet({ chains: ["solana:mainnet"] })] }, expected: /UNSUPPORTED_NETWORK/u },
+    { options: { wallets: [wallet({ hasFeature: false })] }, code: "unsupported-feature" },
+    { options: { wallets: [wallet({ featureVersions: ["legacy"] })] }, code: "unsupported-version" },
+    { options: { wallets: [wallet({ featureVersions: [] })] }, code: "unsupported-version" },
+    { options: { wallets: [wallet({ chains: ["solana:mainnet"] })] }, code: "unsupported-network" },
   ];
   for (const item of cases) {
     const harness = loadAdapter(item.options);
     const result = await harness.state.sign(unsigned.bytes, signer);
     assert.equal(result.status, "error");
-    assert.match(result.message, item.expected);
+    assert.equal(result.code, item.code, "a closed code drives the actionable UI copy");
+    assert.equal(result.message, "Signing was blocked by a wallet capability guard.", "no raw error text");
     assert.equal(harness.calls.length, 0, "no signature request is sent for an unsupported wallet");
   }
 });
@@ -238,17 +239,17 @@ test("malformed responses and unsupported capabilities fail before any signature
 test("signer, network, authentication and RPC guards all fail before calling Privy", async () => {
   const unsigned = await makeUnsignedFixture();
   const cases = [
-    { options: { wallets: [wallet({ address: other })] }, signer, expected: /SIGNER_MISMATCH/u },
-    { options: { wallets: [wallet({ chains: ["solana:mainnet"] })] }, signer, expected: /UNSUPPORTED_NETWORK/u },
-    { options: { authenticated: false }, signer, expected: /Connect a Solana wallet first/u },
-    { options: { rpcConfigured: false }, signer, expected: /RPC configuration/u },
-    { options: { wallets: [] }, signer, expected: /No Solana wallet/u },
+    { options: { wallets: [wallet({ address: other })] }, signer, code: "signer-mismatch" },
+    { options: { wallets: [wallet({ chains: ["solana:mainnet"] })] }, signer, code: "unsupported-network" },
+    { options: { authenticated: false }, signer, code: "wallet-error" },
+    { options: { rpcConfigured: false }, signer, code: "wallet-error" },
+    { options: { wallets: [] }, signer, code: "wallet-error" },
   ];
   for (const item of cases) {
     const harness = loadAdapter(item.options);
     const outcome = await harness.state.sign(unsigned.bytes, item.signer);
     assert.equal(outcome.status, "error");
-    assert.match(outcome.message, item.expected);
+    assert.equal(outcome.code, item.code);
     assert.equal(harness.calls.length, 0);
   }
 });

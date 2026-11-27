@@ -9,8 +9,8 @@ export const fixtureMaker = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
 export const fixtureBlockhash = "11111111111111111111111111111111";
 
 /** Build a real SDK-compiled unsigned v0 transaction without any network call. */
-export async function makeUnsignedFixture() {
-  const maker = address(fixtureMaker);
+export async function makeUnsignedFixture(feePayer: string = fixtureMaker) {
+  const maker = address(feePayer);
   const action = await buildInitializeMakerStateInstruction({
     maker,
     marketAddress: DEVNET_CONFIG.marketAddress,
@@ -26,7 +26,7 @@ export async function makeUnsignedFixture() {
   };
   return compileUnsignedTransaction({
     prepared,
-    feePayer: fixtureMaker,
+    feePayer,
     recentBlockhash: fixtureBlockhash,
     lastValidBlockHeight: 100,
   });

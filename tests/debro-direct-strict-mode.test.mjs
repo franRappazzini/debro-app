@@ -89,6 +89,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
         return prepareReply(payload.intent);
       }
       if (action === "history") return responds({ active, history: [] });
+      if (action === "discard") return responds({ active, result: { ...trade, status: "failed" } });
       if (action === "authorize") return responds(await authorize());
       if (action === "submit") return responds(pending);
       throw new Error("Unexpected request");
@@ -418,4 +419,19 @@ test("only a cryptographically verified sign outcome is submitted", async () => 
   await unverified.authorizeButton.onClick();
   assert.equal(unverified.calls().includes("submit"), false, "unverified bytes are never submitted");
   unverified.cleanup();
+
+  const unsupported = await loadPanel({
+    sign: async () => ({ status: "error", code: "unsupported-feature", signed: undefined }),
+  });
+  await unsupported.authorizeButton.onClick();
+  assert.equal(unsupported.calls().includes("submit"), false);
+  assert.match(unsupported.render(), /solana:signTransaction/u, "closed code renders actionable copy");
+  unsupported.cleanup();
+
+  const wrongNetwork = await loadPanel({
+    sign: async () => ({ status: "error", code: "unsupported-network", signed: undefined }),
+  });
+  await wrongNetwork.authorizeButton.onClick();
+  assert.match(wrongNetwork.render(), /Solana Devnet/u, "network code renders actionable copy");
+  wrongNetwork.cleanup();
 });

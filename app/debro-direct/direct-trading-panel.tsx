@@ -18,7 +18,7 @@ import {
   canConfirmOrder, createIntent, displayedTotal, fillIntent, intentActionSide, reviewLabelKey,
   reviewPaysBase, selectionValues, sortBook, userActionSide, visibleCopyFeedback,
 } from "@/lib/debro-direct/broker-order.mts";
-import type { WalletCandidate } from "@/lib/debro-direct/wallet/contract.mts";
+import type { SignErrorCode, WalletCandidate } from "@/lib/debro-direct/wallet/contract.mts";
 import type { DirectWalletState } from "@/lib/debro-direct/wallet/privy-adapter";
 import { base64ToBytes } from "@/lib/debro-direct/wire.mts";
 import TransactionProgress, { type ProgressPhase } from "./transaction-progress";
@@ -57,6 +57,17 @@ const errorKeys = {
   "trading-disabled": "direct.trade.disabled",
   "simulation-failed": "direct.trade.simulationFailed",
 } as const;
+
+/** Only closed sign codes become UI copy; raw wallet/SDK text is never rendered. */
+const signErrorKeys = {
+  "unsupported-feature": "direct.wallet.unsupportedFeature",
+  "unsupported-version": "direct.wallet.unsupportedVersion",
+  "unsupported-network": "direct.wallet.unsupportedNetwork",
+  "signer-mismatch": "direct.wallet.signerMismatch",
+  "malformed-response": "direct.wallet.malformedResponse",
+  "invalid-signature": "direct.wallet.invalidSignature",
+  "wallet-error": "direct.trade.walletError",
+} as const satisfies Record<SignErrorCode, string>;
 
 function errorText(error: unknown) {
   const code = error instanceof Error ? error.message : "";
@@ -385,8 +396,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
       if (mounted.current) setTrade(discarded.result);
       setProblem(t(signed.status === "rejected" ? "direct.error.rejected"
         : signed.status === "unsupported-wallet" ? "direct.wallet.unsupported"
-          : signed.status === "invalid-signature" ? "direct.wallet.invalidSignature"
-            : "direct.trade.walletError"));
+          : signed.code ? signErrorKeys[signed.code] : "direct.trade.walletError"));
       setPhase("failure");
       return false;
     }
