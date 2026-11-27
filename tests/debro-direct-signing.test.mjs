@@ -18,7 +18,8 @@ import {
   assertWalletCanSignV0 as assertCapabilitiesCanSignV0,
   readStandardWalletCapabilities,
 } from "../lib/debro-direct/wallet/capabilities.mts";
-import { makeUnsignedFixture } from "./fixtures/debro-direct.mts";
+import { verifiedTradeSignature, withCanonicalComputeBudget } from "../lib/debro-direct/trading-wire.mts";
+import { makeFillFixture, makeUnsignedFixture } from "./fixtures/debro-direct.mts";
 
 const signer = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
 const other = "976z3xF7CaYHm5ayY1sPSVDKH8RS48jAji12sGdeq3e8";
@@ -122,8 +123,8 @@ function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], au
 }
 
 /** Generate a real Ed25519 keypair and sign the exact compiled message bytes. */
-async function signWithGeneratedKey(unsigned) {
-  const { privateKey, publicKey } = await generateKeyPair();
+async function signWithGeneratedKey(unsigned, keypair) {
+  const { privateKey, publicKey } = keypair ?? await generateKeyPair();
   const rawPublic = await crypto.subtle.exportKey("raw", publicKey);
   const signature = await signBytes(privateKey, unsigned.bytes.subarray(65));
   const signed = Uint8Array.from(unsigned.bytes);
@@ -143,8 +144,10 @@ function base58FromBytes(bytes) {
 }
 
 test("an embedded Privy wallet signs via the hook; only a verified response is accepted", async () => {
-  const unsigned = await makeUnsignedFixture();
-  const key = await signWithGeneratedKey(unsigned);
+  const keypair = await generateKeyPair();
+  const payer = base58FromBytes(new Uint8Array(await crypto.subtle.exportKey("raw", keypair.publicKey)));
+  const unsigned = await makeUnsignedFixture(payer, withCanonicalComputeBudget([]));
+  const key = await signWithGeneratedKey(unsigned, keypair);
   const harness = loadAdapter({
     wallets: [wallet({ address: key.address, embedded: true })],
     signTransaction: async () => ({ signedTransaction: key.signed }),
@@ -161,21 +164,52 @@ test("an embedded Privy wallet signs via the hook; only a verified response is a
   assert.equal(call.args.chain, "solana:devnet");
   assert.equal(call.args.wallet.marker, "raw-wallet");
   assert.deepEqual([...call.args.transaction], [...unsigned.bytes]);
+  assert.equal(verifiedTradeSignature(Buffer.from(outcome.signed).toString("base64"),
+    Buffer.from(unsigned.bytes).toString("base64"), payer), base58FromBytes(key.signature));
 });
 
 test("an external wallet signs through the documented hook with a full v0 wire", async () => {
-  const unsigned = await makeUnsignedFixture();
-  const key = await signWithGeneratedKey(unsigned);
+  const { privateKey, publicKey } = await generateKeyPair();
+  const payer = base58FromBytes(new Uint8Array(await crypto.subtle.exportKey("raw", publicKey)));
+  const budget = withCanonicalComputeBudget([]);
+  const unsigned = await makeFillFixture(payer, budget);
+  async function signedWire(wire) {
+    const signed = Uint8Array.from(wire.bytes);
+    signed.set(await signBytes(privateKey, wire.bytes.subarray(65)), 1);
+    return signed;
+  }
+  const signed = await signedWire(unsigned);
   const harness = loadAdapter({
-    wallets: [wallet({ address: key.address })],
-    signTransaction: async () => ({ signedTransaction: key.signed }),
+    wallets: [wallet({ address: payer })],
+    signTransaction: async () => ({ signedTransaction: signed }),
   });
-  const outcome = await harness.state.sign(unsigned.bytes, key.address);
+  const outcome = await harness.state.sign(unsigned.bytes, payer);
   assert.equal(outcome.status, "verified", outcome.message);
-  assert.deepEqual([...outcome.signed], [...key.signed]);
+  assert.deepEqual([...outcome.signed], [...signed]);
   assert.equal(harness.calls.filter((call) => call.path === "hook").length, 1);
   assert.equal(harness.calls.some((call) => call.path === "direct-bypass"), false);
   assert.equal(harness.calls.some((call) => call.path === "diagnostic" && call.code === "verified"), true);
+
+  const encode = (bytes) => Buffer.from(bytes).toString("base64");
+  const verifyServer = (bytes) => verifiedTradeSignature(encode(bytes), encode(unsigned.bytes), payer);
+  assert.equal(verifyServer(outcome.signed), base58FromBytes(signed.subarray(1, 65)));
+
+  const changedPrice = await makeFillFixture(payer, [budget[0], { ...budget[1], data: Uint8Array.of(3, 1, 0, 0, 0, 0, 0, 0, 0) }]);
+  const extraBudget = await makeFillFixture(payer, [...budget, budget[0]]);
+  for (const changed of [changedPrice, extraBudget]) {
+    const response = await signedWire(changed);
+    const result = await classifySignResult(response, unsigned.bytes, payer);
+    assert.equal(result.code, "message-mismatch");
+    assert.equal(result.signed, undefined);
+    assert.equal(verifyServer(response), null);
+  }
+  const invalid = Uint8Array.from(signed);
+  invalid[1] ^= 1;
+  assert.equal((await classifySignResult(invalid, unsigned.bytes, payer)).status, "invalid-signature");
+  assert.equal(verifyServer(invalid), null);
+  const wrong = await signWithGeneratedKey(unsigned);
+  assert.equal((await classifySignResult(wrong.signed, unsigned.bytes, payer)).status, "invalid-signature");
+  assert.equal(verifyServer(wrong.signed), null);
 });
 
 test("a raw 64-byte signature from a sign-only wallet is rebuilt and verified", async () => {

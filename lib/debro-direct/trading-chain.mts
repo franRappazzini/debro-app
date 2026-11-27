@@ -13,7 +13,7 @@ import { assertDevnetRpc, createDevnetRpc } from "./read.mts";
 import { checkBalanceEffects, checkInnerEffects, type EffectPlan } from "./trading-effects.mts";
 import { buildTradePlan, tradeCommitment } from "./trading-plan.mts";
 import type { DirectIntent, TradeReview } from "./trading-intent.mts";
-import { assertCompiledTrade, parseUnsignedTrade, verifiedTradeSignature } from "./trading-wire.mts";
+import { assertCompiledTrade, parseUnsignedTrade, verifiedTradeSignature, withCanonicalComputeBudget } from "./trading-wire.mts";
 
 const loader = "BPFLoaderUpgradeab1e11111111111111111111111";
 const programData = address("GMWyo2TSZxCmj7g8euFLNrKRMG3FZ1sfvf81J9t1cZwL");
@@ -68,14 +68,17 @@ export async function checkedTradeRpc() {
 export async function prepareTrade(wallet: string, intent: DirectIntent): Promise<PreparedTrade> {
   const { rpc, minContextSlot } = await checkedTradeRpc();
   const plan = await buildTradePlan(rpc, wallet, intent);
+  if (plan.prepared.setupInstructions.length) throw new Error("unexpected-instructions");
+  const instructions = withCanonicalComputeBudget(plan.prepared.instructions);
   const { value: lifetime } = await rpc.getLatestBlockhash({ commitment: tradeCommitment, minContextSlot }).send();
   const wire = compileUnsignedTransaction({
-    prepared: plan.prepared, feePayer: wallet, recentBlockhash: lifetime.blockhash,
+    prepared: { ...plan.prepared, instructions },
+    feePayer: wallet, recentBlockhash: lifetime.blockhash,
     lastValidBlockHeight: lifetime.lastValidBlockHeight,
   });
   const unsigned = Buffer.from(wire.bytes).toString("base64");
   const { message, messageBytes } = parseUnsignedTrade(unsigned, wallet);
-  assertCompiledTrade(message, plan.prepared.instructions);
+  assertCompiledTrade(message, instructions);
   if (message.lifetimeToken !== lifetime.blockhash) throw new Error("invalid-blockhash");
   const [feeResult, solResult, ...rents] = await Promise.all([
     rpc.getFeeForMessage(Buffer.from(messageBytes).toString("base64") as Parameters<TradeRpc["getFeeForMessage"]>[0],

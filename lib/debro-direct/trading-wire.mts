@@ -1,8 +1,19 @@
 import { createPublicKey, verify } from "node:crypto";
 import {
-  AccountRole, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder, type Instruction,
+  AccountRole, createTransactionMessage, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder,
+  setTransactionMessageComputeUnitLimit, setTransactionMessageComputeUnitPrice, type Instruction,
 } from "@debro-direct/solana-kit";
 import { base58Decode, base58Encode } from "./address.mts";
+
+const computeBudgetProgram = "ComputeBudget111111111111111111111111111111";
+
+export function withCanonicalComputeBudget(instructions: readonly Instruction[]): readonly Instruction[] {
+  if (instructions.some(ix => ix.programAddress === computeBudgetProgram)) throw new Error("unexpected-compute-budget");
+  const budget = setTransactionMessageComputeUnitPrice(
+    BigInt(1_000), setTransactionMessageComputeUnitLimit(1_000_000, createTransactionMessage({ version: 0 })),
+  );
+  return [...budget.instructions, ...instructions];
+}
 
 export function parseUnsignedTrade(encoded: string, payer: string) {
   const bytes = decodeWire(encoded);
