@@ -34,13 +34,20 @@ const compiledCode = ts.transpileModule(
 
 /** Render the real component with controlled hooks and a scripted HTTP boundary. */
 async function loadPanel({ sign, active = true, authorize = async () => grant,
-  reviewTrade = trade, orders = [] }) {
+  reviewTrade = trade, orders = [], fakeTimers = null }) {
   let index = 0;
   const state = [];
   const effects = [];
   const controls = [];
   const inputs = [];
   const calls = [];
+  const timerQueue = [];
+  const schedule = (fn, ms) => {
+    const entry = { fn, ms, fired: false, cancelled: false };
+    (fakeTimers ?? timerQueue).push(entry);
+    return entry;
+  };
+  const cancel = (entry) => { if (entry && typeof entry === "object") entry.cancelled = true; };
   const react = {
     useState(initial) {
       const i = index++;
@@ -63,7 +70,8 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   };
   const compiled = { exports: {} };
   const sandbox = {
-    exports: compiled.exports, module: compiled, Error, AbortController, btoa, setTimeout, clearTimeout,
+    exports: compiled.exports, module: compiled, Error, AbortController, btoa,
+    setTimeout: fakeTimers ? schedule : setTimeout, clearTimeout: fakeTimers ? cancel : clearTimeout,
     fetch: async (url, options) => {
       if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders,
         market: { baseLotSize: "10000", priceTick: "100", baseDecimals: 6, quoteDecimals: 6 } });
@@ -113,8 +121,30 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   await setImmediate();
   render();
   const authorizeButton = controls.find(button => button.children === getI18n().t("direct.trade.confirmOrder"));
-  return { authorizeButton, cleanup, render, inputs, calls: () => calls.filter(action => action !== "history") };
+  return { authorizeButton, cleanup, render, inputs, timerQueue,
+    calls: () => calls.filter(action => action !== "history") };
 }
+
+test("pending confirmation polls exactly eight times with backoff and then stops", async () => {
+  const pendingTrade = { ...trade, status: "pending", signature: "fixture-signature" };
+  const queue = [];
+  const panel = await loadPanel({ reviewTrade: pendingTrade, fakeTimers: queue,
+    sign: async () => assert.fail("No wallet prompt expected") });
+  await setImmediate();
+  for (let round = 0; round < 12; round++) {
+    const timer = queue.find(entry => !entry.fired && !entry.cancelled && entry.ms >= 6000);
+    if (!timer) break;
+    timer.fired = true;
+    await timer.fn();
+    await setImmediate();
+  }
+  const statuses = panel.calls().filter(action => action === "status").length;
+  assert.equal(statuses, 8, "bounded, read-only status checks");
+  assert.equal(queue.some(entry => !entry.fired && !entry.cancelled && entry.ms >= 6000), false,
+    "no queued check timer after the bound");
+  assert.match(panel.render(), /direct-progress-confirming/u);
+  panel.cleanup();
+});
 
 test("Strict Mode preserves the explicit authorization step and blocks a double click", async () => {
   let signCalls = 0;

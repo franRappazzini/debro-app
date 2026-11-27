@@ -286,7 +286,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         if (next?.status === "pending") {
           pollAttempts.current += 1;
           setPollExhausted(pollAttempts.current >= 8);
-          timer = setTimeout(check, 6_000);
+          if (pollAttempts.current < 8) timer = setTimeout(check, 6_000);
         }
       } catch {
         if (!controller.signal.aborted) {
@@ -294,7 +294,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
           if (status === "pending") {
             pollAttempts.current += 1;
             setPollExhausted(pollAttempts.current >= 8);
-            timer = setTimeout(check, 7_000);
+            if (pollAttempts.current < 8) timer = setTimeout(check, 7_000);
           }
         }
       }
