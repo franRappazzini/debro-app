@@ -1,21 +1,21 @@
 /**
- * Read-only structural inspection of Privy's signTransaction response.
+ * Read-only structural inspection of a wallet's signed-transaction response.
  *
- * This module does NOT verify the Ed25519 signature cryptographically. A nonzero
- * signature slot only proves that the wallet returned a structurally plausible
- * signed v0 wire transaction; it is not proof that the signature is valid for
- * the fee payer and message. Callers must label such responses as unverified,
- * and no response may be treated as permission to broadcast.
+ * This module performs no cryptography: a nonzero signature slot and an
+ * unchanged message only prove the response is structurally plausible. Real
+ * Ed25519 verification happens in `wallet/signature.mts` against the exact
+ * original message and the expected signer's public key. Callers must only
+ * treat a response as usable after that verification succeeds.
  *
- * Some sign-only WalletConnect wallets instead return a bare 64-byte Ed25519
- * signature; that is not a broadcastable transaction and is reported as
- * unsupported. This parses the wire header only and never imports either Kit
- * major version.
+ * Some sign-only wallets return a bare 64-byte Ed25519 signature instead of a
+ * signed wire transaction. That is not broadcastable until the exact original
+ * message bytes are reattached (see `buildSignedWire`). This parses the wire
+ * header only and never imports either Kit major version.
  */
 
 import { base58Encode } from "./address.mts";
 
-export type SignedWireKind = "structurally-valid-unverified" | "raw-64-byte-signature" | "invalid";
+export type SignedWireKind = "structurally-valid" | "raw-64-byte-signature" | "invalid";
 
 export interface WireInspection {
   readonly kind: SignedWireKind;
@@ -23,7 +23,7 @@ export interface WireInspection {
   readonly signature: string | null;
   /** Whether the returned message bytes equal the compiled unsigned message. */
   readonly messageMatchesUnsigned: boolean;
-  /** Always false here: this module performs no Ed25519 verification. */
+  /** Structural inspection never claims cryptographic verification. */
   readonly cryptographicallyVerified: false;
   readonly byteLength: number;
 }
@@ -67,6 +67,9 @@ function isVersionedV0Message(message: Uint8Array): boolean {
  * non-empty slot and an unchanged v0 message. `unsigned` must be the exact byte
  * array produced by the SDK's `compileUnsignedTransaction` helper. This is not
  * Ed25519 verification and must never be described as such.
+ *
+ * A 64-byte response is reported as a raw signature so callers can decide
+ * whether to reattach it to the exact message and verify it cryptographically.
  */
 export function inspectSignedWire(signed: Uint8Array, unsigned: Uint8Array): WireInspection {
   const byteLength = signed.length;
@@ -100,12 +103,26 @@ export function inspectSignedWire(signed: Uint8Array, unsigned: Uint8Array): Wir
     isVersionedV0Message(signedMessage) && sameBytes(signedMessage, unsignedMessage);
 
   return {
-    kind: allZero || !messageMatchesUnsigned
-      ? "invalid"
-      : "structurally-valid-unverified",
+    kind: allZero || !messageMatchesUnsigned ? "invalid" : "structurally-valid",
     signature: base58Encode(signature),
     messageMatchesUnsigned,
     cryptographicallyVerified: false,
     byteLength,
   };
+}
+
+/**
+ * Rebuild a broadcastable v0 wire from a raw 64-byte Ed25519 signature and the
+ * EXACT original unsigned bytes. Only the single signature slot is filled; no
+ * message byte is changed, reordered or recompiled.
+ */
+export function buildSignedWire(signature: Uint8Array, unsigned: Uint8Array): Uint8Array | null {
+  if (signature.length !== 64 || unsigned.length < 66 || readCompactU16(unsigned, 0) !== 1 ||
+    !isVersionedV0Message(unsigned.subarray(65)) ||
+    unsigned.subarray(1, 65).some((byte) => byte !== 0)) return null;
+  const wire = new Uint8Array(unsigned.length);
+  wire[0] = 1;
+  wire.set(signature, 1);
+  wire.set(unsigned.subarray(65), 65);
+  return wire;
 }

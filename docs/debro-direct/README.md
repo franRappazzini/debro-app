@@ -126,15 +126,38 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
   required Kit 5 `rpc` and `rpcSubscriptions` clients; without it Privy throws
   `No RPC configuration found for chain solana:devnet`.
 - The adapter verifies `wallet.address === prepared.feePayer` exactly before
-  signing. Rejections and unsupported networks produce explicit statuses.
-- Official docs note that some sign-only WalletConnect wallets return a raw
-  64-byte Ed25519 signature rather than a signed wire transaction. The pure
-  `inspectSignedWire` helper classifies that as `unsupported-wallet` instead of
-  treating it as broadcastable. A structurally accepted v0 response must preserve
-  the compiled message bytes and contain exactly one non-zero signature slot.
-  **This is structural only:** `inspectSignedWire` does not perform Ed25519
-  verification and always reports `cryptographicallyVerified: false`. The result
-  is labelled `structurally-valid-unverified`, never "verified signature".
+  signing. Every non-verified, non-rejected outcome carries one closed internal
+  code (`unsupported-feature`, `unsupported-version`, `unsupported-network`,
+  `signer-mismatch`, `malformed-response`, `invalid-signature`, `wallet-error`).
+  The trading panel maps only those codes to fixed i18n copy, so unsupported
+  capabilities and wrong signer/network produce clear, actionable errors while
+  raw wallet/SDK error text is never rendered. Rejection and verified statuses
+  keep their existing copy.
+- Offline bridge tests confirm that the exact base64 wire produced by the client
+  (both full-wire and rebuilt-raw-signature paths) is accepted by the server's
+  independent `verifiedTradeSignature`, and that wrong-signer or modified
+  messages are rejected by both boundaries.
+- External Web3 wallets that advertise `solana:signTransaction` sign through
+  `ConnectedStandardSolanaWallet.signTransaction({transaction, chain: "solana:devnet"})`,
+  the official wrapper of the Wallet Standard feature. Embedded wallets keep
+  using the `useSignTransaction()` hook. Capability inspection happens **before**
+  any signature request: the feature must exist, its `supportedTransactionVersions`
+  must include v0 (legacy-only is rejected), and `standardWallet.chains` must
+  contain Devnet. Exact-signer and Devnet guards are unchanged.
+- A signed-wire response must be v0, contain exactly one non-zero signature slot
+  and preserve the compiled message bytes byte-for-byte. A sign-only wallet that
+  returns a bare 64-byte Ed25519 signature is accepted **only** when that
+  signature verifies over the exact original message; the wire is rebuilt as
+  `[1][signature][original_message_bytes]` without recompiling or altering any
+  message byte. `inspectSignedWire` remains purely structural; the real
+  Ed25519 check uses `@solana/kit` `verifySignature` with WebCrypto in
+  `wallet/signature.mts` against the expected signer's 32-byte public key.
+- Only a response that passes both structural checks **and** real Ed25519
+  verification is reported as `verified` and returned with a broadcastable v0
+  wire. Wrong signer, modified message, malformed responses and raw signatures
+  that cannot be verified are rejected. The server still independently verifies
+  the submitted wire with `verifiedTradeSignature` before any send; this client
+  check does not bypass or weaken that boundary.
 - No private keys, embedded-wallet export, authority wallet, automatic signing,
   `signAndSendTransaction`, simulation, send or confirmation is used anywhere.
 
@@ -151,8 +174,9 @@ is unchanged.
 `PreparePanel`'s mounted ref is set to `true` on every effect setup and `false`
 on every cleanup, so React Strict Mode's extra setup/cleanup/setup cycle still
 leaves it mounted. A component-level test simulates that cycle with mocked wallet
-signing and RPC, verifies the unverified result is shown, and confirms that a
-response resolving after unmount changes nothing and never requests a signature.
+signing and RPC, verifies that only a cryptographically verified result is
+eligible for submission, and confirms that a response resolving after unmount
+changes nothing and never requests a signature.
 
 ## Devnet read results
 
@@ -193,10 +217,12 @@ Summary from the pinned SDK against `https://api.devnet.solana.com` (genesis
 
 ## Known limitations and next steps
 
-- No transaction is broadcast or confirmed. Response shape is checked
-  structurally; the Ed25519 signature is **not** cryptographically verified. A
-  later phase must use a maintained Ed25519 verifier against the fee-payer public
-  key and exact message before any send decision.
+- No transaction is broadcast or confirmed by the client. The signing response
+  is now checked structurally **and** cryptographically with a maintained
+  Ed25519 verifier (`@solana/kit` WebCrypto) against the fee-payer public key and
+  exact message before the UI will submit anything. The server repeats that
+  verification independently. Submitting, confirming and reconciliation remain
+  separately gated server-side steps.
 - Signing status text is only shown after a user starts a signing operation. The
   former pre-signing "Privy signTransaction was called…" claim was removed, and
   raw onboarding JSON was replaced with a human-readable setup state: missing
@@ -320,9 +346,10 @@ are implemented. This is reported rather than worked around.
 
 ### H3C interface corrections
 
-- Completed signing responses now show completed-signing text with the explicit
-  "NOT cryptographically verified" disclaimer instead of "Awaiting your wallet
-  signature".
+- Completed signing responses show verified-signing text: a response is only
+  reported as verified after Ed25519 verification against the exact message and
+  fee payer. This supersedes the earlier "NOT cryptographically verified"
+  disclaimer for this flow.
 - The prepared-details label is "Maker State PDA"; the market card keeps
   "Market PDA".
 - The duplicate future-faucet note was removed from the balances panel.

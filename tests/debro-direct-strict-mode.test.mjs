@@ -22,7 +22,7 @@ const trade = {
     baseAtoms: "10000", quoteAtoms: "100000", order: null, refundAtoms: null, refundMint: null,
     setupAccounts: 0, makerState: null, fee: "5000", rent: "20", sol: "100000" },
 };
-const signed = { status: "structurally-valid-unverified", signed: Uint8Array.of(1) };
+const signed = { status: "verified", signed: Uint8Array.of(1) };
 const grant = { active: true, unsigned: "AQ==", result: { ...trade, status: "signing" } };
 const pending = { active: true, result: { ...trade, status: "pending", signature: "fixtureTx" } };
 const responds = data => ({ ok: true, json: async () => data });
@@ -89,6 +89,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
         return prepareReply(payload.intent);
       }
       if (action === "history") return responds({ active, history: [] });
+      if (action === "discard") return responds({ active, result: { ...trade, status: "failed" } });
       if (action === "authorize") return responds(await authorize());
       if (action === "submit") return responds(pending);
       throw new Error("Unexpected request");
@@ -401,4 +402,36 @@ test("switching wallets while the old prompt is open suppresses submission", asy
   release(signed);
   await authorizing;
   assert.deepEqual(panel.calls(), ["status", "authorize"]);
+});
+
+test("only a cryptographically verified sign outcome is submitted", async () => {
+  const invalid = await loadPanel({
+    sign: async () => ({ status: "invalid-signature", signed: undefined }),
+  });
+  await invalid.authorizeButton.onClick();
+  assert.equal(invalid.calls().includes("submit"), false, "invalid signature is never submitted");
+  assert.ok(invalid.calls().includes("discard"), "the review is discarded instead");
+  invalid.cleanup();
+
+  const unverified = await loadPanel({
+    sign: async () => ({ status: "error", signed: Uint8Array.of(1) }),
+  });
+  await unverified.authorizeButton.onClick();
+  assert.equal(unverified.calls().includes("submit"), false, "unverified bytes are never submitted");
+  unverified.cleanup();
+
+  const unsupported = await loadPanel({
+    sign: async () => ({ status: "error", code: "unsupported-feature", signed: undefined }),
+  });
+  await unsupported.authorizeButton.onClick();
+  assert.equal(unsupported.calls().includes("submit"), false);
+  assert.match(unsupported.render(), /solana:signTransaction/u, "closed code renders actionable copy");
+  unsupported.cleanup();
+
+  const wrongNetwork = await loadPanel({
+    sign: async () => ({ status: "error", code: "unsupported-network", signed: undefined }),
+  });
+  await wrongNetwork.authorizeButton.onClick();
+  assert.match(wrongNetwork.render(), /Solana Devnet/u, "network code renders actionable copy");
+  wrongNetwork.cleanup();
 });

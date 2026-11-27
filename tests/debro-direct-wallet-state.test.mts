@@ -23,7 +23,7 @@ test("a snapshot from another wallet is never shown under the selected wallet", 
 
 test("prepared bytes, outcomes and errors are hidden when their wallet is no longer selected", () => {
   const prepared = scoped(walletA, { unsignedBase64: "AQ==" });
-  const outcome = scoped(walletA, { status: "structurally-valid-unverified" });
+  const outcome = scoped(walletA, { status: "verified" });
   const error = scoped(walletA, "prepare_failed");
   assert.ok(visibleValue(prepared, walletA));
   assert.ok(visibleValue(outcome, walletA));
