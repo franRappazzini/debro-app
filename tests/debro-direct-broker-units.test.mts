@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createIntent, displayedTotal, fillIntent, fillSide, intentActionSide, reviewLabelKey,
+  canConfirmOrder, createIntent, displayedTotal, fillIntent, fillSide, intentActionSide, reviewLabelKey,
   reviewPaysBase, selectionValues, sortBook, userActionSide, visibleCopyFeedback,
 } from "../lib/debro-direct/broker-order.mts";
 import {
@@ -99,6 +99,22 @@ test("Buy/Sell labels follow the user action for new orders and fills", () => {
   assert.equal(intentActionSide({ operation: "create", side: "bid", price: "1", lots: "1" }), "bid");
   assert.equal(intentActionSide(fillIntent(order("ask", "ask", "100000", "1"), BigInt(1))), "bid");
   assert.equal(intentActionSide(fillIntent(order("bid", "bid", "100000", "1"), BigInt(1))), "ask");
+});
+
+test("only a real, active, wallet-owned prepared trade can be confirmed", () => {
+  const ctx = {
+    trade: { id: "id", status: "prepared", review: { wallet: "owner" } },
+    wallet: "owner", active: true, devnet: true, busy: false, uncertain: false, informationalPreview: false,
+  };
+  assert.equal(canConfirmOrder(ctx), true);
+  assert.equal(canConfirmOrder({ ...ctx, trade: { ...ctx.trade, status: "signing" } }), false);
+  assert.equal(canConfirmOrder({ ...ctx, trade: null }), false);
+  assert.equal(canConfirmOrder({ ...ctx, wallet: "other" }), false);
+  assert.equal(canConfirmOrder({ ...ctx, active: false }), false);
+  assert.equal(canConfirmOrder({ ...ctx, devnet: false }), false);
+  assert.equal(canConfirmOrder({ ...ctx, busy: true }), false);
+  assert.equal(canConfirmOrder({ ...ctx, uncertain: true }), false);
+  assert.equal(canConfirmOrder({ ...ctx, informationalPreview: true }), false);
 });
 
 test("copy feedback is scoped to the wallet that produced it", () => {

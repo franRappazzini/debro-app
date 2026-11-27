@@ -15,8 +15,8 @@ import {
   stockAmountToLots, tickDisplay, totalFromAtoms, type MarketUnits,
 } from "@/lib/debro-direct/trading-units.mts";
 import {
-  createIntent, displayedTotal, fillIntent, intentActionSide, reviewLabelKey, reviewPaysBase,
-  selectionValues, sortBook, userActionSide, visibleCopyFeedback,
+  canConfirmOrder, createIntent, displayedTotal, fillIntent, intentActionSide, reviewLabelKey,
+  reviewPaysBase, selectionValues, sortBook, userActionSide, visibleCopyFeedback,
 } from "@/lib/debro-direct/broker-order.mts";
 import type { WalletCandidate } from "@/lib/debro-direct/wallet/contract.mts";
 import type { DirectWalletState } from "@/lib/debro-direct/wallet/privy-adapter";
@@ -336,6 +336,12 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         } else if (detail?.error === "insufficient-sol") {
           const needed = detail.requiredSol ? formatAtomsDisplay(detail.requiredSol, 9) : null;
           setProblem(needed ? t("direct.insufficientSol") + " " + needed + " SOL" : t("direct.insufficientSol"));
+        } else if (detail?.error === "review-unavailable" || detail?.error === "simulation-failed") {
+          // An expired review can never be authorized. Drop it so a fresh one
+          // can be prepared with the same form values, without a page reload.
+          setTrade(null);
+          setPreview(null);
+          setProblem(t("direct.trade.reviewExpired"));
         } else {
           setProblem(errorText(error));
         }
@@ -419,14 +425,15 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         // The exact pending setup is reconciled by the status effect below.
         return;
       }
+      // A real, active trade is rendered from `trade`; `preview` is reserved for
+      // the informational, non-authorizable review returned when trading is inactive.
       setPhase(null);
-      setPreview(prepared.preview ?? prepared.result?.review ?? null);
     });
   }
 
   function confirmOrder() {
-    if (mode !== "active" || !devnet || trade?.status !== "prepared") return Promise.resolve();
-    const id = trade.id;
+    if (!confirmAvailable) return Promise.resolve();
+    const id = trade!.id;
     return perform(async () => { await authorize(id); });
   }
 
@@ -438,13 +445,23 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   }
 
   function discard() {
-    if (!tradeId) { setPreview(null); return; }
+    if (!tradeId) { setPreview(null); setProblem(null); return; }
     void perform(async () => {
-      const response = await api({ action: "discard", id: tradeId });
-      if (!mounted.current) return;
-      setTrade(response.result);
-      setPreview(null);
-      setPhase(null);
+      try {
+        const response = await api({ action: "discard", id: tradeId });
+        if (!mounted.current) return;
+        setTrade(response.result);
+        setPreview(null);
+        setPhase(null);
+        setProblem(null);
+      } catch {
+        // The row may already be gone after expiry; clear local state anyway.
+        if (!mounted.current) return;
+        setTrade(null);
+        setPreview(null);
+        setPhase(null);
+        setProblem(null);
+      }
     });
   }
 
@@ -460,6 +477,10 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   }
 
   const review = preview ?? trade?.review ?? null;
+  const confirmAvailable = canConfirmOrder({
+    trade, wallet: address, active: mode === "active", devnet, busy, uncertain,
+    informationalPreview: preview !== null,
+  });
   const reviewVisible = Boolean(review) && (preview !== null ||
     status === "prepared" || status === "signing" || status === "pending");
   useEffect(() => {
@@ -586,9 +607,8 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     {reviewVisible && review && <section className="direct-card" aria-labelledby="direct-review-title">
       <h2 id="direct-review-title" ref={reviewHeading} tabIndex={-1}>{operationLabel(review.intent)}</h2>
       <ReviewDetails review={review} units={units} />
-      {status === "prepared" && mode === "active" && !preview && devnet &&
-        review.intent.operation !== "setup" &&
-        <button className="direct-button" type="button" disabled={busy || uncertain} onClick={confirmOrder}>
+      {confirmAvailable && review.intent.operation !== "setup" &&
+        <button className="direct-button" type="button" onClick={confirmOrder}>
           {t("direct.trade.confirmOrder")}</button>}
       {(preview || status === "prepared" || status === "signing") &&
         <button className="direct-button direct-buttonSecondary" type="button" disabled={busy || uncertain}
