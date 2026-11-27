@@ -65,3 +65,38 @@ test("trading journal serializes reservations, grants, broadcasts and settlement
     await sql.end({ timeout: 2 });
   }
 });
+
+test("an expired review discarded on the owner's authority releases the wallet for a fresh review", { skip: !url }, async () => {
+  const sql = createFaucetSql(new URL(url!).toString());
+  try {
+    await sql.unsafe(readFileSync(new URL("../db/migrations/0003_debro_direct_trading.sql", import.meta.url), "utf8"));
+    await sql`TRUNCATE debro_direct.trades`;
+    const ledger = tradingLedger(sql);
+    const owner = { userId: "fixture", wallet: fixtureMaker };
+    const intruder = { ...owner, userId: "other" };
+    const preparation: PreparedTrade = {
+      review: { wallet: fixtureMaker, maker: fixtureMaker, intent: { operation: "setup" }, setupAccounts: 0,
+        order: null, baseAtoms: null, quoteAtoms: null, refundAtoms: null, refundMint: null,
+        fee: "5000", rent: "20", sol: "10000", makerState: null },
+      effects: { created: [], transfers: [] }, unsigned: "offline", blockhash: "offline", lastValidBlockHeight: "100",
+    };
+    const first = await ledger.reserveReview(owner, preparation);
+    // A different Privy identity cannot discard or even read this wallet's review.
+    assert.equal(await ledger.current(intruder, first.id), null);
+    assert.equal(await ledger.discard(intruder, first.id), null);
+    assert.equal((await ledger.current(owner, first.id))?.status, "prepared");
+    // Explicit expiry of an unsigned review is durable and idempotent.
+    assert.equal((await ledger.discard(owner, first.id))?.status, "failed");
+    assert.equal(await ledger.discard(owner, first.id), null);
+    const fresh = await ledger.reserveReview(owner, preparation);
+    assert.equal(fresh.status, "prepared");
+    assert.notEqual(fresh.id, first.id);
+    // A signed, pending trade is never discarded as an expired review.
+    assert.equal(await ledger.beginSigning(owner, fresh.id) !== null, true);
+    assert.equal(await ledger.beginSubmission(owner, fresh.id, "offline-signature") !== null, true);
+    assert.equal(await ledger.discard(owner, fresh.id), null);
+    assert.equal((await ledger.current(owner, fresh.id))?.status, "pending");
+  } finally {
+    await sql.end({ timeout: 2 });
+  }
+});
