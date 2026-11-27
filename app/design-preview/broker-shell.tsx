@@ -12,7 +12,7 @@ export default function BrokerShell({ children, search }: { children: React.Reac
   return <div className="broker-shell">
     <header className="broker-header">
       <div className="broker-headerTop">
-        <Link href="/design-preview" aria-label={t("brand.name")} className="broker-brand"><span className="broker-logo" /></Link>
+        <Link href="/" aria-label={t("brand.name")} className="broker-brand"><span className="broker-logo" /></Link>
         <div className="broker-headerActions">{search}<button className="broker-iconButton" disabled aria-label={t("broker.notifications")}><Icon name="bell" /></button><Account /></div>
       </div>
       <nav className="broker-nav" aria-label={t("broker.nav.label")}>

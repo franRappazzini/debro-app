@@ -2,6 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
+import DemoMarketIdentity from "./demo-market-identity";
+import { demoMarketPath } from "./demo-market.mts";
 import AssetIdentity from "./asset-identity";
 import { exactQuantity } from "@/lib/portfolio/view.mts";
 import { type FinancialRow, type SortKey, type SortState, toggleSort } from "./table-data.mts";
@@ -18,7 +20,7 @@ export default function FinancialTable({ rows, mode, sort, onSort }: {
   const unavailable = <span className="broker-secondary" aria-label={t("broker.table.unavailable")}>—</span>;
   function cell(row: FinancialRow, key: SortKey) {
     switch (key) {
-      case "asset": return <Link href={`/design-preview/assets/${row.asset.id}`}><AssetIdentity asset={row.asset} /></Link>;
+      case "asset": return <Link href={`/assets/${row.asset.id}`}><AssetIdentity asset={row.asset} /></Link>;
       case "type": return row.asset.type ? t(`broker.type.${row.asset.type}`) : unavailable;
       case "market": return row.asset.exchange ?? unavailable;
       case "price": return row.asset.priceUsd === null ? unavailable : currency(row.asset.priceUsd);
@@ -35,7 +37,15 @@ export default function FinancialTable({ rows, mode, sort, onSort }: {
         <thead><tr>{keys.map(key => <th key={key} scope="col" className={key === "asset" ? "broker-assetColumn" : ["type", "market"].includes(key) ? "" : "broker-numeric"} aria-sort={sort.key === key ? sort.direction : "none"}>
           <button onClick={() => onSort(toggleSort(sort, key))} aria-label={`${t("broker.table.sort")} ${t(columns[key])}, ${t(`broker.table.${toggleSort(sort, key).direction}`)}`}>{t(columns[key])}<span aria-hidden="true">{sort.key === key ? sort.direction === "ascending" ? "↑" : "↓" : "↕"}</span></button>
         </th>)}</tr></thead>
-        <tbody>{rows.map(row => <tr key={row.asset.id} onClick={event => { if (!(event.target as Element).closest("a,button")) router.push(`/design-preview/assets/${row.asset.id}`); }}>
+        <tbody>{mode === "discover" && <tr className="broker-featuredRow" onClick={event => {
+          if (!(event.target as Element).closest("a")) router.push(demoMarketPath);
+        }}>
+          <th scope="row" className="broker-assetColumn"><Link href={demoMarketPath}><DemoMarketIdentity /></Link></th>
+          <td><span className="broker-liveLabel">{t("demo.live")}</span></td>
+          <td className="broker-secondary">{t("demo.network")}</td>
+          <td className="broker-numeric">{unavailable}</td>
+          <td className="broker-numeric">{unavailable}</td>
+        </tr>}{rows.map(row => <tr key={row.asset.id} onClick={event => { if (!(event.target as Element).closest("a,button")) router.push(`/assets/${row.asset.id}`); }}>
           {keys.map(key => key === "asset" ? <th key={key} scope="row" className="broker-assetColumn">{cell(row, key)}</th> : <td key={key} className={["type", "market"].includes(key) ? "broker-secondary" : "broker-numeric"}>{cell(row, key)}</td>)}
         </tr>)}</tbody>
       </table>

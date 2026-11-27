@@ -65,9 +65,12 @@ These helpers format values; they do not validate financial inputs.
 
 ## Brokerage demo
 
-Open `/design-preview` for the login-first broker: Home, Discover, Portfolio
-and Asset Detail pages. Privy verifies sessions on the server; configuration and
-validation evidence are in [authentication evidence](docs/evidence/privy-auth/README.md).
+Open `/` for the login-first broker. Discover lists the DeBro Demo market first,
+followed by the xStocks catalog. The demo market at `/assets/debro-demo` includes
+a sample chart and a live Solana Devnet order book. Wallet balances, limit orders,
+fills, cancellations and funding at `/demo-tokens` use the existing Devnet
+trading and faucet gates. See the [authentication evidence](docs/evidence/privy-auth/README.md)
+for Privy configuration and server verification.
 The broker remains noindex/nofollow.
 
 Discover, global search and Asset Detail read official xStocks v2 metadata through
@@ -81,8 +84,8 @@ Exact API mints are checked through read-only Devnet RPC for initialized mint da
 token program and decimals. Loading, stale, unavailable and error states remain
 explicit. The Owner-confirmed USD price endpoint supplies optional indicative reference
 quotes; source timestamps remain unknown. Quote failures do not block assets. Reviewed TradingView charts remain informational and independent
-of execution. Home/Portfolio retain deterministic illustrative holdings/valuations;
-no wallet balances, trading or Jupiter integration is enabled.
+of execution. Home and Portfolio show read-only wallet holdings. xStocks detail
+pages keep Buy and Sell disabled.
 
 See [xStocks evidence and API limitations](docs/evidence/xstocks/README.md) for
 configuration, cache policy, tests, screenshots and the Stage pagination blocker.

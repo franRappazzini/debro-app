@@ -43,6 +43,12 @@ test("every lifecycle phase has a distinct, accessible status", () => {
     assert.match(html, /direct-spinner/u, phase);
     assert.match(html, /role="status"/u, phase);
   }
+  for (const [phase, text] of [["preparing", "Preparing your transaction…"], ["approval", "Confirm the transaction in your wallet."],
+    ["submitted", "Transaction submitted to Solana."], ["confirming", "Waiting for confirmation…"]]) {
+    const html = render({ phase, toast: true });
+    assert.ok(html.includes(text));
+    assert.match(html, /direct-toast/u);
+  }
   const success = render({ phase: "success", message: t("direct.success.tradeExecuted") });
   assert.match(success, /aria-busy="false"/u);
   assert.match(success, /Trade executed/u);
@@ -72,7 +78,7 @@ test("normal flows never ask for a manual status check or a refresh", () => {
   assert.match(panel, /visibilitychange/u);
   assert.match(faucet, /visibilitychange/u);
   assert.match(panel, /pollAttempts\.current/u, "polling attempts are a ref, not an effect dependency");
-  assert.match(panel, /\[api, busy, mode, status, tradeId, pollEpoch, loadHistory\]/u);
+  assert.match(panel, /\[api, busy, mode, status, tradeId, pollEpoch, loadHistory, uncertain\]/u);
   assert.doesNotMatch(panel, /pollCount/u);
 });
 
@@ -81,8 +87,9 @@ test("responsive, accessible UI uses real history and never invents success", ()
   assert.match(css, /@media \(max-width: 48rem\)/u);
   assert.match(css, /@media \(prefers-reduced-motion: reduce\)/u);
   const panel = readFileSync(new URL("../app/debro-direct/direct-trading-panel.tsx", import.meta.url), "utf8");
-  assert.match(panel, /role="tablist"/u);
-  assert.match(panel, /aria-live/u);
+  const activity = readFileSync(new URL("../app/debro-direct/trading-activity.tsx", import.meta.url), "utf8");
+  assert.match(activity, /role="tablist"/u);
+  assert.match(render({ toast: true }), /aria-live="polite"/u);
   assert.match(panel, /tabIndex=/u);
   assert.match(panel, /action: "history"/u);
   assert.doesNotMatch(panel, /setHistory\(\[/u, "history only comes from the wallet-scoped API");

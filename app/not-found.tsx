@@ -16,7 +16,7 @@ export default function NotFound() {
         <h1>{t("notFound.heading")}</h1>
         <p className="not-found-description">
           <span>{t("notFound.description")}</span>
-          <span>{t("notFound.return")} <Link href="/design-preview" prefetch={false}>{t("notFound.homepage")}</Link>.</span>
+          <span>{t("notFound.return")} <Link href="/" prefetch={false}>{t("notFound.homepage")}</Link>.</span>
         </p>
       </main>
       <span className="not-found-logo" role="img" aria-label={t("brand.name")} />

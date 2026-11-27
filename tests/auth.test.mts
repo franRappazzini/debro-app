@@ -39,15 +39,16 @@ test("concurrent users and repeated requests do not share identity or session st
 });
 
 test("recovery destinations reject external URLs, traversal and callback/token propagation", () => {
-  for (const value of ["https://attacker.invalid", "//attacker.invalid", "/\\attacker.invalid", "/design-preview/../login", "/design-preview%2fportfolio", ["/design-preview/portfolio"], null]) {
-    assert.equal(brokerDestination(value), "/design-preview");
+  for (const value of ["https://attacker.invalid", "//attacker.invalid", "/\\attacker.invalid",
+    "/assets/../portfolio", "/assets%2fbrk.bx", "portfolio", "/login", "/api/assets/catalog",
+    "/design-preview", "/design-preview/discover", "/debro-direct", "/debro-direct/demo-tokens", ["/portfolio"], null]) {
+    assert.equal(brokerDestination(value), "/");
   }
-  assert.equal(brokerDestination("/design-preview/portfolio"), "/design-preview/portfolio");
-  assert.equal(brokerDestination("/design-preview/assets/brk.bx"), "/design-preview/assets/brk.bx");
-  assert.equal(brokerDestination("/design-preview/assets/split_test"), "/design-preview/assets/split_test");
-  assert.equal(brokerDestination("/design-preview/assets/apple"), "/design-preview/assets/apple");
-  assert.equal(brokerDestination("/design-preview/discover?token=never-propagate"), "/design-preview/discover");
-  assert.equal(loginDestination("//attacker.invalid"), "/login?next=%2Fdesign-preview");
+  for (const path of ["/", "/portfolio", "/discover", "/demo-tokens", "/assets/debro-demo",
+    "/assets/brk.bx", "/assets/split_test", "/assets/apple"]) assert.equal(brokerDestination(path), path);
+  assert.equal(brokerDestination("/discover?token=never-propagate"), "/discover");
+  assert.equal(loginDestination("/assets/debro-demo"), "/login?next=%2Fassets%2Fdebro-demo");
+  assert.equal(loginDestination("//attacker.invalid"), "/login?next=%2F");
 });
 
 test("client configuration restricts login methods and wallet chain", () => {

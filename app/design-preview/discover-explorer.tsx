@@ -6,9 +6,10 @@ import Icon from "./icons";
 import type { Catalog } from "@/lib/xstocks/catalog.mts";
 import CatalogStatus, { useSnapshotStatus } from "./catalog-status";
 import { useReferencePrices } from "./reference-prices";
+import { ContentSkeleton } from "./page-skeleton";
 import FinancialTable from "./financial-table";
 import { discoverQuery, readDiscoverState, selectDiscoverPage, type DiscoverState } from "./table-data.mts";
-export default function DiscoverExplorer({ catalog }: { catalog: Catalog }) {
+export default function DiscoverExplorer({ catalog, loading }: { catalog: Catalog; loading: boolean }) {
   const { t, number, plural } = getI18n();
   const params = useSearchParams();
   const state = readDiscoverState(params);
@@ -22,6 +23,10 @@ export default function DiscoverExplorer({ catalog }: { catalog: Catalog }) {
     const query = discoverQuery({ ...state, page: 1, ...patch });
     window.history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}`);
   }
+  if (loading) return <>
+    <FinancialTable rows={[]} mode="discover" sort={state.sort} onSort={sort => update({ sort })} />
+    <ContentSkeleton kind="discover" heading={false} />
+  </>;
   return <section aria-label={t("broker.nav.discover")}>
     <CatalogStatus snapshot={catalog} status={status} />
     <div className="broker-tableToolbar">

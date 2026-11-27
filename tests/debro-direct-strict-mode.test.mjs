@@ -34,10 +34,11 @@ const compiledCode = ts.transpileModule(
 
 /** Render the real component with controlled hooks and a scripted HTTP boundary. */
 async function loadPanel({ sign, active = true, authorize = async () => grant,
-  reviewTrade = trade, orders = [], fakeTimers = null, navigatorMock = undefined, prepareReply = undefined }) {
+  reviewTrade = trade, orders = [], fakeTimers = null, prepareReply = undefined, onStatus, onSubmit }) {
   let index = 0;
   const state = [];
-  const effects = [];
+  let effects = [];
+  let activeEffects = [];
   const controls = [];
   const inputs = [];
   const forms = [];
@@ -74,7 +75,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   const sandbox = {
     exports: compiled.exports, module: compiled, Error, AbortController, btoa,
     setTimeout: fakeTimers ? schedule : setTimeout, clearTimeout: fakeTimers ? cancel : clearTimeout,
-    navigator: navigatorMock,
+    requestAnimationFrame: fn => fn(),
     fetch: async (url, options) => {
       if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders,
         market: { baseLotSize: "10000", priceTick: "100", baseDecimals: 6, quoteDecimals: 6 } });
@@ -83,7 +84,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
       assert.equal(wallet, address);
       assert.equal(options.headers.Authorization, "Bearer fixture-token");
       calls.push(action);
-      if (action === "status") return responds({ active, result: reviewTrade });
+      if (action === "status") return onStatus?.() ?? responds({ active, result: reviewTrade });
       if (action === "prepare") {
         if (!prepareReply) throw new Error("Unexpected prepare request");
         return prepareReply(payload.intent);
@@ -91,15 +92,29 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
       if (action === "history") return responds({ active, history: [] });
       if (action === "discard") return responds({ active, result: { ...trade, status: "failed" } });
       if (action === "authorize") return responds(await authorize());
-      if (action === "submit") return responds(pending);
+      if (action === "submit") return onSubmit?.(payload) ?? responds(pending);
       throw new Error("Unexpected request");
     },
     require(name) {
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx: record(jsx), jsxs: record(jsxs), Fragment };
       if (name === "./transaction-progress") {
-        return { default: ({ phase, message }) => jsx("section", { className: `direct-progress-${phase}` }, message ?? phase),
-          progressTitle: () => "" };
+        return { default: ({ phase, message, error, step, onDismiss }) => jsxs("section", {
+          className: `direct-progress-${phase}`, children: [step, message ?? error ?? phase,
+            onDismiss && record(jsx)("button", { onClick: onDismiss, children: "Dismiss" })],
+        }) };
+      }
+      if (name === "./demo-market-layout") {
+        return { default: ({ ticket, book }) => jsxs(Fragment, { children: [ticket, book] }) };
+      }
+      if (name === "./trading-activity") {
+        return { default: ({ open, notice }) => jsxs(Fragment, { children: [notice, open] }) };
+      }
+      if (name === "./trade-review-dialog") {
+        return { default: ({ title, confirmation, onCancel, onConfirm, children }) => jsxs("dialog", {
+          open: true, children: [title, children, record(jsx)("button", { onClick: onCancel, children: "Cancel" }),
+            onConfirm && record(jsx)("button", { onClick: onConfirm, children: confirmation })],
+        }) };
       }
       if (name.includes("trading-units")) return units;
       if (name.includes("broker-order")) return brokerOrder;
@@ -116,13 +131,17 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   vm.runInNewContext(compiledCode, sandbox);
   function render() {
     index = 0;
+    effects = [];
     controls.length = 0;
     inputs.length = 0;
     forms.length = 0;
-    return renderToStaticMarkup(jsx(compiled.exports.DirectTradingPanel, { wallet, sign, initial: null }));
+    return renderToStaticMarkup(jsx(compiled.exports.DirectTradingPanel, { wallet, sign, initial: null, walletStatus: () => null }));
   }
-  const setup = () => effects.forEach(effect => { effect.cleanup = effect.fn(); });
-  const cleanup = () => effects.forEach(effect => effect.cleanup?.());
+  const setup = () => {
+    activeEffects = effects;
+    activeEffects.forEach(effect => { effect.cleanup = effect.fn(); });
+  };
+  const cleanup = () => activeEffects.forEach(effect => effect.cleanup?.());
   render();
   // Strict Mode replays effects once. State must remain live for the second setup.
   setup();
@@ -132,6 +151,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   render();
   const authorizeButton = controls.find(button => button.children === getI18n().t("direct.trade.confirmOrder"));
   return { authorizeButton, cleanup, render, inputs, timerQueue, controls, forms,
+    syncEffects: () => { cleanup(); setup(); },
     calls: () => calls.filter(action => action !== "history") };
 }
 
@@ -193,40 +213,10 @@ test("Open Orders displays the exact price per dSTOCK with the remaining quantit
     remainingLots: "30", remainingBase: "0.3", remainingQuote: "3", lifecycle: "open", expiresAt: null };
   const panel = await loadPanel({ orders: [own], sign: async () => assert.fail("No prompt expected") });
   panel.render();
-  panel.controls.find(button => button.children === "Open orders").onClick();
   const html = panel.render();
-  assert.match(html, /Sell · 10 dUSDC per dSTOCK · 0.3 dSTOCK/u);
+  assert.match(html, /Sell<\/span><span>10 dUSDC per dSTOCK<\/span><span>0.3 dSTOCK/u);
   assert.doesNotMatch(html, /0.1 dUSDC per dSTOCK/u);
   panel.cleanup();
-});
-
-test("Copy Address reports success only after the clipboard write resolves", async () => {
-  const writes = [];
-  const panel = await loadPanel({ navigatorMock: { clipboard: { writeText: async value => { writes.push(value); } } },
-    sign: async () => assert.fail("No prompt expected") });
-  panel.render();
-  panel.controls.find(button => button.children === "Copy wallet address").onClick();
-  await setImmediate();
-  assert.deepEqual(writes, [address], "the exact full address is copied");
-  assert.match(panel.render(), /Copied/u);
-  panel.cleanup();
-});
-
-test("Copy Address reports clipboard failures without unhandled rejections", async () => {
-  const rejected = await loadPanel({ navigatorMock: { clipboard: { writeText: async () => { throw new Error("denied"); } } },
-    sign: async () => assert.fail("No prompt expected") });
-  rejected.render();
-  rejected.controls.find(button => button.children === "Copy wallet address").onClick();
-  await setImmediate();
-  assert.match(rejected.render(), /Couldn(?:&#x27;|')t copy the address/u);
-  rejected.cleanup();
-
-  const unavailable = await loadPanel({ navigatorMock: undefined, sign: async () => assert.fail("No prompt expected") });
-  unavailable.render();
-  unavailable.controls.find(button => button.children === "Copy wallet address").onClick();
-  await setImmediate();
-  assert.match(unavailable.render(), /Couldn(?:&#x27;|')t copy the address/u);
-  unavailable.cleanup();
 });
 
 const sellTrade = { ...trade, id: "sell-id", review: { ...trade.review,
@@ -261,10 +251,10 @@ async function submitTrade({ side = "buy", preparedTrade, active = true, orders 
 
 test("Sell order: active prepared trade shows an enabled Confirm button and authorizes once", async () => {
   const flow = await submitTrade({ side: "sell", preparedTrade: sellTrade });
-  const confirm = flow.panel.controls.find(button => button.children === "Confirm your order");
+  const confirm = flow.panel.controls.find(button => button.children === "Confirm Order");
   assert.ok(confirm, "Confirm your order is rendered for a real prepared trade");
   assert.equal(confirm.disabled, undefined, "the button is enabled");
-  assert.equal(flow.panel.controls.some(button => button.children === "Dismiss review"), true);
+  assert.equal(flow.panel.controls.some(button => button.children === "Cancel"), true);
   await confirm.onClick();
   assert.equal(flow.authorizeCalls(), 1);
   assert.equal(flow.signCalls(), 1);
@@ -274,7 +264,7 @@ test("Sell order: active prepared trade shows an enabled Confirm button and auth
 
 test("Buy order: the same confirmation flow applies", async () => {
   const flow = await submitTrade({ preparedTrade: trade });
-  const confirm = flow.panel.controls.find(button => button.children === "Confirm your order");
+  const confirm = flow.panel.controls.find(button => button.children === "Confirm Order");
   assert.ok(confirm);
   await confirm.onClick();
   assert.equal(flow.authorizeCalls(), 1);
@@ -289,7 +279,7 @@ test("orderbook Fill: the same confirmation flow applies", async () => {
   flow.panel.forms[0].onSubmit({ preventDefault() {} });
   await setImmediate();
   flow.panel.render();
-  const confirm = flow.panel.controls.find(button => button.children === "Confirm your order");
+  const confirm = flow.panel.controls.find(button => button.children === "Confirm Order");
   assert.ok(confirm);
   await confirm.onClick();
   assert.equal(flow.authorizeCalls(), 1);
@@ -300,8 +290,8 @@ test("orderbook Fill: the same confirmation flow applies", async () => {
 test("informational preview with trading disabled never exposes Confirm", async () => {
   const flow = await submitTrade({ preparedTrade: trade, active: false,
     prepareReply: () => responds({ active: false, preview: trade.review, result: null }) });
-  assert.equal(flow.panel.controls.some(button => button.children === "Confirm your order"), false);
-  assert.equal(flow.panel.controls.some(button => button.children === "Dismiss review"), true);
+  assert.equal(flow.panel.controls.some(button => button.children === "Confirm Order"), false);
+  assert.equal(flow.panel.controls.some(button => button.children === "Cancel"), true);
   flow.panel.cleanup();
 });
 
@@ -311,13 +301,13 @@ test("an expired review clears state and permits a fresh preparation", async () 
     prepareReply: () => expired
       ? { ok: false, json: async () => ({ error: "review-unavailable" }) }
       : responds({ active: true, result: trade }) });
-  assert.equal(flow.panel.controls.some(button => button.children === "Confirm your order"), false);
+  assert.equal(flow.panel.controls.some(button => button.children === "Confirm Order"), false);
   assert.match(flow.panel.render(), /no longer available/u);
   expired = false;
   flow.panel.forms[0].onSubmit({ preventDefault() {} });
   await setImmediate();
   flow.panel.render();
-  assert.ok(flow.panel.controls.find(button => button.children === "Confirm your order"));
+  assert.ok(flow.panel.controls.find(button => button.children === "Confirm Order"));
   flow.panel.cleanup();
 });
 
@@ -334,8 +324,8 @@ test("Strict Mode preserves the explicit authorization step and blocks a double 
   assert.equal(signCalls, 1);
   assert.deepEqual(panel.calls(), ["status", "authorize", "submit"]);
   const html = panel.render();
-  assert.match(html, /direct-progress-confirming/u);
-  assert.doesNotMatch(html, /Order placed/u);
+  assert.match(html, /direct-progress-submitted/u);
+  assert.doesNotMatch(html, /Order placed successfully/u);
   panel.cleanup();
 });
 
@@ -389,7 +379,7 @@ test("the user's own order is labelled for screen readers and visually", async (
   const panel = await loadPanel({ orders: [ownOrder], sign: async () => assert.fail("No prompt expected") });
   const html = panel.render();
   assert.match(html, /aria-label="Your order · Sell/u);
-  assert.ok(html.includes('direct-ownBadge">Your order'), "owned row shows a visible badge");
+  assert.ok(html.includes('direct-ownBadge" aria-hidden="true">Your order'), "owned row shows a visible badge");
   panel.cleanup();
 });
 
@@ -434,4 +424,84 @@ test("only a cryptographically verified sign outcome is submitted", async () => 
   await wrongNetwork.authorizeButton.onClick();
   assert.match(wrongNetwork.render(), /Solana Devnet/u, "network code renders actionable copy");
   wrongNetwork.cleanup();
+});
+
+test("canceling an order prepares a cancellation even with an empty trading ticket", async () => {
+  const ownOrder = { ...askOrder, maker: address };
+  const cancellation = { ...trade, id: "cancel-review", review: { ...trade.review,
+    intent: { operation: "cancel", order: ownOrder.address }, baseAtoms: null, quoteAtoms: null,
+    refundAtoms: "300000", refundMint: config.DIRECT_DSTOCK_MINT } };
+  const panel = await loadPanel({ orders: [ownOrder], reviewTrade: null, sign: async () => assert.fail("No prompt expected"),
+    prepareReply: intent => {
+      assert.equal(intent.operation, "cancel");
+      assert.equal(intent.order, ownOrder.address);
+      return responds({ active: true, result: cancellation });
+    } });
+  const cancelOrder = panel.controls.find(button => button.children === "Cancel order");
+  assert.equal(cancelOrder.disabled, false);
+  cancelOrder.onClick();
+  await setImmediate();
+  const html = panel.render();
+  assert.match(html, /Review Order Cancellation/u);
+  assert.match(html, /Confirm Cancellation/u);
+  assert.match(html, /0.3 dSTOCK/u);
+  panel.controls.find(button => button.children === "Cancel").onClick();
+  await setImmediate();
+  assert.deepEqual(panel.calls(), ["status", "prepare", "discard"]);
+  assert.doesNotMatch(panel.render(), /Review Order Cancellation/u);
+  panel.cleanup();
+});
+
+test("setup finalizes separately before the original intent returns for confirmation", async () => {
+  const setup = { ...trade, id: "setup-id", review: { ...trade.review, intent: { operation: "setup" } } };
+  let signCalls = 0;
+  let statusResult = null;
+  let original;
+  const panel = await loadPanel({ reviewTrade: null,
+    sign: async () => { signCalls++; return signed; },
+    onStatus: () => responds({ active: true, result: statusResult }),
+    prepareReply: intent => {
+      if (!original) {
+        original = intent;
+        return responds({ active: true, result: { ...setup, followUp: intent } });
+      }
+      assert.deepEqual(intent, original);
+      return responds({ active: true, result: trade });
+    },
+    authorize: async () => ({ ...grant, result: { ...setup, status: "signing" } }),
+    onSubmit: () => responds({ active: true, result: { ...setup, status: "pending", signature: "setup-signature", followUp: original } }),
+  });
+  const [price, amount] = panel.inputs;
+  price.onChange({ target: { value: "10" } });
+  amount.onChange({ target: { value: "0.01" } });
+  panel.render();
+  panel.forms[0].onSubmit({ preventDefault() {} });
+  for (let attempt = 0; attempt < 15 && !panel.calls().includes("submit"); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  assert.match(panel.render(), /Step 1 of 2/u);
+  assert.equal(signCalls, 1);
+  statusResult = { ...setup, followUp: original, status: "finalized", signature: "setup-signature" };
+  panel.syncEffects();
+  for (let attempt = 0; attempt < 15 && panel.calls().filter(action => action === "prepare").length < 2; attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  const html = panel.render();
+  assert.match(html, /Step 2 of 2/u);
+  assert.match(html, /Confirm Order/u);
+  assert.equal(signCalls, 1, "setup cannot authorize the follow-up order");
+  assert.deepEqual(panel.calls(), ["status", "prepare", "authorize", "submit", "status", "prepare"]);
+  panel.cleanup();
+});
+
+test("dismissed pending toast leaves wallet activity tracking and the Explorer link", async () => {
+  const panel = await loadPanel({ reviewTrade: { ...trade, status: "pending", signature: "fixture-signature" },
+    sign: async () => assert.fail("Pending recovery does not request a signature") });
+  panel.controls.find(button => button.children === "Dismiss").onClick();
+  const html = panel.render();
+  assert.doesNotMatch(html, /direct-progress-confirming/u);
+  assert.match(html, /Pending confirmation/u);
+  assert.match(html, /fixture-signature\?cluster=devnet/u);
+  assert.ok(!panel.calls().includes("discard"));
+  panel.cleanup();
 });

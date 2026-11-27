@@ -1,6 +1,6 @@
 /** Pure broker-form logic shared by the trading panel and its offline tests. */
 
-import type { DirectIntent, Side } from "./trading-intent.mts";
+import { MAX_TRADE_ATOMS, type DirectIntent, type Side } from "./trading-intent.mts";
 import type { DirectOrderDTO } from "./types.mts";
 import {
   pricePerLotAtomsToPerStock, pricePerStockToPerLotAtoms,
@@ -21,8 +21,11 @@ export function sortBook(orders: readonly DirectOrderDTO[], units: MarketUnits |
     .sort((a, b) => Number(BigInt(b.price) - BigInt(a.price)));
   const bestAsk = asks[0];
   const bestBid = bids[0];
-  const spread = units && bestAsk && bestBid && BigInt(bestAsk.price) > BigInt(bestBid.price)
-    ? pricePerLotAtomsToPerStock(BigInt(bestAsk.price) - BigInt(bestBid.price), units) : null;
+  const difference = bestAsk && bestBid ? BigInt(bestAsk.price) - BigInt(bestBid.price) : null;
+  const magnitude = units && difference !== null && difference !== BigInt(0)
+    ? pricePerLotAtomsToPerStock(difference < BigInt(0) ? -difference : difference, units) : null;
+  const spread = difference === BigInt(0) && units ? "0"
+    : magnitude !== null && difference !== null && difference < BigInt(0) ? `-${magnitude}` : magnitude;
   return { asks, bids, spread };
 }
 
@@ -38,6 +41,13 @@ export function selectionValues(order: DirectOrderDTO, units: MarketUnits | null
     price: units ? pricePerLotAtomsToPerStock(order.price, units) : null,
     amount: units ? order.remainingBase : null,
   };
+}
+
+/** Greatest whole-lot quantity within the per-asset limits of one order or fill. */
+export function maximumOrderLots(priceAtoms: bigint, market: MarketUnits) {
+  const byBase = MAX_TRADE_ATOMS / BigInt(market.baseLotSize);
+  const byQuote = MAX_TRADE_ATOMS / priceAtoms;
+  return byBase < byQuote ? byBase : byQuote;
 }
 
 /**

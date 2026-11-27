@@ -50,7 +50,7 @@ test("real Portfolio renders empty and no-wallet states without illustrative row
 test("Home uses real empty/no-wallet states without financial placeholders and preserves the Portfolio link", () => {
   const home = render({ data: empty }, new Map(), "holdings-summary").html;
   assert.match(home, /No xStock holdings yet/u);
-  assert.match(home, /href="\/design-preview\/portfolio"/u);
+  assert.match(home, /href="\/portfolio"/u);
   assert.doesNotMatch(home, /AAPL|NVDA|TSLA|\$|Demo|<ul/u);
   assert.match(render({ data: { ...empty, walletCount: 0 } }, new Map(), "holdings-summary").html, /No Solana wallet associated/u);
   assert.match(render({}, new Map(), "holdings-summary").html, /Reading your Devnet portfolio/u);
@@ -86,7 +86,7 @@ test("Home values the whole portfolio before limiting its compact list, never an
   }
 });
 test("authenticated Home cannot import illustrative financial values", () => {
-  const page = readFileSync(new URL("../app/(application)/design-preview/(broker)/page.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../app/(application)/(broker)/page.tsx", import.meta.url), "utf8");
   const summary = readFileSync(new URL("../app/design-preview/holdings-summary.tsx", import.meta.url), "utf8");
   assert.doesNotMatch(page + summary, /demoHoldings|valueHoldings|brokerAssets/u);
 });

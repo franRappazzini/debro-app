@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useLogin, usePrivy } from "@privy-io/react-auth";
+import { loginDestination } from "@/lib/auth/navigation.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AuthStatus from "./status";
 
@@ -46,7 +47,7 @@ function PrivyAccess({ destination }: { destination: string }) {
       ? <><button onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>{t("auth.retry")}</button>
         <button className="auth-secondary" onClick={async () => {
           setFailed(false);
-          try { await logout(); window.location.replace("/login"); }
+          try { await logout(); window.location.replace(loginDestination(destination)); }
           catch { setFailed(true); }
         }}>{t("auth.logout")}</button></>
       : <button onClick={() => { setFailed(false); login(); }}>{t("auth.continue")}</button>}

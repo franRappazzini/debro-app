@@ -29,9 +29,9 @@ export function valueHoldings(holdings: readonly Holding[], assets: readonly Dem
   return { positions, total: total !== null && Number.isFinite(total) ? total : null };
 }
 export const brokerNavigation = [
-  { id: "home", href: "/design-preview", label: "broker.nav.home" },
-  { id: "discover", href: "/design-preview/discover", label: "broker.nav.discover" },
-  { id: "portfolio", href: "/design-preview/portfolio", label: "broker.nav.portfolio" },
+  { id: "home", href: "/", label: "broker.nav.home" },
+  { id: "discover", href: "/discover", label: "broker.nav.discover" },
+  { id: "portfolio", href: "/portfolio", label: "broker.nav.portfolio" },
   { id: "watchlist", href: null, label: "broker.nav.watchlist" },
 ] as const;
 export function activeNavigation(pathname: string) {
