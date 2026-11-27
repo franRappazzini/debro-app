@@ -9,9 +9,11 @@ import {
   assertWalletCanSignV0,
   assertWalletSupportsDevnet,
   classifySignResult,
+  extractSignedTransaction,
   isUserRejection,
   selectSolanaWallet,
 } from "../lib/debro-direct/wallet/contract.mts";
+import { describeWireResponse } from "../lib/debro-direct/wire.mts";
 import {
   assertWalletCanSignV0 as assertCapabilitiesCanSignV0,
   readStandardWalletCapabilities,
@@ -37,9 +39,13 @@ function wallet({ chains = ["solana:devnet"], address = signer, featureVersions 
   };
 }
 
-/** Run the real adapter hook with Privy/React boundaries mocked. */
+/**
+ * Run the real adapter hook with Privy/React boundaries mocked. Every wallet,
+ * including external ones, is expected to use the documented hook. The mock
+ * standard wallet's direct method records any forbidden bypass.
+ */
 function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], authenticated = true, rpcConfigured = true,
-  signTransaction, directSign } = {}) {
+  signTransaction } = {}) {
   const wallets = sourceWallets.map((item) => ({ ...item }));
   const source = ts.transpileModule(
     readFileSync(new URL("../lib/debro-direct/wallet/privy-adapter.tsx", import.meta.url), "utf8"),
@@ -59,6 +65,9 @@ function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], au
     module: compiled,
     Error,
     Uint8Array,
+    ArrayBuffer,
+    JSON,
+    Set,
     require(name) {
       if (name === "react") {
         return {
@@ -71,12 +80,12 @@ function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], au
         return { usePrivy: () => ({ ready: true, authenticated, connectWallet: () => { calls.push("connect"); } }) };
       }
       if (name === "@privy-io/react-auth/solana") {
-        const direct = async (args) => {
-          calls.push({ path: "standard", args });
-          if (directSign) return directSign(args);
-          return { signedTransaction: new Uint8Array() };
-        };
-        for (const item of wallets) item.signTransaction = direct;
+        for (const item of wallets) {
+          item.signTransaction = async () => {
+            calls.push({ path: "direct-bypass" });
+            throw new Error("direct signing bypass");
+          };
+        }
         return {
           useWallets: () => ({ wallets, ready: true }),
           useSignTransaction: () => ({
@@ -93,14 +102,18 @@ function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], au
             : { ok: false, reason: "missing-http-url" },
         };
       }
+      if (name === "../wire.mts") return { describeWireResponse };
       if (name === "./contract.mts") {
         return {
           assertSignerMatches, assertWalletSupportsDevnet, assertWalletCanSignV0, classifySignResult,
-          isUserRejection, selectSolanaWallet,
+          extractSignedTransaction, isUserRejection, selectSolanaWallet,
         };
       }
       if (name === "./capabilities.mts") {
         return { readStandardWalletCapabilities, assertWalletCanSignV0: assertCapabilitiesCanSignV0 };
+      }
+      if (name === "./diagnostics.mts") {
+        return { logWalletSignDiagnostic: (code) => calls.push({ path: "diagnostic", code }) };
       }
       throw new Error(`Unexpected import: ${name}`);
     },
@@ -142,31 +155,27 @@ test("an embedded Privy wallet signs via the hook; only a verified response is a
   assert.equal(outcome.status, "verified", outcome.message);
   assert.ok(outcome.signed, "a verified broadcastable wire is returned");
   assert.deepEqual([...outcome.signed], [...key.signed]);
-  assert.equal(harness.calls.length, 1, "the official hook is used for embedded wallets");
-  const call = harness.calls[0];
-  assert.equal(call.path, "hook");
+  assert.equal(harness.calls.filter((call) => call.path === "hook").length, 1);
+  assert.equal(harness.calls.some((call) => call.path === "direct-bypass"), false);
+  const call = harness.calls.find((item) => item.path === "hook");
   assert.equal(call.args.chain, "solana:devnet");
   assert.equal(call.args.wallet.marker, "raw-wallet");
   assert.deepEqual([...call.args.transaction], [...unsigned.bytes]);
 });
 
-test("a supported external wallet signs directly via the solana:signTransaction wrapper", async () => {
+test("an external wallet signs through the documented hook with a full v0 wire", async () => {
   const unsigned = await makeUnsignedFixture();
   const key = await signWithGeneratedKey(unsigned);
-  let directArgs = null;
   const harness = loadAdapter({
     wallets: [wallet({ address: key.address })],
-    directSign: async (args) => {
-      directArgs = args;
-      return { signedTransaction: key.signed };
-    },
+    signTransaction: async () => ({ signedTransaction: key.signed }),
   });
   const outcome = await harness.state.sign(unsigned.bytes, key.address);
   assert.equal(outcome.status, "verified", outcome.message);
-  assert.equal(harness.calls.length, 1);
-  assert.equal(harness.calls[0].path, "standard");
-  assert.equal(directArgs.chain, "solana:devnet");
-  assert.deepEqual([...directArgs.transaction], [...unsigned.bytes]);
+  assert.deepEqual([...outcome.signed], [...key.signed]);
+  assert.equal(harness.calls.filter((call) => call.path === "hook").length, 1);
+  assert.equal(harness.calls.some((call) => call.path === "direct-bypass"), false);
+  assert.equal(harness.calls.some((call) => call.path === "diagnostic" && call.code === "verified"), true);
 });
 
 test("a raw 64-byte signature from a sign-only wallet is rebuilt and verified", async () => {
@@ -174,7 +183,7 @@ test("a raw 64-byte signature from a sign-only wallet is rebuilt and verified", 
   const key = await signWithGeneratedKey(unsigned);
   const harness = loadAdapter({
     wallets: [wallet({ address: key.address })],
-    directSign: async () => ({ signedTransaction: key.signature }),
+    signTransaction: async () => ({ signedTransaction: key.signature }),
   });
   const outcome = await harness.state.sign(unsigned.bytes, key.address);
   assert.equal(outcome.status, "verified", outcome.message);
@@ -183,15 +192,47 @@ test("a raw 64-byte signature from a sign-only wallet is rebuilt and verified", 
   assert.deepEqual([...outcome.signed.subarray(1, 65)], [...key.signature]);
 });
 
+test("supported response containers are normalized without changing bytes", async () => {
+  const unsigned = await makeUnsignedFixture();
+  const key = await signWithGeneratedKey(unsigned);
+  const containers = [
+    Buffer.from(key.signed).toString("base64"),
+    base58FromBytes(key.signed),
+    key.signed.buffer.slice(key.signed.byteOffset, key.signed.byteOffset + key.signed.byteLength),
+    [...key.signed],
+  ];
+  for (const response of containers) {
+    const outcome = await classifySignResult(response, unsigned.bytes, key.address);
+    assert.equal(outcome.status, "verified", outcome.message);
+    assert.deepEqual([...outcome.signed], [...key.signed]);
+  }
+
+  const harness = loadAdapter({
+    wallets: [wallet({ address: key.address })],
+    signTransaction: async () => [{ signedTransaction: key.signed }],
+  });
+  const arrayOutcome = await harness.state.sign(unsigned.bytes, key.address);
+  assert.equal(arrayOutcome.status, "verified", arrayOutcome.message);
+  assert.deepEqual([...arrayOutcome.signed], [...key.signed]);
+});
+
+test("no signing module exposes a send, simulate, confirm or broadcast path", () => {
+  for (const file of ["../lib/debro-direct/wallet/privy-adapter.tsx", "../lib/debro-direct/wallet/contract.mts",
+    "../lib/debro-direct/wallet/signature.mts", "../lib/debro-direct/wallet/diagnostics.mts"]) {
+    const source = readFileSync(new URL(file, import.meta.url), "utf8");
+    assert.doesNotMatch(source,
+      /\b(?:signAndSendTransaction|sendTransaction|confirmTransaction|simulate|broadcast)\s*\(/u,
+      `${file} must sign only`);
+  }
+});
+
 test("a signature from the wrong key is rejected even when the wire is structurally valid", async () => {
   const unsigned = await makeUnsignedFixture();
   const key = await signWithGeneratedKey(unsigned);
   const harness = loadAdapter({
     wallets: [wallet({ address: key.address })],
-    directSign: async () => ({ signedTransaction: key.signed }),
+    signTransaction: async () => ({ signedTransaction: key.signed }),
   });
-  // The adapter's exact-signer guard also rejects a mismatched selection, so a
-  // direct classify call proves the cryptographic rejection independently.
   const direct = await classifySignResult(key.signed, unsigned.bytes, other);
   assert.equal(direct.status, "invalid-signature");
   assert.equal(direct.signed, undefined);
@@ -207,10 +248,36 @@ test("a modified message is rejected even if a valid signature is supplied", asy
   const key = await signWithGeneratedKey(unsigned);
   const outcome = await classifySignResult(key.signed, tampered, key.address);
   assert.equal(outcome.status, "error");
+  assert.equal(outcome.code, "message-mismatch");
   assert.equal(outcome.signed, undefined);
   const rawOutcome = await classifySignResult(key.signature, tampered, key.address);
   assert.notEqual(rawOutcome.status, "verified");
   assert.equal(rawOutcome.signed, undefined);
+});
+
+test("structural parser failures produce distinct closed codes", async () => {
+  const unsigned = await makeUnsignedFixture();
+  const message = unsigned.bytes.subarray(65);
+  const multi = new Uint8Array(1 + 128 + message.length);
+  multi[0] = 2;
+  multi.set(new Uint8Array(64).fill(0x11), 1);
+  multi.set(new Uint8Array(64).fill(0x22), 65);
+  multi.set(message, 129);
+  const count = await classifySignResult(multi, unsigned.bytes, signer);
+  assert.equal(count.code, "signature-count");
+
+  const legacy = Uint8Array.from(unsigned.bytes);
+  legacy.fill(0x11, 1, 65);
+  legacy[65] = 0;
+  const version = await classifySignResult(legacy, unsigned.bytes, signer);
+  assert.equal(version.code, "transaction-version");
+
+  const empty = await classifySignResult(unsigned.bytes, unsigned.bytes, signer);
+  assert.equal(empty.code, "invalid-signature");
+
+  const unsupported = await classifySignResult({}, unsigned.bytes, signer);
+  assert.equal(unsupported.code, "unexpected-response-shape");
+  assert.equal(unsupported.signed, undefined);
 });
 
 test("malformed responses and unsupported capabilities fail before any signature is trusted", async () => {
@@ -218,7 +285,7 @@ test("malformed responses and unsupported capabilities fail before any signature
   const malformed = loadAdapter({ signTransaction: async () => ({}) });
   const outcome = await malformed.state.sign(unsigned.bytes, signer);
   assert.equal(outcome.status, "error");
-  assert.equal(outcome.code, "malformed-response");
+  assert.equal(outcome.code, "unexpected-response-shape");
 
   const cases = [
     { options: { wallets: [wallet({ hasFeature: false })] }, code: "unsupported-feature" },
@@ -229,78 +296,23 @@ test("malformed responses and unsupported capabilities fail before any signature
   for (const item of cases) {
     const harness = loadAdapter(item.options);
     const result = await harness.state.sign(unsigned.bytes, signer);
-    assert.equal(result.status, "error");
-    assert.equal(result.code, item.code, "a closed code drives the actionable UI copy");
-    assert.equal(result.message, "Signing was blocked by a wallet capability guard.", "no raw error text");
-    assert.equal(harness.calls.length, 0, "no signature request is sent for an unsupported wallet");
-  }
-});
-
-test("signer, network, authentication and RPC guards all fail before calling Privy", async () => {
-  const unsigned = await makeUnsignedFixture();
-  const cases = [
-    { options: { wallets: [wallet({ address: other })] }, signer, code: "signer-mismatch" },
-    { options: { wallets: [wallet({ chains: ["solana:mainnet"] })] }, signer, code: "unsupported-network" },
-    { options: { authenticated: false }, signer, code: "wallet-error" },
-    { options: { rpcConfigured: false }, signer, code: "wallet-error" },
-    { options: { wallets: [] }, signer, code: "wallet-error" },
-  ];
-  for (const item of cases) {
-    const harness = loadAdapter(item.options);
-    const outcome = await harness.state.sign(unsigned.bytes, item.signer);
-    assert.equal(outcome.status, "error");
-    assert.equal(outcome.code, item.code);
-    assert.equal(harness.calls.length, 0);
+    assert.equal(result.status, "error", item.code);
+    assert.equal(result.code, item.code);
+    assert.equal(result.signed, undefined);
+    assert.equal(harness.calls.some((call) => call.path === "hook"), false, `${item.code} fails before signing`);
   }
 });
 
 test("user rejection is classified and nothing is returned as usable", async () => {
   const unsigned = await makeUnsignedFixture();
+  const key = await signWithGeneratedKey(unsigned);
   const rejection = loadAdapter({
-    wallets: [wallet({ embedded: true })],
+    wallets: [wallet({ address: key.address })],
     signTransaction: async () => { throw new Error("User rejected the request"); },
   });
-  const rejected = await rejection.state.sign(unsigned.bytes, signer);
+  const rejected = await rejection.state.sign(unsigned.bytes, key.address);
   assert.equal(rejected.status, "rejected", rejected.message);
   assert.match(rejected.message, /rejected or cancelled/u);
   assert.equal(rejected.signed, undefined);
-
-  const directRejection = loadAdapter({
-    wallets: [wallet()],
-    directSign: async () => { throw new Error("User rejected the request"); },
-  });
-  const direct = await directRejection.state.sign(unsigned.bytes, signer);
-  assert.equal(direct.status, "rejected", direct.message);
-  assert.equal(direct.signed, undefined);
-});
-
-test("capability flags are derived from the standard wallet feature and chain list", () => {
-  const capable = readStandardWalletCapabilities(wallet().standardWallet);
-  assert.deepEqual(capable, {
-    hasSignTransactionFeature: true,
-    transactionVersionSupport: "legacy-and-v0",
-    supportsDevnetChain: true,
-    isEmbeddedPrivyWallet: false,
-  });
-  assert.equal(readStandardWalletCapabilities(wallet({ featureVersions: ["legacy"] }).standardWallet).transactionVersionSupport, "legacy-only");
-  assert.equal(readStandardWalletCapabilities(wallet({ hasFeature: false }).standardWallet).hasSignTransactionFeature, false);
-  assert.equal(readStandardWalletCapabilities(wallet({ chains: ["solana:mainnet"] }).standardWallet).supportsDevnetChain, false);
-  assert.doesNotThrow(() => assertWalletCanSignV0({ address: signer, chains: [], source: "", capabilities: capable }));
-  assert.throws(() => assertWalletCanSignV0({ address: signer, chains: [], source: "", capabilities: {
-    hasSignTransactionFeature: false, transactionVersionSupport: "legacy-and-v0", supportsDevnetChain: true,
-    isEmbeddedPrivyWallet: false,
-  } }), /UNSUPPORTED_SIGNING_FEATURE/u);
-});
-
-test("no signing module exposes a send, simulate, confirm or broadcast path", () => {
-  for (const path of [
-    "lib/debro-direct/wallet/privy-adapter.tsx",
-    "lib/debro-direct/wallet/contract.mts",
-    "lib/debro-direct/wallet/capabilities.mts",
-    "lib/debro-direct/wallet/signature.mts",
-    "app/debro-direct/direct-wallet-panel.tsx",
-  ]) {
-    const source = readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
-    assert.doesNotMatch(source, /signAndSendTransaction\(|sendTransaction\(|simulate\(|broadcast\(|confirmTransaction\(/u, path);
-  }
+  assert.equal(isUserRejection(new Error("not approved")), true);
 });

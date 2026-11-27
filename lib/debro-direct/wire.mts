@@ -1,8 +1,8 @@
 /**
- * Read-only structural inspection of a wallet's signed-transaction response.
+ * Structural inspection and safe normalization of a wallet's signing response.
  *
  * This module performs no cryptography: a nonzero signature slot and an
- * unchanged message only prove the response is structurally plausible. Real
+ * unchanged message only prove that the response is structurally plausible.
  * Ed25519 verification happens in `wallet/signature.mts` against the exact
  * original message and the expected signer's public key. Callers must only
  * treat a response as usable after that verification succeeds.
@@ -11,11 +11,25 @@
  * signed wire transaction. That is not broadcastable until the exact original
  * message bytes are reattached (see `buildSignedWire`). This parses the wire
  * header only and never imports either Kit major version.
+ *
+ * Diagnostics here contain structural facts only: no signature bytes, no full
+ * transaction bytes and no base64/hex encodings of either.
  */
 
-import { base58Encode } from "./address.mts";
+import { base58Decode, base58Encode } from "./address.mts";
 
 export type SignedWireKind = "structurally-valid" | "raw-64-byte-signature" | "invalid";
+export type WireInvalidReason =
+  | "none"
+  | "raw-signature"
+  | "signature-count"
+  | "too-short"
+  | "zero-signature"
+  | "version"
+  | "message-mismatch";
+
+export type ResponseContainer =
+  | "uint8array" | "arraybuffer" | "number-array" | "string" | "object" | "null" | "unknown";
 
 export interface WireInspection {
   readonly kind: SignedWireKind;
@@ -26,6 +40,110 @@ export interface WireInspection {
   /** Structural inspection never claims cryptographic verification. */
   readonly cryptographicallyVerified: false;
   readonly byteLength: number;
+  /** Closed reason code for an `invalid` classification. */
+  readonly reason: WireInvalidReason;
+}
+
+/** Non-secret structural facts about an untrusted wallet response. */
+export interface WireDiagnostic {
+  readonly container: ResponseContainer;
+  readonly byteLength: number | null;
+  readonly textLength: number | null;
+  readonly exact64: boolean;
+  readonly signatureCount: number | null;
+  readonly hasV0Header: boolean | null;
+  readonly messageMatchesUnsigned: boolean | null;
+  readonly parser: SignedWireKind | "not-decodable";
+  readonly reason: WireInvalidReason | "unsupported-container";
+}
+
+function containerOf(value: unknown): ResponseContainer {
+  if (value === null) return "null";
+  if (value instanceof Uint8Array) return "uint8array";
+  if (value instanceof ArrayBuffer) return "arraybuffer";
+  if (Array.isArray(value)) {
+    return value.every((item) => typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= 255)
+      ? "number-array" : "object";
+  }
+  if (typeof value === "string") return "string";
+  if (typeof value === "object") return "object";
+  return "unknown";
+}
+
+function byteLengthOf(value: unknown, container: ResponseContainer): number | null {
+  if (container === "uint8array" || container === "arraybuffer" || container === "number-array") {
+    return (value as { readonly byteLength?: number; readonly length?: number }).byteLength ??
+      (value as { readonly length?: number }).length ?? null;
+  }
+  return null;
+}
+
+function looksLikeResponse(bytes: Uint8Array | null): bytes is Uint8Array {
+  if (!bytes) return false;
+  if (bytes.length === 64) return true;
+  return bytes.length > 65 && readCompactU16(bytes, 0) === 1 && isVersionedV0Message(bytes.subarray(65));
+}
+
+function decodeText(value: string): Uint8Array | null {
+  // Privy/Wallet Standard responses are byte arrays. A few sign-only providers
+  // still return base64 or base58 text. Both alphabets overlap, so try each and
+  // prefer the decoding that actually looks like a signed response. Encoding
+  // alone is never evidence: Ed25519 verification still decides acceptance.
+  let base64: Uint8Array | null = null;
+  try {
+    if (/^[A-Za-z0-9+/]+={0,2}$/u.test(value) && value.length % 4 === 0) {
+      const binary = atob(value);
+      base64 = Uint8Array.from(binary, (character) => character.charCodeAt(0));
+      if (looksLikeResponse(base64)) return base64;
+    }
+  } catch { /* fall through to base58 */ }
+  const base58 = base58Decode(value);
+  if (looksLikeResponse(base58)) return base58;
+  return base64 ?? base58;
+}
+
+/**
+ * Normalize a wallet response to bytes. Unsupported containers return null;
+ * no normalization step modifies transaction contents.
+ */
+export function normalizeResponseBytes(value: unknown): Uint8Array | null {
+  if (value instanceof Uint8Array) return value;
+  if (value instanceof ArrayBuffer) return new Uint8Array(value);
+  if (Array.isArray(value) &&
+      value.every((item) => typeof item === "number" && Number.isInteger(item) && item >= 0 && item <= 255)) {
+    return Uint8Array.from(value);
+  }
+  if (typeof value === "string") return decodeText(value);
+  return null;
+}
+
+/** Describe an untrusted response using only closed structural facts. */
+export function describeWireResponse(value: unknown, unsigned: Uint8Array): WireDiagnostic {
+  const container = containerOf(value);
+  const byteLength = byteLengthOf(value, container);
+  const textLength = typeof value === "string" ? value.length : null;
+  const bytes = normalizeResponseBytes(value);
+  const base: WireDiagnostic = {
+    container,
+    byteLength,
+    textLength,
+    exact64: bytes?.length === 64,
+    signatureCount: bytes ? readCompactU16(bytes, 0) : null,
+    hasV0Header: null,
+    messageMatchesUnsigned: null,
+    parser: "not-decodable",
+    reason: "unsupported-container",
+  };
+  if (!bytes) return base;
+  const result = inspectSignedWire(bytes, unsigned);
+  const message = bytes.length > 65 ? bytes.subarray(65) : null;
+  return {
+    ...base,
+    hasV0Header: message ? isVersionedV0Message(message) : false,
+    messageMatchesUnsigned: result.kind === "structurally-valid",
+    parser: result.kind,
+    reason: result.reason,
+  };
 }
 
 /** Decode the SDK's base64 wire bytes without importing a Kit codec. */
@@ -80,34 +198,45 @@ export function inspectSignedWire(signed: Uint8Array, unsigned: Uint8Array): Wir
       messageMatchesUnsigned: false,
       cryptographicallyVerified: false,
       byteLength,
+      reason: "raw-signature",
     };
   }
 
   const unsignedCount = readCompactU16(unsigned, 0);
   const signedCount = readCompactU16(signed, 0);
-  if (unsignedCount !== 1 || signedCount !== 1 || byteLength < 66) {
-    return {
-      kind: "invalid",
-      signature: null,
-      messageMatchesUnsigned: false,
-      cryptographicallyVerified: false,
-      byteLength,
-    };
+  if (signedCount !== unsignedCount || signedCount === null || signedCount !== 1) {
+    return invalid(signedCount, byteLength, "signature-count");
   }
+  if (byteLength < 66) return invalid(signedCount, byteLength, "too-short");
 
   const signature = signed.subarray(1, 65);
   const allZero = signature.every((byte) => byte === 0);
   const signedMessage = signed.subarray(65);
   const unsignedMessage = unsigned.subarray(65);
-  const messageMatchesUnsigned =
-    isVersionedV0Message(signedMessage) && sameBytes(signedMessage, unsignedMessage);
+  if (allZero) return invalid(signedCount, byteLength, "zero-signature");
+  if (!isVersionedV0Message(signedMessage)) return invalid(signedCount, byteLength, "version");
+  if (!sameBytes(signedMessage, unsignedMessage)) return invalid(signedCount, byteLength, "message-mismatch");
 
   return {
-    kind: allZero || !messageMatchesUnsigned ? "invalid" : "structurally-valid",
+    kind: "structurally-valid",
     signature: base58Encode(signature),
-    messageMatchesUnsigned,
+    messageMatchesUnsigned: true,
     cryptographicallyVerified: false,
     byteLength,
+    reason: "none",
+  };
+}
+
+function invalid(
+  signatureCount: number | null, byteLength: number, reason: WireInvalidReason,
+): WireInspection {
+  return {
+    kind: "invalid",
+    signature: null,
+    messageMatchesUnsigned: false,
+    cryptographicallyVerified: false,
+    byteLength,
+    reason,
   };
 }
 

@@ -8,12 +8,14 @@ import {
   type ConnectedStandardSolanaWallet,
 } from "@privy-io/react-auth/solana";
 import { DIRECT_DEVNET_CHAIN } from "../config.mts";
+import { describeWireResponse } from "../wire.mts";
 import { readDevnetRpcConfig } from "../rpc-config.mts";
 import {
   assertSignerMatches,
   assertWalletCanSignV0,
   assertWalletSupportsDevnet,
   classifySignResult,
+  extractSignedTransaction,
   isUserRejection,
   selectSolanaWallet,
   type SignErrorCode,
@@ -21,6 +23,7 @@ import {
   type WalletCandidate,
 } from "./contract.mts";
 import { readStandardWalletCapabilities } from "./capabilities.mts";
+import { logWalletSignDiagnostic } from "./diagnostics.mts";
 
 export interface DirectWalletState {
   readonly ready: boolean;
@@ -48,6 +51,11 @@ function guardCode(error: unknown): SignErrorCode | null {
  * The only module allowed to translate Privy's official Solana wallet objects
  * into the DeBro Direct wallet contract. It never signs silently, never accesses
  * private keys and never sends or confirms a transaction.
+ *
+ * All wallets, embedded and external, use the documented `useSignTransaction`
+ * hook. The hook invokes `ConnectedStandardSolanaWallet.signTransaction` for a
+ * `ConnectedStandardSolanaWallet`; bypassing it with a direct method call gains
+ * nothing and obscures which response shape the SDK actually produced.
  */
 export function useDirectSolanaWallet(): DirectWalletState {
   const { ready, authenticated, connectWallet } = usePrivy();
@@ -111,30 +119,34 @@ export function useDirectSolanaWallet(): DirectWalletState {
       assertSignerMatches(selection.wallet, intendedSigner);
       assertWalletSupportsDevnet(selection.wallet);
       assertWalletCanSignV0(selection.wallet);
-      // Embedded wallets sign through Privy's official hook. A compatible
-      // external wallet uses the ConnectedStandardSolanaWallet wrapper of the
-      // same solana:signTransaction feature. `signAndSendTransaction` is never
-      // used: this flow only signs, the server submits after verification.
-      const result = selection.wallet.capabilities.isEmbeddedPrivyWallet
-        ? await signTransaction({ transaction: unsigned, wallet: raw, chain: DIRECT_DEVNET_CHAIN })
-        : { signedTransaction: (await raw.signTransaction({ transaction: unsigned, chain: DIRECT_DEVNET_CHAIN })).signedTransaction };
-      const signed = result?.signedTransaction;
-      if (!(signed instanceof Uint8Array)) {
-        return {
-          status: "error",
-          inspection: null,
-          code: "malformed-response",
-          message: "The wallet returned an unexpected signing response.",
-        };
-      }
-      return await classifySignResult(signed, unsigned, intendedSigner);
+      // Official Privy API for every connected wallet: sign only. The hook
+      // forwards to the wallet's solana:signTransaction feature with the exact
+      // prepared bytes, selected wallet and Devnet chain. Never sign-and-send.
+      const result = await signTransaction({
+        transaction: unsigned,
+        wallet: raw,
+        chain: DIRECT_DEVNET_CHAIN,
+      });
+      const payload = extractSignedTransaction(result);
+      const outcome = await classifySignResult(payload ?? result, unsigned, intendedSigner);
+      const diagnostic = outcome.diagnostic ?? (payload === null ? describeWireResponse(result, unsigned) : null);
+      logWalletSignDiagnostic(
+        outcome.status === "verified" ? "verified" : (outcome.code ?? "wallet-error"),
+        diagnostic,
+      );
+      return outcome;
     } catch (error) {
       const code = guardCode(error);
-      if (code) return { status: "error", inspection: null, code, message: "Signing was blocked by a wallet capability guard." };
+      if (code) {
+        logWalletSignDiagnostic(code, null);
+        return { status: "error", inspection: null, code, message: "Signing was blocked by a wallet capability guard." };
+      }
       if (isUserRejection(error)) {
+        logWalletSignDiagnostic("rejected", null);
         return { status: "rejected", inspection: null, message: "Signature request was rejected or cancelled." };
       }
       // Fixed copy only: raw wallet/SDK error text is diagnostic, never UI copy.
+      logWalletSignDiagnostic("wallet-error", null);
       return {
         status: "error",
         inspection: null,

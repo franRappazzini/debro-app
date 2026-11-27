@@ -115,9 +115,16 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
   authentication never authorizes signing by itself.
 - `useSignTransaction()` is called with
   `{ transaction: Uint8Array, wallet, chain: "solana:devnet" }` and returns
-  `{ signedTransaction: Uint8Array }`. The SDK README's `wallet.signTransaction`,
-  `sendSignedTransaction` and `confirmTransaction` calls are pseudocode and were
-  **not** used.
+  `{ signedTransaction: Uint8Array }`. This is the documented path for **all**
+  connected wallets, embedded and external. Inspecting the installed
+  `@privy-io/react-auth@3.52.1` / `@privy-io/js-sdk-core@0.81.0` bundles confirms
+  that the hook forwards to `ConnectedStandardSolanaWallet.signTransaction`,
+  which adds the connected account and calls the wallet's
+  `solana:signTransaction` Wallet Standard feature. A previous direct
+  `raw.signTransaction(...)` branch for external wallets was removed: it
+  bypassed the documented API without changing the returned shape. The SDK
+  README's `sendSignedTransaction` and `confirmTransaction` calls are pseudocode
+  and were **not** used.
 - Devnet context is checked in four places: Privy config
   (`externalWallets.solana.chain = "solana:devnet"`, preserved unchanged), each
   candidate wallet's `standardWallet.chains`, the explicit
@@ -128,19 +135,23 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
 - The adapter verifies `wallet.address === prepared.feePayer` exactly before
   signing. Every non-verified, non-rejected outcome carries one closed internal
   code (`unsupported-feature`, `unsupported-version`, `unsupported-network`,
-  `signer-mismatch`, `malformed-response`, `invalid-signature`, `wallet-error`).
-  The trading panel maps only those codes to fixed i18n copy, so unsupported
-  capabilities and wrong signer/network produce clear, actionable errors while
+  `signer-mismatch`, `unexpected-response-shape`, `signature-count`,
+  `transaction-version`, `message-mismatch`, `malformed-response`,
+  `invalid-signature`, `wallet-error`). Previously every parser failure and a
+  non-`Uint8Array` response shared the single `malformed-response` code, which
+  made the real external-wallet failure indistinguishable. The trading panel
+  maps only closed codes to fixed i18n copy, so unsupported capabilities, wrong
+  signer/network and each structural failure produce clear, actionable errors;
   raw wallet/SDK error text is never rendered. Rejection and verified statuses
   keep their existing copy.
 - Offline bridge tests confirm that the exact base64 wire produced by the client
   (both full-wire and rebuilt-raw-signature paths) is accepted by the server's
   independent `verifiedTradeSignature`, and that wrong-signer or modified
   messages are rejected by both boundaries.
-- External Web3 wallets that advertise `solana:signTransaction` sign through
-  `ConnectedStandardSolanaWallet.signTransaction({transaction, chain: "solana:devnet"})`,
-  the official wrapper of the Wallet Standard feature. Embedded wallets keep
-  using the `useSignTransaction()` hook. Capability inspection happens **before**
+- External Web3 wallets that advertise `solana:signTransaction` also sign through
+  `useSignTransaction()`, which calls the official
+  `ConnectedStandardSolanaWallet.signTransaction({transaction, wallet, chain: "solana:devnet"})`
+  wrapper of the Wallet Standard feature. Capability inspection happens **before**
   any signature request: the feature must exist, its `supportedTransactionVersions`
   must include v0 (legacy-only is rejected), and `standardWallet.chains` must
   contain Devnet. Exact-signer and Devnet guards are unchanged.
@@ -158,6 +169,16 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
   that cannot be verified are rejected. The server still independently verifies
   the submitted wire with `verifiedTradeSignature` before any send; this client
   check does not bypass or weaken that boundary.
+- Signing responses are normalized only at the boundary: a `Uint8Array`,
+  `ArrayBuffer`, byte array, base64/base58 text or a single-output
+  `{signedTransaction}` wrapper is decoded to bytes. Every accepted form is
+  still verified against the exact original message and expected signer. All
+  other containers fail closed with an actionable error.
+- One privacy-safe `debro_direct_wallet_sign_response` console line per outcome
+  records only closed codes and structural facts (container kind, byte/text
+  length, exact-64 flag, signature count, v0 header and message-equality flags,
+  parser classification). It never contains signatures, transaction bytes,
+  base64/hex encodings, addresses, user ids, wallet names or raw SDK errors.
 - No private keys, embedded-wallet export, authority wallet, automatic signing,
   `signAndSendTransaction`, simulation, send or confirmation is used anywhere.
 
