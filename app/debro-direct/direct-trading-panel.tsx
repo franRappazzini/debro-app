@@ -380,11 +380,13 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     setTrade(permission.result);
     const signed = await sign(base64ToBytes(permission.unsigned), address);
     if (!mounted.current) return false;
-    if (signed.status !== "structurally-valid-unverified" || !signed.signed) {
+    if (signed.status !== "verified" || !signed.signed) {
       const discarded = await api({ action: "discard", id });
       if (mounted.current) setTrade(discarded.result);
       setProblem(t(signed.status === "rejected" ? "direct.error.rejected"
-        : signed.status === "unsupported-wallet" ? "direct.wallet.unsupported" : "direct.trade.walletError"));
+        : signed.status === "unsupported-wallet" ? "direct.wallet.unsupported"
+          : signed.status === "invalid-signature" ? "direct.wallet.invalidSignature"
+            : "direct.trade.walletError"));
       setPhase("failure");
       return false;
     }

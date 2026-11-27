@@ -22,7 +22,7 @@ const trade = {
     baseAtoms: "10000", quoteAtoms: "100000", order: null, refundAtoms: null, refundMint: null,
     setupAccounts: 0, makerState: null, fee: "5000", rent: "20", sol: "100000" },
 };
-const signed = { status: "structurally-valid-unverified", signed: Uint8Array.of(1) };
+const signed = { status: "verified", signed: Uint8Array.of(1) };
 const grant = { active: true, unsigned: "AQ==", result: { ...trade, status: "signing" } };
 const pending = { active: true, result: { ...trade, status: "pending", signature: "fixtureTx" } };
 const responds = data => ({ ok: true, json: async () => data });
@@ -401,4 +401,21 @@ test("switching wallets while the old prompt is open suppresses submission", asy
   release(signed);
   await authorizing;
   assert.deepEqual(panel.calls(), ["status", "authorize"]);
+});
+
+test("only a cryptographically verified sign outcome is submitted", async () => {
+  const invalid = await loadPanel({
+    sign: async () => ({ status: "invalid-signature", signed: undefined }),
+  });
+  await invalid.authorizeButton.onClick();
+  assert.equal(invalid.calls().includes("submit"), false, "invalid signature is never submitted");
+  assert.ok(invalid.calls().includes("discard"), "the review is discarded instead");
+  invalid.cleanup();
+
+  const unverified = await loadPanel({
+    sign: async () => ({ status: "error", signed: Uint8Array.of(1) }),
+  });
+  await unverified.authorizeButton.onClick();
+  assert.equal(unverified.calls().includes("submit"), false, "unverified bytes are never submitted");
+  unverified.cleanup();
 });

@@ -17,15 +17,23 @@ import {
 } from "../lib/debro-direct/wallet/contract.mts";
 import { makeUnsignedFixture } from "./fixtures/debro-direct.mts";
 
+const capabilities = {
+  hasSignTransactionFeature: true,
+  transactionVersionSupport: "legacy-and-v0" as const,
+  supportsDevnetChain: true,
+  isEmbeddedPrivyWallet: false,
+};
 const one: WalletCandidate = {
   address: "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf",
   source: "Phantom",
   chains: [DIRECT_DEVNET_CHAIN],
+  capabilities,
 };
 const two: WalletCandidate = {
   address: "976z3xF7CaYHm5ayY1sPSVDKH8RS48jAji12sGdeq3e8",
   source: "Privy",
   chains: [DIRECT_DEVNET_CHAIN],
+  capabilities,
 };
 
 test("wallet selection prefers an explicit choice, then the exact signer, then the most recent wallet", () => {
@@ -59,14 +67,14 @@ test("rejected signatures and wallet errors are distinguished", () => {
   assert.equal(isUserRejection(null), false);
 });
 
-test("sign results follow the official Privy signTransaction response shape", async () => {
+test("only cryptographically verifiable responses are accepted", async () => {
   const unsigned = await makeUnsignedFixture();
   const signed = Uint8Array.from(unsigned.bytes);
   signed.fill(0x33, 1, 65);
-  const outcome = classifySignResult(signed, unsigned.bytes);
-  assert.equal(outcome.status, "structurally-valid-unverified");
-  assert.match(outcome.message, /NOT cryptographically verified/u);
-  assert.equal(outcome.inspection?.cryptographicallyVerified, false);
-  assert.equal(classifySignResult(new Uint8Array(64).fill(1), unsigned.bytes).status, "unsupported-wallet");
-  assert.equal(classifySignResult(unsigned.bytes, unsigned.bytes).status, "error");
+  const outcome = await classifySignResult(signed, unsigned.bytes, one.address);
+  assert.equal(outcome.status, "invalid-signature", "arbitrary signature bytes are never accepted");
+  assert.equal(outcome.signed, undefined);
+  const raw = await classifySignResult(new Uint8Array(64).fill(1), unsigned.bytes, one.address);
+  assert.equal(raw.status, "unsupported-wallet");
+  assert.equal((await classifySignResult(unsigned.bytes, unsigned.bytes, one.address)).status, "error");
 });

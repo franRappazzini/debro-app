@@ -11,6 +11,7 @@ import { DIRECT_DEVNET_CHAIN } from "../config.mts";
 import { readDevnetRpcConfig } from "../rpc-config.mts";
 import {
   assertSignerMatches,
+  assertWalletCanSignV0,
   assertWalletSupportsDevnet,
   classifySignResult,
   isUserRejection,
@@ -18,6 +19,7 @@ import {
   type SignOutcome,
   type WalletCandidate,
 } from "./contract.mts";
+import { readStandardWalletCapabilities } from "./capabilities.mts";
 
 export interface DirectWalletState {
   readonly ready: boolean;
@@ -27,6 +29,19 @@ export interface DirectWalletState {
   readonly select: (address: string) => void;
   readonly connect: () => void;
   readonly sign: (unsigned: Uint8Array, intendedSigner: string) => Promise<SignOutcome>;
+}
+
+function guardMessage(error: unknown): string | null {
+  if (!(error instanceof Error)) return null;
+  switch (error.message) {
+    case "SIGNER_MISMATCH": return "SIGNER_MISMATCH";
+    case "UNSUPPORTED_NETWORK": return "UNSUPPORTED_NETWORK";
+    case "UNSUPPORTED_SIGNING_FEATURE":
+      return "This wallet does not support solana:signTransaction. Use a wallet that can sign v0 Devnet transactions.";
+    case "UNSUPPORTED_TRANSACTION_VERSION":
+      return "This wallet cannot sign v0 transactions. Use a wallet that supports versioned transactions.";
+    default: return null;
+  }
 }
 
 /**
@@ -44,6 +59,7 @@ export function useDirectSolanaWallet(): DirectWalletState {
     address: wallet.address,
     source: wallet.standardWallet?.name ?? "Solana wallet",
     chains: [...(wallet.standardWallet?.chains ?? [])].map(String),
+    capabilities: readStandardWalletCapabilities(wallet.standardWallet),
   })), [wallets]);
 
   const byAddress = useMemo(() => new Map<string, ConnectedStandardSolanaWallet>(
@@ -79,13 +95,14 @@ export function useDirectSolanaWallet(): DirectWalletState {
     try {
       assertSignerMatches(selection.wallet, intendedSigner);
       assertWalletSupportsDevnet(selection.wallet);
-      // Official Privy API: signed bytes only. `signAndSendTransaction` is
-      // intentionally not used in this milestone.
-      const result = await signTransaction({
-        transaction: unsigned,
-        wallet: raw,
-        chain: DIRECT_DEVNET_CHAIN,
-      });
+      assertWalletCanSignV0(selection.wallet);
+      // Embedded wallets sign through Privy's official hook. A compatible
+      // external wallet uses the ConnectedStandardSolanaWallet wrapper of the
+      // same solana:signTransaction feature. `signAndSendTransaction` is never
+      // used: this flow only signs, the server submits after verification.
+      const result = selection.wallet.capabilities.isEmbeddedPrivyWallet
+        ? await signTransaction({ transaction: unsigned, wallet: raw, chain: DIRECT_DEVNET_CHAIN })
+        : { signedTransaction: (await raw.signTransaction({ transaction: unsigned, chain: DIRECT_DEVNET_CHAIN })).signedTransaction };
       const signed = result?.signedTransaction;
       if (!(signed instanceof Uint8Array)) {
         return {
@@ -94,11 +111,10 @@ export function useDirectSolanaWallet(): DirectWalletState {
           message: "The wallet returned an unexpected signing response.",
         };
       }
-      return classifySignResult(signed, unsigned);
+      return await classifySignResult(signed, unsigned, intendedSigner);
     } catch (error) {
-      if (error instanceof Error && (error.message === "SIGNER_MISMATCH" || error.message === "UNSUPPORTED_NETWORK")) {
-        return { status: "error", inspection: null, message: error.message };
-      }
+      const guarded = guardMessage(error);
+      if (guarded) return { status: "error", inspection: null, message: guarded };
       if (isUserRejection(error)) {
         return { status: "rejected", inspection: null, message: "Signature request was rejected or cancelled." };
       }

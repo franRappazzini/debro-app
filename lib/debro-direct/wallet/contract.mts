@@ -6,12 +6,29 @@
 
 import { sameAddress } from "../address.mts";
 import { isDevnetChain } from "../config.mts";
-import { inspectSignedWire, type WireInspection } from "../wire.mts";
+import { buildSignedWire, inspectSignedWire, type WireInspection } from "../wire.mts";
+import { assertWalletCanSignV0 as assertCapabilitiesCanSignV0 } from "./capabilities.mts";
+import { signatureFromWire, verifyEd25519 } from "./signature.mts";
+
+/** The unsigned wire is v0, so a signer must accept legacy or v0 transactions. */
+export type TransactionVersionSupport = "legacy-only" | "legacy-and-v0" | "unsupported";
+
+export interface WalletCapabilities {
+  /** `solana:signTransaction` feature is advertised by the standard wallet. */
+  readonly hasSignTransactionFeature: boolean;
+  /** Whether the feature accepts the v0 wire (legacy-only is not enough). */
+  readonly transactionVersionSupport: TransactionVersionSupport;
+  /** The standard wallet advertises the Devnet chain to sign on. */
+  readonly supportsDevnetChain: boolean;
+  /** Privy embedded wallets keep using the official useSignTransaction hook. */
+  readonly isEmbeddedPrivyWallet: boolean;
+}
 
 export interface WalletCandidate {
   readonly address: string;
   readonly source: string;
   readonly chains: readonly string[];
+  readonly capabilities: WalletCapabilities;
 }
 
 export interface WalletSelection {
@@ -42,7 +59,12 @@ export function selectSolanaWallet(
   return { wallet: wallets[0] ?? null, reason: "most-recent" };
 }
 
-export type WalletGuardError = "NOT_CONNECTED" | "SIGNER_MISMATCH" | "UNSUPPORTED_NETWORK";
+export type WalletGuardError =
+  | "NOT_CONNECTED"
+  | "SIGNER_MISMATCH"
+  | "UNSUPPORTED_NETWORK"
+  | "UNSUPPORTED_SIGNING_FEATURE"
+  | "UNSUPPORTED_TRANSACTION_VERSION";
 
 /** Authentication is not signing authority: the exact signer must match. */
 export function assertSignerMatches(
@@ -53,7 +75,14 @@ export function assertSignerMatches(
 }
 
 export function assertWalletSupportsDevnet(candidate: WalletCandidate): void {
-  if (!candidate.chains.some(isDevnetChain)) throw new Error("UNSUPPORTED_NETWORK");
+  if (!candidate.chains.some(isDevnetChain) || !candidate.capabilities.supportsDevnetChain) {
+    throw new Error("UNSUPPORTED_NETWORK");
+  }
+}
+
+/** Capability inspection happens before any signature request is sent. */
+export function assertWalletCanSignV0(candidate: WalletCandidate): void {
+  assertCapabilitiesCanSignV0(candidate.capabilities);
 }
 
 export function isUserRejection(error: unknown): boolean {
@@ -68,38 +97,67 @@ export function isUserRejection(error: unknown): boolean {
   );
 }
 
+export type SignStatus = "verified" | "invalid-signature" | "unsupported-wallet" | "rejected" | "error";
+
 export interface SignOutcome {
-  readonly status: "structurally-valid-unverified" | "unsupported-wallet" | "rejected" | "error";
+  readonly status: SignStatus;
   readonly inspection: WireInspection | null;
   readonly message: string;
+  /** A broadcastable v0 wire, available only after Ed25519 verification. */
   readonly signed?: Uint8Array;
 }
 
 /**
- * Classify the response of Privy's official signTransaction hook. A structurally
- * valid response is explicitly reported as cryptographically unverified; it is
- * never described as a verified signature or as permission to broadcast.
+ * Normalize and cryptographically verify a wallet response. Only a response
+ * whose signature verifies over the EXACT unsigned message against the exact
+ * expected signer is reported as `verified`. A raw 64-byte signature is
+ * reattached to the exact original message (never recompiled) before the same
+ * verification; if it cannot be verified it is rejected.
  */
-export function classifySignResult(signed: Uint8Array, unsigned: Uint8Array): SignOutcome {
-  const inspection = inspectSignedWire(signed, unsigned);
+export async function classifySignResult(
+  response: Uint8Array,
+  unsigned: Uint8Array,
+  expectedSigner: string,
+): Promise<SignOutcome> {
+  const inspection = inspectSignedWire(response, unsigned);
   if (inspection.kind === "raw-64-byte-signature") {
+    const wire = buildSignedWire(response, unsigned);
+    const signature = wire ? signatureFromWire(wire) : null;
+    const verified = Boolean(wire && signature &&
+      await verifyEd25519(signature, unsigned.subarray(65), expectedSigner));
+    if (!wire || !verified) {
+      return {
+        status: "unsupported-wallet",
+        inspection,
+        message: "The wallet returned a raw signature that could not be verified for this signer and these exact bytes.",
+      };
+    }
     return {
-      status: "unsupported-wallet",
+      status: "verified",
       inspection,
-      message: "This sign-only wallet returned a raw signature, not a signed v0 transaction.",
+      message: "Signature verified against the exact message and fee payer. Nothing was broadcast.",
+      signed: wire,
     };
   }
-  if (inspection.kind !== "structurally-valid-unverified") {
+  if (inspection.kind !== "structurally-valid") {
     return {
       status: "error",
       inspection,
       message: "The wallet response is not a structurally valid signed v0 transaction for these bytes.",
     };
   }
+  const signature = signatureFromWire(response);
+  if (!signature || !await verifyEd25519(signature, unsigned.subarray(65), expectedSigner)) {
+    return {
+      status: "invalid-signature",
+      inspection,
+      message: "The signature did not verify against the exact message and fee payer. Nothing was broadcast.",
+    };
+  }
   return {
-    status: "structurally-valid-unverified",
+    status: "verified",
     inspection,
-    message: "Structurally valid signed v0 response. Ed25519 signature NOT cryptographically verified. Nothing was broadcast.",
-    signed,
+    message: "Signature verified against the exact message and fee payer. Nothing was broadcast.",
+    signed: response,
   };
 }
