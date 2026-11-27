@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createIntent, displayedTotal, fillIntent, fillSide, reviewPaysBase, selectionValues, sortBook,
+  createIntent, displayedTotal, fillIntent, fillSide, intentActionSide, reviewLabelKey,
+  reviewPaysBase, selectionValues, sortBook, userActionSide, visibleCopyFeedback,
 } from "../lib/debro-direct/broker-order.mts";
 import {
   atomsToDecimal, decimalToAtoms, pricePerLotAtomsToPerStock, pricePerStockToPerLotAtoms,
@@ -84,6 +85,27 @@ test("fill review payment direction follows the user action, not the raw order s
   assert.equal(reviewPaysBase(fillIntent(bid, BigInt(1))), true, "selling into a bid pays dSTOCK");
   assert.equal(reviewPaysBase({ operation: "create", side: "ask", price: "100000", lots: "1" }), true);
   assert.equal(reviewPaysBase({ operation: "create", side: "bid", price: "100000", lots: "1" }), false);
+});
+
+test("Buy/Sell labels follow the user action for new orders and fills", () => {
+  assert.equal(userActionSide(null, "bid"), "bid");
+  assert.equal(userActionSide(null, "ask"), "ask");
+  assert.equal(userActionSide("ask", "bid"), "bid", "selecting an ask is a Buy");
+  assert.equal(userActionSide("bid", "ask"), "ask", "selecting a bid is a Sell");
+  assert.equal(reviewLabelKey(userActionSide(null, "bid")), "direct.form.reviewBuy");
+  assert.equal(reviewLabelKey(userActionSide(null, "ask")), "direct.form.reviewSell");
+  assert.equal(reviewLabelKey(userActionSide("ask", "ask")), "direct.form.reviewBuy");
+  assert.equal(reviewLabelKey(userActionSide("bid", "bid")), "direct.form.reviewSell");
+  assert.equal(intentActionSide({ operation: "create", side: "bid", price: "1", lots: "1" }), "bid");
+  assert.equal(intentActionSide(fillIntent(order("ask", "ask", "100000", "1"), BigInt(1))), "bid");
+  assert.equal(intentActionSide(fillIntent(order("bid", "bid", "100000", "1"), BigInt(1))), "ask");
+});
+
+test("copy feedback is scoped to the wallet that produced it", () => {
+  assert.equal(visibleCopyFeedback(null, "wallet"), null);
+  assert.equal(visibleCopyFeedback({ address: "wallet", state: "copied" }, "wallet"), "copied");
+  assert.equal(visibleCopyFeedback({ address: "wallet", state: "copied" }, "other"), null);
+  assert.equal(visibleCopyFeedback({ address: "wallet", state: "error" }, "wallet"), "error");
 });
 
 test("partial fills and missing liquidity leave the form usable", () => {

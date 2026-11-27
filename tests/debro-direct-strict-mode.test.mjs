@@ -34,7 +34,7 @@ const compiledCode = ts.transpileModule(
 
 /** Render the real component with controlled hooks and a scripted HTTP boundary. */
 async function loadPanel({ sign, active = true, authorize = async () => grant,
-  reviewTrade = trade, orders = [], fakeTimers = null }) {
+  reviewTrade = trade, orders = [], fakeTimers = null, navigatorMock = undefined }) {
   let index = 0;
   const state = [];
   const effects = [];
@@ -72,6 +72,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   const sandbox = {
     exports: compiled.exports, module: compiled, Error, AbortController, btoa,
     setTimeout: fakeTimers ? schedule : setTimeout, clearTimeout: fakeTimers ? cancel : clearTimeout,
+    navigator: navigatorMock,
     fetch: async (url, options) => {
       if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders,
         market: { baseLotSize: "10000", priceTick: "100", baseDecimals: 6, quoteDecimals: 6 } });
@@ -121,7 +122,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   await setImmediate();
   render();
   const authorizeButton = controls.find(button => button.children === getI18n().t("direct.trade.confirmOrder"));
-  return { authorizeButton, cleanup, render, inputs, timerQueue,
+  return { authorizeButton, cleanup, render, inputs, timerQueue, controls,
     calls: () => calls.filter(action => action !== "history") };
 }
 
@@ -144,6 +145,79 @@ test("pending confirmation polls exactly eight times with backoff and then stops
     "no queued check timer after the bound");
   assert.match(panel.render(), /direct-progress-confirming/u);
   panel.cleanup();
+});
+
+test("new limit-order CTA follows the chosen Buy/Sell side", async () => {
+  const panel = await loadPanel({ sign: async () => assert.fail("No prompt expected") });
+  const cta = () => panel.render() && panel.controls.find(button => button.children === "Review Buy" || button.children === "Review Sell");
+  assert.equal(cta()?.children, "Review Buy");
+  const sellToggle = panel.controls.find(button => button.children === "Sell");
+  sellToggle.onClick();
+  assert.equal(cta()?.children, "Review Sell");
+  panel.cleanup();
+});
+
+test("fill CTA and selected banner follow the selected order side", async () => {
+  const ask = { address: "ask-address", maker: "other", side: "ask", price: "100000", priceDisplay: "0.1",
+    remainingLots: "30", remainingBase: "0.3", remainingQuote: "3", lifecycle: "open", expiresAt: null };
+  const bid = { ...ask, address: "bid-address", side: "bid" };
+  const askPanel = await loadPanel({ orders: [ask], reviewTrade: null, sign: async () => assert.fail("No prompt expected") });
+  askPanel.render();
+  const askButton = askPanel.controls.find(button => button.className === "direct-rowButton");
+  assert.equal(askButton.disabled, false, "eligible ask is selectable");
+  askButton.onClick();
+  assert.match(askPanel.render(), /Review Buy/u);
+  assert.equal(askPanel.controls.find(button => button.children === "Review Buy")?.children, "Review Buy");
+  askPanel.cleanup();
+
+  const bidPanel = await loadPanel({ orders: [bid], reviewTrade: null, sign: async () => assert.fail("No prompt expected") });
+  bidPanel.render();
+  bidPanel.controls.find(button => button.className === "direct-rowButton").onClick();
+  const html = bidPanel.render();
+  assert.match(html, /Review Sell/u);
+  assert.equal(bidPanel.controls.find(button => button.children === "Review Sell")?.children, "Review Sell");
+  bidPanel.cleanup();
+});
+
+test("Open Orders displays the exact price per dSTOCK with the remaining quantity", async () => {
+  const own = { address: "own-address", maker: address, side: "ask", price: "100000", priceDisplay: "0.1",
+    remainingLots: "30", remainingBase: "0.3", remainingQuote: "3", lifecycle: "open", expiresAt: null };
+  const panel = await loadPanel({ orders: [own], sign: async () => assert.fail("No prompt expected") });
+  panel.render();
+  panel.controls.find(button => button.children === "Open orders").onClick();
+  const html = panel.render();
+  assert.match(html, /Sell · 10 dUSDC per dSTOCK · 0.3 dSTOCK/u);
+  assert.doesNotMatch(html, /0.1 dUSDC per dSTOCK/u);
+  panel.cleanup();
+});
+
+test("Copy Address reports success only after the clipboard write resolves", async () => {
+  const writes = [];
+  const panel = await loadPanel({ navigatorMock: { clipboard: { writeText: async value => { writes.push(value); } } },
+    sign: async () => assert.fail("No prompt expected") });
+  panel.render();
+  panel.controls.find(button => button.children === "Copy wallet address").onClick();
+  await setImmediate();
+  assert.deepEqual(writes, [address], "the exact full address is copied");
+  assert.match(panel.render(), /Copied/u);
+  panel.cleanup();
+});
+
+test("Copy Address reports clipboard failures without unhandled rejections", async () => {
+  const rejected = await loadPanel({ navigatorMock: { clipboard: { writeText: async () => { throw new Error("denied"); } } },
+    sign: async () => assert.fail("No prompt expected") });
+  rejected.render();
+  rejected.controls.find(button => button.children === "Copy wallet address").onClick();
+  await setImmediate();
+  assert.match(rejected.render(), /Couldn(?:&#x27;|')t copy the address/u);
+  rejected.cleanup();
+
+  const unavailable = await loadPanel({ navigatorMock: undefined, sign: async () => assert.fail("No prompt expected") });
+  unavailable.render();
+  unavailable.controls.find(button => button.children === "Copy wallet address").onClick();
+  await setImmediate();
+  assert.match(unavailable.render(), /Couldn(?:&#x27;|')t copy the address/u);
+  unavailable.cleanup();
 });
 
 test("Strict Mode preserves the explicit authorization step and blocks a double click", async () => {

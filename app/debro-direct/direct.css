@@ -359,9 +359,9 @@
 .direct-bookTable td { padding: 0.4rem 0.35rem; }
 .direct-bookTable th:not(:first-child),
 .direct-bookTable td:not(:first-child) { text-align: right; }
-.direct-bookTable tbody tr { cursor: pointer; }
+/* A single button per row owns selection; its hit area covers the whole row. */
+.direct-bookTable tbody tr { position: relative; }
 .direct-bookTable tbody tr:hover { background: #f4f7fd; }
-.direct-bookTable tbody tr:focus-visible { outline: 2px solid #315fbd; outline-offset: -2px; }
 .direct-bookTable .direct-ownOrder { background: #f0f4fb; }
 .direct-ownBadge {
   display: block;
@@ -371,14 +371,21 @@
   font-weight: 700;
 }
 .direct-rowButton {
+  position: static;
   padding: 0;
   border: 0;
   background: none;
   color: inherit;
   font: inherit;
   font-variant-numeric: tabular-nums;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.15rem;
   cursor: pointer;
 }
+.direct-rowButton::after { content: ""; position: absolute; inset: 0; }
+.direct-rowButton:focus-visible { outline: 2px solid #315fbd; outline-offset: 2px; }
+.direct-rowButton:disabled { text-decoration: none; cursor: default; }
 .direct-num { font-variant-numeric: tabular-nums; }
 .direct-buy { color: #1a7f5a; }
 .direct-sell { color: #b3261e; }

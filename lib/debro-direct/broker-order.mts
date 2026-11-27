@@ -67,6 +67,29 @@ export function createIntent(side: Side, price: string, amount: string, units: M
   };
 }
 
+/** The user-facing Buy/Sell side for the current form and any selected order. */
+export function userActionSide(selectedSide: Side | null | undefined, formSide: Side): Side {
+  return selectedSide ? fillSide(selectedSide) : formSide;
+}
+
+/** The user-facing side of a trade intent (protocol fill side is reversed). */
+export function intentActionSide(intent: DirectIntent): Side | null {
+  if (intent.operation === "create") return intent.side;
+  if (intent.operation === "fill") return fillSide(intent.side);
+  return null;
+}
+
+export type ReviewLabelKey = "direct.form.reviewBuy" | "direct.form.reviewSell";
+
+export function reviewLabelKey(side: Side): ReviewLabelKey {
+  return side === "bid" ? "direct.form.reviewBuy" : "direct.form.reviewSell";
+}
+
+/** Copy feedback is only visible for the wallet that produced it. */
+export function visibleCopyFeedback<T>(feedback: { address: string; state: T } | null, address: string): T | null {
+  return feedback?.address === address ? feedback.state : null;
+}
+
 /** Whether the user pays dSTOCK (and receives dUSDC) for this intent. */
 export function reviewPaysBase(intent: DirectIntent): boolean {
   if (intent.operation === "create") return intent.side === "ask";

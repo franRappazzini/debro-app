@@ -15,7 +15,8 @@ import {
   stockAmountToLots, tickDisplay, totalFromAtoms, type MarketUnits,
 } from "@/lib/debro-direct/trading-units.mts";
 import {
-  createIntent, displayedTotal, fillIntent, fillSide, reviewPaysBase, selectionValues, sortBook,
+  createIntent, displayedTotal, fillIntent, intentActionSide, reviewLabelKey, reviewPaysBase,
+  selectionValues, sortBook, userActionSide, visibleCopyFeedback,
 } from "@/lib/debro-direct/broker-order.mts";
 import type { WalletCandidate } from "@/lib/debro-direct/wallet/contract.mts";
 import type { DirectWalletState } from "@/lib/debro-direct/wallet/privy-adapter";
@@ -71,10 +72,8 @@ const unitsOf = (market: DirectMarketDTO | undefined): MarketUnits | null => mar
 function operationLabel(intent: DirectIntent): string {
   if (intent.operation === "setup") return t("direct.success.accountReady");
   if (intent.operation === "cancel") return t("direct.trade.cancel");
-  if (intent.operation === "create") {
-    return t(intent.side === "bid" ? "direct.form.reviewBuy" : "direct.form.reviewSell");
-  }
-  return t(fillSide(intent.side) === "bid" ? "direct.form.reviewBuy" : "direct.form.reviewSell");
+  const actionSide = intentActionSide(intent);
+  return t(actionSide ? reviewLabelKey(actionSide) : "direct.form.reviewBuy");
 }
 
 function successMessage(result: TradeResult): string {
@@ -108,17 +107,16 @@ export function DirectOrderBook({ orders, wallet, market, disabled, onSelect }: 
       <tbody>{rows.map(order => {
         const price = units ? pricePerLotAtomsToPerStock(order.price, units) : null;
         const owned = Boolean(wallet && wallet === order.maker);
-        return <tr key={order.address} className={owned ? "direct-ownOrder" : undefined}
-          onClick={disabled || !onSelect ? undefined : () => onSelect(order)}
-          onKeyDown={disabled || !onSelect ? undefined : event => {
-            if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(order); }
-          }}
-          tabIndex={disabled || !onSelect ? undefined : 0}
-          aria-label={`${owned ? t("direct.trade.yourOrder") + " · " : ""}${sideLabel(order.side)} ${price ?? order.priceDisplay} ${order.remainingBase} ${t("direct.table.amount")}`}>
+        const selectable = !disabled && Boolean(onSelect) && !owned;
+        return <tr key={order.address} className={owned ? "direct-ownOrder" : undefined}>
           <td className={order.side === "ask" ? "direct-sell" : "direct-buy"}>
-            {price ? <button type="button" className="direct-rowButton" tabIndex={-1}
-              onClick={() => onSelect?.(order)}>{price}</button> : "—"}
-            {owned && <span className="direct-ownBadge">{t("direct.trade.yourOrder")}</span>}
+            {/* One native button per row: mouse and keyboard share a single handler. */}
+            <button type="button" className="direct-rowButton" disabled={!selectable}
+              aria-label={`${owned ? t("direct.trade.yourOrder") + " · " : ""}${sideLabel(order.side)} ${price ?? order.priceDisplay} ${order.remainingBase} ${t("direct.table.amount")}`}
+              onClick={() => { if (selectable) onSelect?.(order); }}>
+              {price ?? "—"}
+              {owned && <span className="direct-ownBadge">{t("direct.trade.yourOrder")}</span>}
+            </button>
           </td>
           <td className="direct-num">{order.remainingBase}</td>
           <td className="direct-num">{units ? totalFromAtoms(BigInt(order.price), BigInt(order.remainingLots), units) : order.remainingQuote}</td>
@@ -169,7 +167,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const [selected, setSelected] = useState<DirectOrderDTO | null>(null);
   const [history, setHistory] = useState<readonly TradeHistoryEntry[]>([]);
   const [tab, setTab] = useState<"open" | "history" | "balances">("open");
-  const [copied, setCopied] = useState(false);
+  const [copyFeedback, setCopyFeedback] = useState<{ address: string; state: "copied" | "error" } | null>(null);
   const running = useRef(false);
   const continuedSetup = useRef<string | null>(null);
   const mounted = useRef(false);
@@ -479,7 +477,8 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const total = displayedTotal(currentPriceAtoms, currentLots, units);
   const formError = problem && phase === "failure" ? problem : null;
   const phaseActive = visiblePhase !== null && visiblePhase !== "success" && visiblePhase !== "failure";
-  const actionDisabled = busy || uncertain || mode === "unknown" || reviewVisible || phaseActive ||
+  const selectionDisabled = busy || uncertain || mode === "unknown" || reviewVisible || phaseActive;
+  const actionDisabled = selectionDisabled ||
     tooLarge || invalidTick || !units || !currentPriceAtoms || !currentLots;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -503,7 +502,18 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
     start({ operation: "cancel", order: addressToCancel });
   }
 
+  async function copyAddress() {
+    try {
+      if (!navigator?.clipboard?.writeText) throw new Error("clipboard-unavailable");
+      await navigator.clipboard.writeText(address);
+      if (mounted.current) setCopyFeedback({ address, state: "copied" });
+    } catch {
+      if (mounted.current) setCopyFeedback({ address, state: "error" });
+    }
+  }
+
   const openOrders = (snapshot?.orders ?? []).filter(order => order.maker === address);
+  const copyState = visibleCopyFeedback(copyFeedback, address);
   const tokens = snapshot?.tokens ?? [];
   const explorer = trade?.signature
     ? "https://explorer.solana.com/tx/" + trade.signature + "?cluster=devnet" : null;
@@ -519,7 +529,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
 
     <div className="direct-tradingLayout">
       <DirectOrderBook orders={snapshot?.orders ?? initial?.orders ?? null} wallet={address}
-        market={snapshot?.market ?? initial?.market} disabled={actionDisabled} onSelect={selectOrder} />
+        market={snapshot?.market ?? initial?.market} disabled={selectionDisabled} onSelect={selectOrder} />
 
       <section className="direct-card direct-formCard" aria-labelledby="direct-create-title">
         <h2 id="direct-create-title">{t("direct.section.placeOrder")}</h2>
@@ -533,7 +543,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         </div>
         <p className="direct-note">{t("direct.form.limitOrder")}</p>
         {selected && <div className="direct-selectedOrder" role="status">
-          <span>{t(fillSide(selected.side) === "bid" ? "direct.form.reviewBuy" : "direct.form.reviewSell")} · {shortenAddress(selected.address, 6, 6)}</span>
+          <span>{t(reviewLabelKey(userActionSide(selected.side, side)))} · {shortenAddress(selected.address, 6, 6)}</span>
           <button type="button" className="direct-linkButton" onClick={cancelSelection}>{t("direct.form.cancelSelection")}</button>
         </div>}
         <form className="direct-form" onSubmit={onSubmit}>
@@ -559,7 +569,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
           {invalidTick && <p className="direct-status" data-level="error" role="alert">{t("direct.form.invalidPriceIncrement")}</p>}
           {formError && <p className="direct-status" data-level="error" role="alert">{formError}</p>}
           <button className="direct-button" type="submit" disabled={actionDisabled}>
-            {t(fillSide(selected?.side ?? side) === "bid" ? "direct.form.reviewBuy" : "direct.form.reviewSell")}
+            {t(reviewLabelKey(userActionSide(selected?.side ?? null, side)))}
           </button>
         </form>
       </section>
@@ -595,7 +605,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         </div>
         {tab === "open" && (openOrders.length === 0 ? <p className="direct-note">{t("direct.orders.emptyTitle")}</p>
           : <ul className="direct-list">{openOrders.map(order => <li key={order.address}>
-            <span>{sideLabel(order.side)} · {order.priceDisplay} · {order.remainingBase} dSTOCK</span>
+            <span>{sideLabel(order.side)} · {units ? pricePerLotAtomsToPerStock(order.price, units) ?? order.priceDisplay : order.priceDisplay} {t("direct.form.priceUnitShort")} · {order.remainingBase} dSTOCK</span>
             <button type="button" className="direct-button direct-buttonSecondary"
               disabled={actionDisabled} onClick={() => onCancelOrder(order.address)}>{t("direct.trade.cancel")}</button>
           </li>)}</ul>)}
@@ -612,8 +622,10 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         </dl>}
         <div className="direct-actions">
           <button className="direct-button direct-buttonSecondary" type="button"
-            onClick={() => { void navigator.clipboard.writeText(address); setCopied(true); }}
-            aria-label={t("direct.copyAddress")}>{copied ? t("direct.copied") : t("direct.copyAddress")}</button>
+            onClick={() => void copyAddress()} aria-label={t("direct.copyAddress")}>
+            {copyState === "copied" ? t("direct.copied")
+              : copyState === "error" ? t("direct.copyFailed") : t("direct.copyAddress")}
+          </button>
         </div>
       </section>
     </div>
