@@ -67,6 +67,13 @@ export function createIntent(side: Side, price: string, amount: string, units: M
   };
 }
 
+/** Whether the user pays dSTOCK (and receives dUSDC) for this intent. */
+export function reviewPaysBase(intent: DirectIntent): boolean {
+  if (intent.operation === "create") return intent.side === "ask";
+  if (intent.operation === "fill") return fillSide(intent.side) === "ask";
+  return false;
+}
+
 /** Current displayed total for either a new order or a selected fill. */
 export function displayedTotal(priceAtoms: bigint | null, lots: bigint | null, units: MarketUnits | null): string | null {
   return priceAtoms !== null && lots !== null && units ? totalFromAtoms(priceAtoms, lots, units) : null;

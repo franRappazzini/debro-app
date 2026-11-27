@@ -33,11 +33,13 @@ const compiledCode = ts.transpileModule(
 ).outputText;
 
 /** Render the real component with controlled hooks and a scripted HTTP boundary. */
-async function loadPanel({ sign, active = true, authorize = async () => grant }) {
+async function loadPanel({ sign, active = true, authorize = async () => grant,
+  reviewTrade = trade, orders = [] }) {
   let index = 0;
   const state = [];
   const effects = [];
   const controls = [];
+  const inputs = [];
   const calls = [];
   const react = {
     useState(initial) {
@@ -56,18 +58,20 @@ async function loadPanel({ sign, active = true, authorize = async () => grant })
   };
   const record = inner => (tag, props, key) => {
     if (tag === "button") controls.push(props);
+    if (tag === "input") inputs.push(props);
     return inner(tag, props, key);
   };
   const compiled = { exports: {} };
   const sandbox = {
     exports: compiled.exports, module: compiled, Error, AbortController, btoa, setTimeout, clearTimeout,
     fetch: async (url, options) => {
-      if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders: [] });
+      if (url.includes("/snapshot")) return responds({ walletAddress: address, tokens: [], orders,
+        market: { baseLotSize: "10000", priceTick: "100", baseDecimals: 6, quoteDecimals: 6 } });
       const { action, wallet } = JSON.parse(options.body);
       assert.equal(wallet, address);
       assert.equal(options.headers.Authorization, "Bearer fixture-token");
       calls.push(action);
-      if (action === "status") return responds({ active, result: trade });
+      if (action === "status") return responds({ active, result: reviewTrade });
       if (action === "history") return responds({ active, history: [] });
       if (action === "authorize") return responds(await authorize());
       if (action === "submit") return responds(pending);
@@ -96,6 +100,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant })
   function render() {
     index = 0;
     controls.length = 0;
+    inputs.length = 0;
     return renderToStaticMarkup(jsx(compiled.exports.DirectTradingPanel, { wallet, sign, initial: null }));
   }
   const setup = () => effects.forEach(effect => { effect.cleanup = effect.fn(); });
@@ -108,7 +113,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant })
   await setImmediate();
   render();
   const authorizeButton = controls.find(button => button.children === getI18n().t("direct.trade.confirmOrder"));
-  return { authorizeButton, cleanup, render, calls: () => calls.filter(action => action !== "history") };
+  return { authorizeButton, cleanup, render, inputs, calls: () => calls.filter(action => action !== "history") };
 }
 
 test("Strict Mode preserves the explicit authorization step and blocks a double click", async () => {
@@ -148,6 +153,39 @@ test("switching wallets while authorization is pending discards the response", a
   release(grant);
   await authorizing;
   assert.deepEqual(panel.calls(), ["status", "authorize"]);
+});
+
+test("filling an ask shows payment in dUSDC and receipt in dSTOCK", async () => {
+  const fillTrade = { ...trade, review: { ...trade.review,
+    intent: { operation: "fill", order: "order-exact", side: "ask", price: "100000", lots: "1" } } };
+  const panel = await loadPanel({ reviewTrade: fillTrade, sign: async () => assert.fail("No prompt expected") });
+  const html = panel.render();
+  const payAt = html.indexOf("Pay");
+  assert.match(html.slice(payAt, payAt + 120), /dUSDC/u);
+  const receiveAt = html.indexOf("Receive");
+  assert.match(html.slice(receiveAt, receiveAt + 120), /dSTOCK/u);
+  panel.cleanup();
+});
+
+test("malformed price and off-lot amounts show actionable messages", async () => {
+  const panel = await loadPanel({ sign: async () => assert.fail("No prompt expected") });
+  const [priceInput, amountInput] = panel.inputs.filter(input => input.inputMode === "decimal");
+  amountInput.onChange({ target: { value: "0.015" } });
+  assert.match(panel.render(), /whole lots of 0.01 dSTOCK/u);
+  priceInput.onChange({ target: { value: "abc" } });
+  assert.match(panel.render(), /Enter a valid price/u);
+  panel.cleanup();
+});
+
+test("the user's own order is labelled for screen readers and visually", async () => {
+  const ownOrder = { address: "own-order", maker: address, side: "ask", price: "100000",
+    priceDisplay: "10", remainingLots: "30", remainingBase: "0.3", remainingQuote: "3",
+    lifecycle: "open", expiresAt: null };
+  const panel = await loadPanel({ orders: [ownOrder], sign: async () => assert.fail("No prompt expected") });
+  const html = panel.render();
+  assert.match(html, /aria-label="Your order · Sell/u);
+  assert.ok(html.includes('direct-ownBadge">Your order'), "owned row shows a visible badge");
+  panel.cleanup();
 });
 
 test("switching wallets while the old prompt is open suppresses submission", async () => {

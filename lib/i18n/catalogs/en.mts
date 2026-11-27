@@ -421,6 +421,7 @@ export const en = {
   "direct.form.fillNotice": "Filling the selected order. You can adjust the amount, up to its remaining quantity.",
   "direct.form.newOrderNotice": "Your order stays open until it is filled or canceled.",
   "direct.form.escrowNotice": "Funds are reserved in escrow when the order is placed.",
+  "direct.form.invalidPriceFormat": "Enter a valid price in dUSDC per dSTOCK.",
   "direct.form.invalidPriceIncrement": "Use a price in supported tick increments.",
   "direct.form.invalidAmountIncrement": "Use an amount in whole lots of 0.01 dSTOCK.",
   "direct.form.quantityTooLarge": "The amount is larger than the selected order's remaining quantity.",

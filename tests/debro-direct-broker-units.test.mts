@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  createIntent, displayedTotal, fillIntent, fillSide, selectionValues, sortBook,
+  createIntent, displayedTotal, fillIntent, fillSide, reviewPaysBase, selectionValues, sortBook,
 } from "../lib/debro-direct/broker-order.mts";
 import {
   atomsToDecimal, decimalToAtoms, pricePerLotAtomsToPerStock, pricePerStockToPerLotAtoms,
@@ -75,6 +75,15 @@ test("selecting an ask prepares a buy fill pinned to the exact order", () => {
   if (first.operation === "fill" && second.operation === "fill") {
     assert.notEqual(first.order, second.order, "same price never collapses two orders");
   }
+});
+
+test("fill review payment direction follows the user action, not the raw order side", () => {
+  const ask = order("ask", "ask", "100000", "10");
+  const bid = order("bid", "bid", "100000", "10");
+  assert.equal(reviewPaysBase(fillIntent(ask, BigInt(1))), false, "buying an ask pays dUSDC");
+  assert.equal(reviewPaysBase(fillIntent(bid, BigInt(1))), true, "selling into a bid pays dSTOCK");
+  assert.equal(reviewPaysBase({ operation: "create", side: "ask", price: "100000", lots: "1" }), true);
+  assert.equal(reviewPaysBase({ operation: "create", side: "bid", price: "100000", lots: "1" }), false);
 });
 
 test("partial fills and missing liquidity leave the form usable", () => {

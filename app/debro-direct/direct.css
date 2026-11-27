@@ -363,6 +363,13 @@
 .direct-bookTable tbody tr:hover { background: #f4f7fd; }
 .direct-bookTable tbody tr:focus-visible { outline: 2px solid #315fbd; outline-offset: -2px; }
 .direct-bookTable .direct-ownOrder { background: #f0f4fb; }
+.direct-ownBadge {
+  display: block;
+  margin-top: 0.15rem;
+  color: #535c73;
+  font-size: 0.7rem;
+  font-weight: 700;
+}
 .direct-rowButton {
   padding: 0;
   border: 0;

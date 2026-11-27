@@ -71,6 +71,9 @@ test("normal flows never ask for a manual status check or a refresh", () => {
   assert.match(faucet, /action|mode: "status"/u);
   assert.match(panel, /visibilitychange/u);
   assert.match(faucet, /visibilitychange/u);
+  assert.match(panel, /pollAttempts\.current/u, "polling attempts are a ref, not an effect dependency");
+  assert.match(panel, /\[api, busy, mode, status, tradeId, pollEpoch, loadHistory\]/u);
+  assert.doesNotMatch(panel, /pollCount/u);
 });
 
 test("responsive, accessible UI uses real history and never invents success", () => {

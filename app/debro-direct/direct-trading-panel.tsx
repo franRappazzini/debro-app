@@ -15,7 +15,7 @@ import {
   stockAmountToLots, tickDisplay, totalFromAtoms, type MarketUnits,
 } from "@/lib/debro-direct/trading-units.mts";
 import {
-  createIntent, displayedTotal, fillIntent, fillSide, selectionValues, sortBook,
+  createIntent, displayedTotal, fillIntent, fillSide, reviewPaysBase, selectionValues, sortBook,
 } from "@/lib/debro-direct/broker-order.mts";
 import type { WalletCandidate } from "@/lib/debro-direct/wallet/contract.mts";
 import type { DirectWalletState } from "@/lib/debro-direct/wallet/privy-adapter";
@@ -114,10 +114,11 @@ export function DirectOrderBook({ orders, wallet, market, disabled, onSelect }: 
             if (event.key === "Enter" || event.key === " ") { event.preventDefault(); onSelect(order); }
           }}
           tabIndex={disabled || !onSelect ? undefined : 0}
-          aria-label={`${sideLabel(order.side)} ${price ?? order.priceDisplay} ${order.remainingBase} ${t("direct.table.amount")}`}>
+          aria-label={`${owned ? t("direct.trade.yourOrder") + " · " : ""}${sideLabel(order.side)} ${price ?? order.priceDisplay} ${order.remainingBase} ${t("direct.table.amount")}`}>
           <td className={order.side === "ask" ? "direct-sell" : "direct-buy"}>
             {price ? <button type="button" className="direct-rowButton" tabIndex={-1}
               onClick={() => onSelect?.(order)}>{price}</button> : "—"}
+            {owned && <span className="direct-ownBadge">{t("direct.trade.yourOrder")}</span>}
           </td>
           <td className="direct-num">{order.remainingBase}</td>
           <td className="direct-num">{units ? totalFromAtoms(BigInt(order.price), BigInt(order.remainingLots), units) : order.remainingQuote}</td>
@@ -159,7 +160,9 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const [progressMessage, setProgressMessage] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
-  const [pollCount, setPollCount] = useState(0);
+  const pollAttempts = useRef(0);
+  const [pollEpoch, setPollEpoch] = useState(0);
+  const [pollExhausted, setPollExhausted] = useState(false);
   const [side, setSide] = useState<Side>("bid");
   const [priceInput, setPriceInput] = useState("");
   const [amountInput, setAmountInput] = useState("");
@@ -256,7 +259,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const tradeId = trade?.id;
   useEffect(() => {
     if (busy || (mode !== "unknown" && status !== "pending") ||
-      (status === "pending" && (!tradeId || pollCount >= 8))) return;
+      (status === "pending" && (!tradeId || pollAttempts.current >= 8))) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
     const check = async () => {
@@ -268,6 +271,8 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         if (next) {
           setTrade(next);
           if (next.status === "finalized") {
+            pollAttempts.current = 0;
+            setPollExhausted(false);
             setPhase("success");
             setProgressMessage(successMessage(next));
             setReload(value => value + 1);
@@ -278,23 +283,37 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
             setProgressMessage(t("direct.error.blockchain"));
           }
         }
-        setPollCount(value => value + 1);
-        if (next?.status === "pending") timer = setTimeout(check, 6_000);
+        if (next?.status === "pending") {
+          pollAttempts.current += 1;
+          setPollExhausted(pollAttempts.current >= 8);
+          timer = setTimeout(check, 6_000);
+        }
       } catch {
-        if (!controller.signal.aborted) setProblem(t("direct.trade.unavailable"));
+        if (!controller.signal.aborted) {
+          setProblem(t("direct.trade.unavailable"));
+          if (status === "pending") {
+            pollAttempts.current += 1;
+            setPollExhausted(pollAttempts.current >= 8);
+            timer = setTimeout(check, 7_000);
+          }
+        }
       }
     };
     void check();
     return () => { controller.abort(); clearTimeout(timer); };
   // scheduleContinue is a local helper over the same stable refs and api callback.
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, busy, mode, status, tradeId, pollCount, loadHistory]);
+  }, [api, busy, mode, status, tradeId, pollEpoch, loadHistory]);
 
   // A returning user resumes read-only tracking of an unresolved transaction.
   useEffect(() => {
     if (typeof document === "undefined") return;
     const resume = () => {
-      if (document.visibilityState === "visible" && status === "pending") setPollCount(0);
+      if (document.visibilityState === "visible" && status === "pending" && pollAttempts.current >= 8) {
+        pollAttempts.current = 0;
+        setPollExhausted(false);
+        setPollEpoch(value => value + 1);
+      }
     };
     document.addEventListener("visibilitychange", resume);
     return () => document.removeEventListener("visibilitychange", resume);
@@ -380,7 +399,8 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
       scheduleContinue(next);
     } else if (next?.status === "pending") {
       setPhase("confirming");
-      setPollCount(0);
+      pollAttempts.current = 0;
+      setPollExhausted(false);
     }
     return true;
   }
@@ -454,6 +474,8 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
   const tooLarge = Boolean(selected && currentLots !== null && currentLots > BigInt(selected.remainingLots));
   const invalidTick = Boolean(!selected && currentPriceAtoms !== null && units &&
     currentPriceAtoms % BigInt(units.priceTick) !== BigInt(0));
+  const invalidPriceFormat = Boolean(!selected && priceInput.trim() !== "" && currentPriceAtoms === null);
+  const invalidAmountFormat = Boolean(amountInput.trim() !== "" && currentLots === null);
   const total = displayedTotal(currentPriceAtoms, currentLots, units);
   const formError = problem && phase === "failure" ? problem : null;
   const phaseActive = visiblePhase !== null && visiblePhase !== "success" && visiblePhase !== "failure";
@@ -467,7 +489,12 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
       start(fillIntent(selected, currentLots!));
     } else {
       const converted = createIntent(side, priceInput, amountInput, units);
-      if ("error" in converted) return;
+      if ("error" in converted) {
+        setProblem(t(converted.error === "invalid-amount" ? "direct.form.invalidAmountIncrement"
+          : converted.error === "invalid-tick" ? "direct.form.invalidPriceIncrement"
+            : "direct.form.invalidPriceFormat"));
+        return;
+      }
       start(converted.intent);
     }
   }
@@ -526,6 +553,8 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
           </dl>
           <p className="direct-note">{selected ? t("direct.form.fillNotice") : units ?
             `${t("direct.form.newOrderNotice")} ${t("direct.form.escrowNotice")} ${t("direct.form.tickPrefix")} ${tickDisplay(units, true)} ${t("direct.form.price")}.` : ""}</p>
+          {invalidPriceFormat && <p className="direct-status" data-level="error" role="alert">{t("direct.form.invalidPriceFormat")}</p>}
+          {invalidAmountFormat && <p className="direct-status" data-level="error" role="alert">{t("direct.form.invalidAmountIncrement")}</p>}
           {tooLarge && <p className="direct-status" data-level="error" role="alert">{t("direct.form.quantityTooLarge")}</p>}
           {invalidTick && <p className="direct-status" data-level="error" role="alert">{t("direct.form.invalidPriceIncrement")}</p>}
           {formError && <p className="direct-status" data-level="error" role="alert">{formError}</p>}
@@ -541,7 +570,7 @@ export function DirectTradingPanel({ wallet, sign, initial }: {
         : trade?.review.intent.operation === "cancel" ? "cancel" : "order"
     } message={progressMessage} error={visiblePhase === "failure" ? problem : null}
       signature={explorer ? trade?.signature : null}
-      longWait={visiblePhase === "confirming" && pollCount >= 8}
+      longWait={visiblePhase === "confirming" && pollExhausted}
       onDismiss={visiblePhase === "failure" || visiblePhase === "success" ? () => { setPhase(null); setProblem(null); } : undefined} />}
 
     {reviewVisible && review && <section className="direct-card" aria-labelledby="direct-review-title">
@@ -595,8 +624,7 @@ function ReviewDetails({ review, units }: { review: TradeReview; units: MarketUn
   const { intent } = review;
   const tradeIntent = intent.operation === "create" || intent.operation === "fill" ? intent : null;
   const operationTokens = tradeIntent && review.baseAtoms !== null && review.quoteAtoms !== null && units;
-  const asking = intent.operation === "create" ? intent.side === "ask" :
-    intent.operation === "fill" && intent.side === "ask";
+  const asking = reviewPaysBase(intent);
   const price = tradeIntent && units ? pricePerLotAtomsToPerStock(tradeIntent.price, units) : null;
   const amount = units ? baseAtomsToStock(review.baseAtoms ?? "0", units) : null;
   const total = tradeIntent && units ? totalFromAtoms(BigInt(tradeIntent.price), BigInt(tradeIntent.lots), units) : null;
