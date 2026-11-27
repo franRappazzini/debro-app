@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
+import { readFileSync } from "node:fs";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
+import ts from "typescript";
+import * as kit from "@debro-direct/solana-kit";
+import * as sdk from "@debro-direct/sdk";
 import { AccountRole, address } from "@debro-direct/solana-kit";
 import {
   ACCOUNT_DISCRIMINATORS, ACCOUNT_SIZES, BASE_LOT_SIZE, PRICE_TICK, DEVNET_PROGRAM_ID as PROGRAM,
@@ -8,13 +13,17 @@ import {
   SPL_TOKEN_PROGRAM_ID as TOKEN, buildInitializeMakerStateInstruction, compileUnsignedTransaction,
   deriveAssociatedTokenAddress, deriveMakerStatePda, deriveOrderPda, deriveVaultPda, type DeBroRpc,
 } from "@debro-direct/sdk";
+import * as addresses from "../lib/debro-direct/address.mts";
 import { base58Decode, base58Encode } from "../lib/debro-direct/address.mts";
 import { explicitDevnetTradingActivation } from "../lib/debro-direct/trading-activation.mts";
 import { checkBalanceEffects, checkInnerEffects, type EffectPlan } from "../lib/debro-direct/trading-effects.mts";
-import { decimalPriceToAtoms, parseIntent, type Side, type TradeReview } from "../lib/debro-direct/trading-intent.mts";
+import * as tradingEffects from "../lib/debro-direct/trading-effects.mts";
+import { decimalPriceToAtoms, parseIntent, type DirectIntent, type Side, type TradeReview } from "../lib/debro-direct/trading-intent.mts";
 import { assertTradeInstructions, buildTradePlan } from "../lib/debro-direct/trading-plan.mts";
-import { assertCompiledTrade, parseUnsignedTrade, verifiedTradeSignature } from "../lib/debro-direct/trading-wire.mts";
-import { fixtureBlockhash, fixtureMaker } from "./fixtures/debro-direct.mts";
+import * as tradingPlan from "../lib/debro-direct/trading-plan.mts";
+import { assertCompiledTrade, parseUnsignedTrade, verifiedTradeSignature, withCanonicalComputeBudget } from "../lib/debro-direct/trading-wire.mts";
+import * as tradingWire from "../lib/debro-direct/trading-wire.mts";
+import { computeBudgetProgram, fixtureBlockhash, fixtureMaker } from "./fixtures/debro-direct.mts";
 
 const maker = address(fixtureMaker);
 const taker = address("9KjbdVARsHXiE4wQ9o6TSqh4DqQtdspyTxZQjPktcxwJ");
@@ -28,7 +37,7 @@ const u64 = (value: bigint) => {
 };
 const key = (value: string) => base58Decode(value)!;
 
-async function fixture(side: Side) {
+async function fixture(side: Side, takingWallet: kit.Address = taker) {
   const accounts = new Map<string, { owner: string; data: [string, "base64"]; lamports: bigint; space: bigint; executable: boolean }>();
   function add(address: string, owner: string, size: number, contents: Uint8Array[]) {
     const bytes = Buffer.alloc(size);
@@ -49,7 +58,7 @@ async function fixture(side: Side) {
     add(address, TOKEN, 165, [key(mint), key(owner), u64(amount), Buffer.alloc(36), Uint8Array.of(state)]);
   }
   tokenAccount(vault.address, order.address, mint, lot * (side === "ask" ? BASE_LOT_SIZE : price));
-  for (const owner of [maker, taker]) {
+  for (const owner of [maker, takingWallet]) {
     for (const mint of [BASE, QUOTE]) {
       tokenAccount(await deriveAssociatedTokenAddress(owner, mint), owner, mint, BigInt(10000000));
     }
@@ -82,6 +91,9 @@ test("intent parsing rejects alternate accounts, precision loss and amount manip
   assert.equal(parseIntent({ operation: "create", side: "bid", price: "100", lots: "0" }), null);
   assert.equal(parseIntent({ operation: "create", side: "bid", price: "1000000001", lots: "1" }), null);
   assert.equal(parseIntent({ operation: "fill", side: "bid", price: "100", lots: "1", order: maker, payer: taker }), null);
+  const buy = { operation: "create", side: "bid", price: "100", lots: "1" };
+  assert.equal(parseIntent({ ...buy, computeUnitLimit: 1 }), null);
+  assert.equal(parseIntent({ ...buy, microLamports: 1 }), null);
 });
 
 test("setup derives maker state plus both ATAs and reuses completed setup", async () => {
@@ -267,4 +279,198 @@ test("full-fill reconciliation closes escrow with zero refund", async () => {
     { programIdIndex: 9, accounts: [3, 1, 2], data: base58Encode(Uint8Array.of(9)) },
   ] }];
   assert.equal(checkInnerEffects(keys, review, effects, result, inner), true);
+});
+
+const chainSource = ts.transpileModule(
+  readFileSync(new URL("../lib/debro-direct/trading-chain.mts", import.meta.url), "utf8"),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
+).outputText;
+
+function loadOfflineChain(rpc: object) {
+  const compiled = { exports: {} };
+  // Stub only the RPC boundary and the deployment digest. Exercise the real
+  // compiler, prepared wire verification, simulation and reconciliation.
+  const imports: Record<string, object> = {
+    "server-only": {},
+    "node:crypto": { createHash: () => ({ update: () => ({
+      digest: () => "c23edb021d5a9ce1e176ff52858b92c6ef44c8115e27a2bf0a393c476a721149",
+    }) }) },
+    "@debro-direct/solana-kit": kit,
+    "@debro-direct/sdk": sdk,
+    "./address.mts": addresses,
+    "./read.mts": { assertDevnetRpc: async () => {}, createDevnetRpc: () => rpc },
+    "./trading-effects.mts": tradingEffects,
+    "./trading-plan.mts": tradingPlan,
+    "./trading-wire.mts": tradingWire,
+  };
+  runInNewContext(chainSource, {
+    exports: compiled.exports, module: compiled, Buffer, Error, console,
+    require(name: string) {
+      assert.ok(Object.hasOwn(imports, name), `Unexpected import: ${name}`);
+      return imports[name];
+    },
+  });
+  return compiled.exports as typeof import("../lib/debro-direct/trading-chain.mts");
+}
+
+const feeWithPriority = BigInt(6_000);
+const accountRent = BigInt(1_000_000);
+
+function simulationMeta(keys: readonly string[], plan: Awaited<ReturnType<typeof buildTradePlan>>) {
+  const preBalances = keys.map(() => accountRent);
+  preBalances[0] = feeWithPriority + BigInt(plan.effects.created.length) * accountRent;
+  const postBalances = [...preBalances];
+  postBalances[0] -= feeWithPriority;
+  const tokenRows = (balances: Map<number, { mint: string; owner: string; amount: bigint }>) =>
+    [...balances].map(([accountIndex, { mint, owner, amount }]) => ({
+      accountIndex, mint, owner, programId: TOKEN, uiTokenAmount: { amount: String(amount), decimals: 6 },
+    }));
+  const tokenBefore = new Map<number, { mint: string; owner: string; amount: bigint }>();
+  const tokenAfter = new Map(tokenBefore);
+  const transfers = [...plan.effects.transfers];
+  const cancel = plan.review.intent.operation === "cancel";
+  if (cancel) {
+    const refund = plan.effects.allEscrowRefund!;
+    transfers.push({ ...refund, atoms: plan.review.refundAtoms! });
+    for (const key of [plan.review.order!, refund.from]) {
+      const index = keys.indexOf(key);
+      postBalances[0] += preBalances[index];
+      postBalances[index] = BigInt(0);
+    }
+  }
+  for (const account of plan.effects.created) {
+    const index = keys.indexOf(account.address);
+    preBalances[index] = BigInt(0);
+    postBalances[0] -= accountRent;
+    if (account.mint && account.owner) tokenAfter.set(index, { mint: account.mint, owner: account.owner, amount: BigInt(0) });
+  }
+  for (const transfer of transfers) {
+    const from = keys.indexOf(transfer.from);
+    const to = keys.indexOf(transfer.to);
+    const amount = BigInt(transfer.atoms);
+    tokenBefore.set(from, { mint: transfer.mint, owner: transfer.authority, amount });
+    if (!cancel) tokenAfter.set(from, { ...tokenBefore.get(from)!, amount: BigInt(0) });
+    tokenAfter.set(to, { mint: transfer.mint, owner: transfer.recipient, amount });
+  }
+  return {
+    fee: feeWithPriority, err: null, preBalances, postBalances,
+    preTokenBalances: tokenRows(tokenBefore), postTokenBalances: tokenRows(tokenAfter),
+  };
+}
+
+test("server prepares, verifies, prices and simulates the canonical wire for every trade operation", async () => {
+  const loader = "BPFLoaderUpgradeab1e11111111111111111111111";
+  const pointer = Buffer.concat([Buffer.from([2, 0, 0, 0]), key("GMWyo2TSZxCmj7g8euFLNrKRMG3FZ1sfvf81J9t1cZwL")]);
+  const mint = Buffer.alloc(82);
+  mint.set([6, 1], 44);
+  const program = { owner: loader, executable: true, data: [pointer.toString("base64")] };
+  const programData = { owner: loader, executable: false, data: [""] };
+  const mintAccount = { owner: TOKEN, executable: false, data: [mint.toString("base64")] };
+  const send = <T,>(result: T) => ({ send: async () => result });
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+  const fillPayer = address(base58Encode(publicKey.export({ format: "der", type: "spki" }).subarray(-32)));
+  for (const side of ["ask", "bid"] as const) {
+    const { rpc, order } = await fixture(side, fillPayer);
+    const create = { operation: "create", side, price: String(price), lots: "2" } as const;
+    const cases: [string, DirectIntent][] = [
+      [maker, create],
+      [fillPayer, { ...create, operation: "fill", order }],
+      [maker, { operation: "cancel", order }],
+      [emptyWallet, create], // automatic Setup precedes Create when accounts are missing
+      [emptyWallet, { operation: "setup" }],
+    ];
+    for (const [payer, intent] of cases) {
+      const plan = await buildTradePlan(rpc, payer, intent);
+      const original = [...plan.prepared.instructions];
+      const expected = withCanonicalComputeBudget(original);
+      assert.deepEqual(expected.slice(2), original);
+      assert.throws(() => withCanonicalComputeBudget(expected), /unexpected-compute-budget/);
+      let available = feeWithPriority + BigInt(plan.effects.created.length) * accountRent;
+      let quotedFee = feeWithPriority;
+      let failSimulation = false;
+      let pricedMessage: string | undefined;
+      let simulatedWire: string | undefined;
+      const finalized = new Map<string, { version: number; transaction: [string, string]; meta: object }>();
+      const chain = loadOfflineChain({
+        ...rpc,
+        getMultipleAccounts: () => send({ value: [program, programData, mintAccount, mintAccount], context: { slot: BigInt(10) } }),
+        getLatestBlockhash: () => send({ value: { blockhash: fixtureBlockhash, lastValidBlockHeight: BigInt(100) } }),
+        getFeeForMessage(encoded: string) {
+          const message = kit.getCompiledTransactionMessageDecoder().decode(Buffer.from(encoded, "base64"));
+          assert.ok(message.version === 0);
+          assertCompiledTrade(message, expected);
+          assert.equal(message.staticAccounts[0], payer);
+          const budget = message.instructions.filter(ix => message.staticAccounts[ix.programAddressIndex] === computeBudgetProgram);
+          assert.equal(budget.length, 2);
+          assert.deepEqual(budget, message.instructions.slice(0, 2));
+          assert.deepEqual(budget.map(ix => Buffer.from(ix.data!).toString("hex")), ["0240420f00", "03e803000000000000"]);
+          pricedMessage = encoded;
+          return send({ value: quotedFee });
+        },
+        getBalance: () => send({ value: available }),
+        getMinimumBalanceForRentExemption: () => send(accountRent),
+        simulateTransaction(encoded: string, config: { sigVerify: boolean; replaceRecentBlockhash: boolean }) {
+          const { message, messageBytes } = parseUnsignedTrade(encoded, payer);
+          assert.equal(Buffer.from(messageBytes).toString("base64"), pricedMessage);
+          assert.equal(config.sigVerify, false);
+          assert.equal(config.replaceRecentBlockhash, false);
+          simulatedWire = encoded;
+          return send({ value: { ...simulationMeta(message.staticAccounts, plan), err: failSimulation ? "failure" : null } });
+        },
+        getTransaction(signature: string, config: { commitment: string; maxSupportedTransactionVersion: number }) {
+          assert.equal(config.commitment, "finalized");
+          assert.equal(config.maxSupportedTransactionVersion, 0);
+          return send(finalized.get(signature));
+        },
+      });
+      const prepared = await chain.prepareTrade(payer, intent);
+      assert.equal(prepared.unsigned, simulatedWire);
+      assert.ok(Buffer.from(prepared.unsigned, "base64").length <= 1232);
+      assert.equal(prepared.review.fee, String(feeWithPriority));
+      assert.equal(prepared.review.sol, String(available));
+      assert.equal(prepared.review.rent, String(available - feeWithPriority));
+      assert.equal(prepared.review.intent.operation, plan.review.intent.operation);
+      assert.deepEqual(prepared.followUp, plan.followUp ?? null);
+      if (intent.operation !== "fill") continue;
+
+      const { bytes, message, messageBytes } = parseUnsignedTrade(prepared.unsigned, payer);
+      const keys = message.staticAccounts;
+      const meta = simulationMeta(keys, plan);
+      const signature = sign(null, messageBytes, privateKey);
+      const signatureId = base58Encode(signature);
+      signature.copy(bytes, 1);
+      const innerInstructions = [{ index: 2, instructions: plan.effects.transfers.map(transfer => ({
+        programIdIndex: keys.indexOf(TOKEN),
+        accounts: [transfer.from, transfer.mint, transfer.to, transfer.authority].map(key => keys.indexOf(address(key))),
+        data: base58Encode(Buffer.concat([Uint8Array.of(12), u64(BigInt(transfer.atoms)), Uint8Array.of(6)])),
+      })) }];
+      finalized.set(signatureId, { version: 0, transaction: [bytes.toString("base64"), "base64"], meta: { ...meta, innerInstructions } });
+      assert.deepEqual({ ...await chain.reconcileTrade(prepared, signatureId) },
+        { status: "finalized", closesOrder: false, refundAtoms: undefined });
+      meta.postBalances[keys.indexOf(address(computeBudgetProgram))] += BigInt(1);
+      assert.equal(await chain.reconcileTrade(prepared, signatureId), null);
+
+      available -= BigInt(1);
+      simulatedWire = undefined;
+      await assert.rejects(chain.prepareTrade(payer, intent), { message: "insufficient-sol", required: feeWithPriority, available });
+      quotedFee = BigInt(100_001);
+      await assert.rejects(chain.prepareTrade(payer, intent), { message: "fee-unavailable" });
+      assert.equal(simulatedWire, undefined);
+      available = quotedFee = feeWithPriority;
+      failSimulation = true;
+      await assert.rejects(chain.prepareTrade(payer, intent), { message: "simulation-failed" });
+    }
+  }
+});
+
+test("the canonical prefix still enforces the SDK v0 packet limit", async () => {
+  const ix = await buildInitializeMakerStateInstruction({ maker });
+  const actionInstruction = { ...ix, data: new Uint8Array(940) };
+  const prepared = { instructions: [actionInstruction], actionInstruction, setupInstructions: [],
+    requiredSigners: [maker], details: {}, warnings: [] };
+  const input = { prepared, feePayer: maker, recentBlockhash: fixtureBlockhash, lastValidBlockHeight: 100 };
+  assert.ok(compileUnsignedTransaction(input).bytes.length <= 1232);
+  assert.throws(() => compileUnsignedTransaction({
+    ...input, prepared: { ...prepared, instructions: withCanonicalComputeBudget(prepared.instructions) },
+  }), /1232-byte wire limit/);
 });
