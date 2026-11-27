@@ -2,7 +2,13 @@ import assert from "node:assert/strict";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { registerHooks } from "node:module";
 import test from "node:test";
-import { createSolanaRpcFromTransport, type RpcTransport } from "@debro-direct/solana-kit";
+import {
+  createSolanaRpcFromTransport, SolanaError,
+  SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE,
+  SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND,
+  SOLANA_ERROR__TRANSACTION_ERROR__UNKNOWN,
+  type RpcTransport,
+} from "@debro-direct/solana-kit";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, getTransferCheckedInstructionDataDecoder,
 } from "@solana-program/token";
@@ -33,8 +39,10 @@ registerHooks({
 });
 const { FAUCET_DECIMALS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY } =
   await import("../lib/debro-direct/faucet/amounts.mts");
-const { prepareFaucetPayoutAttempt, submitFaucetPayoutAttempt, reconcileFaucetPayoutAttempt } =
-  await import("../lib/debro-direct/faucet/payout-transaction.mts");
+const {
+  prepareFaucetPayoutAttempt, submitFaucetPayoutAttempt, submitFaucetPayoutAttemptDetailed,
+  reconcileFaucetPayoutAttempt, reconcileFaucetPayoutAttemptDetailed,
+} = await import("../lib/debro-direct/faucet/payout-transaction.mts");
 type Attempt = import("../lib/debro-direct/faucet/payout-transaction.mts").PreparedFaucetPayoutAttempt;
 type SigningRequest = import("../lib/debro-direct/faucet/payout-transaction.mts").FaucetPayoutSigningRequest;
 const messageCodec = getCompiledTransactionMessageCodec();
@@ -82,15 +90,22 @@ async function fixture(missing: readonly string[] = ["dSTOCK", "dUSDC"]) {
     genesis: DIRECT_DEVNET_GENESIS_HASH,
     blockhash: recentBlockhash,
     height: 100,
+    finalizedHeight: undefined as number | undefined,
     valid: true,
+    finalizedValid: undefined as boolean | undefined,
     simulationSlot: 11,
     simulationErr: null as unknown,
     transaction: null as unknown,
-    statuses: [null] as unknown[],
+    statuses: [null] as unknown,
+    statusResponse: undefined as unknown,
     sendResponse: undefined as string | undefined,
+    sendError: undefined as Error | undefined,
     timeout: undefined as string | undefined,
   };
   const atSlot = (value: unknown, slot = 11) => ({ context: { slot }, value });
+  // Kit omits `commitment` when it equals the RPC's finalized default.
+  const isConfirmed = (config: unknown) => typeof config === "object" && config !== null &&
+    (config as { commitment?: unknown }).commitment === "confirmed";
   const rpc = createSolanaRpcFromTransport(async <TResponse,>({ payload }: Parameters<RpcTransport>[0]) => {
     const { id, method, params } = payload as { id: string; method: string; params: readonly unknown[] };
     calls.push({ method, params });
@@ -104,14 +119,20 @@ async function fixture(missing: readonly string[] = ["dSTOCK", "dUSDC"]) {
       case "getLatestBlockhash":
         result = atSlot({ blockhash: rpcState.blockhash, lastValidBlockHeight: 250 }, 10);
         break;
-      case "getBlockHeight": result = rpcState.height; break;
-      case "isBlockhashValid": result = atSlot(rpcState.valid); break;
+      case "getBlockHeight":
+        result = isConfirmed(params[0]) ? rpcState.height : (rpcState.finalizedHeight ?? rpcState.height);
+        break;
+      case "isBlockhashValid":
+        result = atSlot(isConfirmed(params[1])
+          ? rpcState.valid : (rpcState.finalizedValid ?? rpcState.valid));
+        break;
       case "simulateTransaction": result = atSlot({ err: rpcState.simulationErr }, rpcState.simulationSlot); break;
       case "sendTransaction":
+        if (rpcState.sendError) throw rpcState.sendError;
         result = rpcState.sendResponse ?? base58Encode(Buffer.from(String(params[0]), "base64").subarray(1, 65));
         break;
       case "getTransaction": result = rpcState.transaction; break;
-      case "getSignatureStatuses": result = atSlot(rpcState.statuses); break;
+      case "getSignatureStatuses": result = rpcState.statusResponse ?? atSlot(rpcState.statuses); break;
       default: throw new Error(`Unexpected fixture RPC method: ${method}`);
     }
     return { jsonrpc: "2.0", id, result } as TResponse;
@@ -137,6 +158,23 @@ async function fixture(missing: readonly string[] = ["dSTOCK", "dUSDC"]) {
 
 function identity({ signature, messageHash, blockhash, lastValidBlockHeight }: Attempt) {
   return { signature, messageHash, blockhash, lastValidBlockHeight };
+}
+
+/** Capture only our structured lines; unrelated warnings are ignored. */
+async function captureDiagnostics<T>(run: () => Promise<T>) {
+  const original = console.warn;
+  const lines: Record<string, unknown>[] = [];
+  console.warn = (...args: unknown[]) => {
+    try {
+      const parsed = JSON.parse(args.map(String).join(" ")) as Record<string, unknown>;
+      if (parsed.event === "debro_direct_faucet_payout_diagnostic") lines.push(parsed);
+    } catch { /* not one of our structured lines */ }
+  };
+  try {
+    return { value: await run(), lines };
+  } finally {
+    console.warn = original;
+  }
 }
 
 function inspect(attempt: Attempt) {
@@ -432,10 +470,11 @@ test("only exact finalized transaction evidence can prove failure; status alone 
   const reconcile = () => reconcileFaucetPayoutAttempt({ rpc, recipient, attempt: record });
   const instructionError = { InstructionError: [0, { Custom: 1 }] };
 
-  // A finalized signature status with an error is not a finalized transaction.
+  // A cluster status with an error is not a finalized transaction. It is read
+  // only to gate the expiry-based recovery and can never finalize by itself.
   rpcState.statuses = [{ confirmationStatus: "finalized", err: instructionError, slot: 11, confirmations: null }];
   assert.equal(await reconcile(), "uncertain");
-  assert.equal(calls.some(({ method }) => method === "getSignatureStatuses"), false);
+  assert.equal(calls.some(({ method }) => method === "getSignatureStatuses"), true);
   rpcState.timeout = "getTransaction";
   assert.equal(await reconcile(), "uncertain");
   rpcState.timeout = undefined;
@@ -501,4 +540,181 @@ test("only exact finalized transaction evidence can prove failure; status alone 
   wrongWire.transaction[0] = "wrong transaction";
   rpcState.transaction = wrongWire;
   assert.equal(await reconcile(), "uncertain");
+});
+
+test("first-send timeout is diagnosed safely and never rebroadcast", async () => {
+  const { prepared, rpcState, calls } = await fixture();
+  const attempt = await prepared();
+  rpcState.timeout = "sendTransaction";
+  const { value, lines } = await captureDiagnostics(() =>
+    submitFaucetPayoutAttemptDetailed(attempt, identity(attempt)));
+  assert.deepEqual(value, { outcome: "uncertain", diagnostic: "rpc-timeout" });
+  assert.equal(calls.filter(({ method }) => method === "sendTransaction").length, 1);
+  rpcState.timeout = undefined;
+  assert.deepEqual(await submitFaucetPayoutAttemptDetailed(attempt, identity(attempt)),
+    { outcome: "uncertain", diagnostic: "unknown-outcome" });
+  assert.equal(calls.filter(({ method }) => method === "sendTransaction").length, 1, "no rebroadcast");
+
+  assert.equal(lines.length, 1);
+  const line = lines[0]!;
+  assert.deepEqual(Object.keys(line).sort(), [
+    "blockhash", "code", "event", "hint", "lastValidBlockHeight", "observedBlockHeight", "signature", "stage",
+  ].sort());
+  assert.equal(line.event, "debro_direct_faucet_payout_diagnostic");
+  assert.equal(line.stage, "submit");
+  assert.equal(line.code, "rpc-timeout");
+  assert.equal(line.signature, attempt.signature);
+  assert.equal(line.blockhash, attempt.blockhash);
+  assert.doesNotMatch(JSON.stringify(line), new RegExp(`${recipient}|messageHash|signedBytes|privateKey|userId|walletAddress`, "u"));
+});
+
+test("an expired blockhash at send is diagnosed and never broadcast", async () => {
+  const { prepared, rpcState, calls } = await fixture();
+  const attempt = await prepared();
+  rpcState.height = 251;
+  rpcState.valid = false;
+  const { value, lines } = await captureDiagnostics(() =>
+    submitFaucetPayoutAttemptDetailed(attempt, identity(attempt)));
+  assert.deepEqual(value, { outcome: "uncertain", diagnostic: "blockhash-expired" });
+  assert.equal(calls.filter(({ method }) => method === "sendTransaction").length, 0);
+  assert.equal(lines[0]!.code, "blockhash-expired");
+  assert.equal(lines[0]!.observedBlockHeight, "251");
+});
+
+test("RPC preflight, blockhash and generic send rejections are distinguished", async () => {
+  const solanaFailure = (code: number) => new SolanaError(code as never, {} as never);
+  const preflight = await fixture();
+  const preflightAttempt = await preflight.prepared();
+  preflight.rpcState.sendError = solanaFailure(SOLANA_ERROR__JSON_RPC__SERVER_ERROR_SEND_TRANSACTION_PREFLIGHT_FAILURE);
+  const { value: preflightResult, lines: preflightLines } = await captureDiagnostics(() =>
+    submitFaucetPayoutAttemptDetailed(preflightAttempt, identity(preflightAttempt)));
+  assert.deepEqual(preflightResult, { outcome: "uncertain", diagnostic: "preflight-rejected" });
+  assert.equal(preflightLines[0]!.code, "preflight-rejected");
+
+  const expired = await fixture();
+  const expiredAttempt = await expired.prepared();
+  expired.rpcState.sendError = solanaFailure(SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND);
+  assert.deepEqual(await submitFaucetPayoutAttemptDetailed(expiredAttempt, identity(expiredAttempt)),
+    { outcome: "uncertain", diagnostic: "blockhash-expired" });
+
+  const rejected = await fixture();
+  const rejectedAttempt = await rejected.prepared();
+  rejected.rpcState.sendError = solanaFailure(SOLANA_ERROR__TRANSACTION_ERROR__UNKNOWN);
+  assert.deepEqual(await submitFaucetPayoutAttemptDetailed(rejectedAttempt, identity(rejectedAttempt)),
+    { outcome: "uncertain", diagnostic: "send-rejected" });
+});
+
+test("unknown signature with provable blockhash expiry is a safe failed recovery", async () => {
+  const f = await fixture();
+  const attempt = await f.prepared();
+  const record = identity(attempt);
+  const reconcile = () => reconcileFaucetPayoutAttemptDetailed({ rpc: f.rpc, recipient, attempt: record });
+
+  const live = await captureDiagnostics(reconcile);
+  assert.deepEqual(live.value, { verdict: "uncertain", diagnostic: "signature-unknown" });
+  assert.equal(live.lines[0]!.code, "signature-unknown");
+
+  f.rpcState.statuses = [{
+    confirmationStatus: "finalized", err: { InstructionError: [0, { Custom: 1 }] }, slot: 11, confirmations: null,
+  }];
+  assert.deepEqual(await reconcile(), { verdict: "uncertain", diagnostic: "unknown-outcome" });
+
+  f.rpcState.statuses = [null];
+  f.rpcState.height = 251;
+  f.rpcState.valid = false;
+  const expired = await captureDiagnostics(reconcile);
+  assert.deepEqual(expired.value, { verdict: "failed", diagnostic: "blockhash-expired" });
+  assert.equal(expired.lines[0]!.stage, "reconcile");
+  assert.equal(expired.lines[0]!.observedBlockHeight, "251");
+});
+
+test("reconcile RPC timeout stays uncertain with a timeout diagnostic", async () => {
+  const f = await fixture();
+  const attempt = await f.prepared();
+  f.rpcState.timeout = "getTransaction";
+  const { value, lines } = await captureDiagnostics(() =>
+    reconcileFaucetPayoutAttemptDetailed({ rpc: f.rpc, recipient, attempt: identity(attempt) }));
+  assert.deepEqual(value, { verdict: "uncertain", diagnostic: "rpc-timeout" });
+  assert.equal(lines[0]!.code, "rpc-timeout");
+});
+
+test("both missing recipient ATAs are created and verified exactly", async () => {
+  const f = await fixture(["dSTOCK", "dUSDC"]);
+  const attempt = await f.prepared();
+  const request = f.signingRequests[0]!;
+  assert.equal(request.recipientAtasToCreate.length, 2);
+  f.rpcState.transaction = finalizedFixture(attempt, request, request.recipientAtasToCreate);
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: identity(attempt) }), "delivered");
+});
+
+test("lastValidBlockHeight is inclusive: equality is not expiry", async () => {
+  const f = await fixture();
+  const attempt = await f.prepared();
+  f.rpcState.statuses = [null];
+  f.rpcState.height = 250;
+  f.rpcState.finalizedHeight = 250;
+  f.rpcState.valid = false;
+  f.rpcState.finalizedValid = false;
+  assert.deepEqual(await reconcileFaucetPayoutAttemptDetailed({
+    rpc: f.rpc, recipient, attempt: identity(attempt),
+  }), { verdict: "uncertain", diagnostic: "signature-unknown" });
+
+  // One block past the inclusive boundary is definitive with finalized evidence.
+  f.rpcState.finalizedHeight = 251;
+  assert.deepEqual(await reconcileFaucetPayoutAttemptDetailed({
+    rpc: f.rpc, recipient, attempt: identity(attempt),
+  }), { verdict: "failed", diagnostic: "blockhash-expired" });
+});
+
+test("recovery uses finalized height, not a confirmed height already past expiry", async () => {
+  const f = await fixture();
+  const attempt = await f.prepared();
+  f.rpcState.statuses = [null];
+  f.rpcState.height = 260;
+  f.rpcState.valid = false;
+  f.rpcState.finalizedHeight = 245;
+  f.rpcState.finalizedValid = true;
+  assert.deepEqual(await reconcileFaucetPayoutAttemptDetailed({
+    rpc: f.rpc, recipient, attempt: identity(attempt),
+  }), { verdict: "uncertain", diagnostic: "signature-unknown" });
+});
+
+test("valid finalized expiration is decisive even when confirmed evidence disagrees", async () => {
+  const f = await fixture();
+  const attempt = await f.prepared();
+  f.rpcState.statuses = [null];
+  f.rpcState.height = 260;
+  f.rpcState.valid = true;
+  f.rpcState.finalizedHeight = 251;
+  f.rpcState.finalizedValid = false;
+  const { value, lines } = await captureDiagnostics(() => reconcileFaucetPayoutAttemptDetailed({
+    rpc: f.rpc, recipient, attempt: identity(attempt),
+  }));
+  assert.deepEqual(value, { verdict: "failed", diagnostic: "blockhash-expired" });
+  assert.equal(lines[0]!.observedBlockHeight, "251");
+});
+
+test("only exactly one explicit null status counts as authoritative absence", async () => {
+  const malformed: unknown[] = [[], [null, null], [undefined], [null, "x"], null, "none", { unexpected: true }];
+  for (const statuses of malformed) {
+    const f = await fixture();
+    const attempt = await f.prepared();
+    f.rpcState.statuses = statuses;
+    f.rpcState.height = 260;
+    f.rpcState.finalizedHeight = 251;
+    f.rpcState.valid = false;
+    f.rpcState.finalizedValid = false;
+    assert.deepEqual(await reconcileFaucetPayoutAttemptDetailed({
+      rpc: f.rpc, recipient, attempt: identity(attempt),
+    }), { verdict: "uncertain", diagnostic: "unknown-outcome" }, JSON.stringify(statuses));
+  }
+
+  const missingValue = await fixture();
+  const attempt = await missingValue.prepared();
+  missingValue.rpcState.statusResponse = { context: { slot: 11 } };
+  missingValue.rpcState.finalizedHeight = 251;
+  missingValue.rpcState.finalizedValid = false;
+  assert.deepEqual(await reconcileFaucetPayoutAttemptDetailed({
+    rpc: missingValue.rpc, recipient, attempt: identity(attempt),
+  }), { verdict: "uncertain", diagnostic: "unknown-outcome" });
 });

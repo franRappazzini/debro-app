@@ -6,7 +6,7 @@ import { checkFaucetDatabaseHealth } from "./database-health.mts";
 import { getFaucetClaimStore } from "./durable-store.mts";
 import { readFaucetInventory } from "./inventory.mts";
 import {
-  prepareFaucetPayoutAttempt, reconcileFaucetPayoutAttempt, submitFaucetPayoutAttempt,
+  prepareFaucetPayoutAttempt, reconcileFaucetPayoutAttemptDetailed, submitFaucetPayoutAttemptDetailed,
 } from "./payout-transaction.mts";
 import { getFaucetPayoutSigner, readFaucetConfig } from "./server-config.mts";
 import { handleFaucetClaim, type ClaimInput, type ClaimResult } from "./service.mts";
@@ -52,10 +52,10 @@ export async function executeFaucetRequest(
               blockhash: attempt.blockhash,
               lastValidBlockHeight: attempt.lastValidBlockHeight,
             },
-            submit: (journaled) => submitFaucetPayoutAttempt(attempt, journaled),
+            submit: (journaled) => submitFaucetPayoutAttemptDetailed(attempt, journaled),
           };
         },
-        reconcile: (recipient, attempt) => reconcileFaucetPayoutAttempt({ rpc, recipient, attempt }),
+        reconcile: (recipient, attempt) => reconcileFaucetPayoutAttemptDetailed({ rpc, recipient, attempt }),
       },
     });
   } catch {

@@ -2,6 +2,7 @@ import { authorizeRecipient, type FaucetAccessResult } from "./access-rules.mts"
 import type { DurableClaimStore, PreparedPayout, ReservationResult } from "./durable-store-core.mts";
 import type { FaucetConfigResult } from "./gates.mts";
 import type { FaucetInventoryDTO } from "./inventory-rules.mts";
+import type { FaucetPayoutDiagnosticCode } from "./payout-diagnostics.mts";
 import {
   isValidIdempotencyKey,
   type ClaimDenyReason,
@@ -16,14 +17,25 @@ export type ClaimResultCode =
 
 export type ClaimResult =
   | { readonly ok: false; readonly code: ClaimResultCode }
-  | { readonly ok: true; readonly state: "absent" | "reserved" | "pending" | "confirmed" | "failed" };
+  | {
+    readonly ok: true;
+    readonly state: "absent" | "reserved" | "pending" | "confirmed" | "failed";
+    /** Closed, non-sensitive operator code for an unresolved payout. */
+    readonly diagnostic?: FaucetPayoutDiagnosticCode;
+  };
 
 export interface ClaimExecution {
   prepare(recipient: string): Promise<{
     readonly identity: PreparedPayout;
-    submit(journaled: PreparedPayout): Promise<"submitted" | "uncertain">;
+    submit(journaled: PreparedPayout): Promise<{
+      readonly outcome: "submitted" | "uncertain";
+      readonly diagnostic: FaucetPayoutDiagnosticCode | null;
+    }>;
   } | null>;
-  reconcile(recipient: string, attempt: PreparedPayout): Promise<"delivered" | "failed" | "uncertain">;
+  reconcile(recipient: string, attempt: PreparedPayout): Promise<{
+    readonly verdict: "delivered" | "failed" | "uncertain";
+    readonly diagnostic: FaucetPayoutDiagnosticCode | null;
+  }>;
 }
 
 export interface ClaimInput extends ReservationInput {
@@ -113,8 +125,11 @@ export async function reserveFaucetClaim(input: ReservationInput): Promise<Fauce
   }
 }
 
-function outcome(state: Extract<ClaimResult, { ok: true }>["state"]): ClaimResult {
-  return { ok: true, state };
+function outcome(
+  state: Extract<ClaimResult, { ok: true }>["state"],
+  diagnostic: FaucetPayoutDiagnosticCode | null = null,
+): ClaimResult {
+  return { ok: true, state, ...(diagnostic === null ? {} : { diagnostic }) };
 }
 
 function reject(code: ClaimResultCode): ClaimResult {
@@ -176,9 +191,9 @@ async function progressClaim(
   const attempt = await store.findPayout(key);
   if (attempt) {
     if (attempt.state === "confirmed" || attempt.state === "failed") return outcome(attempt.state);
-    const verdict = await execution.reconcile(wallet, attempt);
-    if (verdict === "uncertain") return outcome("pending");
-    const final = verdict === "delivered" ? "confirmed" : "failed";
+    const reconciliation = await execution.reconcile(wallet, attempt);
+    if (reconciliation.verdict === "uncertain") return outcome("pending", reconciliation.diagnostic);
+    const final = reconciliation.verdict === "delivered" ? "confirmed" : "failed";
     await store.finishPayout(key, attempt.signature, final);
     const recorded = await store.findPayout(key);
     return outcome(recorded?.state === "confirmed" || recorded?.state === "failed" ? recorded.state : "pending");
@@ -197,13 +212,14 @@ async function progressClaim(
   // The caller can safely reconcile on its next status request if send times
   // out, the process exits, or the advisory submitted update fails.
   try {
-    if (await prepared.submit(prepared.identity) === "submitted") {
+    const submission = await prepared.submit(prepared.identity);
+    if (submission.outcome === "submitted") {
       await store.markPayoutSubmitted(key, prepared.identity.signature);
     }
+    return outcome("pending", submission.diagnostic);
   } catch {
     return outcome("pending");
   }
-  return outcome("pending");
 }
 
 export { authorizeRecipient };

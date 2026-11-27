@@ -28,6 +28,9 @@ import {
 import {
   FAUCET_DISTRIBUTOR_ADDRESS, preflightFaucetPayout, type FaucetPreflightFailureReason,
 } from "./payout-preflight.mts";
+import {
+  classifyFaucetRpcFailure, logFaucetPayoutDiagnostic, type FaucetPayoutDiagnosticCode,
+} from "./payout-diagnostics.mts";
 
 type FaucetPayoutRpc = ReturnType<typeof createDevnetRpc>;
 type Lifetime = Parameters<typeof setTransactionMessageLifetimeUsingBlockhash>[0];
@@ -73,6 +76,17 @@ export interface FaucetPayoutAttemptRecord {
 export interface PreparedFaucetPayoutAttempt extends FaucetPayoutAttemptRecord {
   /** For in-memory use only. Persist only the FaucetPayoutAttemptRecord fields. */
   readonly signedBytes: Uint8Array;
+}
+
+/** Safe outcome plus a closed diagnostic code; no error text is propagated. */
+export interface FaucetPayoutSubmission {
+  readonly outcome: "submitted" | "uncertain";
+  readonly diagnostic: FaucetPayoutDiagnosticCode | null;
+}
+
+export interface FaucetPayoutReconciliation {
+  readonly verdict: "delivered" | "failed" | "uncertain";
+  readonly diagnostic: FaucetPayoutDiagnosticCode | null;
 }
 
 export type FaucetPayoutPreparation = Readonly<
@@ -127,14 +141,42 @@ function hasOnlyDistributorSigner(message: ReturnType<typeof messageCodec.decode
     message.staticAccounts[0] === FAUCET_DISTRIBUTOR_ADDRESS;
 }
 
-async function isFresh(rpc: FaucetPayoutRpc, lifetime: Lifetime, minContextSlot: Slot) {
-  const config = { commitment, minContextSlot } as const;
+interface LifetimeEvidence {
+  readonly height: bigint | null;
+  readonly valid: boolean | null;
+}
+
+/**
+ * Authoritative Devnet view of the recorded lifetime; never derived from a
+ * local clock. Preparation and submission keep the confirmed commitment;
+ * definitive recovery uses finalized evidence to match getTransaction.
+ */
+async function readLifetime(
+  rpc: FaucetPayoutRpc, blockhash: Lifetime["blockhash"], minContextSlot: Slot,
+  lifetimeCommitment: "confirmed" | "finalized" = commitment,
+): Promise<LifetimeEvidence> {
+  const config = { commitment: lifetimeCommitment, minContextSlot } as const;
   const [height, validity] = await Promise.all([
     rpc.getBlockHeight(config).send(rpcDeadline()),
-    rpc.isBlockhashValid(lifetime.blockhash, config).send(rpcDeadline()),
+    rpc.isBlockhashValid(blockhash, config).send(rpcDeadline()),
   ]);
-  return isU64(height) && height < lifetime.lastValidBlockHeight &&
-    isU64(validity.context.slot) && validity.context.slot >= minContextSlot && validity.value === true;
+  return {
+    height: isU64(height) ? height : null,
+    valid: isU64(validity.context.slot) && validity.context.slot >= minContextSlot ? validity.value : null,
+  };
+}
+
+function isFresh(evidence: LifetimeEvidence, lifetime: Lifetime) {
+  return evidence.height !== null && evidence.height < lifetime.lastValidBlockHeight && evidence.valid === true;
+}
+
+/**
+ * Proof that the recorded blockhash can no longer land: the cluster height is
+ * past lastValidBlockHeight (which is itself still valid) and the RPC reports
+ * the blockhash as invalid.
+ */
+function isExpired(evidence: LifetimeEvidence, lifetime: Lifetime) {
+  return evidence.height !== null && evidence.height > lifetime.lastValidBlockHeight && evidence.valid === false;
 }
 
 /** Build from server RPC preflight and simulate before requesting a signature. */
@@ -160,7 +202,9 @@ export async function prepareFaucetPayoutAttempt(input: {
       return { status: "unavailable", reason };
     }
     const lifetime = { blockhash: blockhash(recent), lastValidBlockHeight };
-    if (!await isFresh(rpc, lifetime, slot)) return { status: "unavailable", reason };
+    if (!isFresh(await readLifetime(rpc, lifetime.blockhash, slot), lifetime)) {
+      return { status: "unavailable", reason };
+    }
 
     reason = "invalid-message";
     const compiled = compilePayout(payout, lifetime);
@@ -183,12 +227,18 @@ export async function prepareFaucetPayoutAttempt(input: {
     }).send(rpcDeadline());
     const simulatedSlot = simulation.context.slot;
     if (simulation.value.err !== null || !isU64(simulatedSlot) || simulatedSlot < slot) {
+      logFaucetPayoutDiagnostic({
+        stage: "prepare", code: "preflight-rejected",
+        blockhash: recent, lastValidBlockHeight: lastValidBlockHeight.toString(),
+      });
       return { status: "unavailable", reason };
     }
     reason = "incorrect-network";
     if (!await checkDevnet(rpc)) return { status: "unavailable", reason };
     reason = "invalid-lifetime";
-    if (!await isFresh(rpc, lifetime, simulatedSlot)) return { status: "unavailable", reason };
+    if (!isFresh(await readLifetime(rpc, lifetime.blockhash, simulatedSlot), lifetime)) {
+      return { status: "unavailable", reason };
+    }
 
     reason = "signing-failed";
     const expiry = lastValidBlockHeight.toString();
@@ -210,7 +260,9 @@ export async function prepareFaucetPayoutAttempt(input: {
     const signature = Buffer.from(signed);
     if (!verify(null, message, distributorKey, signature)) return { status: "unavailable", reason };
     reason = "invalid-lifetime";
-    if (!await isFresh(rpc, lifetime, simulatedSlot)) return { status: "unavailable", reason };
+    if (!isFresh(await readLifetime(rpc, lifetime.blockhash, simulatedSlot), lifetime)) {
+      return { status: "unavailable", reason };
+    }
 
     const wire = Buffer.concat([Buffer.of(1), signature, message]);
     const base64 = wire.toString("base64") as Base64EncodedWireTransaction;
@@ -229,31 +281,64 @@ export async function prepareFaucetPayoutAttempt(input: {
   }
 }
 
-/** The caller must hold the durable CAS win for this attempt before calling. */
-export async function submitFaucetPayoutAttempt(
+function uncertainSubmission(code: FaucetPayoutDiagnosticCode): FaucetPayoutSubmission {
+  return { outcome: "uncertain", diagnostic: code };
+}
+
+/**
+ * The caller must hold the durable CAS win for this attempt before calling.
+ * A single send is consumed before any RPC; no branch here can rebroadcast.
+ */
+export async function submitFaucetPayoutAttemptDetailed(
   attempt: PreparedFaucetPayoutAttempt,
   journaledRecord: FaucetPayoutAttemptRecord,
-): Promise<"submitted" | "uncertain"> {
+): Promise<FaucetPayoutSubmission> {
+  const identity = {
+    signature: attempt.signature,
+    blockhash: attempt.blockhash,
+    lastValidBlockHeight: attempt.lastValidBlockHeight,
+  };
+  const report = (code: FaucetPayoutDiagnosticCode, observedBlockHeight: bigint | null = null) => {
+    logFaucetPayoutDiagnostic({
+      stage: "submit", code, ...identity,
+      observedBlockHeight: observedBlockHeight === null ? null : observedBlockHeight.toString(),
+    });
+    return uncertainSubmission(code);
+  };
   const prepared = preparedWires.get(attempt);
-  if (!prepared) return "uncertain";
+  if (!prepared) return report("unknown-outcome");
   // Consume before any RPC, including on an expired blockhash or ambiguous send.
   preparedWires.delete(attempt);
   const { rpc, lifetime, minContextSlot, base64 } = prepared;
+  let observedBlockHeight: bigint | null = null;
   try {
     if (attempt.signature !== journaledRecord.signature || attempt.messageHash !== journaledRecord.messageHash ||
         attempt.blockhash !== journaledRecord.blockhash ||
-        attempt.lastValidBlockHeight !== journaledRecord.lastValidBlockHeight ||
-        !await checkDevnet(rpc) || !await isFresh(rpc, lifetime, minContextSlot)) {
-      return "uncertain";
+        attempt.lastValidBlockHeight !== journaledRecord.lastValidBlockHeight || !await checkDevnet(rpc)) {
+      return report("unknown-outcome");
     }
+    const lifetimeEvidence = await readLifetime(rpc, lifetime.blockhash, minContextSlot);
+    observedBlockHeight = lifetimeEvidence.height;
+    if (isExpired(lifetimeEvidence, lifetime)) return report("blockhash-expired", observedBlockHeight);
+    if (!isFresh(lifetimeEvidence, lifetime)) return report("unknown-outcome", observedBlockHeight);
     const reportedSignature = await rpc.sendTransaction(base64, {
       encoding: "base64", minContextSlot, maxRetries: BigInt(0),
       skipPreflight: false, preflightCommitment: commitment,
     }).send(rpcDeadline());
-    return reportedSignature === attempt.signature ? "submitted" : "uncertain";
-  } catch {
-    return "uncertain";
+    return reportedSignature === attempt.signature
+      ? { outcome: "submitted", diagnostic: null }
+      : report("send-rejected", observedBlockHeight);
+  } catch (error) {
+    return report(classifyFaucetRpcFailure(error), observedBlockHeight);
   }
+}
+
+/** Verdict-only wrapper retained for existing callers. */
+export async function submitFaucetPayoutAttempt(
+  attempt: PreparedFaucetPayoutAttempt,
+  journaledRecord: FaucetPayoutAttemptRecord,
+): Promise<"submitted" | "uncertain"> {
+  return (await submitFaucetPayoutAttemptDetailed(attempt, journaledRecord)).outcome;
 }
 
 function isSingleField(value: unknown): value is Record<string, unknown> {
@@ -422,12 +507,35 @@ async function verifyFinalizedTransaction(
     ? "failed" : "uncertain";
 }
 
-/** Reconcile a durable identity using finalized evidence, without rebuilding a wire or sending. */
-export async function reconcileFaucetPayoutAttempt(input: {
+interface ReconcileInput {
   readonly rpc: FaucetPayoutRpc;
   readonly recipient: string;
   readonly attempt: FaucetPayoutAttemptRecord;
-}): Promise<"delivered" | "failed" | "uncertain"> {
+}
+
+/** Only one explicit null is authoritative absence; anything else is inconclusive. */
+function hasExplicitMissingSignature(response: { readonly value?: unknown }): boolean {
+  return Array.isArray(response.value) && response.value.length === 1 && response.value[0] === null;
+}
+
+/**
+ * Reconcile a durable identity using finalized evidence, without rebuilding a
+ * wire or sending. A missing transaction is only terminal once Devnet also has
+ * no signature record and the recorded blockhash has provably expired: after
+ * that point the old signature cannot land, so the claim can safely be failed.
+ */
+export async function reconcileFaucetPayoutAttemptDetailed(
+  input: ReconcileInput,
+): Promise<FaucetPayoutReconciliation> {
+  const identity = {
+    signature: input.attempt.signature,
+    blockhash: input.attempt.blockhash,
+    lastValidBlockHeight: input.attempt.lastValidBlockHeight,
+  };
+  const hold = (code: FaucetPayoutDiagnosticCode): FaucetPayoutReconciliation => {
+    logFaucetPayoutDiagnostic({ stage: "reconcile", code, ...identity });
+    return { verdict: "uncertain", diagnostic: code };
+  };
   try {
     const { rpc, recipient } = input;
     const { signature, messageHash, blockhash: recent, lastValidBlockHeight } = input.attempt;
@@ -436,17 +544,40 @@ export async function reconcileFaucetPayoutAttempt(input: {
         !isValidSolanaAddress(recent) || expiry === null || expiry === BigInt(0) ||
         typeof messageHash !== "string" || !/^[0-9a-f]{64}$/u.test(messageHash) || typeof signature !== "string" ||
         signature.length < 64 || signature.length > 88 || base58Decode(signature)?.length !== signatureLength ||
-        !await checkDevnet(rpc)) return "uncertain";
+        !await checkDevnet(rpc)) return hold("unknown-outcome");
 
     const rpcSignature = signature as Signature;
     const finalized = await rpc.getTransaction(rpcSignature, {
       encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 1,
     }).send(rpcDeadline());
-    if (finalized === null) return "uncertain";
-    return await verifyFinalizedTransaction(finalized, recipient, {
+    if (finalized === null) {
+      const statuses = await rpc.getSignatureStatuses([rpcSignature], {
+        searchTransactionHistory: true,
+      }).send(rpcDeadline());
+      // Any cluster record, or a malformed/incomplete response, requires
+      // finalized transaction evidence before a terminal decision.
+      if (!hasExplicitMissingSignature(statuses)) return hold("unknown-outcome");
+      const evidence = await readLifetime(rpc, blockhash(recent), BigInt(0), "finalized");
+      if (isExpired(evidence, { blockhash: blockhash(recent), lastValidBlockHeight: expiry })) {
+        const code: FaucetPayoutDiagnosticCode = "blockhash-expired";
+        logFaucetPayoutDiagnostic({
+          stage: "reconcile", code, ...identity,
+          observedBlockHeight: evidence.height === null ? null : evidence.height.toString(),
+        });
+        return { verdict: "failed", diagnostic: code };
+      }
+      return hold("signature-unknown");
+    }
+    const verdict = await verifyFinalizedTransaction(finalized, recipient, {
       signature, messageHash, blockhash: recent, lastValidBlockHeight,
     }, expiry);
-  } catch {
-    return "uncertain";
+    return verdict === "uncertain" ? hold("unknown-outcome") : { verdict, diagnostic: null };
+  } catch (error) {
+    return hold(classifyFaucetRpcFailure(error));
   }
+}
+
+/** Verdict-only wrapper retained for existing callers. */
+export async function reconcileFaucetPayoutAttempt(input: ReconcileInput): Promise<"delivered" | "failed" | "uncertain"> {
+  return (await reconcileFaucetPayoutAttemptDetailed(input)).verdict;
 }
