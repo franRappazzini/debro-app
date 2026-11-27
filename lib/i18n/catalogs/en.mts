@@ -433,6 +433,8 @@ export const en = {
   "direct.form.cancelSelection": "Clear selection",
   "direct.copyAddress": "Copy wallet address",
   "direct.copied": "Copied",
+  "direct.copyFailed": "Couldn't copy the address. Please copy it manually.",
+  "direct.form.priceUnitShort": "dUSDC per dSTOCK",
   "direct.history.placed": "Order placed",
   "direct.history.executed": "Trade executed",
   "direct.history.partial": "Partially filled",
