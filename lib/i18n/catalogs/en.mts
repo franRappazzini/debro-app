@@ -285,6 +285,7 @@ export const en = {
   "direct.wallet.signerMismatch": "The selected wallet is not the fee payer for this review. Select the exact wallet that prepared it.",
   "direct.wallet.responseShape": "This wallet returned a signing response DeBro cannot read. Nothing was sent. Update the wallet or connect a different Solana wallet.",
   "direct.wallet.signatureCount": "This wallet returned a transaction with an unexpected signature layout. Nothing was sent. Update the wallet or connect a different Solana wallet.",
+  "direct.wallet.nonCanonicalMessage": "This wallet re-encoded the reviewed transaction in a non-standard way. Nothing was sent. Update the wallet or connect a different Solana wallet.",
   "direct.wallet.transactionVersion": "This wallet signed a different transaction version than the reviewed v0 transaction. Nothing was sent. Update the wallet or connect a different Solana wallet.",
   "direct.wallet.messageMismatch": "This wallet changed the reviewed transaction before signing. Nothing was sent. Update the wallet or connect a different Solana wallet.",
   "direct.wallet.malformedResponse": "The wallet returned a response that is not a valid signed v0 transaction. Nothing was sent.",

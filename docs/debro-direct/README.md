@@ -176,9 +176,20 @@ Official APIs used (`@privy-io/react-auth@3.52.1`):
   other containers fail closed with an actionable error.
 - One privacy-safe `debro_direct_wallet_sign_response` console line per outcome
   records only closed codes and structural facts (container kind, byte/text
-  length, exact-64 flag, signature count, v0 header and message-equality flags,
-  parser classification). It never contains signatures, transaction bytes,
-  base64/hex encodings, addresses, user ids, wallet names or raw SDK errors.
+  length, exact-64 flag, signature count and prefix-canonicality, v0 header and
+  message-equality flags, parser classification). Every outcome also reports a
+  closed `messageDiffCategory` (`none`, `version`, `header`, `fee-payer`,
+  `account-keys`, `recent-blockhash`, `instruction-count`,
+  `instruction-program`, `instruction-accounts`, `instruction-data`,
+  `lookup-section`, `non-canonical`, `unparseable`) plus bounded counts,
+  comparison booleans (including version and lookup-address equality) and the
+  first differing instruction index. No address,
+  blockhash value, instruction data, signature, transaction byte, encoding,
+  wallet name or raw SDK error is emitted.
+- A response whose one-signature shortvec prefix is re-encoded in a non-canonical
+  multi-byte form is classified `non-canonical-message`, never as a changed
+  transaction field. It fails closed: a wallet cannot substitute a re-serialized
+  wire, and the server verifier's exact-byte check remains authoritative.
 - No private keys, embedded-wallet export, authority wallet, automatic signing,
   `signAndSendTransaction`, simulation, send or confirmation is used anywhere.
 
