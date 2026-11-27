@@ -66,6 +66,7 @@ const signErrorKeys = {
   "signer-mismatch": "direct.wallet.signerMismatch",
   "unexpected-response-shape": "direct.wallet.responseShape",
   "signature-count": "direct.wallet.signatureCount",
+  "non-canonical-message": "direct.wallet.nonCanonicalMessage",
   "transaction-version": "direct.wallet.transactionVersion",
   "message-mismatch": "direct.wallet.messageMismatch",
   "malformed-response": "direct.wallet.malformedResponse",

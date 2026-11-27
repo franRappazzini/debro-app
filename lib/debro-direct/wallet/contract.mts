@@ -117,6 +117,7 @@ export type SignErrorCode =
   | "signer-mismatch"
   | "unexpected-response-shape"
   | "signature-count"
+  | "non-canonical-message"
   | "transaction-version"
   | "message-mismatch"
   | "malformed-response"
@@ -157,6 +158,7 @@ function invalidCode(reason: WireInspection["reason"]): SignErrorCode {
   switch (reason) {
     case "signature-count":
     case "too-short": return "signature-count";
+    case "signature-count-encoding": return "non-canonical-message";
     case "version": return "transaction-version";
     case "message-mismatch": return "message-mismatch";
     case "zero-signature": return "invalid-signature";
