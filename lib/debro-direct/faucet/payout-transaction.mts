@@ -3,6 +3,9 @@ import "server-only";
 import { createHash, createPublicKey, verify } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import {
+  getTransferSolInstructionDataDecoder, SYSTEM_PROGRAM_ADDRESS, TRANSFER_SOL_DISCRIMINATOR,
+} from "@solana-program/system";
+import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda,
 } from "@solana-program/token";
 import {
@@ -20,7 +23,7 @@ import {
 import { base58Decode, base58Encode, isValidSolanaAddress } from "../address.mts";
 import { DIRECT_DEVNET_GENESIS_HASH } from "../config.mts";
 import type { createDevnetRpc } from "../read.mts";
-import { FAUCET_DECIMALS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM } from "./amounts.mts";
+import { FAUCET_DECIMALS, FAUCET_SOL_LAMPORTS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM } from "./amounts.mts";
 import {
   buildFaucetPayoutInstructions, type FaucetPayoutInstructions,
   type FaucetPayoutTransferMetadata,
@@ -59,6 +62,8 @@ export interface FaucetPayoutSigningRequest {
   readonly lastValidBlockHeight: string;
   readonly transfers: readonly Readonly<FaucetPayoutTransferMetadata>[];
   readonly recipientAtasToCreate: readonly string[];
+  /** Fixed, never client-selectable; must equal FAUCET_SOL_LAMPORTS. */
+  readonly solAmount: string;
 }
 
 export interface FaucetPayoutSigner {
@@ -248,6 +253,7 @@ export async function prepareFaucetPayoutAttempt(input: {
       recipientAtasToCreate: Object.freeze(
         preflight.recipientAccounts.filter((account) => !account.exists).map((account) => account.derivedAddress),
       ),
+      solAmount: FAUCET_SOL_LAMPORTS.toString(),
     }));
     if (!(signed instanceof Uint8Array) || signed.length !== signatureLength) {
       return { status: "unavailable", reason };
@@ -466,6 +472,74 @@ function verifyTokenDeltas(
   });
 }
 
+/**
+ * Detect the canonical native leg from the signature-authenticated wire itself.
+ * Historical claims created before the SOL addition have no such instruction;
+ * their journal hash still matches the message reconstructed without it. A
+ * tampered amount, source, destination or extra System instruction is not
+ * canonical and is rejected by the byte comparison below.
+ */
+function findCanonicalSolTransfer(
+  compiled: ReturnType<typeof messageCodec.decode>,
+  accounts: readonly string[],
+  recipient: string,
+): boolean {
+  const systemIndices = compiled.instructions
+    .map((instruction, index) => accounts[instruction.programAddressIndex] === SYSTEM_PROGRAM_ADDRESS ? index : -1)
+    .filter((index) => index >= 0);
+  if (systemIndices.length !== 1) return false;
+  const index = systemIndices[0]!;
+  // The builder appends the native transfer after ATA setup and both token transfers.
+  if (index !== compiled.instructions.length - 1) return false;
+  const instruction = compiled.instructions[index]!;
+  if (!Array.isArray(instruction.accountIndices) || instruction.accountIndices.length !== 2) return false;
+  const [sourceIndex, destinationIndex] = instruction.accountIndices as [number, number];
+  if (sourceIndex !== 0 || accounts[destinationIndex] !== recipient) return false;
+  try {
+    const decoded = getTransferSolInstructionDataDecoder().decode(instruction.data!);
+    return decoded.discriminator === TRANSFER_SOL_DISCRIMINATOR && decoded.amount === FAUCET_SOL_LAMPORTS;
+  } catch {
+    return false;
+  }
+}
+
+/** Verify the complete native balance effect, including ATA rent paid by the distributor. */
+function verifyNativeDeltas(
+  meta: FinalizedMeta,
+  accounts: readonly string[],
+  recipient: string,
+  setupAtas: ReadonlySet<string>,
+): boolean {
+  const { fee, preBalances, postBalances } = meta;
+  if (!isU64(fee) || !Array.isArray(preBalances) || !Array.isArray(postBalances) ||
+      preBalances.length !== accounts.length || postBalances.length !== accounts.length) return false;
+  const setupIndices = new Set<number>();
+  let ataRentTotal = BigInt(0);
+  for (const ata of setupAtas) {
+    const index = accounts.indexOf(address(ata));
+    const before = preBalances[index];
+    const after = postBalances[index];
+    if (index < 0 || !isU64(before) || !isU64(after) || after < before) return false;
+    setupIndices.add(index);
+    ataRentTotal += after - before;
+  }
+  const recipientIndex = accounts.indexOf(address(recipient));
+  const beforeRecipient = preBalances[recipientIndex];
+  const afterRecipient = postBalances[recipientIndex];
+  if (recipientIndex < 0 || !isU64(beforeRecipient) || !isU64(afterRecipient) ||
+      afterRecipient - beforeRecipient !== FAUCET_SOL_LAMPORTS) return false;
+  const beforeDistributor = preBalances[0];
+  const afterDistributor = postBalances[0];
+  if (!isU64(beforeDistributor) || !isU64(afterDistributor) ||
+      beforeDistributor - afterDistributor !== fee + FAUCET_SOL_LAMPORTS + ataRentTotal) return false;
+  // No unrelated account may gain or lose lamports.
+  return preBalances.every((before, index) => {
+    if (index === 0 || index === recipientIndex || setupIndices.has(index)) return true;
+    const after = postBalances[index];
+    return isU64(before) && isU64(after) && before === after;
+  });
+}
+
 async function verifyFinalizedTransaction(
   finalized: FinalizedTransaction,
   recipient: string,
@@ -506,11 +580,18 @@ async function verifyFinalizedTransaction(
       destination: { mint, address: destination, exists: !setupAtas.has(destination) },
     };
   }));
-  const payout = await buildFaucetPayoutInstructions({
+  const canonicalPayout = await buildFaucetPayoutInstructions({
     distributor: FAUCET_DISTRIBUTOR_ADDRESS, recipient, tokenProgram,
     sourceAccounts: tokenAccounts.map((item) => item.source),
     recipientAccounts: tokenAccounts.map((item) => item.destination),
   });
+  const includesSol = findCanonicalSolTransfer(compiled, accounts, recipient);
+  // Historical attempts predating the SOL addition are reconciled with the
+  // same canonical message minus its final native instruction. No database row
+  // is changed and no retroactive SOL is sent.
+  const payout = includesSol
+    ? canonicalPayout
+    : { ...canonicalPayout, instructions: canonicalPayout.instructions.slice(0, -1) };
   const expectedMessage = compilePayout(payout, { blockhash: blockhash(attempt.blockhash), lastValidBlockHeight: expiry });
   if (!message.equals(Buffer.from(messageCodec.encode(expectedMessage)))) return "uncertain";
 
@@ -521,7 +602,10 @@ async function verifyFinalizedTransaction(
   if (Object.hasOwn(meta, "status") && !isDeepStrictEqual(status, err === null ? { Ok: null } : { Err: err })) {
     return "uncertain";
   }
-  if (err === null) return verifyTokenDeltas(meta, accounts, payout, setupAtas) ? "delivered" : "uncertain";
+  if (err === null) {
+    return verifyTokenDeltas(meta, accounts, payout, setupAtas) &&
+      (!includesSol || verifyNativeDeltas(meta, accounts, recipient, setupAtas)) ? "delivered" : "uncertain";
+  }
   return isOnChainError(err, compiled.instructions.length, accounts.length) && hasRolledBack(meta, accounts.length)
     ? "failed" : "uncertain";
 }

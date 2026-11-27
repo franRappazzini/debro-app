@@ -12,9 +12,16 @@ import {
   type RpcTransport,
 } from "@debro-direct/solana-kit";
 import {
+  getTransferSolInstructionDataDecoder, SYSTEM_PROGRAM_ADDRESS, TRANSFER_SOL_DISCRIMINATOR,
+} from "@solana-program/system";
+import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, getTransferCheckedInstructionDataDecoder,
 } from "@solana-program/token";
-import { address, getCompiledTransactionMessageCodec, TRANSACTION_SIZE_LIMIT } from "@solana/kit";
+import {
+  address, appendTransactionMessageInstructions, blockhash, compileTransactionMessage,
+  createTransactionMessage, getCompiledTransactionMessageCodec, setTransactionMessageFeePayer,
+  setTransactionMessageLifetimeUsingBlockhash, TRANSACTION_SIZE_LIMIT,
+} from "@solana/kit";
 import { base58Decode, base58Encode } from "../lib/debro-direct/address.mts";
 import { DIRECT_DEVNET_GENESIS_HASH } from "../lib/debro-direct/config.mts";
 import { resolve as resolveServerOnly } from "./fixtures/server-only-loader.mjs";
@@ -39,12 +46,14 @@ registerHooks({
     return { ...loaded, source: source.replace(pin, `export const FAUCET_DISTRIBUTOR_ADDRESS = "${distributor}";`) };
   },
 });
-const { FAUCET_DECIMALS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY } =
-  await import("../lib/debro-direct/faucet/amounts.mts");
+const {
+  FAUCET_DECIMALS, FAUCET_SOL_LAMPORTS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY,
+} = await import("../lib/debro-direct/faucet/amounts.mts");
 const {
   prepareFaucetPayoutAttempt, submitFaucetPayoutAttempt, submitFaucetPayoutAttemptDetailed,
   reconcileFaucetPayoutAttempt, reconcileFaucetPayoutAttemptDetailed,
 } = await import("../lib/debro-direct/faucet/payout-transaction.mts");
+const { buildFaucetPayoutInstructions } = await import("../lib/debro-direct/faucet/payout-instructions.mts");
 type Attempt = import("../lib/debro-direct/faucet/payout-transaction.mts").PreparedFaucetPayoutAttempt;
 type SigningRequest = import("../lib/debro-direct/faucet/payout-transaction.mts").FaucetPayoutSigningRequest;
 const messageCodec = getCompiledTransactionMessageCodec();
@@ -118,7 +127,7 @@ async function fixture(missing: readonly string[] = ["dSTOCK", "dUSDC"]) {
     switch (method) {
       case "getGenesisHash": result = rpcState.genesis; break;
       case "getAccountInfo": result = atSlot(accounts.get(String(params[0])) ?? null); break;
-      case "getBalance": result = atSlot(10_000_000); break;
+      case "getBalance": result = atSlot(1_000_000_000); break;
       case "getMinimumBalanceForRentExemption": result = 2_000_000; break;
       case "getLatestBlockhash":
         result = atSlot({ blockhash: rpcState.blockhash, lastValidBlockHeight: 250 }, 10);
@@ -208,13 +217,17 @@ interface FinalizedFixture {
 }
 
 function finalizedFixture(
-  attempt: Attempt, request: SigningRequest, newlyCreated: readonly string[], prefunded: readonly string[] = [],
+  attempt: Attempt, request: SigningRequest, newlyCreated: readonly string[],
+  prefunded: readonly string[] = [], includeSol = true,
 ): FinalizedFixture {
   const message = inspect(attempt);
-  const preBalances = message.staticAccounts.map(() => 1);
-  const postBalances = [...preBalances];
+  const recipientIndex = message.staticAccounts.indexOf(address(recipient));
+  const preBalances: number[] = message.staticAccounts.map((_, index) =>
+    index === 0 ? 1_000_000_000 : index === recipientIndex ? 0 : 1);
+  const postBalances: number[] = [...preBalances];
   const preTokenBalances = [];
   const postTokenBalances = [];
+  let ataRent = 0;
   for (const transfer of request.transfers) {
     const makeRow = (account: string, owner: string, atoms: bigint) => ({
       accountIndex: message.staticAccounts.indexOf(address(account)),
@@ -228,24 +241,28 @@ function finalizedFixture(
       const index = message.staticAccounts.indexOf(address(transfer.destination));
       preBalances[index] = prefunded.includes(transfer.destination) ? 1 : 0;
       // Idempotent creation tops up an already-funded PDA to the rent-exempt minimum.
-      if (prefunded.includes(transfer.destination)) postBalances[index] = 2_000_000;
+      postBalances[index] = 2_000_000;
+      ataRent += postBalances[index]! - preBalances[index]!;
     } else {
       preTokenBalances.push(makeRow(transfer.destination, recipient, BigInt(11)));
     }
     const before = newlyCreated.includes(transfer.destination) ? BigInt(0) : BigInt(11);
     postTokenBalances.push(makeRow(transfer.destination, recipient, before + atoms));
   }
+  const fee = 5_000;
+  postBalances[0] = preBalances[0]! - fee - (includeSol ? Number(FAUCET_SOL_LAMPORTS) : 0) - ataRent;
+  if (includeSol) postBalances[recipientIndex] = preBalances[recipientIndex]! + Number(FAUCET_SOL_LAMPORTS);
   return {
     transaction: [Buffer.from(attempt.signedBytes).toString("base64"), "base64"] as [string, string],
     version: "legacy", slot: 11, blockTime: null,
     meta: {
-      err: null, status: { Ok: null }, fee: 5_000,
+      err: null, status: { Ok: null }, fee,
       preBalances, postBalances, preTokenBalances, postTokenBalances,
     },
   };
 }
 
-/** A failed transaction: only the payer's fee changed and no token effect survived. */
+/** A failed transaction: only the payer's fee changed and no token or SOL effect survived. */
 function failedFixture(attempt: Attempt, request: SigningRequest, error: unknown) {
   const transaction = finalizedFixture(attempt, request, []);
   const message = inspect(attempt);
@@ -258,10 +275,56 @@ function failedFixture(attempt: Attempt, request: SigningRequest, error: unknown
   transaction.meta.postTokenBalances = transaction.meta.preTokenBalances.map((row) => ({
     ...row, uiTokenAmount: { ...row.uiTokenAmount },
   }));
-  transaction.meta.preBalances[0] += transaction.meta.fee ?? 0;
+  const rolledBack = transaction.meta.preBalances.map((before) => before);
+  rolledBack[0] = rolledBack[0]! - (transaction.meta.fee ?? 0);
+  transaction.meta.postBalances = rolledBack;
   transaction.meta.err = error;
   transaction.meta.status = { Err: error };
   return transaction;
+}
+
+/** A journal entry created before the fixed SOL leg existed, with a token-only wire. */
+async function historicalAttempt(): Promise<Attempt & { readonly transfers: SigningRequest["transfers"] }> {
+  const tokenProgram = address(FAUCET_TOKEN_PROGRAM);
+  const transfers = await Promise.all(FAUCET_TOKENS.map(async (token) => {
+    const [source] = await findAssociatedTokenPda({
+      owner: address(distributor), tokenProgram, mint: address(token.mint),
+    });
+    const [destination] = await findAssociatedTokenPda({
+      owner: address(recipient), tokenProgram, mint: address(token.mint),
+    });
+    return {
+      symbol: token.symbol, mint: token.mint, source, destination,
+      atoms: token.perClaimAtoms.toString(), amount: token.perClaimAtoms.toString(),
+      decimals: FAUCET_DECIMALS,
+    };
+  }));
+  const payout = await buildFaucetPayoutInstructions({
+    distributor, recipient, tokenProgram,
+    sourceAccounts: FAUCET_TOKENS.map((token, index) => ({
+      mint: token.mint, address: transfers[index]!.source, owner: distributor,
+      balance: token.perClaimAtoms, exists: true,
+    })),
+    recipientAccounts: transfers.map((transfer) => ({
+      mint: transfer.mint, address: transfer.destination, exists: true,
+    })),
+  });
+  const lifetime = { blockhash: blockhash(recentBlockhash), lastValidBlockHeight: BigInt(250) };
+  const message = compileTransactionMessage(appendTransactionMessageInstructions(
+    payout.instructions.slice(0, -1),
+    setTransactionMessageLifetimeUsingBlockhash(lifetime,
+      setTransactionMessageFeePayer(address(distributor), createTransactionMessage({ version: "legacy" }))),
+  ));
+  const bytes = Buffer.from(messageCodec.encode(message));
+  const signature = sign(null, bytes, fixtureKey.privateKey);
+  return {
+    signature: base58Encode(signature),
+    messageHash: createHash("sha256").update(bytes).digest("hex"),
+    blockhash: recentBlockhash,
+    lastValidBlockHeight: "250",
+    signedBytes: Uint8Array.from(Buffer.concat([Buffer.of(1), signature, bytes])),
+    transfers,
+  };
 }
 
 test("simulates the exact legacy payout with a zero signature before requesting signing", async () => {
@@ -286,9 +349,15 @@ test("simulates the exact legacy payout with a zero signature before requesting 
     [DIRECT_DEVNET_GENESIS_HASH, distributor, recipient, "250"],
   );
   assert.deepEqual(message.instructions.map((ix) => message.staticAccounts[ix.programAddressIndex]),
-    [ASSOCIATED_TOKEN_PROGRAM_ADDRESS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKEN_PROGRAM]);
-  assert.deepEqual(message.instructions.slice(1).map((ix) => getTransferCheckedInstructionDataDecoder().decode(ix.data!)),
+    [ASSOCIATED_TOKEN_PROGRAM_ADDRESS, FAUCET_TOKEN_PROGRAM, FAUCET_TOKEN_PROGRAM, SYSTEM_PROGRAM_ADDRESS]);
+  assert.deepEqual(message.instructions.slice(1, 3).map((ix) => getTransferCheckedInstructionDataDecoder().decode(ix.data!)),
     FAUCET_TOKENS.map(({ perClaimAtoms }) => ({ discriminator: 12, amount: perClaimAtoms, decimals: FAUCET_DECIMALS })));
+  const native = message.instructions[3]!;
+  assert.deepEqual(native.accountIndices?.map((index) => message.staticAccounts[index]), [distributor, recipient]);
+  assert.deepEqual(getTransferSolInstructionDataDecoder().decode(native.data!), {
+    discriminator: TRANSFER_SOL_DISCRIMINATOR, amount: FAUCET_SOL_LAMPORTS,
+  });
+  assert.equal(request.solAmount, "50000000");
   const simulationIndex = calls.findIndex(({ method }) => method === "simulateTransaction");
   assert.ok(simulationIndex >= 0 && simulationIndex < rpcCallsBeforeSigning[0]!);
   assert.deepEqual(calls[simulationIndex]!.params, [
@@ -789,6 +858,99 @@ test("context-slot rejection and unclassified RPC responses get closed diagnosti
   assert.deepEqual(value, { outcome: "uncertain", diagnostic: "rpc-error" });
   assert.equal(lines[0]!.code, "rpc-error");
   assert.equal(lines[0]!.rpcErrorCode, null);
+});
+
+test("the finalized native delta is exact: recipient gains 50,000,000 and the distributor pays fee plus payout", async () => {
+  const f = await fixture([]);
+  const attempt = await f.prepared();
+  const request = f.signingRequests[0]!;
+  f.rpcState.transaction = finalizedFixture(attempt, request, []);
+  const message = inspect(attempt);
+  const recipientIndex = message.staticAccounts.indexOf(address(recipient));
+  const reconcile = () => reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: identity(attempt) });
+  assert.equal(await reconcile(), "delivered");
+
+  for (const corrupt of [
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postBalances[recipientIndex]! += 1; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postBalances[recipientIndex]! -= 1; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.postBalances[0]! += 1; },
+    (tx: ReturnType<typeof finalizedFixture>) => { tx.meta.preBalances[2]! += 1; },
+  ]) {
+    const transaction = finalizedFixture(attempt, request, []);
+    corrupt(transaction);
+    f.rpcState.transaction = transaction;
+    assert.equal(await reconcile(), "uncertain", "no partial or redirected SOL may be confirmed");
+  }
+});
+
+test("a tampered native amount, discriminator or destination in the finalized wire is rejected", async () => {
+  const f = await fixture([]);
+  const attempt = await f.prepared();
+  const request = f.signingRequests[0]!;
+  const message = inspect(attempt);
+  const last = message.instructions.length - 1;
+  assert.equal(message.staticAccounts[message.instructions[last]!.programAddressIndex], SYSTEM_PROGRAM_ADDRESS);
+
+  const tamper = (mutate: (instructions: typeof message.instructions) => void) => {
+    const instructions = message.instructions.map((ix) => ({ ...ix, accountIndices: ix.accountIndices ? [...ix.accountIndices] : undefined }));
+    mutate(instructions);
+    const bytes = Buffer.from(messageCodec.encode({ ...message, instructions }));
+    const signature = sign(null, bytes, fixtureKey.privateKey);
+    f.rpcState.transaction = finalizedFixture(attempt, request, []);
+    (f.rpcState.transaction as ReturnType<typeof finalizedFixture>).transaction[0] =
+      Buffer.concat([Buffer.of(1), signature, bytes]).toString("base64");
+    return { ...identity(attempt), signature: base58Encode(signature), messageHash: createHash("sha256").update(bytes).digest("hex") };
+  };
+
+  // TransferSol data is [discriminator(1), u64 amount(8)]; mutating byte 4
+  // changes the amount, while byte 0 changes the discriminator.
+  const wrongAmount = tamper((instructions) => {
+    const data = Uint8Array.from(instructions[last]!.data!);
+    assert.equal(data.length, 12);
+    data[4]! ^= 1;
+    instructions[last] = { ...instructions[last]!, data };
+  });
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: wrongAmount }), "uncertain");
+
+  const wrongDiscriminator = tamper((instructions) => {
+    const data = Uint8Array.from(instructions[last]!.data!);
+    data[0]! ^= 1;
+    instructions[last] = { ...instructions[last]!, data };
+  });
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: wrongDiscriminator }), "uncertain");
+
+  const wrongDestination = tamper((instructions) => {
+    const accounts = instructions[last]!.accountIndices!;
+    accounts[1] = accounts[1] === 1 ? 2 : 1;
+  });
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: wrongDestination }), "uncertain");
+});
+
+test("a failed payout shows full rollback: no SOL, tokens or ATA rent survives", async () => {
+  const f = await fixture();
+  const attempt = await f.prepared();
+  const request = f.signingRequests[0]!;
+  const transaction = failedFixture(attempt, request, { InstructionError: [0, { Custom: 1 }] });
+  f.rpcState.transaction = transaction;
+  const message = inspect(attempt);
+  const recipientIndex = message.staticAccounts.indexOf(address(recipient));
+  assert.equal(transaction.meta.postBalances[recipientIndex], transaction.meta.preBalances[recipientIndex]);
+  assert.equal(transaction.meta.preBalances[0]! - transaction.meta.postBalances[0]!, transaction.meta.fee);
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: identity(attempt) }), "failed");
+});
+
+test("historical token-only claims reconcile without a SOL leg or any retroactive transfer", async () => {
+  const f = await fixture();
+  const legacy = await historicalAttempt();
+  const request = { transfers: legacy.transfers, recipientAtasToCreate: [] as string[] } as unknown as SigningRequest;
+  const message = inspect(legacy);
+  assert.equal(message.instructions.some((ix) => message.staticAccounts[ix.programAddressIndex] === SYSTEM_PROGRAM_ADDRESS), false);
+  f.rpcState.transaction = finalizedFixture(legacy, request, [], [], false);
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: identity(legacy) }), "delivered");
+  // The historical wire has no native transfer, so no SOL delta is expected.
+  const decoded = finalizedFixture(legacy, request, [], [], false);
+  const recipientIndex = message.staticAccounts.indexOf(address(recipient));
+  assert.equal(decoded.meta.postBalances[recipientIndex], decoded.meta.preBalances[recipientIndex]);
 });
 
 test("only closed numeric codes are logged, never raw RPC error text", async () => {

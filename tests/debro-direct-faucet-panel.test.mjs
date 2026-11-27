@@ -12,7 +12,13 @@ import { faucetViewState } from "../lib/debro-direct/faucet/status.mts";
 
 const walletA = "F32MTtH3AUvN3tkC4ubCFqzzNiYUbp2vw2ZdWmJ8RRVf";
 const walletB = "976z3xF7CaYHm5ayY1sPSVDKH8RS48jAji12sGdeq3e8";
-const status = { available: false, reason: "disabled", amounts: [], cooldownHours: 24 };
+const status = {
+  available: false, reason: "disabled", cooldownHours: 24, solAmount: "0.05 SOL",
+  amounts: [
+    { symbol: "dSTOCK", mint: "mint-stock", amount: "2" },
+    { symbol: "dUSDC", mint: "mint-usdc", amount: "20" },
+  ],
+};
 const snapshot = (symbol) => ({
   network: "devnet", genesisHash: "g", checkedAt: "now", orders: [], walletAddress: null,
   market: {}, tokens: [{ symbol, balanceDisplay: symbol === "dSTOCK" ? "2" : "20", exists: true }],
@@ -81,6 +87,18 @@ function loadPanel(fetchImpl) {
   };
 }
 
+test("the panel shows all three fixed amounts with the i18n SOL label", () => {
+  const panel = loadPanel(async () => ({ ok: true, json: async () => snapshot("dSTOCK") }));
+  const rendered = panel.render();
+  assert.match(rendered, /dSTOCK/u);
+  assert.match(rendered, /dUSDC/u);
+  assert.match(rendered, /Devnet SOL/u);
+  assert.match(rendered, /0\.05 SOL/u);
+  const source = readFileSync(new URL("../app/debro-direct/demo-tokens/demo-tokens-panel.tsx", import.meta.url), "utf8");
+  assert.match(source, /t\("direct\.faucet\.solAmountLabel"\)/u);
+  assert.doesNotMatch(source, />Devnet SOL</u, "the label comes from the catalog, not a hardcoded string");
+});
+
 test("a failed Devnet read shows an inline error with a working retry, then recovers", async () => {
   let calls = 0;
   const panel = loadPanel(async () => {
@@ -132,7 +150,11 @@ test("late responses from a previously selected wallet are ignored", async () =>
   await settle();
   const afterLate = panel.render();
   assert.match(afterLate, /dUSDC/u);
-  assert.doesNotMatch(afterLate, /dSTOCK/u);
+  // dSTOCK is legitimately listed as a fixed amount; only the wallet-scoped
+  // balances section must keep ignoring the late dSTOCK snapshot.
+  const balances = afterLate.split('aria-labelledby="faucet-balances-title"')[1]
+    ?.split('aria-labelledby="faucet-claim-title"')[0] ?? "";
+  assert.doesNotMatch(balances, /dSTOCK/u);
   assert.equal(visibleValue(panel.slots[0].value, walletB).state, "success");
   assert.equal(isStaleRequest(walletA, walletB), true);
 });

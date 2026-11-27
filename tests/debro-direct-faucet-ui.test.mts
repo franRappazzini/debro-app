@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
 import { getI18n } from "../lib/i18n/index.mts";
+import { FAUCET_SOL_DISPLAY, FAUCET_SOL_LAMPORTS } from "../lib/debro-direct/faucet/amounts.mts";
 import { faucetStatus, faucetViewState } from "../lib/debro-direct/faucet/status.mts";
 
 test("all user-facing states are explicit and distribution is never shown as available", () => {
@@ -15,6 +16,28 @@ test("all user-facing states are explicit and distribution is never shown as ava
   assert.equal(faucetViewState({ ...base, available: true, outcome: "error" }), "error");
   assert.equal(faucetViewState({ ...base, available: true }), "eligible");
   assert.equal(faucetStatus("disabled").available, false);
+});
+
+test("the public status contract exposes all three fixed amounts including 0.05 SOL", () => {
+  const status = faucetStatus(null);
+  assert.equal(status.available, true);
+  assert.equal(status.reason, null);
+  assert.deepEqual(status.amounts.map((amount) => [amount.symbol, amount.amount]), [
+    ["dSTOCK", "2"], ["dUSDC", "20"],
+  ]);
+  assert.equal(status.solAmount, "0.05 SOL");
+  assert.equal(status.solAmount, FAUCET_SOL_DISPLAY, "display must track the authoritative constant");
+  assert.equal(FAUCET_SOL_LAMPORTS, BigInt(50_000_000));
+});
+
+test("the catalog carries the SOL label and no stale 'DeBro does not send SOL' copy", () => {
+  const { t } = getI18n();
+  assert.equal(t("direct.faucet.solAmountLabel"), "Devnet SOL");
+  assert.match(t("direct.faucet.intro"), /0\.05 SOL/u);
+  assert.match(t("direct.faucet.notice"), /0\.05/u);
+  assert.match(t("direct.faucet.sol"), /0\.05 Devnet SOL/u);
+  const catalog = readFileSync(new URL("../lib/i18n/catalogs/en.mts", import.meta.url), "utf8");
+  assert.doesNotMatch(catalog, /DeBro does not send SOL|trusted Solana Devnet source/iu);
 });
 
 test("demo-token UI hides internals and keeps the claim button non-functional", () => {

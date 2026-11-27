@@ -772,3 +772,34 @@ lifetime warnings explain why extra slow calls age the journaled wire, and its
 W011 rule requires validating RPC responses and classifying errors without
 interpolating raw provider data into logs. No blind retry, no timeout increase,
 no Mainnet activity and no rebroadcast of an ambiguous signed payout was added.
+
+## H3D-3K — Fixed 0.05 SOL added to every new claim
+
+Every **new** eligible claim now distributes exactly **2 dSTOCK, 20 dUSDC and
+0.05 Devnet SOL (50,000,000 lamports)** in one finalized legacy transaction.
+`FAUCET_SOL_LAMPORTS` in `amounts.mts` is the single authoritative native amount;
+the fixed token amounts, distributor pin, cooldowns, quotas, idempotency and
+Owner gates are unchanged. The recipient may have zero SOL and no ATAs: the
+pinned distributor remains fee payer, creates missing ATAs at its own expense
+and sends the native transfer as the final instruction of the canonical message.
+
+The signer validator rebuilds the same instruction set, requires the fixed
+`solAmount` to equal the constant and rejects any changed native amount or
+destination byte-exactly. Preflight and the SOL floor reserve the payout, fee,
+RPC-priced ATA rent and a future-fee reserve; an underfunded distributor fails
+closed. Final reconciliation additionally proves the exact native balance
+delta: the recipient gains exactly 50,000,000 lamports, the distributor loses
+the fee, 50,000,000 lamports and any ATA rent, and no unrelated account changes.
+A failed transaction must show full rollback, including no delivered SOL.
+
+**Historical compatibility:** no database migration was added. The public
+status response, demo-token panel and English catalog display all three fixed
+amounts, including "0.05 SOL". Old claims predating this change have token-only
+wires, so `verifyFinalizedTransaction` detects from the already signature- and
+hash-authenticated wire whether it contains the canonical native transfer and
+reconstructs the expected message with or without that final instruction. This
+keeps historical reconciliation byte-exact without updating or deleting DB
+rows, adding a nullable amount column, or sending retroactive SOL. Attempts
+created by the current code always contain the native leg. No live Devnet
+transaction, signing-key access, secret configuration or fund movement was part
+of this change.

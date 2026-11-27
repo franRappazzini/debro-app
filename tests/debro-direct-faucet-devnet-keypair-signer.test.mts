@@ -11,6 +11,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { registerHooks } from "node:module";
 import test from "node:test";
 import { createSolanaRpcFromTransport, type RpcTransport } from "@debro-direct/solana-kit";
+import { SYSTEM_PROGRAM_ADDRESS } from "@solana-program/system";
 import { findAssociatedTokenPda } from "@solana-program/token";
 import { address, getCompiledTransactionMessageCodec } from "@solana/kit";
 import { base58Decode, base58Encode } from "../lib/debro-direct/address.mts";
@@ -54,8 +55,10 @@ registerHooks({
   },
 });
 
-const { atomsToDisplay, FAUCET_DECIMALS, FAUCET_TOKENS, FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY } =
-  await import("../lib/debro-direct/faucet/amounts.mts");
+const {
+  atomsToDisplay, FAUCET_DECIMALS, FAUCET_SOL_LAMPORTS, FAUCET_TOKENS,
+  FAUCET_TOKEN_PROGRAM, FORBIDDEN_MINT_AUTHORITY,
+} = await import("../lib/debro-direct/faucet/amounts.mts");
 const { compileValidatedFaucetMessage, FaucetSigningValidationError, verifyDistributorEd25519Signature } =
   await import("../lib/debro-direct/faucet/privy-request-validation.mts");
 const {
@@ -88,6 +91,7 @@ async function canonicalRequest(overrides: Partial<Request> = {}): Promise<Reque
       };
     })),
     recipientAtasToCreate: [] as string[],
+    solAmount: FAUCET_SOL_LAMPORTS.toString(),
   };
   base.recipientAtasToCreate = [base.transfers[0]!.destination];
   const messageBytes = await compileValidatedFaucetMessage(base as unknown as Request);
@@ -167,7 +171,7 @@ async function rpcFixture() {
     switch (method) {
       case "getGenesisHash": result = state.genesis; break;
       case "getAccountInfo": result = atSlot(accounts.get(String(params[0])) ?? null); break;
-      case "getBalance": result = atSlot(10_000_000); break;
+      case "getBalance": result = atSlot(1_000_000_000); break;
       case "getMinimumBalanceForRentExemption": result = 2_000_000; break;
       case "getLatestBlockhash": result = atSlot({ blockhash: state.blockhash, lastValidBlockHeight: 250 }, 10); break;
       case "getBlockHeight": result = state.height; break;
@@ -277,9 +281,53 @@ test("wrong distributor and modified messages are rejected before signing", asyn
         ? { ...transfer, atoms: "3000000" } : transfer) }), "invalid-transaction",
   );
   await assertRejects(() => signer.signFaucetPayout({ ...canonical, recipient: otherDistributor }), "invalid-transaction");
+  await assertRejects(() => signer.signFaucetPayout({ ...canonical, solAmount: "50000001" }), "invalid-transaction");
+  await assertRejects(() => signer.signFaucetPayout({ ...canonical, solAmount: "49999999" }), "invalid-transaction");
+  await assertRejects(() => signer.signFaucetPayout({ ...canonical, solAmount: undefined as never }), "invalid-transaction");
   await assertRejects(() => signer.signFaucetPayout({ ...canonical, blockhash: otherDistributor }), "invalid-transaction");
   await assertRejects(() => signer.signFaucetPayout({ ...canonical, genesisHash: "wrong-network" }), "incorrect-network");
   await assertRejects(() => signer.signFaucetPayout({ ...canonical, lastValidBlockHeight: "0" }), "invalid-lifetime");
+});
+
+test("a tampered SOL amount, discriminator or destination in the compiled message is rejected", async () => {
+  const signer = createDevnetKeypairFaucetSigner(decodedSigner());
+  const canonical = await canonicalRequest();
+  const decoded = messageCodec.decode(canonical.messageBytes) as unknown as MutableCompiled;
+  const last = decoded.instructions.length - 1;
+  assert.equal(decoded.staticAccounts[decoded.instructions[last]!.programAddressIndex], SYSTEM_PROGRAM_ADDRESS);
+  // TransferSol data is [discriminator(1), u64 amount(8)]: the amount lives in
+  // bytes 4–11, not in the discriminator bytes.
+  const transferData = Uint8Array.from(decoded.instructions[last]!.data ?? []);
+  assert.equal(transferData.length, 12);
+  assert.equal(transferData[0], 2, "canonical transfer discriminator");
+  assert.deepEqual([...transferData.subarray(4)], Array.from({ length: 8 }, (_, index) =>
+    Number((FAUCET_SOL_LAMPORTS >> BigInt(8 * index)) & BigInt(0xff))));
+
+  const tamperedAmount = mutateMessage(canonical.messageBytes, (draft) => {
+    const data = Uint8Array.from(draft.instructions[last]!.data ?? []);
+    data[4]! ^= 1;
+    draft.instructions[last]!.data = data;
+  });
+  await assertRejects(
+    () => signer.signFaucetPayout({ ...canonical, messageBytes: tamperedAmount }), "invalid-transaction",
+  );
+
+  const tamperedDiscriminator = mutateMessage(canonical.messageBytes, (draft) => {
+    const data = Uint8Array.from(draft.instructions[last]!.data ?? []);
+    data[0]! ^= 1;
+    draft.instructions[last]!.data = data;
+  });
+  await assertRejects(
+    () => signer.signFaucetPayout({ ...canonical, messageBytes: tamperedDiscriminator }), "invalid-transaction",
+  );
+
+  const tamperedDestination = mutateMessage(canonical.messageBytes, (draft) => {
+    const accounts = draft.instructions[last]!.accountIndices!;
+    accounts[1] = accounts[1] === 1 ? 2 : 1;
+  });
+  await assertRejects(
+    () => signer.signFaucetPayout({ ...canonical, messageBytes: tamperedDestination }), "invalid-transaction",
+  );
 });
 
 test("a signing failure is typed and cannot produce a partial signature", async () => {

@@ -6,7 +6,10 @@ import { faucetStatus } from "@/lib/debro-direct/faucet/status.mts";
 
 const noStore = { "Cache-Control": "no-store" };
 
-/** Public availability and fixed amounts; never returns secrets or endpoints. */
+/**
+ * Public availability and fixed amounts (2 dSTOCK, 20 dUSDC and 0.05 SOL, all
+ * supplied by `faucetStatus`); never returns secrets or endpoints.
+ */
 export async function GET() {
   await connection();
   const config = readFaucetConfig();
