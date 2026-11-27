@@ -43,5 +43,9 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: result.code }, { status: statusFor(result.code), headers: noStore });
   }
   const status = result.state === "pending" || result.state === "reserved" ? 202 : 200;
-  return NextResponse.json({ state: result.state }, { status, headers: noStore });
+  // Closed, non-sensitive code only: never an error, wallet, idempotency key or RPC detail.
+  return NextResponse.json(
+    { state: result.state, ...(result.diagnostic === undefined ? {} : { diagnostic: result.diagnostic }) },
+    { status, headers: noStore },
+  );
 }

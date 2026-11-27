@@ -99,7 +99,7 @@ function fixture() {
       async reconcile(recipient, journaled) {
         assert.equal(recipient, wallet);
         assert.equal(journaled.signature, identity.signature);
-        return verdict;
+        return { verdict, diagnostic: null };
       },
     },
   };
@@ -205,4 +205,75 @@ test("the service still delegates policy to the atomic store", () => {
   const service = readFileSync(new URL("../lib/debro-direct/faucet/service.mts", import.meta.url), "utf8");
   assert.doesNotMatch(service, /\.list\(\)|evaluateClaim/u);
   assert.match(service, /store\.reserve\(/u);
+});
+
+test("send and reconcile diagnostics are returned without wallet or user detail", async () => {
+  const f = fixture();
+  const uncertainSend = {
+    ...f.input.execution!,
+    async prepare(recipient: string) {
+      assert.equal(recipient, wallet);
+      return {
+        identity,
+        async submit(journaled: PreparedPayout) {
+          assert.deepEqual(journaled, identity);
+          return { outcome: "uncertain" as const, diagnostic: "rpc-timeout" as const };
+        },
+      };
+    },
+    async reconcile() {
+      return { verdict: "uncertain" as const, diagnostic: "signature-unknown" as const };
+    },
+  };
+  assert.deepEqual(await f.run({ execution: uncertainSend }),
+    { ok: true, state: "pending", diagnostic: "rpc-timeout" });
+  assert.deepEqual(await f.run({ mode: "status", idempotencyKey: undefined, execution: uncertainSend }),
+    { ok: true, state: "pending", diagnostic: "signature-unknown" });
+  assert.doesNotMatch(JSON.stringify(await f.run({ execution: uncertainSend })),
+    new RegExp(`${wallet}|${userId}|test-sig`, "u"));
+});
+
+test("multiple clicks and concurrent requests send once and keep the first diagnostic", async () => {
+  const f = fixture();
+  let sends = 0;
+  const execution = {
+    ...f.input.execution!,
+    async prepare() {
+      return {
+        identity,
+        async submit() {
+          sends += 1;
+          return { outcome: "uncertain" as const, diagnostic: "preflight-rejected" as const };
+        },
+      };
+    },
+  };
+  const results = await Promise.all([
+    f.run({ execution }), f.run({ execution }), f.run({ execution }),
+  ]);
+  assert.equal(results.length, 3);
+  assert.ok(results.every((result) => result.ok && result.state === "pending"));
+  // Only the writer that actually sent reports the send diagnostic; the other
+  // clicks reconcile the same journal and stay pending without a second send.
+  assert.equal(results.filter((result) => result.ok && result.diagnostic === "preflight-rejected").length, 1);
+  assert.equal(sends, 1);
+  assert.equal(f.claims.size, 1);
+});
+
+test("a new payout waits for authoritative failure of the journaled attempt", async () => {
+  const f = fixture();
+  assert.deepEqual(await f.run(), { ok: true, state: "pending" });
+  const freshKey = "fresh-key-0000002";
+  // A second click with a new key must not prepare a replacement payout.
+  assert.deepEqual(await f.run({ idempotencyKey: freshKey }), { ok: true, state: "pending" });
+  assert.equal(f.preparations, 1);
+  assert.equal(f.submissions, 1);
+
+  // Only a terminal verdict releases the hold, then a fresh claim may proceed.
+  f.setVerdict("failed");
+  assert.deepEqual(await f.run({ mode: "status" }), { ok: true, state: "failed" });
+  assert.deepEqual(await f.run({ idempotencyKey: freshKey }), { ok: true, state: "pending" });
+  assert.equal(f.preparations, 2);
+  assert.equal(f.submissions, 2);
+  assert.equal(f.claims.size, 2);
 });
