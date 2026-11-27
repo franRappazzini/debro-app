@@ -46,8 +46,18 @@ export type FaucetSymbol = typeof FAUCET_TOKENS[number]["symbol"];
  * lamports) per new claim. Fixed for every claim; never client-selectable.
  */
 export const FAUCET_SOL_LAMPORTS = BigInt(50_000_000);
-/** Human-readable display of the fixed native amount, including its unit. */
-export const FAUCET_SOL_DISPLAY = "0.05 SOL";
+
+/** One SOL in lamports (9 decimals), used only to derive the display. */
+const LAMPORTS_PER_SOL = BigInt(1_000_000_000);
+
+function lamportsToSolDisplay(lamports: bigint): string {
+  const whole = lamports / LAMPORTS_PER_SOL;
+  const fraction = (lamports % LAMPORTS_PER_SOL).toString().padStart(9, "0").replace(/0+$/u, "");
+  return fraction.length > 0 ? `${whole}.${fraction} SOL` : `${whole} SOL`;
+}
+
+/** Human-readable display derived from the single native amount constant. */
+export const FAUCET_SOL_DISPLAY = lamportsToSolDisplay(FAUCET_SOL_LAMPORTS);
 
 /** Conservative allowance for the single-signature transaction fee (no priority fee). */
 export const FAUCET_ESTIMATED_FEE_LAMPORTS = BigInt(100_000);

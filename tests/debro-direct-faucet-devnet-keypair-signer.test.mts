@@ -289,20 +289,36 @@ test("wrong distributor and modified messages are rejected before signing", asyn
   await assertRejects(() => signer.signFaucetPayout({ ...canonical, lastValidBlockHeight: "0" }), "invalid-lifetime");
 });
 
-test("a tampered SOL amount or destination in the compiled message is rejected", async () => {
+test("a tampered SOL amount, discriminator or destination in the compiled message is rejected", async () => {
   const signer = createDevnetKeypairFaucetSigner(decodedSigner());
   const canonical = await canonicalRequest();
   const decoded = messageCodec.decode(canonical.messageBytes) as unknown as MutableCompiled;
   const last = decoded.instructions.length - 1;
   assert.equal(decoded.staticAccounts[decoded.instructions[last]!.programAddressIndex], SYSTEM_PROGRAM_ADDRESS);
+  // TransferSol data is [discriminator(1), u64 amount(8)]: the amount lives in
+  // bytes 4–11, not in the discriminator bytes.
+  const transferData = Uint8Array.from(decoded.instructions[last]!.data ?? []);
+  assert.equal(transferData.length, 12);
+  assert.equal(transferData[0], 2, "canonical transfer discriminator");
+  assert.deepEqual([...transferData.subarray(4)], Array.from({ length: 8 }, (_, index) =>
+    Number((FAUCET_SOL_LAMPORTS >> BigInt(8 * index)) & BigInt(0xff))));
 
   const tamperedAmount = mutateMessage(canonical.messageBytes, (draft) => {
     const data = Uint8Array.from(draft.instructions[last]!.data ?? []);
-    data[1]! ^= 1;
+    data[4]! ^= 1;
     draft.instructions[last]!.data = data;
   });
   await assertRejects(
     () => signer.signFaucetPayout({ ...canonical, messageBytes: tamperedAmount }), "invalid-transaction",
+  );
+
+  const tamperedDiscriminator = mutateMessage(canonical.messageBytes, (draft) => {
+    const data = Uint8Array.from(draft.instructions[last]!.data ?? []);
+    data[0]! ^= 1;
+    draft.instructions[last]!.data = data;
+  });
+  await assertRejects(
+    () => signer.signFaucetPayout({ ...canonical, messageBytes: tamperedDiscriminator }), "invalid-transaction",
   );
 
   const tamperedDestination = mutateMessage(canonical.messageBytes, (draft) => {

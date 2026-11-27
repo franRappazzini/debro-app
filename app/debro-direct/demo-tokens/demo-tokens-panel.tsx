@@ -146,7 +146,7 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
         {status.amounts.map((amount) => <li key={amount.symbol}>
           <strong>{amount.symbol}</strong>: {amount.amount}
         </li>)}
-        <li><strong>Devnet SOL</strong>: {status.solAmount ?? "0.05 SOL"}</li>
+        <li><strong>{t("direct.faucet.solAmountLabel")}</strong>: {status.solAmount}</li>
       </ul>
       {status.available && address && wallet.ready && wallet.authenticated
         ? <FaucetClaimControls key={address} address={address} refreshBalances={() => setReloadKey((value) => value + 1)} />

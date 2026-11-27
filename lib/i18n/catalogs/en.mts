@@ -376,6 +376,7 @@ export const en = {
   "direct.faucet.walletNote": "Only wallets associated with your signed-in account can receive demo tokens.",
   "direct.faucet.balances": "Current demo balances",
   "direct.faucet.claim": "Per-claim amount",
+  "direct.faucet.solAmountLabel": "Devnet SOL",
   "direct.faucet.action": "Get Demo Tokens",
   "direct.faucet.checkClaim": "Check claim status",
   "direct.faucet.resumeClaim": "Resume claim",

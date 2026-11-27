@@ -883,7 +883,7 @@ test("the finalized native delta is exact: recipient gains 50,000,000 and the di
   }
 });
 
-test("a tampered native amount or destination in the finalized wire is rejected", async () => {
+test("a tampered native amount, discriminator or destination in the finalized wire is rejected", async () => {
   const f = await fixture([]);
   const attempt = await f.prepared();
   const request = f.signingRequests[0]!;
@@ -902,12 +902,22 @@ test("a tampered native amount or destination in the finalized wire is rejected"
     return { ...identity(attempt), signature: base58Encode(signature), messageHash: createHash("sha256").update(bytes).digest("hex") };
   };
 
+  // TransferSol data is [discriminator(1), u64 amount(8)]; mutating byte 4
+  // changes the amount, while byte 0 changes the discriminator.
   const wrongAmount = tamper((instructions) => {
     const data = Uint8Array.from(instructions[last]!.data!);
-    data[1]! ^= 1;
+    assert.equal(data.length, 12);
+    data[4]! ^= 1;
     instructions[last] = { ...instructions[last]!, data };
   });
   assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: wrongAmount }), "uncertain");
+
+  const wrongDiscriminator = tamper((instructions) => {
+    const data = Uint8Array.from(instructions[last]!.data!);
+    data[0]! ^= 1;
+    instructions[last] = { ...instructions[last]!, data };
+  });
+  assert.equal(await reconcileFaucetPayoutAttempt({ rpc: f.rpc, recipient, attempt: wrongDiscriminator }), "uncertain");
 
   const wrongDestination = tamper((instructions) => {
     const accounts = instructions[last]!.accountIndices!;
