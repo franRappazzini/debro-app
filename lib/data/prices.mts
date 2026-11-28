@@ -1,6 +1,6 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import type { PriceIdentity, ReferenceQuote } from "../xstocks/prices.mts";
-import { referencePriceExpiry, stalePriceExpiry, type PriceSource } from "../xstocks/view.mts";
+import { referencePriceExpiry, referencePriceMs, stalePriceExpiry, stalePriceMs, type PriceSource } from "../xstocks/view.mts";
 import { privateJson } from "./queries.mts";
 export type DisplayQuote = ReferenceQuote & { expiresAt: number; staleUntil?: number; source?: PriceSource };
 export type PriceFreshness = "fresh" | "stale" | "unavailable";
@@ -79,6 +79,18 @@ export function priceOptions(client: QueryClient, asset: PriceIdentity) {
 export function priceFreshness(quote: DisplayQuote | null | undefined, now: number): PriceFreshness {
   if (!quote || quote.priceUsd === null || quote.receivedAt === null || now >= (quote.staleUntil ?? quote.expiresAt)) return "unavailable";
   return now < quote.expiresAt ? "fresh" : "stale";
+}
+// Age is derived from the same skew-adjusted deadline used for expiry. It never
+// subtracts a server timestamp from a device clock, so a moved device clock
+// cannot make a recently observed quote look old or brand new.
+export function priceAgeMs(quote: DisplayQuote | null | undefined, now: number): number | null {
+  if (!quote || quote.priceUsd === null || quote.receivedAt === null) return null;
+  const staleUntil = quote.staleUntil;
+  const hasStaleUntil = typeof staleUntil === "number" && Number.isFinite(staleUntil);
+  const deadline = hasStaleUntil ? staleUntil! : quote.expiresAt;
+  if (!Number.isFinite(deadline)) return null;
+  const window = hasStaleUntil ? stalePriceMs : referencePriceMs;
+  return Math.max(0, window - (deadline - now));
 }
 // Cached values remain useful only until observation expiry, independently of
 // query staleTime, polling, failed refreshes or a remounted detail component.

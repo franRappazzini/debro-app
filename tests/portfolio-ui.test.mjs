@@ -9,6 +9,12 @@ import { getI18n } from "../lib/i18n/index.mts";
 import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/design-preview/table-data.mts";
+import { compileReferencePrices } from "./fixtures/price-ui.mjs";
+const { exports: priceViews } = compileReferencePrices(null, () => 0);
+function viewOf(value) {
+  if (value !== null && typeof value === "object") return value;
+  return { priceUsd: value, freshness: value == null ? "unavailable" : "fresh", ageMs: null, source: null };
+}
 function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, limit = 5 } = {}) {
   const tables = [], refreshes = [];
   function load(component) {
@@ -29,9 +35,9 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
       if (name === "./asset-identity") return { default: ({ asset }) => jsx("span", { children: asset.ticker }) };
       if (name === "./table-data.mts") return { sortFinancialRows };
       if (name === "./reference-prices") return {
-        useReferencePrices: () => quotes,
-        usePriceViews: () => new Map([...quotes].map(([id, price]) => [id, { priceUsd: price, freshness: price == null ? 'unavailable' : 'fresh', ageMs: null, source: null }])),
-        priceViewNote: () => undefined,
+        useReferencePrices: () => new Map([...quotes].map(([id, value]) => [id, viewOf(value).priceUsd])),
+        usePriceViews: () => new Map([...quotes].map(([id, value]) => [id, viewOf(value)])),
+        priceViewNote: priceViews.priceViewNote,
       };
       if (name === "./financial-table") return { default: props => { tables.push(props); return jsx("table", { children: props.rows.map(row => jsx("tr", { children: jsx("td", { children: row.quantity }) }, row.asset.id)) }); } };
       if (name === "./icons") return { default: () => null };
@@ -110,4 +116,14 @@ test("fixture positive and scaled quantities reach the table exactly; incompatib
   assert.match(compatible.html, /\$12\.35/u);
   const stale = render({ data: { ...empty, positions: [position] }, isError: true }, new Map([[asset.id, 10]]));
   assert.equal(stale.tables[0].rows[0].value, null);
+});
+test("portfolio rows carry the real stale age/source note to the table", () => {
+  const asset = { id: "fixture", issuerId: "fixture", ticker: "FIX", name: "Fixture", underlying: "FIX", exchange: null, type: "stock", priceUsd: null, change: null };
+  const position = { asset, rawAmount: "1000000000", baseAmount: "10", uiAmount: "10", scaled: false };
+  const view = { priceUsd: 10, freshness: "stale", ageMs: 30_000, source: "stage" };
+  const result = render({ data: { ...empty, positions: [position] } }, new Map([[asset.id, view]]));
+  const note = result.tables[0].rows[0].priceNote;
+  assert.match(note, /Stale indicative price/u);
+  assert.match(note, /30 seconds ago/u);
+  assert.match(note, /Source: xStocks Stage API/u);
 });

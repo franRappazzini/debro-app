@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient } from "@tanstack/react-query";
-import { priceOptions, currentPrice, priceFreshness, priceKey } from "../lib/data/prices.mts";
+import { priceOptions, currentPrice, priceFreshness, priceAgeMs, priceKey } from "../lib/data/prices.mts";
 import { clearPrivateQueries, SessionRejected } from "../lib/data/queries.mts";
 const apple = { id: "aaplx", issuerId: "issuer-a", ticker: "AAPLx", mint: "exact-devnet-mint" };
 const spy = { id: "spyx", issuerId: "issuer-s", ticker: "SPYx", mint: "another-exact-mint" };
@@ -122,6 +122,24 @@ test("stale quotes remain informational with an explicit status and bounded expi
     assert.equal(priceFreshness(quote, quote!.staleUntil!), "unavailable");
     assert.equal(currentPrice(quote, quote!.staleUntil!), null);
   } finally { globalThis.fetch = original; clearPrivateQueries(client); }
+});
+
+test("displayed age comes from the server-adjusted deadline, not device clock reading of receivedAt", async () => {
+  const original = globalThis.fetch;
+  try {
+    for (const offset of [-600_000, 600_000]) {
+      const client = new QueryClient(), startedAt = Date.now(), checkedAt = startedAt + offset;
+      try {
+        globalThis.fetch = async () => Response.json({ currency: "USD", indicative: true, source: "stage", checkedAt,
+          quotes: [{ ...apple, priceUsd: 100, receivedAt: checkedAt - 30_000 }] });
+        const quote = await client.fetchQuery(priceOptions(client, apple));
+        assert.equal(quote?.receivedAt, checkedAt - 30_000);
+        assert.equal(priceAgeMs(quote, quote!.staleUntil! - 270_000), 30_000);
+        const currentAge = priceAgeMs(quote, Date.now());
+        assert.ok(currentAge !== null && Math.abs(currentAge - 30_000) < 1_000);
+      } finally { clearPrivateQueries(client); }
+    }
+  } finally { globalThis.fetch = original; }
 });
 
 test("authenticated price errors and mismatched response shapes never resolve as quotes", async () => {

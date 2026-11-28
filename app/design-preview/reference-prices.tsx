@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQueries, useQueryClient } from "@tanstack/react-query";
-import { priceOptions, currentPrice, priceClock, priceFreshness, type DisplayQuote, type PriceFreshness } from "@/lib/data/prices.mts";
+import { priceOptions, currentPrice, priceClock, priceFreshness, priceAgeMs, type DisplayQuote, type PriceFreshness } from "@/lib/data/prices.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import type { PriceIdentity } from "@/lib/xstocks/prices.mts";
 import type { PriceSource } from "@/lib/xstocks/view.mts";
@@ -48,7 +48,7 @@ export function usePriceViews(assets: readonly PriceIdentity[]) {
     const data: DisplayQuote | null | undefined = results[index].data;
     const view: PriceView = {
       priceUsd: currentPrice(data, now), freshness: priceFreshness(data, now),
-      ageMs: data?.receivedAt === null || data?.receivedAt === undefined ? null : Math.max(0, now - data.receivedAt),
+      ageMs: priceAgeMs(data, now),
       source: data?.source ?? null,
     };
     return [asset.id, view] as const;

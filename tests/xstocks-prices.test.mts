@@ -104,3 +104,36 @@ test("malformed, wrong-type and HTTP-failed quote payloads remain unavailable", 
       { id: apple.id, issuerId: apple.issuerId, ticker: apple.ticker, mint: apple.mint });
   }
 });
+
+test("failed refreshes back off at 5s, 10s, then cap at 20s", async () => {
+  let now = 1_000, calls = 0;
+  const get = createPriceClient({ environment: "stage", now: () => now, fetcher: async () => {
+    calls++;
+    throw new Error("offline");
+  } });
+  const steps: ReadonlyArray<readonly [number, number]> = [
+    [1_000, 1], [5_999, 1], [6_000, 2], [15_999, 2], [16_000, 3],
+    [35_999, 3], [36_000, 4], [55_999, 4], [56_000, 5], [75_999, 5], [76_000, 6],
+  ];
+  for (const [time, expected] of steps) {
+    now = time;
+    await get([apple]);
+    assert.equal(calls, expected, `unexpected fetch count at ${time}ms`);
+  }
+});
+
+test("the exact-identity cache evicts its oldest entry beyond 1,000 observations", async () => {
+  let calls = 0;
+  const get = createPriceClient({ environment: "stage", fetcher: async () => {
+    calls++;
+    return Response.json({ quote: 100 });
+  } });
+  const assets = Array.from({ length: 1_001 }, (_, index) => ({ ...apple,
+    id: `asset-${index}`, issuerId: `issuer-${index}`, ticker: `T${index}x`, mint: `mint-${index}` }));
+  for (let index = 0; index < assets.length; index += 25) await get(assets.slice(index, index + 25));
+  assert.equal(calls, 1_001);
+  await get([assets[0]]);
+  assert.equal(calls, 1_002, "the evicted oldest identity must be fetched again");
+  await get([assets[1_000]]);
+  assert.equal(calls, 1_002, "a still-cached identity must not be fetched again");
+});
