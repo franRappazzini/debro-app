@@ -208,7 +208,7 @@
 }
 @media (max-width: 900px) {
   .broker-detailCompany { gap: 12px; }
-  .broker-detailCompany h1 { font-size: 24px; }
+  .broker-detailCompany h1 { font-size: 26px; }
   .broker-detailQuote strong { font-size: 28px; }
   .broker-detailIdentity { gap: 24px; margin-bottom: 24px; }
   .broker-chartFrame { height: 520px; }
