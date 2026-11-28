@@ -107,6 +107,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
       if (name === "./demo-market-layout") {
         return { default: ({ ticket, book }) => jsxs(Fragment, { children: [ticket, book] }) };
       }
+      if (name === "./demo-onboarding") return { default: () => null };
       if (name === "./trading-activity") {
         return { default: ({ open, notice }) => jsxs(Fragment, { children: [notice, open] }) };
       }
