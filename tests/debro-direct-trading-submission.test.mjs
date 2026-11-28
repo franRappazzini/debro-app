@@ -180,9 +180,10 @@ test("repeated clicks grant once and replayed submissions reconcile without rese
   assert.equal(repeated.calls.filter(call => call === "reconcile").length, 1);
 });
 
-test("finalized Setup uses the owned original intent and verified slot, including legacy rows", async () => {
+test("finalized fallback Setup uses the owned original intent and verified slot", async () => {
   const intent = { operation: "fill", order: "fixture-order", side: "ask", price: "2000", lots: "3" };
-  const preparation = { review: { intent: { operation: "setup" } }, followUp: intent, finalizedSlot: "123" };
+  const preparation = { review: { intent: { operation: "setup" }, atomicFallback: "wire-limit" },
+    followUp: intent, finalizedSlot: "123" };
   const initial = { id: "setup", status: "finalized", signature: "setup-signature", preparation };
   const fresh = harness({ initial });
   const review = await fresh.followUp();
@@ -195,6 +196,9 @@ test("finalized Setup uses the owned original intent and verified slot, includin
   assert.equal((await legacy.followUp()).status, "prepared");
   assert.deepEqual(legacy.calls, ["reconcile", 120n, "review reserved"]);
   await assert.rejects(harness({ initial: { ...initial, status: "pending" } }).followUp(), /review-unavailable/u);
+  await assert.rejects(harness({ initial: { ...initial, preparation: {
+    ...preparation, review: { intent: { operation: "setup" } },
+  } } }).followUp(), /review-unavailable/u, "an ordinary setup never grants a second approval");
 });
 
 test("pending, unavailable, confirmed and finalized evidence are distinct from settlement", async () => {

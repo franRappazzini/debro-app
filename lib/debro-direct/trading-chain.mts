@@ -7,7 +7,8 @@ import {
   SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND, type Base64EncodedWireTransaction,
 } from "@debro-direct/solana-kit";
 import {
-  compileUnsignedTransaction, DeBroError, DEVNET_PROGRAM_ID, DEVNET_DSTOCK_MINT, DEVNET_DUSDC_MINT,
+  compileUnsignedTransaction, DeBroError, DEVNET_MARKET_ADDRESS, DEVNET_PROGRAM_ID, DEVNET_DSTOCK_MINT,
+  DEVNET_DUSDC_MINT, deriveAssociatedTokenAddress, deriveMakerStatePda, deriveVaultPda,
   SPL_TOKEN_PROGRAM_ID, type DeBroRpc,
 } from "@debro-direct/sdk";
 import { base58Encode } from "./address.mts";
@@ -30,7 +31,7 @@ export type PreparedTrade = {
   unsigned: string;
   blockhash: string;
   lastValidBlockHeight: string;
-  /** Only present for an automatic preparation transaction. */
+  /** Only present for the verified legacy fallback that still needs two approvals. */
   followUp?: DirectIntent | null;
   finalizedSlot?: string;
   setupId?: string;
@@ -71,31 +72,77 @@ export async function checkedTradeRpc(abortSignal?: AbortSignal) {
   return { rpc, minContextSlot: context.slot };
 }
 
-// The SDK's account helpers don't pass minContextSlot. Apply it to their
-// base64 reads here while retaining all SDK account decoders and validation.
-export function planRpcAtSlot(rpc: TradeRpc, floor: bigint, abortSignal: AbortSignal) {
+/** Addresses that can be derived before any account is read. */
+async function snapshotAddresses(wallet: string, intent: DirectIntent) {
+  const payer = address(wallet);
+  const [makerState, baseAta, quoteAta] = await Promise.all([
+    deriveMakerStatePda(DEVNET_MARKET_ADDRESS, payer, DEVNET_PROGRAM_ID),
+    deriveAssociatedTokenAddress(payer, DEVNET_DSTOCK_MINT),
+    deriveAssociatedTokenAddress(payer, DEVNET_DUSDC_MINT),
+  ]);
+  const keys: string[] = [DEVNET_MARKET_ADDRESS, makerState.address, baseAta, quoteAta];
+  if ("order" in intent) {
+    const order = address(intent.order);
+    keys.push(order, (await deriveVaultPda(order, DEVNET_PROGRAM_ID)).address);
+  }
+  return keys;
+}
+
+// The SDK's account helpers don't pass minContextSlot. Read all derivable
+// accounts once at the same slot, then serve the SDK's base64 reads from that
+// snapshot while retaining all SDK account decoders and validation.
+export function planRpcAtSlot(
+  rpc: TradeRpc, floor: bigint, abortSignal: AbortSignal, keys: readonly string[] = [],
+) {
   let lastReadSlot = floor;
+  const snapshot = new Map<string, unknown>();
+  let snapshotSlot = floor;
   const getAccountInfo = (key: Parameters<TradeRpc["getAccountInfo"]>[0], config: { commitment: typeof tradeCommitment }) => ({
     async send() {
+      const id = String(key);
+      if (snapshot.has(id)) return { context: { slot: snapshotSlot }, value: snapshot.get(id) };
       const result = await rpc.getAccountInfo(key, { ...config, encoding: "base64", minContextSlot: floor }).send({ abortSignal });
       if (result.context.slot < floor) throw new Error("stale-rpc-state");
       if (result.context.slot > lastReadSlot) lastReadSlot = result.context.slot;
       return result;
     },
   });
-  const scoped: DeBroRpc = {
-    getAccountInfo: getAccountInfo as DeBroRpc["getAccountInfo"],
-    getProgramAccounts: rpc.getProgramAccounts,
+  return {
+    prefetch: async () => {
+      if (!keys.length) return;
+      const result = await rpc.getMultipleAccounts(keys as Parameters<TradeRpc["getMultipleAccounts"]>[0], {
+        encoding: "base64", commitment: tradeCommitment, minContextSlot: floor,
+      }).send({ abortSignal });
+      if (result.context.slot < floor) throw new Error("stale-rpc-state");
+      snapshotSlot = result.context.slot;
+      lastReadSlot = snapshotSlot;
+      keys.forEach((key, index) => snapshot.set(key, result.value[index] ?? null));
+    },
+    scoped: {
+      getAccountInfo: getAccountInfo as DeBroRpc["getAccountInfo"],
+      getProgramAccounts: rpc.getProgramAccounts,
+    } as DeBroRpc,
+    lastReadSlot: () => lastReadSlot,
   };
-  return { scoped, lastReadSlot: () => lastReadSlot };
 }
 
-async function prepareAtSlot(wallet: string, intent: DirectIntent, setupSlot?: bigint): Promise<PreparedTrade> {
-  const abortSignal = AbortSignal.timeout(4_000);
-  const { rpc, minContextSlot: deploymentSlot } = await checkedTradeRpc(abortSignal);
-  const floor = setupSlot !== undefined && setupSlot > deploymentSlot ? setupSlot : deploymentSlot;
-  const reads = planRpcAtSlot(rpc, floor, abortSignal);
-  const plan = await buildTradePlan(reads.scoped, wallet, intent, setupSlot !== undefined);
+type TradePlan = Awaited<ReturnType<typeof buildTradePlan>>;
+
+function isWireLimitError(error: unknown) {
+  return error instanceof Error && error.message.includes("1232-byte wire limit");
+}
+
+function logAtomicFallback(code: "wire-limit" | "compute-budget", plan: TradePlan) {
+  // No wallet, address or transaction data: only the bounded fallback reason.
+  console.warn(JSON.stringify({
+    event: "debro_direct_trade_atomic_fallback", code, setupAccounts: plan.review.setupAccounts,
+  }));
+}
+
+async function prepareCandidate(
+  rpc: TradeRpc, reads: ReturnType<typeof planRpcAtSlot>, wallet: string, plan: TradePlan,
+  abortSignal: AbortSignal,
+): Promise<PreparedTrade> {
   if (plan.prepared.setupInstructions.length) throw new Error("unexpected-instructions");
   const instructions = withCanonicalComputeBudget(plan.prepared.instructions);
   const { value: lifetime, context } = await rpc.getLatestBlockhash({
@@ -124,15 +171,43 @@ async function prepareAtSlot(wallet: string, intent: DirectIntent, setupSlot?: b
   const rent = rents.reduce((sum, item) => sum + item, BigInt(0));
   if (fee === null || fee <= BigInt(0) || fee > BigInt(100_000) || rent > BigInt(20_000_000)) throw new Error("fee-unavailable");
   if (solResult.value < fee + rent) throw new InsufficientSolError(fee + rent, solResult.value);
-  const prepared = {
+  return {
     unsigned, blockhash: lifetime.blockhash, lastValidBlockHeight: String(lifetime.lastValidBlockHeight),
     minContextSlot: String(minContextSlot),
     followUp: plan.followUp ?? null,
     review: { ...plan.review, fee: String(fee), rent: String(rent), sol: String(solResult.value) },
     effects: { ...plan.effects, created: plan.effects.created.map((account, index) => ({ ...account, rent: String(rents[index]) })) },
   };
-  await simulateTrade(rpc, minContextSlot, prepared, "prepare", abortSignal);
-  return prepared;
+}
+
+async function prepareAtSlot(wallet: string, intent: DirectIntent, setupSlot?: bigint): Promise<PreparedTrade> {
+  const abortSignal = AbortSignal.timeout(4_000);
+  const { rpc, minContextSlot: deploymentSlot } = await checkedTradeRpc(abortSignal);
+  const floor = setupSlot !== undefined && setupSlot > deploymentSlot ? setupSlot : deploymentSlot;
+  const reads = planRpcAtSlot(rpc, floor, abortSignal, await snapshotAddresses(wallet, intent));
+  await reads.prefetch();
+  let plan = await buildTradePlan(reads.scoped, wallet, intent, setupSlot !== undefined);
+  try {
+    const prepared = await prepareCandidate(rpc, reads, wallet, plan, abortSignal);
+    await simulateTrade(rpc, minContextSlot(prepared), prepared, "prepare", abortSignal);
+    return prepared;
+  } catch (error) {
+    const code = isWireLimitError(error) ? "wire-limit" :
+      error instanceof TradeSimulationError && error.code === "compute-budget-exceeded" ? "compute-budget" : null;
+    const hasSetup = Boolean(plan.review.makerState) || plan.review.setupAccounts > 0;
+    if (!code || !hasSetup || plan.followUp) throw error;
+    logAtomicFallback(code, plan);
+    plan = await buildTradePlan(reads.scoped, wallet, intent, setupSlot !== undefined, { legacyFallback: true });
+    const fallback = await prepareCandidate(rpc, reads, wallet, plan, abortSignal);
+    fallback.review.atomicFallback = code;
+    await simulateTrade(rpc, minContextSlot(fallback), fallback, "prepare", abortSignal);
+    return fallback;
+  }
+}
+
+function minContextSlot(prepared: PreparedTrade) {
+  const value = BigInt(prepared.minContextSlot ?? "0");
+  return value;
 }
 
 export function tradeRpcCode(error: unknown) {
@@ -148,7 +223,8 @@ export function tradeRpcCode(error: unknown) {
 }
 
 export async function prepareTrade(wallet: string, intent: DirectIntent, setupSlot?: bigint): Promise<PreparedTrade> {
-  for (const delay of setupSlot === undefined ? [0] : [0, 250, 750]) {
+  // Bounded backoff is limited to proven transient read/preparation failures.
+  for (const delay of [0, 250, 750]) {
     if (delay) await wait(delay);
     try {
       return await prepareAtSlot(wallet, intent, setupSlot);
@@ -162,7 +238,7 @@ export async function prepareTrade(wallet: string, intent: DirectIntent, setupSl
         sdkCode === "ORDER_EXPIRED" || sdkCode === "INVALID_ORDER_QUANTITY" || sdkCode === "ORDER_NOT_CANCELLABLE") {
         console.warn(JSON.stringify({ event: "debro_direct_trade_preparation", code: transient ? code : "stale-order" }));
       }
-      if (setupSlot === undefined || delay === 750 || !transient) {
+      if (delay === 750 || !transient) {
         if (transient) throw new Error(code!);
         throw error;
       }
@@ -175,8 +251,8 @@ export type TradeSimulationStage = "prepare" | "authorize" | "submit";
 
 /** Closed, non-sensitive simulation outcome. The public API never sees the raw error. */
 export type TradeSimulationCode = "blockhash-expired" | "blockhash-unavailable" | "simulation-failed" |
-  "simulation-effects-mismatch" | "simulation-instruction-error" | "insufficient-sol" | "stale-rpc-state" |
-  "rpc-rate-limited" | "rpc-timeout" | "rpc-transport";
+  "simulation-effects-mismatch" | "simulation-instruction-error" | "compute-budget-exceeded" |
+  "insufficient-sol" | "stale-rpc-state" | "rpc-rate-limited" | "rpc-timeout" | "rpc-transport";
 
 export class TradeSimulationError extends Error {
   readonly code: TradeSimulationCode;
@@ -230,6 +306,13 @@ function isBlockhashNotFound(error: unknown): boolean {
   }
 }
 
+function isComputeBudgetExceeded(error: unknown): boolean {
+  if (error === "ComputationalBudgetExceeded") return true;
+  if (!error || typeof error !== "object") return false;
+  const instruction = (error as { InstructionError?: readonly unknown[] }).InstructionError;
+  return Array.isArray(instruction) && instruction.includes("ComputationalBudgetExceeded");
+}
+
 async function lifetimeEvidence(
   rpc: TradeRpc, minContextSlot: Awaited<ReturnType<typeof checkedTradeRpc>>["minContextSlot"],
   prepared: PreparedTrade, abortSignal?: AbortSignal,
@@ -278,9 +361,10 @@ export async function simulateTrade(
       ? err.InstructionError : undefined;
     const missingBlockhash = isBlockhashNotFound(err);
     const evidence = await lifetimeEvidence(rpc, minContextSlot, prepared, abortSignal);
-    const code: TradeSimulationCode = missingBlockhash ? evidence.expired ? "blockhash-expired" : "blockhash-unavailable"
-      : instruction ? "simulation-instruction-error"
-        : err === "InsufficientFundsForFee" ? "insufficient-sol" : "simulation-failed";
+    const code: TradeSimulationCode = isComputeBudgetExceeded(err) ? "compute-budget-exceeded" :
+      missingBlockhash ? evidence.expired ? "blockhash-expired" : "blockhash-unavailable"
+        : instruction ? "simulation-instruction-error"
+          : err === "InsufficientFundsForFee" ? "insufficient-sol" : "simulation-failed";
     logSimulation(stage, code, prepared, evidence, instruction);
     throw new TradeSimulationError(code);
   }
