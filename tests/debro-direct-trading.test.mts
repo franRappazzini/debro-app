@@ -67,7 +67,7 @@ async function fixture(side: Side, takingWallet: kit.Address = taker) {
   const rpc = {
     getAccountInfo: (id: string) => ({ send: async () => ({ value: accounts.get(id) ?? null }) }),
   } as unknown as DeBroRpc;
-  return { rpc, order: order.address, vault: vault.address, mint, tokenAccount };
+  return { rpc, accounts, order: order.address, vault: vault.address, mint, tokenAccount };
 }
 
 test("activation requires exact private flag, Vercel Preview, dev3 branch and journal URL", () => {
@@ -287,7 +287,7 @@ const chainSource = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 
-function loadOfflineChain(rpc: object, delays: number[] = []) {
+function loadOfflineChain(rpc: object, delays: number[] = [], sdkModule: object = sdk) {
   const compiled = { exports: {} };
   // Stub only the RPC boundary and the deployment digest. Exercise the real
   // compiler, prepared wire verification, simulation and reconciliation.
@@ -298,7 +298,7 @@ function loadOfflineChain(rpc: object, delays: number[] = []) {
       digest: () => "c23edb021d5a9ce1e176ff52858b92c6ef44c8115e27a2bf0a393c476a721149",
     }) }) },
     "@debro-direct/solana-kit": kit,
-    "@debro-direct/sdk": sdk,
+    "@debro-direct/sdk": sdkModule,
     "./address.mts": addresses,
     "./faucet/payout-diagnostics.mts": rpcDiagnostics,
     "./read.mts": { assertDevnetRpc: async () => {}, createDevnetRpc: () => rpc },
@@ -399,13 +399,17 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
   const fillPayer = address(base58Encode(publicKey.export({ format: "der", type: "spki" }).subarray(-32)));
   for (const side of ["ask", "bid"] as const) {
-    const { rpc, order } = await fixture(side, fillPayer);
+    const { rpc, accounts, order, tokenAccount } = await fixture(side, fillPayer);
+    // An atomic Create can initialize accounts, but it cannot invent a funded
+    // source balance. Give the new wallet only the source it will spend.
+    const fundedMint = side === "ask" ? BASE : QUOTE;
+    tokenAccount(await deriveAssociatedTokenAddress(emptyWallet, fundedMint), emptyWallet, fundedMint, BigInt(10_000_000));
     const create = { operation: "create", side, price: String(price), lots: "2" } as const;
     const cases: [string, DirectIntent][] = [
       [maker, create],
       [fillPayer, { ...create, operation: "fill", order }],
       [maker, { operation: "cancel", order }],
-      [emptyWallet, create], // automatic Setup precedes Create when accounts are missing
+      [emptyWallet, create], // required Setup is included in the same atomic plan
       [emptyWallet, { operation: "setup" }],
     ];
     for (const [payer, intent] of cases) {
@@ -438,7 +442,16 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
             return { ...await rpc.getAccountInfo(key).send(), context };
           } };
         },
-        getMultipleAccounts: () => send({ value: [program, programData, mintAccount, mintAccount], context: { slot: BigInt(10) } }),
+        getMultipleAccounts(keys: readonly string[], config: { minContextSlot: bigint }) {
+          if (keys[0] === PROGRAM) {
+            return send({ value: [program, programData, mintAccount, mintAccount], context: { slot: BigInt(10) } });
+          }
+          observedFloors.push(config.minContextSlot);
+          const fault = keys.includes(makerState) ? accountErrors.shift() : undefined;
+          if (fault instanceof Error) throw fault;
+          if (fault === "stale") return send({ value: keys.map(() => null), context: { slot: BigInt(9) } });
+          return send({ value: keys.map(id => fault === "missing" && id === makerState ? null : accounts.get(id) ?? null), context });
+        },
         getLatestBlockhash: (config: { minContextSlot: bigint }) => {
           assert.equal(config.minContextSlot, context.slot);
           return send({ context, value: { blockhash: fixtureBlockhash, lastValidBlockHeight: BigInt(100) } });
@@ -480,26 +493,20 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
       assert.equal(prepared.review.intent.operation, plan.review.intent.operation);
       assert.deepEqual(prepared.followUp, plan.followUp ?? null);
       if (payer === maker && intent.operation === "create" && side === "ask") {
-        const finalizedSetupSlot = BigInt(15);
         observedFloors.length = 0;
-        accountErrors.push("stale", "missing");
-        const followUp = await chain.prepareTrade(payer, intent, finalizedSetupSlot);
-        assert.deepEqual(followUp.review.intent, intent);
-        assert.ok(observedFloors.every(slot => slot >= finalizedSetupSlot));
+        accountErrors.push("stale", new DOMException("private timeout detail", "TimeoutError"));
+        const retried = await chain.prepareTrade(payer, intent);
+        assert.equal(retried.review.intent.operation, "create");
+        assert.equal(retried.followUp, null);
+        assert.ok(observedFloors.every(slot => slot >= BigInt(10)));
         assert.deepEqual(delays.splice(0), [250, 750]);
 
         accountErrors.push(new DOMException("private timeout detail", "TimeoutError"), new rpcDiagnostics.FaucetRpcRateLimitError());
-        assert.equal((await chain.prepareTrade(payer, intent, finalizedSetupSlot)).review.intent.operation, "create");
+        assert.equal((await chain.prepareTrade(payer, intent)).review.intent.operation, "create");
         assert.deepEqual(delays.splice(0), [250, 750]);
-
-        accountErrors.push("missing", "missing", "missing");
-        await assert.rejects(chain.prepareTrade(payer, intent, finalizedSetupSlot), /missing-maker-state/u);
-        assert.deepEqual(delays.splice(0), [250, 750]);
-        assert.equal((await chain.prepareTrade(payer, intent, finalizedSetupSlot)).review.intent.operation, "create");
-        assert.deepEqual(delays, []);
 
         simulateError = { InstructionError: [2, { Custom: 7 }] };
-        await assert.rejects(chain.prepareTrade(payer, intent, finalizedSetupSlot), /simulation-instruction-error/u);
+        await assert.rejects(chain.prepareTrade(payer, intent), /simulation-instruction-error/u);
         assert.deepEqual(delays, [], "a program rejection is never automatically retried");
       }
       if (intent.operation !== "fill") continue;
@@ -532,6 +539,94 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
       await assert.rejects(chain.prepareTrade(payer, intent), { message: "simulation-failed" });
     }
   }
+});
+
+type FallbackCase = { wireLimit?: boolean; computeLimit?: boolean; noSetup?: boolean };
+
+async function fallbackHarness(options: FallbackCase = {}) {
+  const { rpc, accounts, order, vault } = await fixture("ask");
+  const makerState = (await deriveMakerStatePda(MARKET, maker)).address;
+  const quoteAta = await deriveAssociatedTokenAddress(maker, QUOTE);
+  if (!options.noSetup) {
+    accounts.delete(makerState);
+    accounts.delete(quoteAta);
+    accounts.delete(order);
+    accounts.delete(vault);
+  }
+  const intent = { operation: "create", side: "ask", price: String(price), lots: String(lot) } as const;
+  const legacyPlan = await buildTradePlan(rpc, String(maker), intent, false, { legacyFallback: true });
+  const send = <T,>(result: T) => ({ send: async () => result });
+  const context = { slot: BigInt(20) };
+  const loader = "BPFLoaderUpgradeab1e11111111111111111111111";
+  const pointer = Buffer.concat([Buffer.from([2, 0, 0, 0]), key("GMWyo2TSZxCmj7g8euFLNrKRMG3FZ1sfvf81J9t1cZwL")]);
+  const mint = Buffer.alloc(82);
+  mint.set([6, 1], 44);
+  const program = { owner: loader, executable: true, data: [pointer.toString("base64")] };
+  const programData = { owner: loader, executable: false, data: [""] };
+  const mintAccount = { owner: TOKEN, executable: false, data: [mint.toString("base64")] };
+  let compileCalls = 0;
+  let simulateCalls = 0;
+  const sdkOverride = options.wireLimit ? {
+    ...sdk,
+    compileUnsignedTransaction(input: Parameters<typeof sdk.compileUnsignedTransaction>[0]) {
+      compileCalls += 1;
+      if (compileCalls === 1) throw new Error("Compiled unsigned transaction is 2000 bytes, exceeding the Solana v0 1232-byte wire limit.");
+      return sdk.compileUnsignedTransaction(input);
+    },
+  } as typeof sdk : sdk;
+  const chain = loadOfflineChain({
+    ...rpc,
+    getMultipleAccounts(keys: readonly string[]) {
+      return keys[0] === PROGRAM
+        ? send({ value: [program, programData, mintAccount, mintAccount], context: { slot: BigInt(10) } })
+        : send({ value: keys.map(id => accounts.get(id) ?? null), context });
+    },
+    getAccountInfo(key: string) {
+      return { send: async () => ({ value: (await rpc.getAccountInfo(address(key)).send()).value, context }) };
+    },
+    getLatestBlockhash: () => send({ context, value: { blockhash: fixtureBlockhash, lastValidBlockHeight: BigInt(100) } }),
+    getFeeForMessage: () => send({ value: feeWithPriority, context }),
+    getBalance: () => send({ value: feeWithPriority + BigInt(20_000_000), context }),
+    getMinimumBalanceForRentExemption: () => send(accountRent),
+    simulateTransaction(encoded: string) {
+      simulateCalls += 1;
+      if (options.computeLimit && simulateCalls === 1) {
+        return send({ context, value: { err: { InstructionError: [2, "ComputationalBudgetExceeded"] },
+          preBalances: [], postBalances: [], preTokenBalances: [], postTokenBalances: [] } });
+      }
+      const { message } = parseUnsignedTrade(encoded, String(maker));
+      return send({ context, value: { ...simulationMeta(message.staticAccounts, legacyPlan), err: null } });
+    },
+    getBlockHeight: () => send(BigInt(20)),
+    isBlockhashValid: () => send({ value: true, context }),
+  }, [], sdkOverride);
+  return { chain, intent, legacyPlan, stats: () => ({ compileCalls, simulateCalls }) };
+}
+
+test("a verified wire overflow uses one legacy setup review and reports the fallback", async () => {
+  const harness = await fallbackHarness({ wireLimit: true });
+  const prepared = await harness.chain.prepareTrade(String(maker), harness.intent);
+  assert.equal(prepared.review.atomicFallback, "wire-limit");
+  assert.equal(prepared.review.intent.operation, "setup");
+  assert.deepEqual(prepared.followUp, harness.intent);
+  assert.equal(prepared.review.setupAccounts, 1);
+  assert.equal(prepared.review.rent, String(accountRent * BigInt(2)));
+  assert.deepEqual(harness.stats(), { compileCalls: 2, simulateCalls: 1 });
+});
+
+test("a verified compute-budget overflow uses one legacy setup review and reports the fallback", async () => {
+  const harness = await fallbackHarness({ computeLimit: true });
+  const prepared = await harness.chain.prepareTrade(String(maker), harness.intent);
+  assert.equal(prepared.review.atomicFallback, "compute-budget");
+  assert.equal(prepared.review.intent.operation, "setup");
+  assert.deepEqual(prepared.followUp, harness.intent);
+  assert.deepEqual(harness.stats(), { compileCalls: 0, simulateCalls: 2 });
+});
+
+test("a verified oversize combination without setup fails closed instead of adding setup", async () => {
+  const harness = await fallbackHarness({ wireLimit: true, noSetup: true });
+  await assert.rejects(harness.chain.prepareTrade(String(maker), harness.intent), /1232-byte wire limit/u);
+  assert.deepEqual(harness.stats(), { compileCalls: 1, simulateCalls: 0 });
 });
 
 test("the canonical prefix still enforces the SDK v0 packet limit", async () => {

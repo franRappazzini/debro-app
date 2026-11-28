@@ -63,6 +63,7 @@ const errorKeys = {
   "trading-disabled": "direct.trade.disabled",
   "simulation-failed": "direct.trade.simulationFailed",
   "simulation-instruction-error": "direct.trade.simulationFailed",
+  "compute-budget-exceeded": "direct.trade.simulationFailed",
   "simulation-effects-mismatch": "direct.trade.effectsMismatch",
   "blockhash-unavailable": "direct.trade.rpcState",
   "blockhash-expired": "direct.trade.reviewExpired",
@@ -359,7 +360,7 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
 
   function retryReview(request: PreparationRequest) {
     if (running.current || !mounted.current) return;
-    if ("id" in request) setSetupStep(2);
+    if ("id" in request && trade?.review.atomicFallback) setSetupStep(2);
     void perform(async () => {
       setRetryPreparation(request);
       const response = await requestPreparation(request);
@@ -371,10 +372,10 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
     });
   }
 
-  /** Continue a user's original intent after its prerequisite accounts finalize. */
+  /** Continue only a verified legacy fallback after its setup finalizes. */
   function scheduleContinue(result: TradeResult) {
-    if (result.review.intent.operation !== "setup" || !result.followUp ||
-      continuedSetup.current === result.id) return;
+    if (!result.review.atomicFallback || result.review.intent.operation !== "setup" ||
+      !result.followUp || continuedSetup.current === result.id) return;
     continuedSetup.current = result.id;
     setSetupStep(2);
     continuationTimer.current = setTimeout(() => {
@@ -565,31 +566,20 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
     return next?.status === "pending" || next?.status === "finalized";
   }
 
-  /** One user action drives preparation, optional account setup and the trade review. */
+  /** One user action prepares one atomic review; one approval signs one transaction. */
   function start(intent: DirectIntent) {
     if (running.current || pending || !mounted.current) return;
     setSetupStep(null);
     void perform(async () => {
       const prepared = await requestPreparation({ intent });
       if (!prepared) return;
-      if (prepared.result?.review.intent.operation === "setup") {
-        const setup = prepared.result;
-        setSetupStep(1);
-        setPhase("account");
-        setProgressMessage(null);
-        await yieldToPaint();
-        if (!mounted.current) return;
-        setRetryPreparation({ intent });
-        const approved = await authorize(setup.id);
-        if (!approved) return;
-        setRetryPreparation(null);
-        // The exact pending setup is reconciled by the status effect below.
-        return;
-      }
-      // A real, active trade is rendered from `trade`; `preview` is reserved for
-      // the informational, non-authorizable review returned when trading is inactive.
-      setRetryPreparation(null);
-      setPhase(null);
+      // Only a verified oversized combination can return a legacy setup review.
+      // It still requires explicit confirmation; no setup is auto-signed.
+      const fallback = prepared.result?.review.atomicFallback !== undefined;
+      setSetupStep(fallback ? 1 : null);
+      setRetryPreparation(fallback ? { intent } : null);
+      setPhase(fallback ? "account" : null);
+      setProgressMessage(null);
     });
   }
 
@@ -651,6 +641,7 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   }
 
   const review = preview ?? trade?.review ?? null;
+  const reviewIntent = review?.intent.operation === "setup" && trade?.followUp ? trade.followUp : review?.intent;
   const confirmAvailable = canConfirmOrder({
     trade, wallet: address, active: mode === "active", devnet, busy, uncertain,
     informationalPreview: preview !== null,
@@ -677,7 +668,8 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
     (currentPriceAtoms > MAX_TRADE_ATOMS || currentLots > maximumOrderLots(currentPriceAtoms, units)));
   const insufficientBalance = availableAtoms !== null && costPerLot !== null &&
     (currentLots !== null ? costPerLot * currentLots > availableAtoms : Boolean(selected && costPerLot > availableAtoms));
-  const continuingSetup = setupStep === 2 && status === "finalized" && trade?.review.intent.operation === "setup" && phase !== "failure";
+  const continuingSetup = setupStep === 2 && status === "finalized" && Boolean(trade?.review.atomicFallback) &&
+    trade?.review.intent.operation === "setup" && phase !== "failure";
   const selectionDisabled = busy || pending || continuingSetup || mode === "unknown" || reviewVisible || interrupted || !devnet;
   const actionDisabled = selectionDisabled || staleSelection ||
     tooLarge || invalidTick || amountLimit || insufficientBalance || !units || !currentPriceAtoms || !currentLots;
@@ -786,11 +778,12 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
       onDismiss={pending ? () => setPendingToastHidden(true) :
         visiblePhase === "failure" || visiblePhase === "success" ? () => { setPhase(null); setProblem(null); } : undefined} />}
 
-    {reviewVisible && review && <TradeReviewDialog title={operationLabel(review.intent)}
-      confirmation={t(review.intent.operation === "setup" ? "direct.trade.setup" :
-        review.intent.operation === "cancel" ? "demo.confirmCancellation" : "direct.trade.confirmOrder")}
+    {reviewVisible && review && reviewIntent && <TradeReviewDialog title={operationLabel(reviewIntent)}
+      confirmation={t(reviewIntent.operation === "setup" ? "direct.trade.setup" :
+        reviewIntent.operation === "cancel" ? "demo.confirmCancellation" : "direct.trade.confirmOrder")}
       onCancel={() => { discard(); ticketHeading.current?.focus({ preventScroll: true }); }}
       onConfirm={confirmAvailable ? () => { ticketHeading.current?.focus({ preventScroll: true }); return confirmOrder(); } : undefined}>
+      {review.atomicFallback && <p className="direct-note" role="status">{t("direct.trade.atomicFallback")}</p>}
       {setupStep === 2 && <p className="direct-note">{t("demo.setupStepTwo")}</p>}
       {phase === "failure" && problem && <p className="direct-validation" role="alert">{problem}</p>}
       {mode === "disabled" && <p className="direct-status">{t("direct.trade.disabled")}</p>}
@@ -879,6 +872,8 @@ function ReviewDetails({ review, units }: { review: TradeReview; units: MarketUn
       </>}
       {review.refundAtoms !== null && <><dt>{t("direct.trade.refundEstimate")}</dt>
         <dd>{formatAtomsDisplay(review.refundAtoms, refundDecimals)} {refundIsBase ? "dSTOCK" : "dUSDC"}</dd></>}
+      {(review.setupAccounts > 0 || review.makerState !== null) &&
+        <><dt>{t("direct.trade.setup")}</dt><dd>{t("direct.trade.includedSetup")}</dd></>}
       {review.fee && <><dt>{t("demo.estimatedFee")}</dt><dd>{formatAtomsDisplay(review.fee, 9)} SOL</dd></>}
       {review.rent && BigInt(review.rent) > BigInt(0) && <><dt>{t("direct.trade.rent")}</dt><dd>{formatAtomsDisplay(review.rent, 9)} SOL</dd></>}
     </dl>

@@ -26,7 +26,8 @@ export async function prepareSetupFollowUp(ledger: Ledger, owner: TradeOwner, id
   assertActive();
   const row = await ledger.current(owner, id);
   if (row?.status !== "finalized" || !row.signature ||
-    row.preparation.review.intent.operation !== "setup" || !row.preparation.followUp) {
+    row.preparation.review.intent.operation !== "setup" || !row.preparation.followUp ||
+    !row.preparation.review.atomicFallback) {
     throw new Error("review-unavailable");
   }
   let slot = row.preparation.finalizedSlot;

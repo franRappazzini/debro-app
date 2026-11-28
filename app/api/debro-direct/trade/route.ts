@@ -12,7 +12,7 @@ const knownErrors = new Set([
   "not-order-owner", "self-fill", "setup-complete", "setup-required", "simulation-failed",
   "stale-order", "trade-in-progress", "trading-disabled",
   "blockhash-expired", "blockhash-unavailable", "simulation-effects-mismatch", "simulation-instruction-error",
-  "stale-rpc-state", "missing-maker-state", "missing-token-account", "setup-verification-pending",
+  "compute-budget-exceeded", "stale-rpc-state", "missing-maker-state", "missing-token-account", "setup-verification-pending",
   "rpc-timeout", "rpc-rate-limited", "rpc-transport",
 ]);
 const validId = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/u;

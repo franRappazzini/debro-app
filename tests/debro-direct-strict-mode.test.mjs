@@ -453,8 +453,8 @@ test("canceling an order prepares a cancellation even with an empty trading tick
   panel.cleanup();
 });
 
-test("setup finalizes once and a failed continuation retries the journaled intent without signatures", async () => {
-  const setup = { ...trade, id: "setup-id", review: { ...trade.review, intent: { operation: "setup" } } };
+test("a verified fallback setup finalizes once and retries the journaled intent without a second signature", async () => {
+  const setup = { ...trade, id: "setup-id", review: { ...trade.review, intent: { operation: "setup" }, atomicFallback: "wire-limit" } };
   let signCalls = 0;
   let statusResult = null;
   let original;
@@ -481,6 +481,15 @@ test("setup finalizes once and a failed continuation retries the journaled inten
   amount.onChange({ target: { value: "0.01" } });
   panel.render();
   panel.forms[0].onSubmit({ preventDefault() {} });
+  for (let attempt = 0; attempt < 15 && !panel.calls().includes("prepare"); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  const fallbackHtml = panel.render();
+  assert.match(fallbackHtml, /This combination does not fit/u);
+  assert.match(fallbackHtml, /Set up wallet/u);
+  assert.doesNotMatch(fallbackHtml, /Step 1 of 2/u);
+  assert.equal(signCalls, 0, "the fallback review still requires confirmation");
+  panel.controls.find(button => button.children === "Confirm Order").onClick();
   for (let attempt = 0; attempt < 15 && !panel.calls().includes("submit"); attempt++) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
@@ -499,6 +508,46 @@ test("setup finalizes once and a failed continuation retries the journaled inten
   assert.match(html, /Confirm Order/u);
   assert.equal(signCalls, 1, "setup cannot authorize the follow-up order");
   assert.deepEqual(panel.calls(), ["status", "prepare", "authorize", "submit", "status", "prepare", "prepare"]);
+  panel.cleanup();
+});
+
+test("an atomic first order is reviewed and approved once with setup included", async () => {
+  let signCalls = 0;
+  let statusResult = null;
+  const atomic = { ...trade, review: { ...trade.review, setupAccounts: 2,
+    makerState: "fixture-maker-state", fee: "6000", rent: "2000000" } };
+  const pendingAtomic = { ...atomic, status: "pending", signature: "atomic-signature" };
+  const panel = await loadPanel({ reviewTrade: null,
+    sign: async () => { signCalls++; return signed; },
+    onStatus: () => responds({ active: true, result: statusResult }),
+    prepareReply: () => responds({ active: true, result: atomic }),
+    authorize: async () => ({ ...grant, result: { ...atomic, status: "signing" } }),
+    onSubmit: () => responds({ active: true, result: pendingAtomic }),
+  });
+  const [price, amount] = panel.inputs;
+  price.onChange({ target: { value: "10" } });
+  amount.onChange({ target: { value: "0.01" } });
+  panel.render();
+  panel.forms[0].onSubmit({ preventDefault() {} });
+  for (let attempt = 0; attempt < 15 && !panel.calls().includes("prepare"); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  const reviewHtml = panel.render();
+  assert.match(reviewHtml, /Review Buy/u);
+  assert.match(reviewHtml, /Included in this transaction/u);
+  assert.match(reviewHtml, /0\.002 SOL/u);
+  assert.doesNotMatch(reviewHtml, /Step 1 of 2/u);
+  assert.equal(signCalls, 0, "reviewing never opens the wallet");
+  panel.controls.find(button => button.children === "Confirm Order").onClick();
+  for (let attempt = 0; attempt < 15 && !panel.calls().includes("submit"); attempt++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  statusResult = pendingAtomic;
+  panel.syncEffects();
+  assert.equal(signCalls, 1);
+  assert.equal(panel.calls().filter(action => action === "prepare").length, 1);
+  assert.equal(panel.calls().filter(action => action === "authorize").length, 1);
+  assert.equal(panel.calls().filter(action => action === "submit").length, 1);
   panel.cleanup();
 });
 

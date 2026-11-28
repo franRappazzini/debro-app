@@ -23,6 +23,8 @@ export type TradeReview = {
   fee: string;
   rent: string;
   sol: string;
+  /** Set only when a verified atomic transaction needs the legacy two-step flow. */
+  atomicFallback?: "wire-limit" | "compute-budget";
 };
 export type TradeResult = {
   id: string;
@@ -31,7 +33,7 @@ export type TradeResult = {
   review: TradeReview;
   closesOrder?: boolean;
   refundAtoms?: string;
-  /** The user's original intent, attached server-side to an automatic setup trade. */
+  /** The user's original intent, attached server-side to a verified fallback setup trade. */
   followUp?: DirectIntent | null;
   setupId?: string;
   chainStatus?: TradeChainStatus;
