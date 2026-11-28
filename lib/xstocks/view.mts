@@ -1,8 +1,16 @@
 import type { Asset, Catalog } from "./catalog.mts";
 export const referencePriceMs = 30_000;
+// Informational display bound only: never used for execution or settlement.
+// Reuses the existing five-minute catalog display window; no provider SLA is implied.
+export const stalePriceMs = 300_000;
+export type PriceSource = "stage" | "development";
 export function referencePriceExpiry(receivedAt: number | null, checkedAt: number, clientNow: number) {
   const age = receivedAt === null ? referencePriceMs : Math.max(0, checkedAt - receivedAt);
   return clientNow + Math.max(0, referencePriceMs - age);
+}
+export function stalePriceExpiry(receivedAt: number | null, checkedAt: number, clientNow: number) {
+  const age = receivedAt === null ? stalePriceMs : Math.max(0, checkedAt - receivedAt);
+  return clientNow + Math.max(0, stalePriceMs - age);
 }
 export type Snapshot = Pick<Catalog, "status" | "fetchedAt" | "environment" | "cluster">;
 export function catalogSnapshot({ status, fetchedAt, environment, cluster }: Snapshot): Snapshot {

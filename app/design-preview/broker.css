@@ -167,6 +167,9 @@
 .broker-detailQuote p { margin: 0 0 4px; font-size: 12px; color: var(--secondary); }
 .broker-detailQuote strong { display: block; font-size: 28px; line-height: 1.3; font-weight: 500; font-variant-numeric: tabular-nums; color: var(--navy); }
 .broker-detailQuote > span { display: block; margin-top: 4px; }
+.broker-stalePrice { display: block; }
+.broker-priceCell { display: inline-flex; flex-direction: column; gap: 2px; }
+.broker-priceNote { font-size: 10px; }
 .broker-detailGrid { display: grid; grid-template-columns: minmax(0, 1.85fr) minmax(0, 1fr); gap: 32px; align-items: start; }
 .broker-chartPanel { min-width: 0; }
 .broker-chartHeading { display: flex; align-items: center; justify-content: space-between; gap: 12px; }

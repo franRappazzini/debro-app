@@ -1,7 +1,7 @@
 import { brokerAssets, type DemoAsset } from "./broker-data.mts";
 export type SortKey = "asset" | "type" | "market" | "price" | "change" | "quantity" | "value";
 export type SortState = { key: SortKey; direction: "ascending" | "descending" };
-export type FinancialRow = { asset: DemoAsset; quantity?: number | string; value?: number | null };
+export type FinancialRow = { asset: DemoAsset; quantity?: number | string; value?: number | null; priceNote?: string };
 export type DiscoverState = { query: string; category: "all" | "stock" | "etf"; page: number; sort: SortState };
 export const pageSize = 25;
 const discoverKeys: SortKey[] = ["asset", "type", "market", "price", "change"];
