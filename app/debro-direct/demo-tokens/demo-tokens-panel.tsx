@@ -8,6 +8,7 @@ import { useDirectWallet } from "@/lib/debro-direct/wallet/privy-adapter";
 import { isStaleRequest, visibleValue, type WalletScoped } from "@/lib/debro-direct/wallet/state.mts";
 import { faucetViewState, type FaucetStatusDTO } from "@/lib/debro-direct/faucet/status.mts";
 import type { DirectSnapshotDTO } from "@/lib/debro-direct/types.mts";
+import { announceDemoAssetsChanged } from "@/lib/data/demo-assets.mts";
 import FaucetClaimControls from "./faucet-claim-controls";
 
 const stateKey = {
@@ -153,7 +154,11 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
         <li><strong>{t("direct.faucet.solAmountLabel")}</strong>: {status.solAmount}</li>
       </ul>
       {status.available && address && wallet.ready && wallet.authenticated
-        ? <FaucetClaimControls key={address} address={address} refreshBalances={() => setReloadKey((value) => value + 1)} />
+        ? <FaucetClaimControls key={address} address={address} refreshBalances={() => {
+          setReloadKey((value) => value + 1);
+          // A confirmed claim changed this wallet's available balances.
+          announceDemoAssetsChanged(address);
+        }} />
         : <>
           <p className="direct-status" data-level={view === "unavailable" ? "error" : undefined}
             role={view === "unavailable" ? "alert" : "status"}>

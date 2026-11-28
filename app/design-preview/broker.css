@@ -268,3 +268,23 @@
 .broker-financialTable tbody .broker-featuredRow > * { background: #f4f7fb; }
 .broker-financialTable tbody .broker-featuredRow:hover > *, .broker-financialTable tbody .broker-featuredRow:focus-within > * { background: #ebf1fa; }
 .broker-financialTable .broker-featuredRow .broker-assetName { white-space: normal; }
+
+/* DeBro Demo assets: wallet-scoped available balances, separate from xStocks. */
+.demo-assets { margin-top: 40px; }
+.demo-assets-heading { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 12px; }
+.demo-assets-description { margin: 0 0 16px; max-width: 640px; line-height: 1.6; }
+.demo-assets-list { list-style: none; padding: 0; margin: 0; }
+.demo-assets-row { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-top: 1px solid #e9ecf1; }
+.demo-assets-identity { display: inline-flex; align-items: center; gap: 12px; min-width: 0; font-size: 14px; font-weight: 500; }
+.demo-assets-symbol { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: var(--radius); background: #f2f4f8; color: var(--navy); font-size: 10px; font-weight: 600; letter-spacing: .2px; }
+.demo-assets-amount { text-align: right; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.demo-assets-amount strong { font-size: 14px; font-weight: 500; }
+.demo-assets-note { margin: 12px 0 0; }
+.demo-assets-compact .broker-sectionHeading { border-bottom: 1px solid #e9ecf1; }
+.demo-assets-compact .demo-assets-amount strong { font-size: 13px; }
+.demo-assets .broker-homeEmpty { margin-top: 16px; }
+.demo-assets .broker-homeEmpty .broker-explore { margin-top: 12px; }
+@media (max-width: 640px) {
+  .demo-assets-identity { font-size: 13px; }
+  .demo-assets-amount strong { font-size: 13px; }
+}
