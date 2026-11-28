@@ -59,11 +59,22 @@ test("trading journal serializes reservations, grants, broadcasts and settlement
     assert.equal(await ledger.discard(owner, id), null);
     await assert.rejects(ledger.reserveReview(owner, preparation), /trade-in-progress/);
     assert.equal(await ledger.settle(owner, id, "wrong-signature", { status: "finalized" }), null);
-    assert.equal((await ledger.settle(owner, id, "offline-signature", { status: "finalized" }))?.status, "finalized");
+    const settlement = await Promise.all(Array.from({ length: 6 }, () =>
+      ledger.settle(owner, id, "offline-signature", { status: "finalized", finalizedSlot: "527000001" })));
+    assert.equal(settlement.filter(Boolean).length, 1);
+    assert.equal((await ledger.current(owner, id))?.preparation.finalizedSlot, "527000001");
     const history = await ledger.history(owner);
     assert.ok(history.some(entry => entry.id === id && entry.outcome === "ready"));
     assert.equal((await ledger.history(intruder)).some(entry => entry.id === id), false);
-    assert.equal((await ledger.reserveReview(owner, preparation)).status, "prepared");
+    const followUp = { ...preparation, setupId: id };
+    const order = await ledger.reserveReview(owner, followUp);
+    assert.equal(order.status, "prepared");
+    assert.ok(await ledger.discard(owner, order.id));
+    const retry = await ledger.reserveReview(owner, followUp);
+    assert.ok(await ledger.beginSigning(owner, retry.id));
+    assert.ok(await ledger.beginSubmission(owner, retry.id, "follow-up-signature"));
+    assert.ok(await ledger.settle(owner, retry.id, "follow-up-signature", { status: "finalized" }));
+    await assert.rejects(ledger.reserveReview(owner, followUp), /review-unavailable/u);
   } finally {
     await sql.end({ timeout: 2 });
   }

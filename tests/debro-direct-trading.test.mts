@@ -14,6 +14,7 @@ import {
   deriveAssociatedTokenAddress, deriveMakerStatePda, deriveOrderPda, deriveVaultPda, type DeBroRpc,
 } from "@debro-direct/sdk";
 import * as addresses from "../lib/debro-direct/address.mts";
+import * as rpcDiagnostics from "../lib/debro-direct/faucet/payout-diagnostics.mts";
 import { base58Decode, base58Encode } from "../lib/debro-direct/address.mts";
 import { explicitDevnetTradingActivation } from "../lib/debro-direct/trading-activation.mts";
 import { checkBalanceEffects, checkInnerEffects, type EffectPlan } from "../lib/debro-direct/trading-effects.mts";
@@ -286,25 +287,27 @@ const chainSource = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } },
 ).outputText;
 
-function loadOfflineChain(rpc: object) {
+function loadOfflineChain(rpc: object, delays: number[] = []) {
   const compiled = { exports: {} };
   // Stub only the RPC boundary and the deployment digest. Exercise the real
   // compiler, prepared wire verification, simulation and reconciliation.
   const imports: Record<string, object> = {
     "server-only": {},
+    "node:timers/promises": { setTimeout: async (delay: number) => { delays.push(delay); } },
     "node:crypto": { createHash: () => ({ update: () => ({
       digest: () => "c23edb021d5a9ce1e176ff52858b92c6ef44c8115e27a2bf0a393c476a721149",
     }) }) },
     "@debro-direct/solana-kit": kit,
     "@debro-direct/sdk": sdk,
     "./address.mts": addresses,
+    "./faucet/payout-diagnostics.mts": rpcDiagnostics,
     "./read.mts": { assertDevnetRpc: async () => {}, createDevnetRpc: () => rpc },
     "./trading-effects.mts": tradingEffects,
     "./trading-plan.mts": tradingPlan,
     "./trading-wire.mts": tradingWire,
   };
   runInNewContext(chainSource, {
-    exports: compiled.exports, module: compiled, Buffer, Error, console,
+    exports: compiled.exports, module: compiled, Buffer, Error, console, AbortSignal, TypeError,
     require(name: string) {
       assert.ok(Object.hasOwn(imports, name), `Unexpected import: ${name}`);
       return imports[name];
@@ -312,6 +315,32 @@ function loadOfflineChain(rpc: object) {
   });
   return compiled.exports as typeof import("../lib/debro-direct/trading-chain.mts");
 }
+
+test("signature progress separates absent, confirmed, finalized and expired evidence", async () => {
+  const send = <T,>(result: T) => ({ send: async () => result });
+  const txSignature = base58Encode(new Uint8Array(64));
+  let statuses: { value: readonly unknown[] } = { value: [null] };
+  let height = BigInt(100);
+  const chain = loadOfflineChain({
+    getSignatureStatuses: () => send(statuses),
+    getBlockHeight: () => send(height),
+  });
+  let progress = await chain.readSignatureProgress(txSignature, "100");
+  assert.equal(progress.status, null);
+  assert.equal(progress.expired, false);
+  height = BigInt(101);
+  progress = await chain.readSignatureProgress(txSignature, "100");
+  assert.equal(progress.status, null);
+  assert.equal(progress.expired, true);
+  statuses = { value: [{ confirmationStatus: "confirmed", confirmations: 1 }] };
+  progress = await chain.readSignatureProgress(txSignature, "100");
+  assert.equal(progress.status, "confirmed");
+  assert.equal(progress.expired, false);
+  statuses = { value: [{ confirmationStatus: null, confirmations: null }] };
+  progress = await chain.readSignatureProgress(txSignature, "100");
+  assert.equal(progress.status, "finalized");
+  assert.equal(progress.expired, false);
+});
 
 const feeWithPriority = BigInt(6_000);
 const accountRent = BigInt(1_000_000);
@@ -390,11 +419,30 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
       let failSimulation = false;
       let pricedMessage: string | undefined;
       let simulatedWire: string | undefined;
-      const finalized = new Map<string, { version: number; transaction: [string, string]; meta: object }>();
+      const context = { slot: BigInt(20) };
+      const delays: number[] = [];
+      const observedFloors: bigint[] = [];
+      const makerState = (await deriveMakerStatePda(MARKET, address(payer))).address;
+      const accountErrors: (Error | "missing" | "stale")[] = [];
+      let simulateError: unknown;
+      const finalized = new Map<string, { version: number; slot: bigint; transaction: [string, string]; meta: object }>();
       const chain = loadOfflineChain({
         ...rpc,
+        getAccountInfo(key: kit.Address, config: { minContextSlot: bigint }) {
+          observedFloors.push(config.minContextSlot);
+          return { send: async () => {
+            const fault = key === makerState ? accountErrors.shift() : undefined;
+            if (fault instanceof Error) throw fault;
+            if (fault === "stale") return { context: { slot: BigInt(9) }, value: null };
+            if (fault === "missing") return { context, value: null };
+            return { ...await rpc.getAccountInfo(key).send(), context };
+          } };
+        },
         getMultipleAccounts: () => send({ value: [program, programData, mintAccount, mintAccount], context: { slot: BigInt(10) } }),
-        getLatestBlockhash: () => send({ value: { blockhash: fixtureBlockhash, lastValidBlockHeight: BigInt(100) } }),
+        getLatestBlockhash: (config: { minContextSlot: bigint }) => {
+          assert.equal(config.minContextSlot, context.slot);
+          return send({ context, value: { blockhash: fixtureBlockhash, lastValidBlockHeight: BigInt(100) } });
+        },
         getFeeForMessage(encoded: string) {
           const message = kit.getCompiledTransactionMessageDecoder().decode(Buffer.from(encoded, "base64"));
           assert.ok(message.version === 0);
@@ -405,9 +453,9 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
           assert.deepEqual(budget, message.instructions.slice(0, 2));
           assert.deepEqual(budget.map(ix => Buffer.from(ix.data!).toString("hex")), ["0240420f00", "03e803000000000000"]);
           pricedMessage = encoded;
-          return send({ value: quotedFee });
+          return send({ value: quotedFee, context });
         },
-        getBalance: () => send({ value: available }),
+        getBalance: () => send({ value: available, context }),
         getMinimumBalanceForRentExemption: () => send(accountRent),
         simulateTransaction(encoded: string, config: { sigVerify: boolean; replaceRecentBlockhash: boolean }) {
           const { message, messageBytes } = parseUnsignedTrade(encoded, payer);
@@ -415,14 +463,14 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
           assert.equal(config.sigVerify, false);
           assert.equal(config.replaceRecentBlockhash, false);
           simulatedWire = encoded;
-          return send({ value: { ...simulationMeta(message.staticAccounts, plan), err: failSimulation ? "failure" : null } });
+          return send({ context, value: { ...simulationMeta(message.staticAccounts, plan), err: simulateError ?? (failSimulation ? "failure" : null) } });
         },
         getTransaction(signature: string, config: { commitment: string; maxSupportedTransactionVersion: number }) {
           assert.equal(config.commitment, "finalized");
           assert.equal(config.maxSupportedTransactionVersion, 0);
           return send(finalized.get(signature));
         },
-      });
+      }, delays);
       const prepared = await chain.prepareTrade(payer, intent);
       assert.equal(prepared.unsigned, simulatedWire);
       assert.ok(Buffer.from(prepared.unsigned, "base64").length <= 1232);
@@ -431,6 +479,29 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
       assert.equal(prepared.review.rent, String(available - feeWithPriority));
       assert.equal(prepared.review.intent.operation, plan.review.intent.operation);
       assert.deepEqual(prepared.followUp, plan.followUp ?? null);
+      if (payer === maker && intent.operation === "create" && side === "ask") {
+        const finalizedSetupSlot = BigInt(15);
+        observedFloors.length = 0;
+        accountErrors.push("stale", "missing");
+        const followUp = await chain.prepareTrade(payer, intent, finalizedSetupSlot);
+        assert.deepEqual(followUp.review.intent, intent);
+        assert.ok(observedFloors.every(slot => slot >= finalizedSetupSlot));
+        assert.deepEqual(delays.splice(0), [250, 750]);
+
+        accountErrors.push(new DOMException("private timeout detail", "TimeoutError"), new rpcDiagnostics.FaucetRpcRateLimitError());
+        assert.equal((await chain.prepareTrade(payer, intent, finalizedSetupSlot)).review.intent.operation, "create");
+        assert.deepEqual(delays.splice(0), [250, 750]);
+
+        accountErrors.push("missing", "missing", "missing");
+        await assert.rejects(chain.prepareTrade(payer, intent, finalizedSetupSlot), /missing-maker-state/u);
+        assert.deepEqual(delays.splice(0), [250, 750]);
+        assert.equal((await chain.prepareTrade(payer, intent, finalizedSetupSlot)).review.intent.operation, "create");
+        assert.deepEqual(delays, []);
+
+        simulateError = { InstructionError: [2, { Custom: 7 }] };
+        await assert.rejects(chain.prepareTrade(payer, intent, finalizedSetupSlot), /simulation-instruction-error/u);
+        assert.deepEqual(delays, [], "a program rejection is never automatically retried");
+      }
       if (intent.operation !== "fill") continue;
 
       const { bytes, message, messageBytes } = parseUnsignedTrade(prepared.unsigned, payer);
@@ -444,9 +515,9 @@ test("server prepares, verifies, prices and simulates the canonical wire for eve
         accounts: [transfer.from, transfer.mint, transfer.to, transfer.authority].map(key => keys.indexOf(address(key))),
         data: base58Encode(Buffer.concat([Uint8Array.of(12), u64(BigInt(transfer.atoms)), Uint8Array.of(6)])),
       })) }];
-      finalized.set(signatureId, { version: 0, transaction: [bytes.toString("base64"), "base64"], meta: { ...meta, innerInstructions } });
+      finalized.set(signatureId, { version: 0, slot: BigInt(21), transaction: [bytes.toString("base64"), "base64"], meta: { ...meta, innerInstructions } });
       assert.deepEqual({ ...await chain.reconcileTrade(prepared, signatureId) },
-        { status: "finalized", closesOrder: false, refundAtoms: undefined });
+        { status: "finalized", finalizedSlot: "21", closesOrder: false, refundAtoms: undefined });
       meta.postBalances[keys.indexOf(address(computeBudgetProgram))] += BigInt(1);
       assert.equal(await chain.reconcileTrade(prepared, signatureId), null);
 

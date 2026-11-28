@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { setImmediate } from "node:timers/promises";
 import ts from "typescript";
 import vm from "node:vm";
 import { generateKeyPair, signBytes } from "@solana/kit";
@@ -46,8 +47,15 @@ function wallet({ chains = ["solana:devnet"], address = signer, featureVersions 
  * standard wallet's direct method records any forbidden bypass.
  */
 function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], authenticated = true, rpcConfigured = true,
-  signTransaction } = {}) {
+  signTransaction, scenario } = {}) {
   const wallets = sourceWallets.map((item) => ({ ...item }));
+  const linked = (addr, walletClientType = "privy") => ({ type: "wallet", chainType: "solana", address: addr, walletClientType });
+  const sdk = scenario ?? { wallets, ready: true, walletsReady: true,
+    user: { id: "wallet-user", email: {}, linkedAccounts: wallets.map(item => linked(item.address)) } };
+  const state = [];
+  const timers = [];
+  const effects = [];
+  let index = 0;
   const source = ts.transpileModule(
     readFileSync(new URL("../lib/debro-direct/wallet/privy-adapter.tsx", import.meta.url), "utf8"),
     {
@@ -69,16 +77,32 @@ function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], au
     ArrayBuffer,
     JSON,
     Set,
+    setTimeout(fn, delay) { const timer = { fn, delay }; timers.push(timer); return timer; },
+    clearTimeout(timer) { if (timer) timer.cancelled = true; },
     require(name) {
+      if (name === "react/jsx-runtime") return {};
       if (name === "react") {
         return {
           useCallback: (fn) => fn,
           useMemo: (fn) => fn(),
-          useState: (initial) => [initial, () => {}],
+          createContext: () => ({}),
+          useEffect: fn => effects.push(fn),
+          useLayoutEffect: fn => effects.push(fn),
+          useRef(initial) { const i = index++; return state[i] ??= { current: initial }; },
+          useState(initial) {
+            const i = index++;
+            if (!(i in state)) state[i] = initial;
+            return [state[i], value => { state[i] = typeof value === "function" ? value(state[i]) : value; }];
+          },
         };
       }
       if (name === "@privy-io/react-auth") {
-        return { usePrivy: () => ({ ready: true, authenticated, connectWallet: () => { calls.push("connect"); } }) };
+        return {
+          usePrivy: () => ({ ready: sdk.ready, authenticated, user: sdk.user,
+            connectWallet: () => { calls.push("connect"); }, linkWallet: () => { calls.push("link"); } }),
+          useModalStatus: () => ({ isOpen: sdk.modalOpen ?? false }),
+          useUser: () => ({ refreshUser: async () => { calls.push("refresh"); return sdk.user; } }),
+        };
       }
       if (name === "@privy-io/react-auth/solana") {
         for (const item of wallets) {
@@ -88,7 +112,12 @@ function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], au
           };
         }
         return {
-          useWallets: () => ({ wallets, ready: true }),
+          useWallets: () => ({ wallets: sdk.wallets, ready: sdk.walletsReady }),
+          useCreateWallet: () => ({ createWallet: async () => {
+            calls.push("create");
+            if (sdk.create) await sdk.create();
+            sdk.user = { ...sdk.user, linkedAccounts: [linked(signer)] };
+          } }),
           useSignTransaction: () => ({
             signTransaction: (args) => { calls.push({ path: "hook", args }); return signing(args); },
           }),
@@ -119,8 +148,85 @@ function loadAdapter({ wallets: sourceWallets = [wallet({ embedded: true })], au
       throw new Error(`Unexpected import: ${name}`);
     },
   });
-  return { state: compiled.exports.useDirectSolanaWallet(), calls };
+  let cleanups = [];
+  const render = () => {
+    cleanups.forEach(cleanup => cleanup?.());
+    effects.length = 0;
+    index = 0;
+    const result = compiled.exports.useDirectSolanaWallet();
+    cleanups = effects.map(fn => fn());
+    return result;
+  };
+  return { state: render(), render, calls, timers, linked };
 }
+
+test("email login waits for delayed Solana hydration, then creates one primary wallet", async () => {
+  const sdk = { wallets: [], ready: false, walletsReady: false, user: { id: "fresh", email: {}, linkedAccounts: [] } };
+  const h = loadAdapter({ scenario: sdk });
+  assert.equal(h.state.availability, "loading");
+  sdk.ready = true;
+  assert.equal(h.render().availability, "loading");
+  assert.deepEqual(h.calls, []);
+  sdk.walletsReady = true;
+  assert.equal(h.render().availability, "creating");
+  h.timers.find(timer => !timer.cancelled).fn();
+  h.state.retry();
+  await setImmediate();
+  assert.deepEqual(h.calls, ["refresh", "create"]);
+  assert.equal(h.render().availability, "loading");
+  sdk.wallets = [wallet({ embedded: true })];
+  assert.equal(h.render().selected.address, signer);
+});
+
+test("a failed embedded wallet creation retries without a reload or duplicate calls", async () => {
+  let reject = true;
+  const sdk = { wallets: [], ready: true, walletsReady: true, user: { id: "retry", google: {}, linkedAccounts: [] },
+    create: async () => { if (reject) throw new Error("Privy temporarily unavailable"); } };
+  const h = loadAdapter({ scenario: sdk });
+  h.timers[0].fn();
+  await setImmediate();
+  const failed = h.render();
+  assert.equal(failed.availability, "unavailable");
+  reject = false;
+  failed.retry();
+  failed.retry();
+  await setImmediate();
+  sdk.wallets = [wallet({ embedded: true })];
+  assert.equal(h.render().selected.address, signer);
+  assert.deepEqual(h.calls, ["refresh", "create", "refresh", "create"]);
+});
+
+test("returning email wallets hydrate without creation and stay selected through reorder", () => {
+  const sdk = { wallets: [], ready: true, walletsReady: true, user: { id: "returning", email: {},
+    linkedAccounts: [{ type: "wallet", chainType: "solana", address: signer, walletClientType: "privy" },
+      { type: "wallet", chainType: "solana", address: other, walletClientType: "phantom" }] } };
+  const h = loadAdapter({ scenario: sdk });
+  assert.equal(h.state.availability, "loading");
+  sdk.wallets = [wallet({ embedded: true })];
+  assert.equal(h.render().selected.address, signer);
+  sdk.wallets = [wallet({ address: other }), ...sdk.wallets];
+  const both = h.render();
+  assert.equal(both.selected.address, signer);
+  both.select(other);
+  assert.equal(h.render().selected.address, other);
+  assert.deepEqual(h.calls, []);
+});
+
+test("an existing Phantom connection prevents creation and only a linked address is usable", () => {
+  const sdk = { wallets: [], ready: true, walletsReady: false, user: { id: "external", email: {},
+    linkedAccounts: [{ type: "wallet", chainType: "solana", address: other, walletClientType: "phantom" }] } };
+  const h = loadAdapter({ scenario: sdk });
+  assert.equal(h.state.availability, "loading");
+  sdk.walletsReady = true;
+  assert.equal(h.render().availability, "disconnected");
+  h.render().connect();
+  sdk.wallets = [wallet()];
+  assert.equal(h.render().selected, null);
+  h.render().connect();
+  sdk.wallets = [wallet({ address: other })];
+  assert.equal(h.render().selected.address, other);
+  assert.deepEqual(h.calls, ["connect", "link"]);
+});
 
 /** Generate a real Ed25519 keypair and sign the exact compiled message bytes. */
 async function signWithGeneratedKey(unsigned, keypair) {

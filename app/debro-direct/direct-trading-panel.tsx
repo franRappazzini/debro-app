@@ -37,7 +37,9 @@ type ApiReply = {
   availableSol?: string;
   error?: string;
 };
+type PreparationRequest = { intent: DirectIntent } | { id: string };
 const { t } = getI18n();
+const statusPollLimit = 18;
 
 const errorKeys = {
   "unauthenticated": "direct.trade.authRequired",
@@ -60,6 +62,18 @@ const errorKeys = {
   "review-unavailable": "direct.trade.reviewExpired",
   "trading-disabled": "direct.trade.disabled",
   "simulation-failed": "direct.trade.simulationFailed",
+  "simulation-instruction-error": "direct.trade.simulationFailed",
+  "simulation-effects-mismatch": "direct.trade.effectsMismatch",
+  "blockhash-unavailable": "direct.trade.rpcState",
+  "blockhash-expired": "direct.trade.reviewExpired",
+  "stale-rpc-state": "direct.trade.rpcState",
+  "missing-maker-state": "direct.trade.setupAccountsUnavailable",
+  "missing-token-account": "direct.trade.setupAccountsUnavailable",
+  "setup-verification-pending": "direct.trade.setupAccountsUnavailable",
+  "rpc-timeout": "direct.trade.rpcUnavailable",
+  "rpc-rate-limited": "direct.trade.rpcUnavailable",
+  "rpc-transport": "direct.trade.rpcUnavailable",
+  "ORDER_NOT_CANCELLABLE": "direct.form.staleSelection",
 } as const;
 
 /** Only closed sign codes become UI copy; raw wallet/SDK text is never rendered. */
@@ -188,6 +202,7 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   const [problem, setProblem] = useState<string | null>(null);
   const [reviewHidden, setReviewHidden] = useState(false);
   const [setupStep, setSetupStep] = useState<1 | 2 | null>(null);
+  const [retryPreparation, setRetryPreparation] = useState<PreparationRequest | null>(null);
   const [staleSelection, setStaleSelection] = useState(false);
   const [pendingToastHidden, setPendingToastHidden] = useState(false);
   const [phase, setPhase] = useState<ProgressPhase | null>(null);
@@ -195,6 +210,7 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   const [busy, setBusy] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const pollAttempts = useRef(0);
+  const statusRequest = useRef<Promise<ApiReply> | null>(null);
   const [pollEpoch, setPollEpoch] = useState(0);
   const [pollExhausted, setPollExhausted] = useState(false);
   const [side, setSide] = useState<Side>("bid");
@@ -203,14 +219,19 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   const [selected, setSelected] = useState<DirectOrderDTO | null>(null);
   const [history, setHistory] = useState<readonly TradeHistoryEntry[] | null>(null);
   const [historyError, setHistoryError] = useState(false);
+  const historyRequest = useRef(0);
   const running = useRef(false);
   const continuedSetup = useRef<string | null>(null);
+  const continuationTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const mounted = useRef(false);
   const ticketHeading = useRef<HTMLHeadingElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   useLayoutEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; };
+    return () => {
+      mounted.current = false;
+      clearTimeout(continuationTimer.current);
+    };
   }, []);
 
   const units = unitsOf(snapshot?.market ?? initial?.market);
@@ -262,13 +283,14 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   }, []);
 
   const loadHistory = useCallback(async () => {
+    const request = ++historyRequest.current;
     try {
       const reply = await api({ action: "history" });
-      if (!mounted.current) return;
+      if (!mounted.current || request !== historyRequest.current) return;
       setHistory(reply.history ?? []);
       setHistoryError(false);
     } catch {
-      if (mounted.current) setHistoryError(true);
+      if (mounted.current && request === historyRequest.current) setHistoryError(true);
     }
   }, [api]);
   useEffect(() => {
@@ -276,19 +298,88 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
     return () => clearTimeout(timer);
   }, [loadHistory]);
 
+  async function perform(action: () => Promise<void>) {
+    if (running.current) return;
+    running.current = true;
+    setProblem(null);
+    setBusy(true);
+    try {
+      await action();
+    } catch (error) {
+      if (mounted.current) {
+        const detail = (error as Error & { detail?: ApiReply }).detail;
+        if (selected && detail?.error && errorKeys[detail.error as keyof typeof errorKeys] === "direct.form.staleSelection") {
+          setStaleSelection(true);
+          setReload(value => value + 1);
+          setProblem(t("direct.form.staleSelection"));
+        } else if (detail?.error === "insufficient-sol") {
+          const needed = detail.requiredSol ? formatAtomsDisplay(detail.requiredSol, 9) : null;
+          setProblem(needed ? t("direct.insufficientSol") + " " + needed + " SOL" : t("direct.insufficientSol"));
+        } else if (detail?.error === "review-unavailable" || (error instanceof Error && error.message === "review-unavailable")) {
+          // An expired review can never be authorized. Drop it so a fresh one
+          // can be prepared with the same form values, without a page reload.
+          setTrade(null);
+          setPreview(null);
+          setSetupStep(null);
+          setProblem(t("direct.trade.reviewExpired"));
+        } else if (detail?.error === "trade-in-progress" || !detail && !(error instanceof Error && error.message === "stale-wallet")) {
+          setMode("unknown"); // A reservation or signing grant may already be in the journal.
+          setProblem(errorText(error));
+        } else {
+          setProblem(errorText(error));
+        }
+        setPhase("failure");
+      }
+    } finally {
+      running.current = false;
+      if (mounted.current) setBusy(false);
+    }
+  }
+
+  /** Let the progress copy paint before the wallet opens its approval dialog. */
+  function yieldToPaint() {
+    return new Promise<void>(resolve => setTimeout(() => resolve(), 0));
+  }
+
+  async function requestPreparation(request: PreparationRequest) {
+    // Keep the owned request so a lost response or a reservation conflict can
+    // be retried without a refresh and without falling back to an older id.
+    setRetryPreparation(request);
+    setPhase("preparing");
+    setProgressMessage(null);
+    setReviewHidden(false);
+    setPendingToastHidden(false);
+    const response = await api({ action: "prepare", ...request });
+    if (!mounted.current) return null;
+    setMode(response.active ? "active" : "disabled");
+    setTrade(response.result);
+    setPreview(response.preview ?? null);
+    return response;
+  }
+
+  function retryReview(request: PreparationRequest) {
+    if (running.current || !mounted.current) return;
+    if ("id" in request) setSetupStep(2);
+    void perform(async () => {
+      setRetryPreparation(request);
+      const response = await requestPreparation(request);
+      if (!response) return;
+      // A retry only recreates a review. Even a Setup review now requires an
+      // explicit confirmation before opening the wallet.
+      setRetryPreparation(null);
+      setPhase(null);
+    });
+  }
+
   /** Continue a user's original intent after its prerequisite accounts finalize. */
   function scheduleContinue(result: TradeResult) {
     if (result.review.intent.operation !== "setup" || !result.followUp ||
       continuedSetup.current === result.id) return;
     continuedSetup.current = result.id;
     setSetupStep(2);
-    setTimeout(() => {
+    continuationTimer.current = setTimeout(() => {
       if (!mounted.current) return;
-      const followUp = result.followUp!;
-      void perform(async () => {
-        const prepared = await requestPreparation(followUp);
-        if (prepared) setPhase(null);
-      });
+      retryReview({ id: result.id });
     }, 0);
   }
 
@@ -297,46 +388,75 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   useEffect(() => {
     const tracking = status === "pending" || uncertain;
     if (busy || (mode !== "unknown" && !tracking) ||
-      (tracking && (!tradeId || pollAttempts.current >= 8))) return;
+      (tracking && (!tradeId || pollAttempts.current >= statusPollLimit))) return;
     const controller = new AbortController();
     let timer: ReturnType<typeof setTimeout> | undefined;
+    let failures = 0;
+    let trackedId = tracking ? tradeId : undefined;
+    function again(failed: boolean, verifying: boolean) {
+      pollAttempts.current += 1;
+      setPollExhausted(pollAttempts.current >= statusPollLimit);
+      if (pollAttempts.current >= statusPollLimit) return;
+      failures = failed ? failures + 1 : 0;
+      const delay = failed ? Math.min(8_000, 1_500 * 2 ** (failures - 1)) :
+        verifying ? Math.min(2_500, 500 + (pollAttempts.current - 1) * 250) :
+          Math.min(2_500, 750 + (pollAttempts.current - 1) * 250);
+      timer = setTimeout(check, delay);
+    }
     const check = async () => {
       try {
-        const response = await api({ action: "status", id: tradeId }, controller.signal);
-        if (controller.signal.aborted) return;
+        // Effects may restart when the wallet or pending state changes. Wait
+        // for any superseded fetch to finish before starting another read.
+        while (statusRequest.current) {
+          await statusRequest.current.catch(() => {});
+          if (controller.signal.aborted) return;
+        }
+        const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(12_000)]);
+        const request = api({ action: "status", id: trackedId }, signal);
+        statusRequest.current = request;
+        const response = await request.finally(() => { statusRequest.current = null; });
+        if (controller.signal.aborted || running.current) return;
+        if (signal.aborted) throw signal.reason;
         setMode(response.active ? "active" : "disabled");
         const next = response.result;
         if (uncertain && next && next.status !== "signing" && next.status !== "prepared") setUncertain(false);
+        if (!next && !trackedId) setTrade(null);
         if (next) {
-          setTrade(next);
+          setTrade(previous => {
+            if (previous?.id !== next.id || previous.status !== "pending" || next.status !== "pending") return next;
+            if (next.chainStatus === "verifying" ||
+              next.chainStatus === "confirmed" && previous.chainStatus !== "verifying" ||
+              previous.chainStatus !== "confirmed" && previous.chainStatus !== "verifying") {
+              return previous.chainStatus === next.chainStatus ? previous : next;
+            }
+            return previous;
+          });
+          if (next.setupId) setSetupStep(2);
           if (next.status === "finalized") {
             pollAttempts.current = 0;
             setPollExhausted(false);
-            if (tracking) {
+            if (trackedId) {
               setPhase("success");
               setProgressMessage(successMessage(next));
             }
             setReload(value => value + 1);
             void loadHistory();
             scheduleContinue(next);
-          } else if (next.status === "failed" && tracking) {
+          } else if (next.status === "failed" && trackedId) {
             setPhase("failure");
             setProgressMessage(next.signature ? t("direct.error.blockchain") : t("direct.trade.reviewExpired"));
+          } else if (next.status === "failed" && next.setupId && !next.signature) {
+            setRetryPreparation({ id: next.setupId });
           }
         }
+        if (next?.status === "pending") trackedId = next.id;
         if (next?.status === "pending" || (uncertain && (!next || next.status === "signing" || next.status === "prepared"))) {
-          pollAttempts.current += 1;
-          setPollExhausted(pollAttempts.current >= 8);
-          if (pollAttempts.current < 8) timer = setTimeout(check, 6_000);
+          again(next?.chainStatus === "unavailable", next?.chainStatus === "verifying");
         }
       } catch {
         if (!controller.signal.aborted) {
-          setProblem(t("direct.trade.unavailable"));
-          if (tracking) {
-            pollAttempts.current += 1;
-            setPollExhausted(pollAttempts.current >= 8);
-            if (pollAttempts.current < 8) timer = setTimeout(check, 7_000);
-          }
+          if (trackedId) again(true, false);
+          else setProblem(t("direct.trade.unavailable"));
         }
       }
     };
@@ -350,7 +470,8 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   useEffect(() => {
     if (typeof document === "undefined") return;
     const resume = () => {
-      if (document.visibilityState === "visible" && (status === "pending" || uncertain) && pollAttempts.current >= 8) {
+      if (document.visibilityState === "visible" && (status === "pending" || uncertain) &&
+        pollAttempts.current >= statusPollLimit) {
         pollAttempts.current = 0;
         setPollExhausted(false);
         setPollEpoch(value => value + 1);
@@ -373,62 +494,12 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   }, [phase, tradeId]);
 
   const pending = status === "pending" || uncertain;
+  const pendingCopy = trade?.chainStatus === "verifying" ? "direct.trade.verifying" :
+    trade?.chainStatus === "confirmed" ? "direct.trade.confirmed" :
+      trade?.chainStatus === "unavailable" ? "direct.trade.statusUnavailable" : null;
   const visiblePhase: ProgressPhase | null = pending
     ? pendingToastHidden ? null : phase === "submitted" ? phase : "confirming"
     : phase;
-
-  async function perform(action: () => Promise<void>) {
-    if (running.current) return;
-    running.current = true;
-    setProblem(null);
-    setBusy(true);
-    try {
-      await action();
-    } catch (error) {
-      if (mounted.current) {
-        const detail = (error as Error & { detail?: ApiReply }).detail;
-        if (selected && (detail?.error === "simulation-failed" || detail?.error === "stale-order")) {
-          setStaleSelection(true);
-          setReload(value => value + 1);
-          setProblem(t("direct.form.staleSelection"));
-        } else if (detail?.error === "insufficient-sol") {
-          const needed = detail.requiredSol ? formatAtomsDisplay(detail.requiredSol, 9) : null;
-          setProblem(needed ? t("direct.insufficientSol") + " " + needed + " SOL" : t("direct.insufficientSol"));
-        } else if (detail?.error === "review-unavailable" || (error instanceof Error && error.message === "review-unavailable")) {
-          // An expired review can never be authorized. Drop it so a fresh one
-          // can be prepared with the same form values, without a page reload.
-          setTrade(null);
-          setPreview(null);
-          setSetupStep(null);
-          setProblem(t("direct.trade.reviewExpired"));
-        } else {
-          setProblem(errorText(error));
-        }
-        setPhase("failure");
-      }
-    } finally {
-      running.current = false;
-      if (mounted.current) setBusy(false);
-    }
-  }
-
-  /** Let the progress copy paint before the wallet opens its approval dialog. */
-  function yieldToPaint() {
-    return new Promise<void>(resolve => setTimeout(() => resolve(), 0));
-  }
-
-  async function requestPreparation(intent: DirectIntent) {
-    setPhase("preparing");
-    setProgressMessage(null);
-    setReviewHidden(false);
-    setPendingToastHidden(false);
-    const response = await api({ action: "prepare", intent });
-    if (!mounted.current) return null;
-    setMode(response.active ? "active" : "disabled");
-    setTrade(response.result);
-    setPreview(response.preview ?? null);
-    return response;
-  }
 
   async function authorize(id: string): Promise<boolean> {
     setPhase("approval");
@@ -443,7 +514,8 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
     if (!mounted.current) return false;
     if (signed.status !== "verified" || !signed.signed) {
       const discarded = await api({ action: "discard", id });
-      if (mounted.current) setTrade(discarded.result);
+      if (!mounted.current) return false;
+      setTrade(discarded.result);
       setProblem(t(signed.status === "rejected" ? "direct.error.rejected"
         : signed.status === "unsupported-wallet" ? "direct.wallet.unsupported"
           : signed.code ? signErrorKeys[signed.code] : "direct.trade.walletError"));
@@ -456,10 +528,15 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
     try {
       submitted = await api({ action: "submit", id, signed: bytes });
     } catch (error) {
-      if (mounted.current && !(error as Error & { detail?: ApiReply }).detail) {
-        pollAttempts.current = 0;
-        setPollExhausted(false);
-        setUncertain(true);
+      if (mounted.current) {
+        const code = (error as Error & { detail?: ApiReply }).detail?.error;
+        if (!code || code === "trade-unavailable") {
+          pollAttempts.current = 0;
+          setPollExhausted(false);
+          setUncertain(true);
+        } else {
+          setMode("unknown");
+        }
       }
       throw error;
     }
@@ -485,14 +562,15 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
       setProblem(next.status === "failed" ? t("direct.error.blockchain") : t("direct.trade.interrupted"));
       setPhase("failure");
     }
-    return true;
+    return next?.status === "pending" || next?.status === "finalized";
   }
 
   /** One user action drives preparation, optional account setup and the trade review. */
   function start(intent: DirectIntent) {
+    if (running.current || pending || !mounted.current) return;
     setSetupStep(null);
     void perform(async () => {
-      const prepared = await requestPreparation(intent);
+      const prepared = await requestPreparation({ intent });
       if (!prepared) return;
       if (prepared.result?.review.intent.operation === "setup") {
         const setup = prepared.result;
@@ -501,22 +579,27 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
         setProgressMessage(null);
         await yieldToPaint();
         if (!mounted.current) return;
+        setRetryPreparation({ intent });
         const approved = await authorize(setup.id);
         if (!approved) return;
+        setRetryPreparation(null);
         // The exact pending setup is reconciled by the status effect below.
         return;
       }
       // A real, active trade is rendered from `trade`; `preview` is reserved for
       // the informational, non-authorizable review returned when trading is inactive.
+      setRetryPreparation(null);
       setPhase(null);
     });
   }
 
   function confirmOrder() {
-    if (!confirmAvailable) return Promise.resolve();
-    const id = trade!.id;
-    setReviewHidden(true);
-    return perform(async () => { await authorize(id); });
+    if (!confirmAvailable || !trade || running.current) return Promise.resolve();
+    const { id, setupId, review, followUp } = trade;
+    return perform(async () => {
+      setRetryPreparation(setupId ? { id: setupId } : { intent: followUp ?? review.intent });
+      if (await authorize(id)) setRetryPreparation(null);
+    });
   }
 
   function cancelSelection() {
@@ -528,8 +611,10 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   }
 
   function discard() {
+    if (running.current || pending) return;
     setReviewHidden(true);
     setSetupStep(null);
+    setRetryPreparation(null);
     if (preview || !tradeId) { setPreview(null); setProblem(null); return; }
     if (pending || (status !== "prepared" && status !== "signing")) return;
     void perform(async () => {
@@ -570,7 +655,7 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
     trade, wallet: address, active: mode === "active", devnet, busy, uncertain,
     informationalPreview: preview !== null,
   });
-  const reviewVisible = Boolean(review && (review.intent.operation !== "setup" || preview) && !reviewHidden &&
+  const reviewVisible = Boolean(review && !reviewHidden &&
     !busy && !pending && (preview || status === "prepared"));
   const interrupted = !pending && !busy && !reviewVisible && (status === "prepared" || status === "signing");
 
@@ -693,7 +778,8 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
       context={trade?.review.intent.operation === "setup" ? "account" : "order"}
       step={((setupStep === 1 && busy) || (pending && trade?.review.intent.operation === "setup"))
         ? t("demo.setupStepOne") : setupStep === 2 && busy ? t("demo.setupStepTwo") : undefined}
-      message={visiblePhase === "success" || visiblePhase === "failure" ? progressMessage : null}
+      message={visiblePhase === "success" || visiblePhase === "failure" ? progressMessage :
+        pendingCopy ? t(pendingCopy) : null}
       error={visiblePhase === "failure" ? problem : null}
       signature={pending || visiblePhase === "success" || visiblePhase === "failure" ? trade?.signature : null}
       longWait={visiblePhase === "confirming" && pollExhausted}
@@ -701,17 +787,19 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
         visiblePhase === "failure" || visiblePhase === "success" ? () => { setPhase(null); setProblem(null); } : undefined} />}
 
     {reviewVisible && review && <TradeReviewDialog title={operationLabel(review.intent)}
-      confirmation={t(review.intent.operation === "cancel" ? "demo.confirmCancellation" : "direct.trade.confirmOrder")}
+      confirmation={t(review.intent.operation === "setup" ? "direct.trade.setup" :
+        review.intent.operation === "cancel" ? "demo.confirmCancellation" : "direct.trade.confirmOrder")}
       onCancel={() => { discard(); ticketHeading.current?.focus({ preventScroll: true }); }}
       onConfirm={confirmAvailable ? () => { ticketHeading.current?.focus({ preventScroll: true }); return confirmOrder(); } : undefined}>
       {setupStep === 2 && <p className="direct-note">{t("demo.setupStepTwo")}</p>}
+      {phase === "failure" && problem && <p className="direct-validation" role="alert">{problem}</p>}
       {mode === "disabled" && <p className="direct-status">{t("direct.trade.disabled")}</p>}
       <ReviewDetails review={review} units={units} />
     </TradeReviewDialog>}
 
     <TradingActivity notice={<>
       {pending && <div className="direct-pending" role={pendingToastHidden ? "status" : undefined}>
-        <span>{t(uncertain ? "demo.pendingUnknown" : "direct.history.pending")}{pollExhausted && <> · {t("demo.pollPaused")}</>}</span>
+        <span>{t(uncertain ? "demo.pendingUnknown" : pendingCopy ?? "direct.history.pending")}{pollExhausted && <> · {t("demo.pollPaused")}</>}</span>
         {trade?.signature && <ExplorerLink signature={trade.signature} />}
         {pollExhausted && <button className="direct-linkButton" type="button" onClick={() => {
           pollAttempts.current = 0;
@@ -720,6 +808,11 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
           setPendingToastHidden(false);
         }}>{t("demo.checkTransaction")}</button>}
       </div>}
+      {retryPreparation && !pending && !busy && !reviewVisible && !interrupted && mode === "active" &&
+        <div className="direct-pending" role="status">
+          <span>{problem ?? t("direct.trade.reviewExpired")}</span>
+          <button type="button" className="direct-linkButton" onClick={() => retryReview(retryPreparation)}>{t("direct.progress.retry")}</button>
+        </div>}
       {interrupted && <div className="direct-pending">
         <span>{t("direct.trade.interrupted")}</span>
         <button type="button" className="direct-linkButton" onClick={discard}>{t("direct.trade.discard")}</button>

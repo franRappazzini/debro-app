@@ -5,7 +5,7 @@ import { usePrivy } from "@privy-io/react-auth";
 import Link from "next/link";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { shortenAddress } from "@/lib/debro-direct/view.mts";
-import { useDirectSolanaWallet } from "@/lib/debro-direct/wallet/privy-adapter";
+import { useDirectWallet } from "@/lib/debro-direct/wallet/privy-adapter";
 import type { DirectSnapshotDTO } from "@/lib/debro-direct/types.mts";
 import { DirectOrderBook, DirectTradingPanel } from "./direct-trading-panel";
 import DemoMarketLayout from "./demo-market-layout";
@@ -40,7 +40,7 @@ function ReadOnlyMarket({ initial, loading, walletStatus }: {
 
 function LiveWalletPanel({ initial }: { initial: DirectSnapshotDTO | null }) {
   const { user, login } = usePrivy();
-  const wallet = useDirectSolanaWallet();
+  const wallet = useDirectWallet();
   const selected = wallet.ready && wallet.authenticated && user?.id ? wallet.selected : null;
   if (selected) {
     const key = user?.id + ":" + selected.address;
@@ -49,7 +49,13 @@ function LiveWalletPanel({ initial }: { initial: DirectSnapshotDTO | null }) {
     } />;
   }
   return <ReadOnlyMarket initial={initial} walletStatus={
-    !wallet.ready ? <p className="direct-note" role="status">{t("auth.resolving")}</p> :
+    wallet.availability === "loading" || wallet.availability === "creating"
+      ? <p className="direct-note" role="status">{t(wallet.availability === "creating" ? "direct.wallet.creating" : "auth.resolving")}</p>
+      : wallet.availability === "unavailable" ? <>
+        <p className="direct-note" role="alert">{t("direct.wallet.initializationFailed")}</p>
+        <button className="direct-button" type="button" onClick={wallet.retry}>{t("direct.progress.retry")}</button>
+        <button className="direct-linkButton" type="button" onClick={wallet.connect}>{t("demo.connectWallet")}</button>
+      </> :
       <button className="direct-button" type="button" onClick={wallet.authenticated ? wallet.connect : login}>
         {t(wallet.authenticated ? "demo.connectWallet" : "direct.trade.signIn")}
       </button>

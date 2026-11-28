@@ -30,9 +30,9 @@ export function createDevnetRpc() {
 
 /** Fail closed if the RPC is not the verified Devnet cluster. */
 export async function assertDevnetRpc(
-  rpc: ReturnType<typeof createDevnetRpc>,
+  rpc: ReturnType<typeof createDevnetRpc>, abortSignal?: AbortSignal,
 ): Promise<string> {
-  const genesisHash = await rpc.getGenesisHash().send();
+  const genesisHash = await rpc.getGenesisHash().send({ abortSignal });
   if (!isDevnetGenesisHash(genesisHash)) {
     throw new Error(`Refusing non-Devnet RPC: unexpected genesis hash ${genesisHash}`);
   }

@@ -122,22 +122,33 @@ test("prepare and authorize stages emit safe diagnostics for an expired blockhas
   }
 });
 
-test("a non-expiry program error fails closed as simulation-failed", async () => {
+test("a program rejection emits only a bounded instruction index and custom code", async () => {
   const f = await fixture(100, true, { InstructionError: [0, { Custom: 1 }] });
   const { value, lines } = await captureWarnings(() => assert.rejects(
     simulateTrade(f.rpc, BigInt(10), f.prepared, "authorize"),
-    (error: unknown) => error instanceof TradeSimulationError && error.code === "simulation-failed",
+    (error: unknown) => error instanceof TradeSimulationError && error.code === "simulation-instruction-error",
   ));
   assert.equal(value, undefined);
-  assert.equal(lines[0]!.code, "simulation-failed");
+  assert.equal(lines[0]!.code, "simulation-instruction-error");
+  assert.equal(lines[0]!.instructionIndex, 0);
+  assert.equal(lines[0]!.customError, 1);
   assert.equal(lines[0]!.blockhashValid, true);
 });
 
-test("expiry evidence past the inclusive boundary is decisive even without a named error", async () => {
+test("expiry evidence cannot reclassify an instruction error or a live blockhash", async () => {
   const f = await fixture(101, false, { InstructionError: [0, { Custom: 7 }] });
   await assert.rejects(simulateTrade(f.rpc, BigInt(10), f.prepared, "submit"),
-    (error: unknown) => error instanceof TradeSimulationError && error.code === "blockhash-expired");
-  const equal = await fixture(100, false, { InstructionError: [0, { Custom: 7 }] });
+    (error: unknown) => error instanceof TradeSimulationError && error.code === "simulation-instruction-error");
+  const equal = await fixture(100, false, "BlockhashNotFound");
   await assert.rejects(simulateTrade(equal.rpc, BigInt(10), equal.prepared, "submit"),
-    (error: unknown) => error instanceof TradeSimulationError && error.code === "simulation-failed");
+    (error: unknown) => error instanceof TradeSimulationError && error.code === "blockhash-unavailable");
+});
+
+test("successful simulation with missing effect evidence is a distinct fail-closed outcome", async () => {
+  const f = await fixture();
+  const { lines } = await captureWarnings(() => assert.rejects(
+    simulateTrade(f.rpc, BigInt(10), f.prepared, "prepare"),
+    { message: "simulation-effects-mismatch" },
+  ));
+  assert.equal(lines[0]!.code, "simulation-effects-mismatch");
 });
