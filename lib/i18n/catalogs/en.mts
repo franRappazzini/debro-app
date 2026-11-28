@@ -331,6 +331,8 @@ export const en = {
   "direct.trade.setupNeeded": "A required token account or maker state is missing. Check wallet setup. Fills require both demo token accounts on each wallet.",
   "direct.trade.includedSetup": "Included in this transaction",
   "direct.trade.atomicFallback": "This combination does not fit the single-transaction limit. It requires the legacy two-approval setup flow; review both steps carefully.",
+  "direct.trade.reviewSetup": "Review account setup",
+  "direct.trade.confirmSetup": "Confirm Setup",
   "direct.trade.priceInput": "Price (dUSDC per lot)",
   "direct.trade.lotsInput": "Quantity (whole lots)",
   "direct.trade.lotsUnit": "lots",

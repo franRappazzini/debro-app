@@ -105,7 +105,7 @@ const unitsOf = (market: DirectMarketDTO | undefined): MarketUnits | null => mar
 } : null;
 
 function operationLabel(intent: DirectIntent): string {
-  if (intent.operation === "setup") return t("demo.setupStepOne");
+  if (intent.operation === "setup") return t("direct.trade.reviewSetup");
   if (intent.operation === "cancel") return t("demo.reviewCancellation");
   const actionSide = intentActionSide(intent);
   return t(actionSide ? reviewLabelKey(actionSide) : "direct.form.reviewBuy");
@@ -641,7 +641,7 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
   }
 
   const review = preview ?? trade?.review ?? null;
-  const reviewIntent = review?.intent.operation === "setup" && trade?.followUp ? trade.followUp : review?.intent;
+  const reviewIntent = review?.intent;
   const confirmAvailable = canConfirmOrder({
     trade, wallet: address, active: mode === "active", devnet, busy, uncertain,
     informationalPreview: preview !== null,
@@ -779,7 +779,7 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
         visiblePhase === "failure" || visiblePhase === "success" ? () => { setPhase(null); setProblem(null); } : undefined} />}
 
     {reviewVisible && review && reviewIntent && <TradeReviewDialog title={operationLabel(reviewIntent)}
-      confirmation={t(reviewIntent.operation === "setup" ? "direct.trade.setup" :
+      confirmation={t(reviewIntent.operation === "setup" ? "direct.trade.confirmSetup" :
         reviewIntent.operation === "cancel" ? "demo.confirmCancellation" : "direct.trade.confirmOrder")}
       onCancel={() => { discard(); ticketHeading.current?.focus({ preventScroll: true }); }}
       onConfirm={confirmAvailable ? () => { ticketHeading.current?.focus({ preventScroll: true }); return confirmOrder(); } : undefined}>

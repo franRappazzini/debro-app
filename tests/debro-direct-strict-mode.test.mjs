@@ -485,11 +485,16 @@ test("a verified fallback setup finalizes once and retries the journaled intent 
     await new Promise(resolve => setTimeout(resolve, 5));
   }
   const fallbackHtml = panel.render();
-  assert.match(fallbackHtml, /This combination does not fit/u);
-  assert.match(fallbackHtml, /Set up wallet/u);
+  const fallbackDialog = fallbackHtml.match(/<dialog[\s\S]*<\/dialog>/u)?.[0] ?? "";
+  assert.match(fallbackDialog, /This combination does not fit/u);
+  assert.match(fallbackDialog, /Review account setup/u);
+  assert.match(fallbackDialog, /Confirm Setup/u);
+  assert.match(fallbackDialog, /Set up wallet/u);
+  assert.doesNotMatch(fallbackDialog, /Review Buy/u);
+  assert.doesNotMatch(fallbackDialog, /Confirm Order/u);
   assert.doesNotMatch(fallbackHtml, /Step 1 of 2/u);
   assert.equal(signCalls, 0, "the fallback review still requires confirmation");
-  panel.controls.find(button => button.children === "Confirm Order").onClick();
+  panel.controls.find(button => button.children === "Confirm Setup").onClick();
   for (let attempt = 0; attempt < 15 && !panel.calls().includes("submit"); attempt++) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
