@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { portfolioOptions } from "@/lib/data/portfolio.mts";
 import { estimatedTotal, estimatedValue, portfolioState } from "@/lib/portfolio/view.mts";
-import { useReferencePrices } from "./reference-prices";
+import { usePriceViews, priceViewNote } from "./reference-prices";
 
 // Home and Portfolio observe the same session-owned query and presentation rules.
 export function usePortfolio() {
@@ -18,11 +18,12 @@ export function usePortfolio() {
   }, []);
   const state = portfolioState(query.data, query.isError, now);
   const positions = query.data?.positions ?? [];
-  const prices = useReferencePrices(positions.map(position => position.asset));
+  const views = usePriceViews(positions.map(position => position.asset));
   const rows = positions.map(position => {
-    const price = prices.get(position.asset.id) ?? null;
+    const view = views.get(position.asset.id);
+    const price = view?.priceUsd ?? null;
     return { asset: { ...position.asset, priceUsd: price, change: null }, quantity: position.uiAmount,
-      value: state === "stale" ? null : estimatedValue(position, price) };
+      value: state === "stale" ? null : estimatedValue(position, price), priceNote: priceViewNote(view) };
   });
   return { query, state, rows, total: estimatedTotal(rows.map(row => row.value)) } as const;
 }

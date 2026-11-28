@@ -28,7 +28,11 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
       if (name === "next/link") return { default: props => jsx("a", props) };
       if (name === "./asset-identity") return { default: ({ asset }) => jsx("span", { children: asset.ticker }) };
       if (name === "./table-data.mts") return { sortFinancialRows };
-      if (name === "./reference-prices") return { useReferencePrices: () => quotes };
+      if (name === "./reference-prices") return {
+        useReferencePrices: () => quotes,
+        usePriceViews: () => new Map([...quotes].map(([id, price]) => [id, { priceUsd: price, freshness: price == null ? 'unavailable' : 'fresh', ageMs: null, source: null }])),
+        priceViewNote: () => undefined,
+      };
       if (name === "./financial-table") return { default: props => { tables.push(props); return jsx("table", { children: props.rows.map(row => jsx("tr", { children: jsx("td", { children: row.quantity }) }, row.asset.id)) }); } };
       if (name === "./icons") return { default: () => null };
       throw Error(name);

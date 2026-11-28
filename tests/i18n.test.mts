@@ -64,6 +64,12 @@ test("new language catalogs work through the same API, including plural categori
     one: "{count} актив", few: "{count} актива", many: "{count} активов", other: "{count} актива",
   }, "broker.table.results": {
     one: "{count} актив", few: "{count} актива", many: "{count} активов", other: "{count} актива",
+  }, "broker.price.age.seconds": {
+    one: "{count} секунду назад", few: "{count} секунды назад", many: "{count} секунд назад", other: "{count} секунды назад",
+  }, "broker.price.age.minutes": {
+    one: "{count} минуту назад", few: "{count} минуты назад", many: "{count} минут назад", other: "{count} минуты назад",
+  }, "broker.price.age.hours": {
+    one: "{count} час назад", few: "{count} часа назад", many: "{count} часов назад", other: "{count} часа назад",
   } };
   assert.deepEqual(validateCatalog(catalog, "ru"), []);
   const i18n = createI18n("ru", catalog);

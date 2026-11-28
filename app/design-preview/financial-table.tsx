@@ -23,7 +23,7 @@ export default function FinancialTable({ rows, mode, sort, onSort }: {
       case "asset": return <Link href={`/assets/${row.asset.id}`}><AssetIdentity asset={row.asset} /></Link>;
       case "type": return row.asset.type ? t(`broker.type.${row.asset.type}`) : unavailable;
       case "market": return row.asset.exchange ?? unavailable;
-      case "price": return row.asset.priceUsd === null ? unavailable : currency(row.asset.priceUsd);
+      case "price": return row.asset.priceUsd === null ? unavailable : <span className="broker-priceCell">{currency(row.asset.priceUsd)}{row.priceNote && <span className="broker-secondary broker-priceNote">{row.priceNote}</span>}</span>;
       case "quantity": return row.quantity == null ? unavailable : typeof row.quantity === "string" ? exactQuantity(row.quantity) : number(row.quantity, { maximumFractionDigits: 8 });
       case "value": return row.value == null ? unavailable : currency(row.value);
       case "change": return row.asset.change === null ? unavailable : <span className={row.asset.change >= 0 ? "broker-positive" : "broker-negative"}>{number(row.asset.change, { style: "percent", signDisplay: "always", minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
