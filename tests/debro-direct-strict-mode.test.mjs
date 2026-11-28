@@ -73,7 +73,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
   };
   const compiled = { exports: {} };
   const sandbox = {
-    exports: compiled.exports, module: compiled, Error, AbortController, btoa,
+    exports: compiled.exports, module: compiled, Error, AbortController, AbortSignal, btoa,
     setTimeout: fakeTimers ? schedule : setTimeout, clearTimeout: fakeTimers ? cancel : clearTimeout,
     requestAnimationFrame: fn => fn(),
     fetch: async (url, options) => {
@@ -84,10 +84,10 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
       assert.equal(wallet, address);
       assert.equal(options.headers.Authorization, "Bearer fixture-token");
       calls.push(action);
-      if (action === "status") return onStatus?.() ?? responds({ active, result: reviewTrade });
+      if (action === "status") return onStatus?.(payload) ?? responds({ active, result: reviewTrade });
       if (action === "prepare") {
         if (!prepareReply) throw new Error("Unexpected prepare request");
-        return prepareReply(payload.intent);
+        return prepareReply(payload.intent, payload);
       }
       if (action === "history") return responds({ active, history: [] });
       if (action === "discard") return responds({ active, result: { ...trade, status: "failed" } });
@@ -155,22 +155,23 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
     calls: () => calls.filter(action => action !== "history") };
 }
 
-test("pending confirmation polls exactly eight times with backoff and then stops", async () => {
+test("pending confirmation starts promptly, backs off and exposes recovery after a bounded run", async () => {
   const pendingTrade = { ...trade, status: "pending", signature: "fixture-signature" };
   const queue = [];
   const panel = await loadPanel({ reviewTrade: pendingTrade, fakeTimers: queue,
     sign: async () => assert.fail("No wallet prompt expected") });
   await setImmediate();
-  for (let round = 0; round < 12; round++) {
-    const timer = queue.find(entry => !entry.fired && !entry.cancelled && entry.ms >= 6000);
+  for (let round = 0; round < 20; round++) {
+    const timer = queue.find(entry => !entry.fired && !entry.cancelled && entry.ms >= 500);
     if (!timer) break;
     timer.fired = true;
     await timer.fn();
     await setImmediate();
   }
   const statuses = panel.calls().filter(action => action === "status").length;
-  assert.equal(statuses, 8, "bounded, read-only status checks");
-  assert.equal(queue.some(entry => !entry.fired && !entry.cancelled && entry.ms >= 6000), false,
+  assert.equal(statuses, 18, "bounded, read-only status checks");
+  assert.equal(queue.find(entry => entry.fired)?.ms, 750);
+  assert.equal(queue.some(entry => !entry.fired && !entry.cancelled && entry.ms >= 500), false,
     "no queued check timer after the bound");
   assert.match(panel.render(), /direct-progress-confirming/u);
   panel.cleanup();
@@ -452,21 +453,25 @@ test("canceling an order prepares a cancellation even with an empty trading tick
   panel.cleanup();
 });
 
-test("setup finalizes separately before the original intent returns for confirmation", async () => {
+test("setup finalizes once and a failed continuation retries the journaled intent without signatures", async () => {
   const setup = { ...trade, id: "setup-id", review: { ...trade.review, intent: { operation: "setup" } } };
   let signCalls = 0;
   let statusResult = null;
   let original;
+  let followUpAttempts = 0;
   const panel = await loadPanel({ reviewTrade: null,
     sign: async () => { signCalls++; return signed; },
     onStatus: () => responds({ active: true, result: statusResult }),
-    prepareReply: intent => {
+    prepareReply: (intent, payload) => {
       if (!original) {
         original = intent;
         return responds({ active: true, result: { ...setup, followUp: intent } });
       }
-      assert.deepEqual(intent, original);
-      return responds({ active: true, result: trade });
+      assert.equal(intent, undefined);
+      assert.equal(payload.id, setup.id);
+      followUpAttempts++;
+      if (followUpAttempts === 1) return { ok: false, json: async () => ({ error: "missing-token-account" }) };
+      return responds({ active: true, result: { ...trade, setupId: setup.id, review: { ...trade.review, intent: original } } });
     },
     authorize: async () => ({ ...grant, result: { ...setup, status: "signing" } }),
     onSubmit: () => responds({ active: true, result: { ...setup, status: "pending", signature: "setup-signature", followUp: original } }),
@@ -486,11 +491,69 @@ test("setup finalizes separately before the original intent returns for confirma
   for (let attempt = 0; attempt < 15 && panel.calls().filter(action => action === "prepare").length < 2; attempt++) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
+  assert.match(panel.render(), /Setup finalized\. The required trading accounts could not be verified yet/u);
+  panel.controls.find(button => button.children === "Try again").onClick();
+  await setImmediate();
   const html = panel.render();
   assert.match(html, /Step 2 of 2/u);
   assert.match(html, /Confirm Order/u);
   assert.equal(signCalls, 1, "setup cannot authorize the follow-up order");
-  assert.deepEqual(panel.calls(), ["status", "prepare", "authorize", "submit", "status", "prepare"]);
+  assert.deepEqual(panel.calls(), ["status", "prepare", "authorize", "submit", "status", "prepare", "prepare"]);
+  panel.cleanup();
+});
+
+test("refresh resumes submission, orders status checks, and shows success after authoritative settlement", async () => {
+  const queue = [];
+  const pendingTrade = { ...trade, status: "pending", signature: "fixture-signature" };
+  let response = pendingTrade;
+  let snapshots = 0;
+  const panel = await loadPanel({ fakeTimers: queue, sign: async () => assert.fail("No wallet prompt expected"),
+    onStatus: () => responds({ active: true, result: response }),
+  });
+  async function checkAs(next) {
+    response = next;
+    const timer = queue.find(entry => entry.ms >= 500 && !entry.fired && !entry.cancelled);
+    assert.ok(timer);
+    timer.fired = true;
+    await timer.fn();
+    await setImmediate();
+    snapshots++;
+    return panel.render();
+  }
+  assert.match(panel.render(), /fixture-signature\?cluster=devnet/u);
+  assert.match(await checkAs({ ...pendingTrade, chainStatus: "unavailable" }), /RPC is temporarily unavailable/u);
+  assert.match(await checkAs({ ...pendingTrade, chainStatus: "confirmed" }), /Waiting for finalization/u);
+  assert.match(await checkAs({ ...pendingTrade, chainStatus: "confirmed" }), /Waiting for finalization/u);
+  assert.match(await checkAs({ ...pendingTrade, chainStatus: "verifying" }), /DeBro is verifying the transaction/u);
+  const stale = await checkAs({ ...pendingTrade, chainStatus: "confirmed" });
+  assert.match(stale, /DeBro is verifying the transaction/u);
+  assert.doesNotMatch(stale, /direct-progress-success/u);
+  assert.match(await checkAs({ ...pendingTrade, status: "finalized" }), /direct-progress-success/u);
+  assert.equal(panel.calls().filter(call => call === "status").length, snapshots + 1);
+  panel.cleanup();
+});
+
+test("a superseded status is ignored and the replacement request waits for it", async () => {
+  let release;
+  let polls = 0;
+  const row = { ...trade, status: "pending", signature: "fixture-signature" };
+  const panel = await loadPanel({
+    sign: async () => assert.fail("No wallet prompt expected"),
+    onStatus() {
+      polls++;
+      if (polls === 1) return new Promise(resolve => { release = resolve; });
+      return responds({ active: true, result: row });
+    },
+  });
+  panel.syncEffects();
+  await setImmediate();
+  assert.equal(polls, 1);
+  release(responds({ active: true, result: { ...row, status: "finalized" } }));
+  await setImmediate();
+  const html = panel.render();
+  assert.equal(polls, 2);
+  assert.doesNotMatch(html, /direct-progress-success/u);
+  assert.match(html, /fixture-signature\?cluster=devnet/u);
   panel.cleanup();
 });
 

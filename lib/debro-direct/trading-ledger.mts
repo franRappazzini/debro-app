@@ -43,6 +43,7 @@ export function publicTrade(row: TradeRow): TradeResult {
     id: row.id, status: row.status, review: row.preparation.review, signature: row.signature,
     closesOrder: row.closes_order ?? undefined, refundAtoms: row.refund_atoms ?? undefined,
     followUp: row.preparation.followUp ?? null,
+    setupId: row.preparation.setupId,
   };
 }
 
@@ -74,6 +75,14 @@ export function tradingLedger(sql: Sql) {
         SELECT 1 FROM debro_direct.trades WHERE wallet = ${wallet} AND status IN ('prepared', 'signing', 'pending')
       `;
       if (blocked) throw new Error("trade-in-progress");
+      if (preparation.setupId) {
+        const [consumed] = await tx`
+          SELECT 1 FROM debro_direct.trades
+          WHERE user_id = ${userId} AND wallet = ${wallet} AND signature IS NOT NULL
+            AND preparation->>'setupId' = ${preparation.setupId}
+        `;
+        if (consumed) throw new Error("review-unavailable");
+      }
       const [limits] = await tx<{ user_count: number; wallet_count: number }[]>`
         SELECT count(*) FILTER (WHERE user_id = ${userId})::int AS user_count,
                count(*) FILTER (WHERE wallet = ${wallet})::int AS wallet_count
@@ -122,11 +131,13 @@ export function tradingLedger(sql: Sql) {
   }
 
   async function settle({ userId, wallet }: TradeOwner, id: string, signature: string, result: {
-    status: "failed" | "finalized"; closesOrder?: boolean; refundAtoms?: string;
+    status: "failed" | "finalized"; closesOrder?: boolean; refundAtoms?: string; finalizedSlot?: string;
   }) {
+    const finality = result.finalizedSlot === undefined ? {} : { finalizedSlot: result.finalizedSlot };
     const [row] = await sql<TradeRow[]>`
       UPDATE debro_direct.trades SET status = ${result.status},
-        closes_order = ${result.closesOrder ?? null}, refund_atoms = ${result.refundAtoms ?? null}
+        closes_order = ${result.closesOrder ?? null}, refund_atoms = ${result.refundAtoms ?? null},
+        preparation = preparation || ${sql.json(finality)}::jsonb
       WHERE id = ${id} AND user_id = ${userId} AND wallet = ${wallet}
         AND status = 'pending' AND signature = ${signature}
       RETURNING id, status, preparation, signature, closes_order, refund_atoms

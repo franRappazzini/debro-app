@@ -11,11 +11,11 @@ const source = ts.transpileModule(
 ).outputText;
 
 function harness({ enabled = true, valid = true, established = true, simulationFails = false,
-  simulationCode = null } = {}) {
+  simulationCode = null, initial, observed = () => ({ status: "finalized", expired: false }), reconciled = () => null } = {}) {
   const owner = { userId: "owner", wallet: "payer" };
   const calls = [];
   const preparation = { unsigned: "stored unsigned", review: { wallet: "payer" } };
-  let row = { id: "fixture", status: "prepared", preparation };
+  let row = initial ?? { id: "fixture", status: "prepared", preparation };
   let code = simulationCode;
   class TradeSimulationError extends Error {
     constructor(value) { super(value); this.code = value; }
@@ -47,6 +47,17 @@ function harness({ enabled = true, valid = true, established = true, simulationF
       row = { ...row, signature, status: "pending" };
       return row;
     },
+    settle: async (_owner, id, signature, result) => {
+      if (row.id !== id || row.signature !== signature || row.status !== "pending") return null;
+      calls.push("settled");
+      row = { ...row, status: result.status };
+      return row;
+    },
+    reserveReview: async (givenOwner, prepared) => {
+      assert.equal(givenOwner, owner);
+      calls.push("review reserved");
+      return { id: "follow-up", status: "prepared", preparation: prepared };
+    },
   };
   const rpc = { sendTransaction: (input, options) => {
     calls.push(input);
@@ -54,7 +65,7 @@ function harness({ enabled = true, valid = true, established = true, simulationF
     return { send: async () => { throw new Error("ambiguous network failure"); } };
   } };
   vm.runInNewContext(source, {
-    exports: compiled.exports, module: compiled, Error, BigInt,
+    exports: compiled.exports, module: compiled, Error, BigInt, AbortSignal,
     process: { env: {
       DEBRO_DIRECT_TRADING_ACTIVATION: enabled ? "dev3-devnet" : "",
       DEBRO_DIRECT_TRADING_DATABASE_URL: "fixture",
@@ -71,7 +82,7 @@ function harness({ enabled = true, valid = true, established = true, simulationF
         return valid ? "verified signature" : null;
       } };
       if (name.includes("trading-chain")) return {
-        checkedTradeRpc: async () => ({ rpc, minContextSlot: 100 }),
+        checkedTradeRpc: async () => ({ rpc, minContextSlot: 100n }),
         TradeSimulationError,
         simulateTrade: async (...args) => {
           assert.equal(args.length, 4);
@@ -80,7 +91,13 @@ function harness({ enabled = true, valid = true, established = true, simulationF
           if (code) throw new TradeSimulationError(code);
           if (simulationFails) throw new Error("simulation failed");
         },
-        reconcileTrade: async () => { calls.push("reconcile"); return null; },
+        readSignatureProgress: async (_signature, lastValidBlockHeight) => observed(lastValidBlockHeight),
+        reconcileTrade: async () => { calls.push("reconcile"); return reconciled(); },
+        prepareTrade: async (wallet, intent, slot) => {
+          assert.equal(wallet, owner.wallet);
+          calls.push(slot);
+          return { review: { wallet, intent } };
+        },
       };
       throw new Error("Unexpected import " + name);
     },
@@ -91,6 +108,8 @@ function harness({ enabled = true, valid = true, established = true, simulationF
     setSimulationCode: (value) => { code = value; },
     grant: () => compiled.exports.grantSigning(ledger, owner, row.id),
     submit: () => compiled.exports.submitSignedTrade(ledger, owner, row.id, "signed wire"),
+    status: () => compiled.exports.readTradeStatus(ledger, owner, row.id),
+    followUp: () => compiled.exports.prepareSetupFollowUp(ledger, owner, row.id),
   };
 }
 
@@ -159,4 +178,64 @@ test("repeated clicks grant once and replayed submissions reconcile without rese
   assert.equal((await repeated.submit()).status, "pending");
   assert.equal(repeated.calls.filter(call => call === "signed wire").length, 1);
   assert.equal(repeated.calls.filter(call => call === "reconcile").length, 1);
+});
+
+test("finalized Setup uses the owned original intent and verified slot, including legacy rows", async () => {
+  const intent = { operation: "fill", order: "fixture-order", side: "ask", price: "2000", lots: "3" };
+  const preparation = { review: { intent: { operation: "setup" } }, followUp: intent, finalizedSlot: "123" };
+  const initial = { id: "setup", status: "finalized", signature: "setup-signature", preparation };
+  const fresh = harness({ initial });
+  const review = await fresh.followUp();
+  assert.equal(review.preparation.review.intent, intent);
+  assert.equal(review.preparation.setupId, initial.id);
+  assert.deepEqual(fresh.calls, [123n, "review reserved"]);
+
+  const legacy = harness({ initial: { ...initial, preparation: { ...preparation, finalizedSlot: undefined } },
+    reconciled: () => ({ status: "finalized", finalizedSlot: "120" }) });
+  assert.equal((await legacy.followUp()).status, "prepared");
+  assert.deepEqual(legacy.calls, ["reconcile", 120n, "review reserved"]);
+  await assert.rejects(harness({ initial: { ...initial, status: "pending" } }).followUp(), /review-unavailable/u);
+});
+
+test("pending, unavailable, confirmed and finalized evidence are distinct from settlement", async () => {
+  let observation;
+  let evidence;
+  const initial = { id: "fixture", status: "pending", preparation: {}, signature: "signature" };
+  const test = harness({ initial, observed: () => {
+    if (observation === "outage") throw new Error("temporary unavailable");
+    return { status: observation, expired: false };
+  }, reconciled: () => evidence });
+  assert.equal((await test.status()).status, "pending");
+  observation = "outage";
+  assert.equal((await test.status()).chainStatus, "unavailable");
+  observation = "confirmed";
+  assert.equal((await test.status()).chainStatus, "confirmed");
+  assert.deepEqual(test.calls, []);
+  observation = "finalized";
+  const delayed = await test.status();
+  assert.equal(delayed.status, "pending");
+  assert.equal(delayed.chainStatus, "verifying");
+  evidence = { status: "finalized", finalizedSlot: "123" };
+  const results = await Promise.all([test.status(), test.status()]);
+  assert.ok(results.every(result => result.status === "finalized"));
+  assert.equal(test.calls.filter(call => call === "settled").length, 1);
+  const failed = harness({ initial, reconciled: () => ({ status: "failed" }) });
+  assert.equal((await failed.status()).status, "failed");
+});
+
+test("a signature that never reached a validator releases its wallet only after blockhash expiry", async () => {
+  const initial = { id: "fixture", status: "pending", preparation: { lastValidBlockHeight: "100" }, signature: "signature" };
+  const live = harness({ initial, observed: () => ({ status: null, expired: false }) });
+  assert.equal((await live.status()).status, "pending");
+  assert.deepEqual(live.calls, []);
+
+  const expired = harness({ initial, observed: height => {
+    assert.equal(height, "100");
+    return { status: null, expired: true };
+  } });
+  const result = await expired.status();
+  assert.equal(result.status, "failed");
+  assert.deepEqual(expired.calls, ["settled"]);
+  assert.equal((await expired.status()).status, "failed");
+  assert.equal(expired.calls.filter(call => call === "settled").length, 1, "settlement is exactly once");
 });

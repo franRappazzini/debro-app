@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { usePrivy } from "@privy-io/react-auth";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { shortenAddress } from "@/lib/debro-direct/view.mts";
-import { useDirectSolanaWallet } from "@/lib/debro-direct/wallet/privy-adapter";
+import { useDirectWallet } from "@/lib/debro-direct/wallet/privy-adapter";
 import { isStaleRequest, visibleValue, type WalletScoped } from "@/lib/debro-direct/wallet/state.mts";
 import { faucetViewState, type FaucetStatusDTO } from "@/lib/debro-direct/faucet/status.mts";
 import type { DirectSnapshotDTO } from "@/lib/debro-direct/types.mts";
@@ -31,7 +31,7 @@ interface BalanceEntry {
 export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO }) {
   const { t } = getI18n();
   const { login } = usePrivy();
-  const wallet = useDirectSolanaWallet();
+  const wallet = useDirectWallet();
   const address = wallet.selected?.address ?? null;
   const [entry, setEntry] = useState<WalletScoped<BalanceEntry> | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
@@ -75,7 +75,8 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
     : { state: "loading", data: null, reloadKey };
   const balancesLoaded = !address || balance.state !== "loading";
   const view = faucetViewState({
-    loaded: !status.available || (balancesLoaded && wallet.ready),
+    loaded: !status.available || (balancesLoaded && wallet.ready &&
+      wallet.availability !== "loading" && wallet.availability !== "creating"),
     available: status.available,
     wallet: wallet.authenticated ? address : null,
     busy: false,
@@ -85,8 +86,8 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
   return <div className="direct-grid">
     <section className="direct-card" aria-labelledby="faucet-wallet-title">
       <h2 id="faucet-wallet-title">{t("direct.faucet.wallet")}</h2>
-      {!wallet.ready
-        ? <p className="direct-status">{t("auth.resolving")}</p>
+      {wallet.availability === "loading" || wallet.availability === "creating"
+        ? <p className="direct-status" role="status">{t(wallet.availability === "creating" ? "direct.wallet.creating" : "auth.resolving")}</p>
         : !wallet.authenticated
           ? <>
             <p className="direct-status">{t("direct.faucet.state.unauthorized")}</p>
@@ -94,8 +95,11 @@ export default function DemoTokensPanel({ status }: { status: FaucetStatusDTO })
           </>
           : !address
           ? <>
-            <p className="direct-status">{t("direct.wallet.none")}</p>
+            <p className="direct-status">{t(wallet.availability === "unavailable" ? "direct.wallet.initializationFailed" : "direct.wallet.none")}</p>
             <div className="direct-actions">
+              {wallet.availability === "unavailable" && <button type="button" className="direct-button" onClick={wallet.retry}>
+                {t("direct.progress.retry")}
+              </button>}
               <button type="button" className="direct-button" onClick={wallet.connect}>
                 {t("direct.wallet.connect")}
               </button>

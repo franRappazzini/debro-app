@@ -62,7 +62,7 @@ function loadPanel(fetchImpl) {
       if (name === "@privy-io/react-auth") return { usePrivy: () => ({ login() {} }) };
       if (name.includes("debro-direct/view")) return { shortenAddress };
       if (name.includes("privy-adapter")) {
-        return { useDirectSolanaWallet: () => ({ ready: true, authenticated: true, selected: { address: selected }, wallets: [] }) };
+        return { useDirectWallet: () => ({ ready: true, authenticated: true, selected: { address: selected }, wallets: [] }) };
       }
       if (name.includes("wallet/state")) return { isStaleRequest, visibleValue };
       if (name.includes("faucet/status")) return { faucetViewState };

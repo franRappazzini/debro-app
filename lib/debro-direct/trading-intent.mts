@@ -8,6 +8,7 @@ export type DirectIntent =
   | { operation: "cancel"; order: string };
 
 export type TradeStatus = "prepared" | "signing" | "pending" | "finalized" | "failed";
+export type TradeChainStatus = "confirmed" | "verifying" | "unavailable";
 export type TradeReview = {
   wallet: string;
   intent: DirectIntent;
@@ -32,6 +33,8 @@ export type TradeResult = {
   refundAtoms?: string;
   /** The user's original intent, attached server-side to an automatic setup trade. */
   followUp?: DirectIntent | null;
+  setupId?: string;
+  chainStatus?: TradeChainStatus;
 };
 
 // Keep fictional-token exposure bounded per operation, with exact integer arithmetic.

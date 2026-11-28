@@ -1,16 +1,19 @@
 import "server-only";
 
 import { createHash } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
 import {
   address, blockhash, getSolanaErrorFromTransactionError, signature,
   SOLANA_ERROR__TRANSACTION_ERROR__BLOCKHASH_NOT_FOUND, type Base64EncodedWireTransaction,
 } from "@debro-direct/solana-kit";
 import {
-  compileUnsignedTransaction, DEVNET_PROGRAM_ID, DEVNET_DSTOCK_MINT, DEVNET_DUSDC_MINT, SPL_TOKEN_PROGRAM_ID,
+  compileUnsignedTransaction, DeBroError, DEVNET_PROGRAM_ID, DEVNET_DSTOCK_MINT, DEVNET_DUSDC_MINT,
+  SPL_TOKEN_PROGRAM_ID, type DeBroRpc,
 } from "@debro-direct/sdk";
 import { base58Encode } from "./address.mts";
 import { assertDevnetRpc, createDevnetRpc } from "./read.mts";
 import { checkBalanceEffects, checkInnerEffects, type EffectPlan } from "./trading-effects.mts";
+import { classifyFaucetRpcFailure, FaucetRpcHttpError } from "./faucet/payout-diagnostics.mts";
 import { buildTradePlan, tradeCommitment } from "./trading-plan.mts";
 import type { DirectIntent, TradeReview } from "./trading-intent.mts";
 import { assertCompiledTrade, parseUnsignedTrade, verifiedTradeSignature, withCanonicalComputeBudget } from "./trading-wire.mts";
@@ -29,6 +32,9 @@ export type PreparedTrade = {
   lastValidBlockHeight: string;
   /** Only present for an automatic preparation transaction. */
   followUp?: DirectIntent | null;
+  finalizedSlot?: string;
+  setupId?: string;
+  minContextSlot?: string;
 };
 
 export class InsufficientSolError extends Error {
@@ -42,13 +48,13 @@ export class InsufficientSolError extends Error {
   }
 }
 
-export async function checkedTradeRpc() {
+export async function checkedTradeRpc(abortSignal?: AbortSignal) {
   const rpc = createDevnetRpc();
-  await assertDevnetRpc(rpc);
+  await assertDevnetRpc(rpc, abortSignal);
   const { value: [program, data, ...mints], context } = await rpc.getMultipleAccounts(
     [DEVNET_PROGRAM_ID, programData, DEVNET_DSTOCK_MINT, DEVNET_DUSDC_MINT],
     { encoding: "base64", commitment: tradeCommitment },
-  ).send();
+  ).send({ abortSignal });
   if (!program?.executable || program.owner !== loader || data?.owner !== loader || data.executable) {
     throw new Error("deployment-mismatch");
   }
@@ -65,12 +71,38 @@ export async function checkedTradeRpc() {
   return { rpc, minContextSlot: context.slot };
 }
 
-export async function prepareTrade(wallet: string, intent: DirectIntent): Promise<PreparedTrade> {
-  const { rpc, minContextSlot } = await checkedTradeRpc();
-  const plan = await buildTradePlan(rpc, wallet, intent);
+// The SDK's account helpers don't pass minContextSlot. Apply it to their
+// base64 reads here while retaining all SDK account decoders and validation.
+export function planRpcAtSlot(rpc: TradeRpc, floor: bigint, abortSignal: AbortSignal) {
+  let lastReadSlot = floor;
+  const getAccountInfo = (key: Parameters<TradeRpc["getAccountInfo"]>[0], config: { commitment: typeof tradeCommitment }) => ({
+    async send() {
+      const result = await rpc.getAccountInfo(key, { ...config, encoding: "base64", minContextSlot: floor }).send({ abortSignal });
+      if (result.context.slot < floor) throw new Error("stale-rpc-state");
+      if (result.context.slot > lastReadSlot) lastReadSlot = result.context.slot;
+      return result;
+    },
+  });
+  const scoped: DeBroRpc = {
+    getAccountInfo: getAccountInfo as DeBroRpc["getAccountInfo"],
+    getProgramAccounts: rpc.getProgramAccounts,
+  };
+  return { scoped, lastReadSlot: () => lastReadSlot };
+}
+
+async function prepareAtSlot(wallet: string, intent: DirectIntent, setupSlot?: bigint): Promise<PreparedTrade> {
+  const abortSignal = AbortSignal.timeout(4_000);
+  const { rpc, minContextSlot: deploymentSlot } = await checkedTradeRpc(abortSignal);
+  const floor = setupSlot !== undefined && setupSlot > deploymentSlot ? setupSlot : deploymentSlot;
+  const reads = planRpcAtSlot(rpc, floor, abortSignal);
+  const plan = await buildTradePlan(reads.scoped, wallet, intent, setupSlot !== undefined);
   if (plan.prepared.setupInstructions.length) throw new Error("unexpected-instructions");
   const instructions = withCanonicalComputeBudget(plan.prepared.instructions);
-  const { value: lifetime } = await rpc.getLatestBlockhash({ commitment: tradeCommitment, minContextSlot }).send();
+  const { value: lifetime, context } = await rpc.getLatestBlockhash({
+    commitment: tradeCommitment, minContextSlot: reads.lastReadSlot(),
+  }).send({ abortSignal });
+  if (context.slot < reads.lastReadSlot()) throw new Error("stale-rpc-state");
+  const minContextSlot = context.slot;
   const wire = compileUnsignedTransaction({
     prepared: { ...plan.prepared, instructions },
     feePayer: wallet, recentBlockhash: lifetime.blockhash,
@@ -82,29 +114,69 @@ export async function prepareTrade(wallet: string, intent: DirectIntent): Promis
   if (message.lifetimeToken !== lifetime.blockhash) throw new Error("invalid-blockhash");
   const [feeResult, solResult, ...rents] = await Promise.all([
     rpc.getFeeForMessage(Buffer.from(messageBytes).toString("base64") as Parameters<TradeRpc["getFeeForMessage"]>[0],
-      { commitment: tradeCommitment, minContextSlot }).send(),
-    rpc.getBalance(address(wallet), { commitment: tradeCommitment, minContextSlot }).send(),
+      { commitment: tradeCommitment, minContextSlot }).send({ abortSignal }),
+    rpc.getBalance(address(wallet), { commitment: tradeCommitment, minContextSlot }).send({ abortSignal }),
     ...plan.effects.created.map(account =>
-      rpc.getMinimumBalanceForRentExemption(BigInt(account.size), { commitment: tradeCommitment }).send()),
+      rpc.getMinimumBalanceForRentExemption(BigInt(account.size), { commitment: tradeCommitment }).send({ abortSignal })),
   ]);
+  if (feeResult.context.slot < minContextSlot || solResult.context.slot < minContextSlot) throw new Error("stale-rpc-state");
   const fee = feeResult.value;
   const rent = rents.reduce((sum, item) => sum + item, BigInt(0));
   if (fee === null || fee <= BigInt(0) || fee > BigInt(100_000) || rent > BigInt(20_000_000)) throw new Error("fee-unavailable");
   if (solResult.value < fee + rent) throw new InsufficientSolError(fee + rent, solResult.value);
   const prepared = {
     unsigned, blockhash: lifetime.blockhash, lastValidBlockHeight: String(lifetime.lastValidBlockHeight),
+    minContextSlot: String(minContextSlot),
     followUp: plan.followUp ?? null,
     review: { ...plan.review, fee: String(fee), rent: String(rent), sol: String(solResult.value) },
     effects: { ...plan.effects, created: plan.effects.created.map((account, index) => ({ ...account, rent: String(rents[index]) })) },
   };
-  await simulateTrade(rpc, minContextSlot, prepared, "prepare");
+  await simulateTrade(rpc, minContextSlot, prepared, "prepare", abortSignal);
   return prepared;
+}
+
+export function tradeRpcCode(error: unknown) {
+  const cause = error instanceof DeBroError && error.code === "RPC_ERROR" ? error.cause : error;
+  const code = classifyFaucetRpcFailure(cause);
+  if (code === "context-slot-rejected" || cause instanceof Error && cause.message === "stale-rpc-state") {
+    return "stale-rpc-state";
+  }
+  if (code === "rpc-rate-limited" || code === "rpc-timeout") return code;
+  if (cause instanceof TypeError && cause.message === "fetch failed" ||
+    cause instanceof FaucetRpcHttpError && (cause.statusCode === 408 || cause.statusCode >= 500)) return "rpc-transport";
+  return null;
+}
+
+export async function prepareTrade(wallet: string, intent: DirectIntent, setupSlot?: bigint): Promise<PreparedTrade> {
+  for (const delay of setupSlot === undefined ? [0] : [0, 250, 750]) {
+    if (delay) await wait(delay);
+    try {
+      return await prepareAtSlot(wallet, intent, setupSlot);
+    } catch (error) {
+      const sdkCode = error instanceof DeBroError ? error.code : null;
+      const code = tradeRpcCode(error) ?? (sdkCode === "MAKER_STATE_NOT_FOUND" ? "missing-maker-state" :
+        sdkCode === "MISSING_TOKEN_ACCOUNT" ? "missing-token-account" : error instanceof Error ? error.message : null);
+      const transient = code === "stale-rpc-state" || code === "rpc-rate-limited" || code === "rpc-timeout" ||
+        code === "rpc-transport" || code === "missing-maker-state" || code === "missing-token-account";
+      if (transient || code === "stale-order" || sdkCode === "ORDER_NOT_FOUND" || sdkCode === "ORDER_NOT_FILLABLE" ||
+        sdkCode === "ORDER_EXPIRED" || sdkCode === "INVALID_ORDER_QUANTITY" || sdkCode === "ORDER_NOT_CANCELLABLE") {
+        console.warn(JSON.stringify({ event: "debro_direct_trade_preparation", code: transient ? code : "stale-order" }));
+      }
+      if (setupSlot === undefined || delay === 750 || !transient) {
+        if (transient) throw new Error(code!);
+        throw error;
+      }
+    }
+  }
+  throw new Error("trade-unavailable");
 }
 
 export type TradeSimulationStage = "prepare" | "authorize" | "submit";
 
 /** Closed, non-sensitive simulation outcome. The public API never sees the raw error. */
-export type TradeSimulationCode = "blockhash-expired" | "simulation-failed";
+export type TradeSimulationCode = "blockhash-expired" | "blockhash-unavailable" | "simulation-failed" |
+  "simulation-effects-mismatch" | "simulation-instruction-error" | "insufficient-sol" | "stale-rpc-state" |
+  "rpc-rate-limited" | "rpc-timeout" | "rpc-transport";
 
 export class TradeSimulationError extends Error {
   readonly code: TradeSimulationCode;
@@ -125,6 +197,7 @@ function safeField(value: unknown, pattern: RegExp): string | null {
 function logSimulation(
   stage: TradeSimulationStage, code: TradeSimulationCode, prepared: PreparedTrade,
   evidence: { height: bigint | null; valid: boolean | null },
+  instruction?: readonly unknown[],
 ) {
   // Only fixed codes and public block identifiers/heights. Never transaction
   // bytes, wallets, errors, RPC URLs, tokens or database details.
@@ -136,7 +209,15 @@ function logSimulation(
     lastValidBlockHeight: safeField(prepared.lastValidBlockHeight, decimalHeight),
     observedBlockHeight: evidence.height === null ? null : String(evidence.height),
     blockhashValid: evidence.valid,
+    instructionIndex: boundedInteger(instruction?.[0], 255),
+    customError: boundedInteger((instruction?.[1] as { Custom?: unknown } | undefined)?.Custom, 0xffffffff),
   }));
+}
+
+function boundedInteger(value: unknown, max: number) {
+  if (typeof value !== "number" && typeof value !== "bigint") return null;
+  const number = Number(value);
+  return Number.isSafeInteger(number) && number >= 0 && number <= max ? number : null;
 }
 
 function isBlockhashNotFound(error: unknown): boolean {
@@ -151,7 +232,7 @@ function isBlockhashNotFound(error: unknown): boolean {
 
 async function lifetimeEvidence(
   rpc: TradeRpc, minContextSlot: Awaited<ReturnType<typeof checkedTradeRpc>>["minContextSlot"],
-  prepared: PreparedTrade,
+  prepared: PreparedTrade, abortSignal?: AbortSignal,
 ) {
   const empty = { height: null as bigint | null, valid: null as boolean | null, expired: false };
   const expiry = safeField(prepared.lastValidBlockHeight, decimalHeight);
@@ -159,8 +240,8 @@ async function lifetimeEvidence(
   if (expiry === null || recent === null || !safeField(String(minContextSlot), decimalHeight)) return empty;
   try {
     const [height, validity] = await Promise.all([
-      rpc.getBlockHeight({ commitment: tradeCommitment, minContextSlot }).send(),
-      rpc.isBlockhashValid(blockhash(recent), { commitment: tradeCommitment, minContextSlot }).send(),
+      rpc.getBlockHeight({ commitment: tradeCommitment, minContextSlot }).send({ abortSignal }),
+      rpc.isBlockhashValid(blockhash(recent), { commitment: tradeCommitment, minContextSlot }).send({ abortSignal }),
     ]);
     const observed = typeof height === "bigint" ? height : null;
     const valid = typeof validity.value === "boolean" ? validity.value : null;
@@ -173,7 +254,7 @@ async function lifetimeEvidence(
 
 export async function simulateTrade(
   rpc: TradeRpc, minContextSlot: Awaited<ReturnType<typeof checkedTradeRpc>>["minContextSlot"],
-  prepared: PreparedTrade, stage: TradeSimulationStage,
+  prepared: PreparedTrade, stage: TradeSimulationStage, abortSignal = AbortSignal.timeout(4_000),
 ) {
   const { message } = parseUnsignedTrade(prepared.unsigned, prepared.review.wallet);
   let result;
@@ -181,36 +262,77 @@ export async function simulateTrade(
     result = await rpc.simulateTransaction(prepared.unsigned as Base64EncodedWireTransaction, {
       encoding: "base64", commitment: tradeCommitment, minContextSlot,
       sigVerify: false, replaceRecentBlockhash: false,
-    }).send();
-  } catch {
-    logSimulation(stage, "simulation-failed", prepared, { height: null, valid: null });
-    throw new TradeSimulationError("simulation-failed");
+    }).send({ abortSignal });
+  } catch (error) {
+    const code = tradeRpcCode(error) ?? "simulation-failed";
+    logSimulation(stage, code, prepared, { height: null, valid: null });
+    throw new TradeSimulationError(code);
+  }
+  if (result.context.slot < minContextSlot) {
+    logSimulation(stage, "stale-rpc-state", prepared, { height: null, valid: null });
+    throw new TradeSimulationError("stale-rpc-state");
   }
   if (result.value.err !== null) {
-    const evidence = await lifetimeEvidence(rpc, minContextSlot, prepared);
-    const code: TradeSimulationCode = isBlockhashNotFound(result.value.err) || evidence.expired
-      ? "blockhash-expired" : "simulation-failed";
-    logSimulation(stage, code, prepared, evidence);
+    const err = result.value.err;
+    const instruction = typeof err === "object" && "InstructionError" in err && Array.isArray(err.InstructionError)
+      ? err.InstructionError : undefined;
+    const missingBlockhash = isBlockhashNotFound(err);
+    const evidence = await lifetimeEvidence(rpc, minContextSlot, prepared, abortSignal);
+    const code: TradeSimulationCode = missingBlockhash ? evidence.expired ? "blockhash-expired" : "blockhash-unavailable"
+      : instruction ? "simulation-instruction-error"
+        : err === "InsufficientFundsForFee" ? "insufficient-sol" : "simulation-failed";
+    logSimulation(stage, code, prepared, evidence, instruction);
     throw new TradeSimulationError(code);
   }
   if (!checkBalanceEffects(message.staticAccounts, prepared.review, prepared.effects, result.value)) {
-    logSimulation(stage, "simulation-failed", prepared, { height: null, valid: null });
-    throw new TradeSimulationError("simulation-failed");
+    logSimulation(stage, "simulation-effects-mismatch", prepared, { height: null, valid: null });
+    throw new TradeSimulationError("simulation-effects-mismatch");
   }
 }
 
+export type SignatureProgress = {
+  /** Read-only chain evidence; never a settlement decision on its own. */
+  readonly status: "processed" | "confirmed" | "finalized" | null;
+  /** The finalized chain has passed the blockhash lifetime with no signature. */
+  readonly expired: boolean;
+};
+
+export async function readSignatureProgress(txSignature: string, lastValidBlockHeight?: string): Promise<SignatureProgress> {
+  const abortSignal = AbortSignal.timeout(3_000);
+  const rpc = createDevnetRpc();
+  await assertDevnetRpc(rpc, abortSignal);
+  const [statuses, height] = await Promise.all([
+    rpc.getSignatureStatuses([signature(txSignature)], { searchTransactionHistory: true }).send({ abortSignal }),
+    rpc.getBlockHeight({ commitment: "finalized" }).send({ abortSignal }),
+  ]);
+  const entry = statuses.value[0];
+  const observed = entry?.confirmationStatus ?? (entry?.confirmations === null ? "finalized" : null);
+  const status = observed === "processed" || observed === "confirmed" || observed === "finalized" ? observed : null;
+  const expiry = safeField(lastValidBlockHeight ?? "", decimalHeight);
+  return {
+    status,
+    expired: status === null && typeof height === "bigint" && expiry !== null && height > BigInt(expiry),
+  };
+}
+
 export async function reconcileTrade(prepared: PreparedTrade, txSignature: string) {
-  const { rpc } = await checkedTradeRpc();
+  const abortSignal = AbortSignal.timeout(4_000);
+  const { rpc } = await checkedTradeRpc(abortSignal);
   const tx = await rpc.getTransaction(signature(txSignature), {
     encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0,
-  }).send();
-  if (!tx?.meta || tx.version !== 0 ||
-    verifiedTradeSignature(tx.transaction[0], prepared.unsigned, prepared.review.wallet) !== txSignature) return null;
+  }).send({ abortSignal });
+  if (!tx?.meta) return null;
+  if (tx.version !== 0 || verifiedTradeSignature(tx.transaction[0], prepared.unsigned, prepared.review.wallet) !== txSignature) {
+    console.warn(JSON.stringify({ event: "debro_direct_trade_reconciliation", code: "transaction-mismatch" }));
+    return null;
+  }
   if (tx.meta.err !== null) return { status: "failed" as const };
   const { message } = parseUnsignedTrade(prepared.unsigned, prepared.review.wallet);
   const result = checkBalanceEffects(message.staticAccounts, prepared.review, prepared.effects, tx.meta);
   if (!result || !checkInnerEffects(message.staticAccounts, prepared.review, prepared.effects, result, tx.meta.innerInstructions ?? null)) {
+    console.warn(JSON.stringify({ event: "debro_direct_trade_reconciliation", code: "finalized-effects-mismatch" }));
     return null;
   }
-  return { status: "finalized" as const, closesOrder: result.closesOrder, refundAtoms: result.refundAtoms };
+  return { status: "finalized" as const, finalizedSlot: String(tx.slot),
+    closesOrder: result.closesOrder, refundAtoms: result.refundAtoms };
 }

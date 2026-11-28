@@ -12,6 +12,9 @@ export const privyConfig = {
   },
   embeddedWallets: {
     ethereum: { createOnLogin: "off" },
+    // Keep login provisioning for users who never open a DeBro Direct page.
+    // The wallet adapter independently recovers a delayed/hydration-missing
+    // wallet and never creates a duplicate when Privy has already provisioned one.
     solana: { createOnLogin: "users-without-wallets" },
   },
   // RPC clients are added by AuthProvider only when the Devnet env vars are valid.

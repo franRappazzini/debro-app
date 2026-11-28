@@ -43,7 +43,7 @@ export function assertTradeInstructions(actual: readonly Instruction[], expected
   })) throw new Error("unexpected-instructions");
 }
 
-export async function buildTradePlan(rpc: DeBroRpc, wallet: string, intent: DirectIntent) {
+export async function buildTradePlan(rpc: DeBroRpc, wallet: string, intent: DirectIntent, afterSetup = false) {
   const payer = address(wallet);
   const makerState = (await deriveMakerStatePda(MARKET, payer, PROGRAM)).address;
   const market = await getMarket(rpc, config);
@@ -91,6 +91,9 @@ export async function buildTradePlan(rpc: DeBroRpc, wallet: string, intent: Dire
       }
     }
     if (needMakerState || missingMints.length > 0 || makerMissing.length > 0) {
+      // A finalized Setup has already spent the approved rent. A lagging
+      // node must never turn this continuation into another Setup.
+      if (afterSetup) throw new Error(needMakerState ? "missing-maker-state" : "missing-token-account");
       const setupInstructions: Instruction[] = [];
       const policy: Instruction[] = [];
       const setupEffects: TradeEffects = { created: [], transfers: [] };
@@ -172,7 +175,7 @@ export async function buildTradePlan(rpc: DeBroRpc, wallet: string, intent: Dire
     // Require both canonical accounts so other wallets can fill the order.
     const { ata: source, account: funds } = await tokenAccount(payer, side === "ask" ? BASE : QUOTE);
     const { account: receiving } = await tokenAccount(payer, side === "ask" ? QUOTE : BASE);
-    if (!receiving || !funds) throw new Error("setup-required");
+    if (!receiving || !funds) throw new Error(afterSetup ? "missing-token-account" : "setup-required");
     const mint = side === "ask" ? BASE : QUOTE;
     const prepared = await prepareCreateOrder({ rpc, maker: payer, config, side, price, baseLots });
     const orderId = prepared.details.orderId;
@@ -201,7 +204,7 @@ export async function buildTradePlan(rpc: DeBroRpc, wallet: string, intent: Dire
     if (intent.operation === "cancel") {
       if (order.maker !== payer) throw new Error("not-order-owner");
       const { ata: refund, account } = await tokenAccount(payer, mint);
-      if (!account) throw new Error("setup-required");
+      if (!account) throw new Error(afterSetup ? "missing-token-account" : "setup-required");
       const prepared = await prepareCancelOrder({ rpc, maker: payer, orderAddress: order.address, config });
       instructions = prepared.instructions;
       expected = [expectedInstruction(PROGRAM, [
@@ -224,6 +227,9 @@ export async function buildTradePlan(rpc: DeBroRpc, wallet: string, intent: Dire
       const [takerBase, takerQuote, makerBase, makerQuote] = await Promise.all([
         tokenAccount(payer, BASE), tokenAccount(payer, QUOTE), tokenAccount(order.maker, BASE), tokenAccount(order.maker, QUOTE),
       ]);
+      if (afterSetup && [takerBase, takerQuote, makerBase, makerQuote].some(item => !item.account)) {
+        throw new Error("missing-token-account");
+      }
       const prepared = await prepareFillOrder({ rpc, taker: payer, orderAddress: order.address, baseLots, config });
       instructions = prepared.instructions;
       expected = [expectedInstruction(PROGRAM, [
