@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { getI18n } from "@/lib/i18n/index.mts";
+// Bundled locally by Next: no runtime font download and no layout shift.
+import "@fontsource-variable/inter/wght.css";
 import "./globals.css";
 import "./auth/auth.css";
 
