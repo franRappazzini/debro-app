@@ -550,8 +550,12 @@ async function verifyFinalizedTransaction(
   if (!finalized.meta || !isU64(finalized.slot) || finalized.version !== "legacy" || encoding !== "base64" ||
       typeof encoded !== "string" || encoded.length > Math.ceil(TRANSACTION_SIZE_LIMIT / 3) * 4) return "uncertain";
   const { loadedAddresses } = finalized.meta;
-  if (loadedAddresses !== undefined &&
-      (loadedAddresses.readonly.length !== 0 || loadedAddresses.writable.length !== 0)) return "uncertain";
+  // Legacy transactions resolve every account from the static message. Some
+  // providers return `null` (or omit the field) instead of an empty lookup
+  // table, which is not evidence of extra accounts; only real lookups are.
+  if (loadedAddresses !== undefined && loadedAddresses !== null &&
+      (!Array.isArray(loadedAddresses.readonly) || !Array.isArray(loadedAddresses.writable) ||
+       loadedAddresses.readonly.length !== 0 || loadedAddresses.writable.length !== 0)) return "uncertain";
   const wire = Buffer.from(encoded, "base64");
   if (wire.toString("base64") !== encoded || wire.length <= messageOffset ||
       wire.length > TRANSACTION_SIZE_LIMIT || wire[0] !== 1) return "uncertain";
