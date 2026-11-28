@@ -3,18 +3,18 @@
 .auth-card { width: min(100%, 28rem); padding: 2.5rem; border: 1px solid #dfe4ec; border-radius: 1rem; background: white; box-shadow: 0 12px 40px #141b3d08; }
 .auth-brand { width: 10rem; height: 3rem; object-fit: contain; background: #141b3d; border-radius: 3px; padding: .65rem .85rem; margin-bottom: 2.5rem; }
 .auth-providerLogo { background: #141b3d; padding: .65rem .85rem; border-radius: 3px; }
-.auth-eyebrow { color: #62708a; text-transform: uppercase; letter-spacing: .12em; font-size: .7rem; font-weight: 650; margin-bottom: .6rem; }
-.auth-card h1 { font-size: 1.9rem; font-weight: 650; letter-spacing: -.035em; }
-.auth-description { margin: 1rem 0 1.75rem; color: #556078; font-size: .95rem; line-height: 1.6; }
-.auth-card button, .auth-status button { width: 100%; padding: .85rem 1.1rem; border-radius: .5rem; background: #141b3d; color: white; font-weight: 600; cursor: pointer; }
+.auth-eyebrow { color: #62708a; text-transform: uppercase; letter-spacing: .12em; font-size: var(--type-auxiliary); font-weight: 600; margin-bottom: .6rem; }
+.auth-card h1 { font-size: 30px; font-weight: 600; line-height: 1.2; letter-spacing: -.025em; }
+.auth-description { margin: 1rem 0 1.75rem; color: #556078; font-size: var(--type-body); font-weight: 400; line-height: 1.55; }
+.auth-card button, .auth-status button { width: 100%; padding: .85rem 1.1rem; border-radius: .5rem; background: #141b3d; color: white; font-size: var(--type-control); font-weight: 600; line-height: 1.35; cursor: pointer; }
 .auth-card button:focus-visible, .auth-status button:focus-visible { outline: 3px solid #7697ce; outline-offset: 3px; }
 .auth-card button.auth-secondary { background: #eef1f6; color: #141b3d; margin-top: .75rem; }
-.auth-note { margin-top: 1.75rem; font-size: .75rem; color: #62708a; line-height: 1.6; }
-.auth-card [role="alert"] { margin-bottom: 1rem; font-size: .85rem; color: #9d3434; }
+.auth-note { margin-top: 1.75rem; font-size: var(--type-auxiliary); color: #62708a; line-height: 1.5; }
+.auth-card [role="alert"] { margin-bottom: 1rem; font-size: var(--type-secondary); font-weight: 500; line-height: 1.5; color: #9d3434; }
 .broker-account { position: relative; }
 .broker-accountMenu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 180px; padding: 12px; background: white; border: 1px solid #dfe4ec; border-radius: 8px; box-shadow: 0 8px 24px #141b3d15; }
-.broker-accountMenu p { font-size: 12px; color: #62708a; margin-bottom: 10px; }
-.broker-accountMenu button { width: 100%; text-align: left; padding: 8px; border-radius: 4px; cursor: pointer; }
+.broker-accountMenu p { font-size: var(--type-auxiliary); color: #62708a; margin-bottom: 10px; }
+.broker-accountMenu button { width: 100%; text-align: left; padding: 8px; border-radius: 4px; font-size: var(--type-secondary); font-weight: 500; cursor: pointer; }
 .broker-accountMenu button:hover { background: #f1f4f8; }
 
 .auth-status:has(.auth-skeleton) { display: block; min-height: 100svh; padding: 0; background: #fff; }

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { getI18n } from "@/lib/i18n/index.mts";
+// Self-hosted variable Inter, bundled from the pinned package (no runtime download).
+import "@fontsource-variable/inter/wght.css";
 import "./globals.css";
 import "./auth/auth.css";
 

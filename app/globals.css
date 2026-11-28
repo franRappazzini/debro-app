@@ -5,19 +5,38 @@
   --background: #fafbfe;
   --foreground: #141b3d;
   --muted: #535c73;
+  /* Approved type scale: one source of truth for the broker and auth surfaces. */
+  --type-body: 16px;
+  --type-secondary: 14px;
+  --type-auxiliary: 13px;
+  --type-table: 14px;
+  --type-table-heading: 13px;
+  --type-control: 15px;
+  --type-heading-1: 32px;
+  --type-heading-2: 20px;
+  --type-heading-3: 18px;
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
-  --font-sans: Arial, Helvetica, sans-serif;
+  --font-sans: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 }
 
 body {
   margin: 0;
   background: var(--background);
   color: var(--foreground);
+  font-family: var(--font-sans);
+  font-size: var(--type-body);
+  font-weight: 400;
+  line-height: 1.55;
+}
+
+/* Form controls do not inherit typography by default; keep them on the app font. */
+button, input, select, textarea {
+  font-family: inherit;
 }
 
 :focus-visible {
