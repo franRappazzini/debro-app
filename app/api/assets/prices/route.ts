@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
     const requested = new Set(ids);
     const assets = catalog.assets.filter(asset => requested.has(asset.id));
     const quotes = await getReferencePrices(assets);
-    return NextResponse.json({ currency: "USD", indicative: true, checkedAt: Date.now(), quotes }, { headers });
+    return NextResponse.json({ currency: "USD", indicative: true, source: catalog.environment, checkedAt: Date.now(), quotes }, { headers });
   } catch {
     return NextResponse.json({ error: "prices_unavailable" }, { status: 503, headers });
   }

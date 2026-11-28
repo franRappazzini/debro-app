@@ -155,7 +155,7 @@ try {
   } else {
     assert.equal(quotes.status, 200);
     const data = await quotes.json();
-    assert.equal(data.currency, "USD"); assert.equal(data.indicative, true);
+    assert.equal(data.currency, "USD"); assert.equal(data.indicative, true); assert.equal(data.source, "stage");
     assert.equal(data.quotes.find(quote => quote.id === "aaplx").priceUsd, 353.085);
     assert.equal(data.quotes.find(quote => quote.id === "spyx").priceUsd, null);
   }
