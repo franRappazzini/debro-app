@@ -126,6 +126,7 @@ async function loadPanel({ sign, active = true, authorize = async () => grant,
       if (name.includes("/config")) return config;
       if (name.includes("/view")) return view;
       if (name.includes("/wire")) return { base64ToBytes };
+      if (name === "@/lib/data/demo-assets.mts") return { announceDemoAssetsChanged() {} };
       throw new Error("Unexpected import " + name);
     },
   };

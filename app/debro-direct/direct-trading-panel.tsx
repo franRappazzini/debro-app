@@ -22,6 +22,7 @@ import {
 import type { SignErrorCode, WalletCandidate } from "@/lib/debro-direct/wallet/contract.mts";
 import type { DirectWalletState } from "@/lib/debro-direct/wallet/privy-adapter";
 import { base64ToBytes } from "@/lib/debro-direct/wire.mts";
+import { announceDemoAssetsChanged } from "@/lib/data/demo-assets.mts";
 import TransactionProgress, { type ProgressPhase } from "./transaction-progress";
 import DemoMarketLayout from "./demo-market-layout";
 import DemoOnboarding from "./demo-onboarding";
@@ -555,6 +556,9 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
       setProgressMessage(successMessage(next));
       setReload(value => value + 1);
       void loadHistory();
+      // Wallet available balances changed: Home/Portfolio refresh their own
+      // wallet-scoped demo-asset section without polling this screen.
+      announceDemoAssetsChanged(address);
       scheduleContinue(next);
     } else if (next?.status === "pending") {
       setPhase("submitted");

@@ -66,6 +66,7 @@ function loadPanel(fetchImpl) {
       }
       if (name.includes("wallet/state")) return { isStaleRequest, visibleValue };
       if (name.includes("faucet/status")) return { faucetViewState };
+      if (name === "@/lib/data/demo-assets.mts") return { announceDemoAssetsChanged() {} };
       if (name === "./faucet-claim-controls") {
         return { default: () => { throw new Error("Disabled faucet rendered claim controls"); } };
       }

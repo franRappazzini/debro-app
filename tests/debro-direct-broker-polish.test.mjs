@@ -42,6 +42,7 @@ function loadOrderBook() {
       if (name.includes("/wallet/")) return {};
       if (name === "@privy-io/react-auth") return { usePrivy: () => ({}) };
       if (name === "react") return {};
+      if (name === "@/lib/data/demo-assets.mts") return { announceDemoAssetsChanged() {} };
       throw new Error(`Unexpected import ${name}`);
     },
   };
