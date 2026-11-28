@@ -37,7 +37,7 @@ function loadOrderBook() {
       if (name.includes("trading-intent")) return {};
       if (name.includes("/types")) return {};
       if (name.includes("/wire")) return {};
-      if (["next/link", "./demo-market-layout", "./trade-review-dialog", "./trading-activity"].includes(name)) return { default: () => null };
+      if (["next/link", "./demo-market-layout", "./demo-onboarding", "./trade-review-dialog", "./trading-activity"].includes(name)) return { default: () => null };
       if (name.includes("transaction-progress")) return { default: () => null };
       if (name.includes("/wallet/")) return {};
       if (name === "@privy-io/react-auth") return { usePrivy: () => ({}) };

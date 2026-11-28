@@ -8,10 +8,11 @@ import type { DirectSnapshotDTO } from "@/lib/debro-direct/types.mts";
 import { DemoMarketIcon } from "@/app/design-preview/demo-market-identity";
 import DemoPriceChart from "./demo-price-chart";
 
-export default function DemoMarketLayout({ snapshot, book, ticket }: {
+export default function DemoMarketLayout({ snapshot, book, ticket, onboarding }: {
   snapshot: DirectSnapshotDTO | null;
   book: ReactNode;
   ticket: ReactNode;
+  onboarding?: ReactNode;
 }) {
   const { t } = getI18n();
   const market = snapshot?.market;
@@ -32,6 +33,7 @@ export default function DemoMarketLayout({ snapshot, book, ticket }: {
         <div><dt>{t("demo.bestAsk")}</dt><dd className="direct-sell">{ask ?? "—"}{ask !== null && <small> dUSDC</small>}</dd></div>
       </dl>
     </header>
+    {onboarding}
     <div className="direct-tradingLayout">
       <DemoPriceChart />
       <aside className="direct-marketAside">{ticket}</aside>

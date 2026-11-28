@@ -24,6 +24,7 @@ import type { DirectWalletState } from "@/lib/debro-direct/wallet/privy-adapter"
 import { base64ToBytes } from "@/lib/debro-direct/wire.mts";
 import TransactionProgress, { type ProgressPhase } from "./transaction-progress";
 import DemoMarketLayout from "./demo-market-layout";
+import DemoOnboarding from "./demo-onboarding";
 import TradeReviewDialog from "./trade-review-dialog";
 import TradingActivity from "./trading-activity";
 
@@ -706,6 +707,7 @@ export function DirectTradingPanel({ wallet, sign, initial, walletStatus }: {
 
   return <>
     <DemoMarketLayout snapshot={marketSnapshot}
+      onboarding={<DemoOnboarding walletAddress={address} snapshot={snapshot} history={history} latestTrade={trade} />}
       book={<DirectOrderBook orders={marketSnapshot?.orders ?? null} wallet={address}
         market={marketSnapshot?.market} disabled={selectionDisabled} selected={selected?.address} onSelect={selectOrder} />}
       ticket={<>

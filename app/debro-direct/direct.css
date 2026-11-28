@@ -10,6 +10,22 @@
 .direct-quotes dd { margin: 2px 0 0; font-size: 19px; font-weight: 600; font-variant-numeric: tabular-nums; }
 .direct-quotes small { color: var(--secondary); font-size: 11px; font-weight: 400; }
 
+.direct-onboarding { margin: 0 0 22px; padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius); background: white; color: var(--navy); }
+.direct-onboardingHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.direct-onboarding h2 { margin: 0; font-size: 15px; font-weight: 600; }
+.direct-onboardingSubtitle { margin: 2px 0 12px; color: var(--secondary); font-size: 12px; }
+.direct-onboardingClose { display: grid; place-items: center; width: 28px; height: 28px; flex: 0 0 28px; padding: 0; border: 0; border-radius: var(--radius); background: transparent; color: var(--secondary); font-size: 18px; line-height: 1; }
+.direct-onboardingClose:hover { background: #f3f6fa; color: var(--navy); }
+.direct-onboardingSteps { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+.direct-onboardingStep { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 10px; align-items: start; }
+.direct-onboardingBadge { display: inline-grid; place-items: center; width: 22px; height: 22px; border: 1px solid #dce4f0; border-radius: 50%; background: #f7f9fc; font-size: 11px; font-weight: 600; }
+.direct-onboardingStep[data-current="true"] .direct-onboardingBadge { border-color: var(--navy); background: #eef3fa; }
+.direct-onboardingBadge[data-complete="true"] { border-color: #a8d3bd; background: #edf7f2; color: #176b48; }
+.direct-onboardingCheck { display: block; }
+.direct-onboardingStep h3 { margin: 0; font-size: 13px; font-weight: 600; }
+.direct-onboardingStep p { margin: 2px 0 0; color: var(--secondary); font-size: 12px; }
+.direct-onboardingStep .direct-fundsLink { min-height: 24px; }
+
 .direct-tradingLayout { display: grid; gap: 20px; grid-template-columns: minmax(0, 1fr); align-items: start; }
 .direct-marketAside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
 @media (min-width: 768px) and (max-width: 1023px) {
@@ -159,6 +175,7 @@
 }
 @media (max-width: 48rem) {
   .direct-identity { align-items: flex-start; gap: 12px; }
+  .direct-onboarding { padding: 12px; }
   .direct-toast { left: 50%; right: auto; transform: translateX(-50%); }
   .direct-button, .direct-sideButton, .direct-form input, .direct-ranges button, .direct-walletControls select { min-height: 44px; }
   .direct-depthRow td { height: 44px; }
