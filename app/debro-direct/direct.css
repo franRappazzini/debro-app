@@ -88,6 +88,7 @@
 .direct-bookTable { width: 100%; min-width: 290px; border-collapse: separate; border-spacing: 0; font-size: var(--type-table); line-height: var(--leading-table); font-variant-numeric: tabular-nums; }
 .direct-bookTable :where(th, td) { padding: 7px 16px; text-align: right; border-top: 1px solid #edf0f4; white-space: nowrap; }
 .direct-bookTable thead th { color: var(--secondary); font-size: var(--type-table-heading); font-weight: 500; line-height: var(--leading-table); background: #f7f9fb; }
+.direct-bookTable tbody td { line-height: var(--leading-table-row); }
 .direct-bookLabel th { text-align: left; color: var(--secondary); font-size: var(--type-auxiliary); font-weight: 600; line-height: var(--leading-table); background: #fafbfd; }
 .direct-depthRow { position: relative; background-position: right; background-repeat: no-repeat; }
 .direct-depth-ask { background-image: linear-gradient(#b3261e13, #b3261e13); }
@@ -172,6 +173,7 @@
 
 @media (max-width: 900px) {
   .direct-toast { bottom: calc(72px + env(safe-area-inset-bottom)); }
+  .direct-rowButton { font-size: var(--type-table); }
 }
 @media (max-width: 48rem) {
   .direct-identity { align-items: flex-start; gap: 12px; }
