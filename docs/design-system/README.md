@@ -20,16 +20,16 @@ Foundation for the approved DeBro visual direction. Components are presentationa
 | `Surface` | `variant?: "primary" \| "secondary"`, `padding?: "none" \| "sm" \| "md" \| "lg"`, `bordered?`, `as?` | Soft 12px panel, no shadow. |
 | `Button` | `variant`, `size`, `loading`, `fullWidth`, `leadingIcon`, `trailingIcon`, native button props | Pill action; loading also disables and exposes `aria-busy`. |
 | `IconButton` | `label` (required), `icon`, `size`, `variant`, native button props | Circular control with a mandatory accessible name. |
-| `Input` | `id` (required), `label`, `hint`, `error`, `leading`, `trailing`, native input props | Links label, hint and error through `aria-describedby` and `aria-invalid`. |
-| `SegmentedControl<T>` | `options`, `value`, `onChange`, `label`, `disabled` | Controlled radiogroup with roving tabindex and arrow/Home/End keys. |
+| `Input` | `id` (required), `label`, `hint`, `error`, `leading`, `trailing`, `variant?: "outlined" \| "filled"`, native input props | Links label, hint and error through `aria-describedby` and `aria-invalid`; both variants keep the minimal 1px control boundary. |
+| `SegmentedControl<T>` | `options`, `value`, `onChange`, `label`, `disabled` | Controlled radiogroup with roving tabindex and arrow/Home/End keys; selected options show a checkmark. |
 | `BuySellSelector` | `value`, `onChange`, `buyLabel`, `sellLabel`, `label` | Thin presentational composition; no trading logic. |
-| `CompactControl` / `CompactControlGroup` | `selected`, `label`, children | Pill filter chips using `aria-pressed`. |
+| `CompactControl` / `CompactControlGroup` | `selected`, `label`, children, `layout?: "compact" \| "fullWidth"` | Pill filter chips using `aria-pressed`; full-width distributes equal-width controls. |
 | `FinancialText` | `tone`, `variant`, `trendLabel` | Tabular numerals; positive/negative also get a glyph and hidden label. |
 | `Skeleton` | `width`, `height`, `radius`, `label` | Decorative by default; pulse disabled under reduced motion. |
 | `StateMessage` | `kind`, `title`, `description`, `action` | Loading, empty, unavailable, error, stale and info; errors use `role="alert"`. |
 | `Icon` | `name`, `size`, `className` | Inline stroke SVGs, always `aria-hidden`. |
 
-Selected segments and chips use a 1px inset `--ds-color-selected-border` ring, and inputs/outline actions use `--ds-color-border-strong`, so interactive component boundaries and selected states meet WCAG 1.4.11 non-text contrast. Panel borders remain subtle and decorative.
+Selected segments and chips use the approved soft selected surface plus a small checkmark in the selected foreground; the checkmark space is reserved and there is no permanent outline. Keyboard focus remains a separate visible outline. Inputs and outline actions use `--ds-color-border-strong`; the filled input keeps the same minimal boundary because its surface fill alone is insufficient non-text contrast. Panel borders remain subtle and decorative.
 
 ## Usage
 
@@ -46,7 +46,7 @@ import { Button, BuySellSelector, FinancialText, Surface } from "@/components/ui
     label={t("designSystem.buySell.label")}
   />
   <Button fullWidth onClick={review}>
-    {t("designSystem.ticket.review")}
+    {t("designSystem.ticket.reviewBuy")}
   </Button>
 </Surface>
 ```
@@ -73,6 +73,10 @@ npm run dev
 
 Open <http://localhost:3000/design-system> (or the port shown by Next). The specimen is development-only: a production build or `next start` returns 404. It has `robots: noindex, nofollow`, no navigation entry and no public deployment.
 
-Use the Light/Dark selector for the scoped dark foundation. Repeatable screenshot parameters: `?theme=dark`, `?trade=sell`, `?pct=50`, `?focus=ds-focus-primary`, and section anchors such as `#ticket` and `#states`.
+Use the Light/Dark selector for the scoped dark foundation. Repeatable screenshot parameters: `?theme=dark`, `?trade=sell`, `?pct=50`, `?unit=units`, `?focus=ds-focus-primary`, and section anchors such as `#ticket`, `#inputs`, `#segmented`, `#compact` and `#states`.
+
+The specimen sets the root `color-scheme` to its active theme so native scrollbars follow the specimen; the previous value is restored on unmount and nothing is persisted. Chromium behavior was verified through the computed `color-scheme`; Safari/WebKit remote automation was not available in this environment, so native Safari scrollbar rendering was not independently captured.
+
+The illustrative ticket's denomination follows the selected unit (USD or NSTx), and the Review button follows the selected side (Review buy / Review sell). It performs no conversion, quotes or execution.
 
 The specimen is illustrative only. It requests no quotes, connects no wallet, submits no order and performs no financial calculation.

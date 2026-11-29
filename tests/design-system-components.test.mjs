@@ -127,10 +127,13 @@ test("SegmentedControl is controlled and exposes radiogroup semantics", () => {
   assert.match(buy, /role="radiogroup" aria-label="Illustrative side"/);
   assert.match(buy, /role="radio" aria-checked="true" tabindex="0" class="ds-segmented__option ds-segmented__option--buy"/);
   assert.match(buy, /role="radio" aria-checked="false" tabindex="-1" class="ds-segmented__option ds-segmented__option--sell"/);
+  assert.equal((buy.match(/ds-segmented__indicator/g) ?? []).length, 1);
+  assert.match(buy, /ds-segmented__indicator" aria-hidden="true"><svg/);
 
   const sell = render("SegmentedControl", { options: sideOptions, value: "sell", onChange: () => {}, label: "Illustrative side" });
   assert.match(sell, /role="radio" aria-checked="true" tabindex="0" class="ds-segmented__option ds-segmented__option--sell"/);
   assert.match(sell, /role="radio" aria-checked="false" tabindex="-1" class="ds-segmented__option ds-segmented__option--buy"/);
+  assert.equal((sell.match(/ds-segmented__indicator/g) ?? []).length, 1);
 });
 
 test("SegmentedControl keeps disabled options out of the tab order and exposes them", () => {
@@ -145,6 +148,7 @@ test("SegmentedControl keeps disabled options out of the tab order and exposes t
   });
   assert.match(html, /aria-checked="false" disabled="" tabindex="-1"/);
   assert.match(html, /aria-checked="true" tabindex="0"/);
+  assert.equal((html.match(/ds-segmented__indicator/g) ?? []).length, 1);
 });
 
 test("BuySellSelector is a thin presentational composition", () => {
@@ -159,16 +163,36 @@ test("BuySellSelector is a thin presentational composition", () => {
   assert.match(selected, /role="radiogroup" aria-label="Illustrative side"/);
   assert.match(selected, /aria-checked="false" tabindex="-1" class="ds-segmented__option ds-segmented__option--buy"/);
   assert.match(selected, /aria-checked="true" tabindex="0" class="ds-segmented__option ds-segmented__option--sell"/);
+  assert.equal((selected.match(/ds-segmented__indicator/g) ?? []).length, 1);
   assert.doesNotMatch(selected, /fetch|order|quote|wallet/i);
 });
 
-test("CompactControl exposes pressed state and groups keep an accessible name", () => {
+test("CompactControl exposes pressed state, a visible check and both group layouts", () => {
   const chip = render("CompactControl", { selected: true, children: "25%" });
   assert.match(chip, /aria-pressed="true"/);
   assert.match(chip, /class="ds-chip"/);
+  assert.match(chip, /ds-chip__indicator" aria-hidden="true"><svg/);
 
-  const group = renderNamed("CompactControl", "CompactControlGroup", { label: "Illustrative percentage", children: "25%" });
+  const unselected = render("CompactControl", { selected: false, children: "25%" });
+  assert.match(unselected, /ds-chip__indicator" aria-hidden="true"><\/span>/);
+  assert.doesNotMatch(unselected, /<svg/);
+
+  const group = renderNamed("CompactControl", "CompactControlGroup", { label: "Illustrative percentage", layout: "fullWidth", children: "25%" });
   assert.match(group, /role="group" aria-label="Illustrative percentage"/);
+  assert.match(group, /data-layout="fullWidth"/);
+
+  const compact = renderNamed("CompactControl", "CompactControlGroup", { label: "Illustrative percentage", children: "25%" });
+  assert.match(compact, /data-layout="compact"/);
+});
+
+test("Input supports outlined and filled variants with identical accessibility wiring", () => {
+  const outlined = render("Input", { id: "name", label: "Name", value: "Northstar", readOnly: true });
+  assert.match(outlined, /data-variant="outlined"/);
+
+  const filled = render("Input", { id: "search", label: "Search", variant: "filled", value: "", readOnly: true, hint: "Help" });
+  assert.match(filled, /data-variant="filled"/);
+  assert.match(filled, /<label class="ds-field__label" for="search">Search<\/label>/);
+  assert.match(filled, /aria-describedby="search-hint"/);
 });
 
 test("Surface uses tokens through data attributes and optional border", () => {

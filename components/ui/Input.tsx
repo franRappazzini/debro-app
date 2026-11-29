@@ -2,6 +2,8 @@ import type { InputHTMLAttributes, ReactNode } from "react";
 import { cx } from "./cx";
 import { fieldA11y } from "./a11y.mts";
 
+export type InputVariant = "outlined" | "filled";
+
 export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, "id"> {
   /** Required so the label and any described-by ids stay deterministic. */
   id: string;
@@ -11,6 +13,7 @@ export interface InputProps extends Omit<InputHTMLAttributes<HTMLInputElement>, 
   leading?: ReactNode;
   trailing?: ReactNode;
   containerClassName?: string;
+  variant?: InputVariant;
 }
 
 export default function Input({
@@ -21,6 +24,7 @@ export default function Input({
   leading,
   trailing,
   containerClassName,
+  variant = "outlined",
   className,
   required,
   disabled,
@@ -33,7 +37,12 @@ export default function Input({
         {label}
         {required && <span className="ds-field__required" aria-hidden="true"> *</span>}
       </label>
-      <div className="ds-input" data-invalid={a11y.invalid ? "true" : undefined} data-disabled={disabled ? "true" : undefined}>
+      <div
+        className="ds-input"
+        data-variant={variant}
+        data-invalid={a11y.invalid ? "true" : undefined}
+        data-disabled={disabled ? "true" : undefined}
+      >
         {leading && <span className="ds-input__affix">{leading}</span>}
         <input
           {...rest}

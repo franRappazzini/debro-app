@@ -17,7 +17,7 @@ import {
   Surface,
 } from "@/components/ui";
 import InvestmentTicket from "./InvestmentTicket";
-import { percents, type Percent, type SpecimenSide, type SpecimenTheme } from "./specimen-data.mts";
+import { percents, type Percent, type SpecimenSide, type SpecimenTheme, type TicketUnit } from "./specimen-data.mts";
 
 type Period = "1D" | "1W" | "1M" | "1Y" | "1H";
 
@@ -34,6 +34,7 @@ const swatches = [
   "--ds-color-sell-bg",
   "--ds-color-sell-fg",
   "--ds-color-border",
+  "--ds-color-border-strong",
   "--ds-color-focus",
   "--ds-color-positive",
   "--ds-color-negative",
@@ -46,10 +47,11 @@ export interface SpecimenProps {
   initialTheme: SpecimenTheme;
   initialSide: SpecimenSide;
   initialPercent: Percent;
+  initialUnit: TicketUnit;
   focusTarget: string | null;
 }
 
-export default function Specimen({ initialTheme, initialSide, initialPercent, focusTarget }: SpecimenProps) {
+export default function Specimen({ initialTheme, initialSide, initialPercent, initialUnit, focusTarget }: SpecimenProps) {
   const { t, currency, number } = getI18n();
   const [theme, setTheme] = useState<SpecimenTheme>(initialTheme);
   const [period, setPeriod] = useState<Period>("1M");
@@ -57,6 +59,8 @@ export default function Specimen({ initialTheme, initialSide, initialPercent, fo
   const [percent, setPercent] = useState<Percent>(initialPercent);
   const [accountName, setAccountName] = useState("");
   const [email, setEmail] = useState("");
+  const [filledSearch, setFilledSearch] = useState("");
+  const [filledAmount, setFilledAmount] = useState(() => number(1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const [loadingDemo, setLoadingDemo] = useState(false);
 
   useEffect(() => {
@@ -69,6 +73,15 @@ export default function Specimen({ initialTheme, initialSide, initialPercent, fo
     if (!hash) return;
     document.getElementById(hash)?.scrollIntoView({ block: "start" });
   }, []);
+
+  useEffect(() => {
+    const root = document.documentElement;
+    const previous = root.style.colorScheme;
+    root.style.colorScheme = theme === "dark" ? "dark" : "light";
+    return () => {
+      root.style.colorScheme = previous;
+    };
+  }, [theme]);
 
   return (
     <div className="ds-specimen" data-theme={theme}>
@@ -177,7 +190,7 @@ export default function Specimen({ initialTheme, initialSide, initialPercent, fo
           </div>
         </Section>
 
-        <Section title={t("designSystem.section.inputs.title")} description={t("designSystem.section.inputs.description")}>
+        <Section id="inputs" title={t("designSystem.section.inputs.title")} description={t("designSystem.section.inputs.description")}>
           <div className="ds-grid ds-grid--inputs">
             <Input
               id="ds-specimen-name"
@@ -205,10 +218,30 @@ export default function Specimen({ initialTheme, initialSide, initialPercent, fo
               readOnly
               hint={t("designSystem.input.disabledHint")}
             />
+            <Input
+              id="ds-specimen-filled-search"
+              variant="filled"
+              label={t("designSystem.input.filledLabel")}
+              placeholder={t("designSystem.input.filledPlaceholder")}
+              value={filledSearch}
+              onChange={(event) => setFilledSearch(event.target.value)}
+              leading={<Icon name="search" />}
+              hint={t("designSystem.input.filledHint")}
+            />
+            <Input
+              id="ds-specimen-filled-amount"
+              variant="filled"
+              label={t("designSystem.input.filledAmountLabel")}
+              inputMode="decimal"
+              value={filledAmount}
+              onChange={(event) => setFilledAmount(event.target.value)}
+              trailing={t("designSystem.ticket.denomination")}
+              hint={t("designSystem.input.filledAmountHint")}
+            />
           </div>
         </Section>
 
-        <Section title={t("designSystem.section.segmented.title")} description={t("designSystem.section.segmented.description")}>
+        <Section id="segmented" title={t("designSystem.section.segmented.title")} description={t("designSystem.section.segmented.description")}>
           <div className="ds-specimen__narrow">
             <SegmentedControl<Period>
               label={t("designSystem.segmented.label")}
@@ -238,13 +271,28 @@ export default function Specimen({ initialTheme, initialSide, initialPercent, fo
         </Section>
 
         <Section id="compact" title={t("designSystem.section.compact.title")} description={t("designSystem.section.compact.description")}>
-          <CompactControlGroup label={t("designSystem.percent.label")}>
-            {percents.map((value) => (
-              <CompactControl key={value} selected={percent === value} onClick={() => setPercent(value)}>
-                {value === "max" ? t("designSystem.percent.max") : `${value}%`}
-              </CompactControl>
-            ))}
-          </CompactControlGroup>
+          <div className="ds-grid ds-grid--compact">
+            <div>
+              <p className="ds-aux-text">{t("designSystem.compact.layoutCompact")}</p>
+              <CompactControlGroup label={t("designSystem.compact.compactLabel")} layout="compact">
+                {percents.map((value) => (
+                  <CompactControl key={value} selected={percent === value} onClick={() => setPercent(value)}>
+                    {value === "max" ? t("designSystem.percent.max") : `${value}%`}
+                  </CompactControl>
+                ))}
+              </CompactControlGroup>
+            </div>
+            <div>
+              <p className="ds-aux-text">{t("designSystem.compact.layoutFullWidth")}</p>
+              <CompactControlGroup label={t("designSystem.compact.fullWidthLabel")} layout="fullWidth">
+                {percents.map((value) => (
+                  <CompactControl key={value} selected={percent === value} onClick={() => setPercent(value)}>
+                    {value === "max" ? t("designSystem.percent.max") : `${value}%`}
+                  </CompactControl>
+                ))}
+              </CompactControlGroup>
+            </div>
+          </div>
         </Section>
 
         <Section title={t("designSystem.section.financial.title")} description={t("designSystem.section.financial.description")}>
@@ -305,7 +353,13 @@ export default function Specimen({ initialTheme, initialSide, initialPercent, fo
 
         <Section id="ticket" title={t("designSystem.section.ticket.title")} description={t("designSystem.section.ticket.description")}>
           <Surface padding="md" className="ds-ticket-panel">
-            <InvestmentTicket side={side} onSideChange={setSide} percent={percent} onPercentChange={setPercent} />
+            <InvestmentTicket
+              side={side}
+              onSideChange={setSide}
+              percent={percent}
+              onPercentChange={setPercent}
+              initialUnit={initialUnit}
+            />
           </Surface>
         </Section>
       </div>

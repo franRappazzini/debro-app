@@ -2,6 +2,7 @@
 
 import { useRef, type KeyboardEvent, type ReactNode } from "react";
 import { cx } from "./cx";
+import Icon from "./Icon";
 import { isSegmentKey, nextEnabledIndex } from "./segmented.mts";
 
 export interface SegmentedOption<T extends string> {
@@ -71,6 +72,11 @@ export default function SegmentedControl<T extends string>({
             }}
             onKeyDown={(event) => handleKeyDown(event, index)}
           >
+            {checked && (
+              <span className="ds-segmented__indicator" aria-hidden="true">
+                <Icon name="check" size={14} />
+              </span>
+            )}
             {option.label}
           </button>
         );

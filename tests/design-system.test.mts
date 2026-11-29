@@ -6,7 +6,8 @@ import { nextEnabledIndex } from "../components/ui/segmented.mts";
 import { resolveButtonState } from "../components/ui/state.mts";
 import { fieldA11y } from "../components/ui/a11y.mts";
 import { segmentToneClass } from "../components/ui/buy-sell.mts";
-import { readPercent, readSide, readTheme } from "../app/design-system/specimen-data.mts";
+import { readPercent, readSide, readTheme, readUnit } from "../app/design-system/specimen-data.mts";
+import { ticketAmountLabelKey, ticketDenomination, ticketReviewKey } from "../app/design-system/ticket-data.mts";
 import { specimenAvailable } from "../lib/design-system/specimen.mts";
 
 function read(relativePath: string): string {
@@ -69,6 +70,19 @@ test("specimen query helpers accept only supported values", () => {
   assert.equal(readPercent("50"), "50");
   assert.equal(readPercent("max"), "max");
   assert.equal(readPercent("90"), "25");
+  assert.equal(readUnit("units"), "units");
+  assert.equal(readUnit("usd"), "usd");
+  assert.equal(readUnit(undefined), "usd");
+  assert.equal(readUnit("shares"), "usd");
+});
+
+test("ticket copy follows the selected unit and side", () => {
+  assert.equal(ticketDenomination("usd", "USD", "NSTx"), "USD");
+  assert.equal(ticketDenomination("units", "USD", "NSTx"), "NSTx");
+  assert.equal(ticketAmountLabelKey("usd"), "designSystem.ticket.amountLabelUsd");
+  assert.equal(ticketAmountLabelKey("units"), "designSystem.ticket.amountLabelUnits");
+  assert.equal(ticketReviewKey("buy"), "designSystem.ticket.reviewBuy");
+  assert.equal(ticketReviewKey("sell"), "designSystem.ticket.reviewSell");
 });
 
 test("the interactive specimen is available only in local development", () => {
@@ -109,6 +123,7 @@ test("dark tokens are scoped to the specimen and never activated by the OS", () 
     "--ds-color-sell-bg",
     "--ds-color-sell-fg",
     "--ds-color-border",
+    "--ds-color-border-strong",
     "--ds-color-focus",
     "--ds-color-hover",
     "--ds-color-active",
@@ -140,10 +155,14 @@ test("dark tokens are scoped to the specimen and never activated by the OS", () 
   assert.match(css, /--ds-radius-circle: 50%/);
 });
 
-test("the specimen scopes theme state locally without persistence or document mutation", () => {
+test("the specimen scopes theme state locally and only hints the root color-scheme", () => {
   const specimen = read("../app/design-system/specimen.tsx");
   assert.match(specimen, /data-theme=\{theme\}/);
-  assert.doesNotMatch(specimen, /localStorage|sessionStorage|matchMedia|document\.documentElement/);
+  assert.doesNotMatch(specimen, /localStorage|sessionStorage|matchMedia/);
+  assert.match(specimen, /const root = document\.documentElement/);
+  assert.match(specimen, /root\.style\.colorScheme = theme === "dark" \? "dark" : "light"/);
+  assert.match(specimen, /root\.style\.colorScheme = previous/);
+  assert.doesNotMatch(specimen, /document\.documentElement\.(?:dataset|setAttribute|classList)/);
 });
 
 test("shared component styles contain no raw color values", () => {
@@ -161,16 +180,44 @@ test("existing focus and skeleton surfaces consume the new semantic tokens", () 
   assert.match(auth, /\.auth-skeleton :where\(div\) \{[^}]*var\(--ds-color-skeleton\)/);
 });
 
-test("non-text control boundaries and selected states use accessible tokens", () => {
+test("non-text boundaries and selected checkmarks use accessible tokens", () => {
   const globals = read("../app/globals.css");
   const ui = read("../components/ui/ui.css");
+  const segment = read("../components/ui/SegmentedControl.tsx");
+  const chip = read("../components/ui/CompactControl.tsx");
   assert.match(globals, /--ds-color-border-strong: #767981/);
   assert.match(globals, /--ds-color-border-strong: #9A9DA6/);
-  assert.match(globals, /--ds-color-selected-border: #5F6169/);
-  assert.match(globals, /--ds-color-selected-border: #A4A7B0/);
-  assert.match(ui, /\.ds-segmented__option\[aria-checked="true"\] \{[^}]*box-shadow: inset 0 0 0 1px var\(--ds-color-selected-border\)/);
-  assert.match(ui, /\.ds-chip\[aria-pressed="true"\] \{[^}]*box-shadow: inset 0 0 0 1px var\(--ds-color-selected-border\)/);
+  assert.doesNotMatch(globals, /--ds-color-selected-border/);
+  assert.doesNotMatch(ui, /box-shadow: inset 0 0 0 1px var\(--ds-color-selected-border\)/);
+  assert.match(ui, /\.ds-segmented__indicator \{[^}]*color: currentColor/);
+  assert.match(ui, /\.ds-segmented__indicator svg \{[^}]*stroke-width: 2/);
+  assert.match(ui, /\.ds-chip__indicator \{[^}]*color: currentColor/);
+  assert.match(ui, /\.ds-chip__indicator svg \{[^}]*stroke-width: 2/);
+  assert.ok(segment.includes('className="ds-segmented__indicator"'));
+  assert.ok(segment.includes('name="check"'));
+  assert.ok(chip.includes('className="ds-chip__indicator"'));
+  assert.ok(chip.includes('name="check"'));
   assert.match(ui, /\.ds-chip:not\(:disabled\):not\(\[aria-pressed="true"\]\):hover/);
+});
+
+test("filled inputs keep the accessible boundary and tokenized surface", () => {
+  const input = read("../components/ui/Input.tsx");
+  const ui = read("../components/ui/ui.css");
+  assert.match(input, /variant\?: InputVariant/);
+  assert.match(input, /variant = "outlined"/);
+  assert.match(input, /data-variant=\{variant\}/);
+  assert.match(ui, /\.ds-input \{[^}]*border: 1px solid var\(--ds-color-border-strong\)/);
+  assert.match(ui, /\.ds-input\[data-variant="filled"\] \{ background: var\(--ds-color-surface-secondary\)/);
+});
+
+test("compact control groups support intrinsic and full-width layouts", () => {
+  const chip = read("../components/ui/CompactControl.tsx");
+  const ui = read("../components/ui/ui.css");
+  assert.match(chip, /layout\?: CompactControlGroupLayout/);
+  assert.match(chip, /layout = "compact"/);
+  assert.match(chip, /data-layout=\{layout\}/);
+  assert.match(ui, /\.ds-chip-group\[data-layout="fullWidth"\]/);
+  assert.match(ui, /\.ds-chip-group\[data-layout="fullWidth"\] \.ds-chip \{[^}]*flex: 1 1 0/);
 });
 
 test("shared components stay free of providers, wallets, data access and financial execution", () => {

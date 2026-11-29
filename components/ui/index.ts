@@ -8,7 +8,7 @@ export { default as IconButton } from "./IconButton";
 export type { IconButtonProps, IconButtonSize, IconButtonVariant } from "./IconButton";
 
 export { default as Input } from "./Input";
-export type { InputProps } from "./Input";
+export type { InputProps, InputVariant } from "./Input";
 
 export { default as SegmentedControl } from "./SegmentedControl";
 export type { SegmentedControlProps, SegmentedOption } from "./SegmentedControl";
@@ -17,7 +17,7 @@ export { default as BuySellSelector } from "./BuySellSelector";
 export type { BuySellSelectorProps, TradeSide } from "./BuySellSelector";
 
 export { default as CompactControl, CompactControlGroup } from "./CompactControl";
-export type { CompactControlProps, CompactControlGroupProps } from "./CompactControl";
+export type { CompactControlProps, CompactControlGroupProps, CompactControlGroupLayout } from "./CompactControl";
 
 export { default as FinancialText } from "./FinancialText";
 export type { FinancialTextProps, FinancialTone, FinancialVariant } from "./FinancialText";

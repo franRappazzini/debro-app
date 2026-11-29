@@ -10,6 +10,7 @@
 - Semantic `--ds-*` tokens in `app/globals.css`: color, hover/active/focus/disabled/loading/status/selected states, geometry, spacing and typography. Light is the only active application theme; the dark foundation is scoped to `.ds-specimen[data-theme="dark"]`.
 - Shared components in `components/ui/`: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialText, Skeleton and StateMessage, plus a typed barrel export.
 - Isolated interactive specimen at `/design-system` with light/dark selection, all component variants and states, and an illustrative investment ticket.
+- Final refinements: checkmark selected indicators with no permanent outline; a filled `Input` variant; compact/full-width `CompactControlGroup` layouts; specimen-scoped root `color-scheme` for native scrollbars; and unit/side-aware ticket denomination and review text.
 - Selective existing-app integration only: the shared focus indicator color and the broker/auth skeleton token values. No page structure, financial data, authentication, wallet or routing behavior was changed.
 
 ## Automated validation
@@ -19,7 +20,7 @@
 | Reproducible install | `npm ci --include=dev` from the committed lockfile | Pass |
 | Lint | `npm run lint` | Pass |
 | Strict TypeScript / Next route types | `npm run typecheck` | Pass |
-| Unit tests | `npm test` | Pass — 134 tests (27 new) |
+| Unit tests | `npm test` | Pass — 138 tests (31 new) |
 | Production build | `npm run build` with synthetic non-secret CI env | Pass |
 | Offline auth HTTP | `node scripts/check-auth-http.mjs --skip-build` | Pass — 93 checks |
 | Dependency audit | `DEBRO_AUDIT_CONTEXT=development node scripts/security/audit.mjs` | 12 high findings, all under the Owner-approved temporary development exception (expires 2026-12-24). Not vulnerability-free. |
@@ -27,19 +28,19 @@
 
 ## Contrast
 
-All 76 audited pairs pass WCAG AA: 52 text/focus pairs and 24 non-text control-boundary and selected-state pairs. Full machine-readable results: [contrast.json](contrast.json).
+All 72 audited pairs pass WCAG AA: 52 text/focus pairs, 12 non-text control-boundary pairs and 8 selected-check pairs. Full machine-readable results: [contrast.json](contrast.json).
 
 | Token | Approved value | Measured | Replacement | Measured |
 | --- | --- | --- | --- | --- |
 | Light secondary text | `#777982` | 3.51–4.16:1 | `#65676F` | 4.56–5.40:1 |
 | Light Sell foreground | `#A34B55` | 4.44:1 on `#F2DFE1` | `#9E454F` | 4.80:1 |
-| Light control boundary | `#C4C6CD` | 1.38–1.63:1 | `#767981` | 3.36–4.17:1 |
-| Light selected indicator | not defined | 1.14–1.18:1 surface delta | `#5F6169` 1px inset ring | 4.77–5.43:1 |
-| Dark control boundary | `#4A4E57` | 1.91–2.15:1 | `#9A9DA6` | 3.53–6.61:1 |
-| Dark selected indicator | not defined | — | `#A4A7B0` 1px inset ring | 3.98–7.46:1 |
+| Light control boundary | `#C4C6CD` | 1.32–1.63:1 | `#767981` | 3.36–4.17:1 |
+| Light selected check | not defined | selected surface delta 1.14–1.24:1 | checkmark in selected foreground | 4.80–15.42:1 |
+| Dark control boundary | `#4A4E57` | 1.15–2.15:1 | `#9A9DA6` | 3.53–6.61:1 |
+| Dark selected check | not defined | — | checkmark in selected foreground | 5.94–14.59:1 |
 | Dark focus | not defined | — | `#8AB4F8` | 7.54:1 on `#202228` |
 
-Positive `#32674D`, negative/error `#A33F49`, warning `#7A5A16`, selected, disabled (exempt) and all dark-theme pairs were also verified. The 1px inset selected-state ring is the only added geometry required by WCAG 1.4.11; the control track itself remains borderless and shadow-free, and panel borders remain subtle and decorative.
+Positive `#32674D`, negative/error `#A33F49`, warning `#7A5A16`, selected, disabled (exempt) and all dark-theme pairs were also verified. Selected segments and chips use the approved soft fill plus a small checkmark in the selected foreground; the checkmark is the non-text state indicator and the controls have no permanent outline. The filled input retains the minimal 1px control boundary because its surface fill alone is only about 1.18:1 against the page.
 
 ## Specimen browser evidence
 
@@ -55,15 +56,19 @@ Captured from a real headless Chrome session against `npm run dev` with CDP, at 
 | Buy selected | [buy-selected-390.png](buy-selected-390.png) |
 | Sell selected | [sell-selected-390.png](sell-selected-390.png) |
 | Dark Sell selected | [dark-sell-selected-390.png](dark-sell-selected-390.png) |
-| Illustrative ticket | [investment-ticket-390.png](investment-ticket-390.png) |
-| Illustrative ticket at 320 (deliberate balance wrap) | [investment-ticket-320.png](investment-ticket-320.png) |
+| Generic segmented control | [segmented-1440.png](segmented-1440.png) |
+| Outlined and filled inputs | [inputs-1440.png](inputs-1440.png) |
+| Compact and full-width percentage controls | [compact-1440.png](compact-1440.png), [compact-390.png](compact-390.png) |
+| Illustrative ticket — USD selected | [investment-ticket-390.png](investment-ticket-390.png) |
+| Illustrative ticket — Units selected | [investment-ticket-units-390.png](investment-ticket-units-390.png) |
+| Illustrative ticket at 320 | [investment-ticket-320.png](investment-ticket-320.png) |
 | Selected chip hover (selection preserved) | [ticket-selected-chip-hover-390.png](ticket-selected-chip-hover-390.png) |
-| Dark illustrative ticket | [dark-investment-ticket-390.png](dark-investment-ticket-390.png) |
+| Dark illustrative ticket — Units selected | [dark-investment-ticket-390.png](dark-investment-ticket-390.png) |
 | Button variants, disabled and loading | [buttons-states-1440.png](buttons-states-1440.png) |
 | Keyboard focus (`:focus-visible`) | [focus-primary-1440.png](focus-primary-1440.png) |
 | Loading/empty/error/unavailable/stale | [states-1440.png](states-1440.png) |
 
-Machine-readable checks: [browser-checks.json](browser-checks.json) — 16 checks, 0 failures. They verify no document-level overflow at 1440/390/320, exactly one specimen root, theme not applied to the document root, accessible names for icon buttons and radiogroups, labels for every input and the ticket amount, a non-submitting Review button, tabular numerals, the Buy/Sell selected mapping, a keyboard-visible focus indicator, a selected chip that keeps its selected background on hover, and disabled skeleton/spinner animation under reduced motion.
+Machine-readable checks: [browser-checks.json](browser-checks.json) — 21 checks, 0 failures. They verify no document-level overflow at 1440/390/320, exactly one specimen root, no `data-theme` on the document root, root `color-scheme` following the specimen theme, accessible names for icon buttons and radiogroups, labels for every input and the ticket amount, a non-submitting Review button, tabular numerals, the Buy/Sell selected mapping, a checkmark on every selected control, no permanent outline on selected segments/chips, two filled inputs with the secondary surface, equal-width full-width controls without internal overflow, keyboard-visible focus, a selected chip that keeps its check and surface on hover, dynamic USD/NSTx denomination and Review buy/Review sell copy, and disabled skeleton/spinner animation under reduced motion.
 
 ## Production boundary
 
@@ -86,14 +91,17 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:3000/design-system`. Use the Light/Dark selector, `?theme=dark`, `?trade=sell`, `?pct=50`, `?focus=ds-focus-primary`, or anchors such as `#ticket` and `#states`.
+Open `http://localhost:3000/design-system`. Use the Light/Dark selector, `?theme=dark`, `?trade=sell`, `?pct=50`, `?unit=units`, `?focus=ds-focus-primary`, or anchors such as `#ticket`, `#inputs`, `#segmented`, `#compact` and `#states`.
+The specimen sets the root `color-scheme` so native scrollbars follow the active specimen theme; the previous value is restored on unmount.
 
 ## Limitations and deviations
 
 - Dark mode is specimen-only. There is no global theme switch, persistence or OS activation in this milestone.
 - The specimen is development-only and returns 404 in production; it has no navigation entry or deployment. Its client chunk is still emitted in the production build, but it contains presentational code and illustrative copy only, with no secrets, data access or execution path.
 - Existing pages were not restructured. Generic buttons and inputs were not mechanically replaced, to avoid changing page composition or behavior; integration is limited to the shared focus color and skeleton tokens. Skeleton and focus integration is covered by tests and the specimen focus capture; no separate existing-page loading/focus screenshots were taken.
-- The 1px inset selected-state ring is a deliberate WCAG 1.4.11 adjustment and is flagged for Human Owner visual acceptance. The selector track itself remains borderless and shadow-free.
+- The selected-state checkmark is the accessibility replacement for the previous permanent outline. It is a shape cue in the selected foreground, with no permanent outline and no layout shift; focus remains a separate visible outline.
+- The filled input retains a minimal 1px control boundary because the secondary-surface fill alone is insufficient non-text contrast.
+- Scrollbar theming uses native `color-scheme`. Chromium was verified through the computed root `color-scheme`; Safari/WebKit remote automation timed out and required enabling remote automation, so native Safari scrollbar rendering was not independently captured in this environment.
 - The TradingView widget may render empty in an offline harness; this is existing behavior and unrelated to this milestone.
 - The 12 high dependency findings remain under the approved temporary development exception and are not claimed as resolved.
 - This branch remains an unmerged Draft PR. It has no auto-merge, no ready-for-review transition and no merge.

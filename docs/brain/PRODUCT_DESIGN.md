@@ -30,10 +30,10 @@ Single source of truth: `app/globals.css` (`--ds-*` custom properties), integrat
 | Sell active surface / foreground | `#F2DFE1` / `#9E454F` (approved `#A34B55` adjusted for AA) |
 | Subtle border | `#DDDFE4` |
 | Control boundary (input/outline) | `#767981` (approved `#C4C6CD` adjusted for non-text AA) |
-| Selected-state indicator | `#5F6169` (1px inset ring) |
+| Selected state | Soft filled surface + checkmark in the selected foreground (no permanent outline) |
 | Focus indicator | `#315FBD` |
 
-Documented AA adjustments: secondary text `#777982` measured 3.51–4.16:1 on approved light surfaces and was replaced with `#65676F` (4.56–5.40:1). Sell foreground `#A34B55` measured 4.44:1 on `#F2DFE1` and was replaced with `#9E454F` (4.80:1). The control boundary `#C4C6CD` was replaced with `#767981` (dark `#4A4E57` with `#9A9DA6`) and selected segments/chips use a `#5F6169` (dark `#A4A7B0`) 1px inset ring, so inputs, outline actions and selected states meet 3:1 non-text contrast. All 76 audited text and non-text pairs pass WCAG AA. The selected ring is the only added geometry required by SC 1.4.11; the control track remains borderless and shadow-free.
+Documented AA adjustments: secondary text `#777982` measured 3.51–4.16:1 on approved light surfaces and was replaced with `#65676F` (4.56–5.40:1). Sell foreground `#A34B55` measured 4.44:1 on `#F2DFE1` and was replaced with `#9E454F` (4.80:1). The control boundary `#C4C6CD` was replaced with `#767981` (dark `#4A4E57` with `#9A9DA6`). Selected segments and chips use the approved soft fill plus a small checkmark in the selected foreground; the checkmark measures 4.80–15.42:1 light and 5.94–14.59:1 dark, and the selected surface no longer needs a permanent outline. All 72 audited pairs pass WCAG AA (52 text/focus + 12 control-boundary + 8 selected-check). The filled input uses the secondary surface with the same minimal 1px control boundary because the fill alone is only about 1.18:1 against the page.
 
 ### Dark theme foundation
 
@@ -52,7 +52,7 @@ Dark values exist only inside the development specimen (`.ds-specimen[data-theme
 | Sell active surface / foreground | `#553239` / `#F1AFB5` |
 | Subtle border | `#363940` |
 | Control boundary (input/outline) | `#9A9DA6` |
-| Selected-state indicator | `#A4A7B0` (1px inset ring) |
+| Selected state | Soft filled surface + checkmark in the selected foreground (no permanent outline) |
 | Focus indicator | `#8AB4F8` (derived; approved palette has no dark focus) |
 
 Hover, active, focus, disabled, loading, positive, negative, warning, error and selected-state tokens are defined for both themes.
@@ -86,6 +86,8 @@ Use tabular numerals for financial amounts and quantities, monospace for technic
 ## Shared UI architecture
 
 `components/ui/` contains presentational, strongly typed React components with composable APIs: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialText, Skeleton, StateMessage and Icon. They use native HTML semantics and semantic tokens, forward relevant native attributes, expose accessible names and keep localization copy in the consumer. They never fetch data, use authentication, wallets, Privy, Solana Kit, Jupiter or xStocks SDKs, or perform financial operations.
+
+`Input` supports an `outlined` default and a tokenized `filled` variant for future search and financial controls; the filled variant keeps the minimal 1px control boundary. `CompactControlGroup` supports intrinsic `compact` and equal-width `fullWidth` layouts; the illustrative ticket uses `fullWidth`. Selected segments and chips reserve space for a high-contrast checkmark and use no permanent outline, while keyboard focus remains a separate visible outline. The specimen sets the root `color-scheme` to its active theme so native scrollbars follow the specimen; the previous value is restored on unmount, and nothing is persisted or applied to other routes. The illustrative ticket denomination and review label follow the selected unit and side (USD/NSTx, Review buy/Review sell) without conversion, quotes or execution.
 
 Light is the only active application theme. The dark foundation is scoped to the local, development-only `/design-system` specimen. There is no global theme switch, OS activation or persistence. The specimen returns 404 in production and has no navigation entry.
 

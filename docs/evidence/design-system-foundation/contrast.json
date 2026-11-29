@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-29T22:53:55.472Z",
-  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 large text, non-text UI boundaries and selected-state indicators",
+  "generatedAt": "2026-11-29T23:36:33.579Z",
+  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 large text, non-text UI boundaries and selected-state checkmarks",
   "adjustments": [
     {
       "token": "light secondary text",
@@ -22,9 +22,9 @@
     },
     {
       "token": "selected-state indicator",
-      "original": "(not defined)",
-      "replacement": "#5F6169 / #A4A7B0",
-      "reason": "1px inset ring on selected segments and chips for >=3:1 against the track, neutral surface and Buy/Sell states."
+      "original": "1px inset outline",
+      "replacement": "checkmark in selected foreground",
+      "reason": "Soft filled surface plus a high-contrast checkmark with no permanent outline. Check contrast is 4.80-15.42:1 light and 5.94-14.59:1 dark."
     },
     {
       "token": "dark focus",
@@ -513,29 +513,11 @@
     },
     {
       "theme": "light",
-      "label": "selected indicator #5F6169 / bg (non-text)",
-      "fg": "#5F6169",
-      "bg": "#F0F0F2",
-      "need": 3,
-      "ratio": 5.43,
-      "pass": true
-    },
-    {
-      "theme": "light",
       "label": "control boundary #767981 / surface (non-text)",
       "fg": "#767981",
       "bg": "#FAFAFA",
       "need": 3,
       "ratio": 4.17,
-      "pass": true
-    },
-    {
-      "theme": "light",
-      "label": "selected indicator #5F6169 / surface (non-text)",
-      "fg": "#5F6169",
-      "bg": "#FAFAFA",
-      "need": 3,
-      "ratio": 5.92,
       "pass": true
     },
     {
@@ -549,29 +531,11 @@
     },
     {
       "theme": "light",
-      "label": "selected indicator #5F6169 / secondary (non-text)",
-      "fg": "#5F6169",
-      "bg": "#E6E7EB",
-      "need": 3,
-      "ratio": 5,
-      "pass": true
-    },
-    {
-      "theme": "light",
       "label": "control boundary #767981 / error (non-text)",
       "fg": "#767981",
       "bg": "#F2DFE1",
       "need": 3,
       "ratio": 3.4,
-      "pass": true
-    },
-    {
-      "theme": "light",
-      "label": "selected indicator #5F6169 / error (non-text)",
-      "fg": "#5F6169",
-      "bg": "#F2DFE1",
-      "need": 3,
-      "ratio": 4.83,
       "pass": true
     },
     {
@@ -585,29 +549,11 @@
     },
     {
       "theme": "light",
-      "label": "selected indicator #5F6169 / buy (non-text)",
-      "fg": "#5F6169",
-      "bg": "#D8EBE0",
-      "need": 3,
-      "ratio": 4.96,
-      "pass": true
-    },
-    {
-      "theme": "light",
       "label": "control boundary #767981 / chip (non-text)",
       "fg": "#767981",
       "bg": "#E1E2E6",
       "need": 3,
       "ratio": 3.36,
-      "pass": true
-    },
-    {
-      "theme": "light",
-      "label": "selected indicator #5F6169 / chip (non-text)",
-      "fg": "#5F6169",
-      "bg": "#E1E2E6",
-      "need": 3,
-      "ratio": 4.77,
       "pass": true
     },
     {
@@ -621,29 +567,11 @@
     },
     {
       "theme": "dark",
-      "label": "selected indicator #A4A7B0 / bg (non-text)",
-      "fg": "#A4A7B0",
-      "bg": "#15171C",
-      "need": 3,
-      "ratio": 7.46,
-      "pass": true
-    },
-    {
-      "theme": "dark",
       "label": "control boundary #9A9DA6 / surface (non-text)",
       "fg": "#9A9DA6",
       "bg": "#202228",
       "need": 3,
       "ratio": 5.87,
-      "pass": true
-    },
-    {
-      "theme": "dark",
-      "label": "selected indicator #A4A7B0 / surface (non-text)",
-      "fg": "#A4A7B0",
-      "bg": "#202228",
-      "need": 3,
-      "ratio": 6.61,
       "pass": true
     },
     {
@@ -657,29 +585,11 @@
     },
     {
       "theme": "dark",
-      "label": "selected indicator #A4A7B0 / secondary (non-text)",
-      "fg": "#A4A7B0",
-      "bg": "#303239",
-      "need": 3,
-      "ratio": 5.32,
-      "pass": true
-    },
-    {
-      "theme": "dark",
       "label": "control boundary #9A9DA6 / error (non-text)",
       "fg": "#9A9DA6",
       "bg": "#553239",
       "need": 3,
       "ratio": 4.07,
-      "pass": true
-    },
-    {
-      "theme": "dark",
-      "label": "selected indicator #A4A7B0 / error (non-text)",
-      "fg": "#A4A7B0",
-      "bg": "#553239",
-      "need": 3,
-      "ratio": 4.59,
       "pass": true
     },
     {
@@ -693,15 +603,6 @@
     },
     {
       "theme": "dark",
-      "label": "selected indicator #A4A7B0 / buy (non-text)",
-      "fg": "#A4A7B0",
-      "bg": "#294C3D",
-      "need": 3,
-      "ratio": 3.98,
-      "pass": true
-    },
-    {
-      "theme": "dark",
       "label": "control boundary #9A9DA6 / chip (non-text)",
       "fg": "#9A9DA6",
       "bg": "#3A3D45",
@@ -710,12 +611,75 @@
       "pass": true
     },
     {
+      "theme": "light",
+      "label": "buy check #32674D / #D8EBE0 (selected check, non-text)",
+      "fg": "#32674D",
+      "bg": "#D8EBE0",
+      "need": 3,
+      "ratio": 5.3,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "sell check #9E454F / #F2DFE1 (selected check, non-text)",
+      "fg": "#9E454F",
+      "bg": "#F2DFE1",
+      "need": 3,
+      "ratio": 4.8,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "chip check #202124 / #E1E2E6 (selected check, non-text)",
+      "fg": "#202124",
+      "bg": "#E1E2E6",
+      "need": 3,
+      "ratio": 12.44,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "segment check #202124 / #FAFAFA (selected check, non-text)",
+      "fg": "#202124",
+      "bg": "#FAFAFA",
+      "need": 3,
+      "ratio": 15.42,
+      "pass": true
+    },
+    {
       "theme": "dark",
-      "label": "selected indicator #A4A7B0 / chip (non-text)",
-      "fg": "#A4A7B0",
+      "label": "buy check #A5D7BB / #294C3D (selected check, non-text)",
+      "fg": "#A5D7BB",
+      "bg": "#294C3D",
+      "need": 3,
+      "ratio": 5.94,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "sell check #F1AFB5 / #553239 (selected check, non-text)",
+      "fg": "#F1AFB5",
+      "bg": "#553239",
+      "need": 3,
+      "ratio": 6.07,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "chip check #F5F5F6 / #3A3D45 (selected check, non-text)",
+      "fg": "#F5F5F6",
       "bg": "#3A3D45",
       "need": 3,
-      "ratio": 4.52,
+      "ratio": 9.97,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "segment check #F5F5F6 / #202228 (selected check, non-text)",
+      "fg": "#F5F5F6",
+      "bg": "#202228",
+      "need": 3,
+      "ratio": 14.59,
       "pass": true
     }
   ]

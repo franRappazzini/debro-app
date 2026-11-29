@@ -12,23 +12,32 @@ import {
   type TradeSide,
 } from "@/components/ui";
 import { percents, type Percent, type TicketUnit } from "./specimen-data.mts";
+import { ticketAmountLabelKey, ticketDenomination, ticketReviewKey } from "./ticket-data.mts";
 
 export interface InvestmentTicketProps {
   side: TradeSide;
   onSideChange: (side: TradeSide) => void;
   percent: Percent;
   onPercentChange: (percent: Percent) => void;
+  initialUnit: TicketUnit;
 }
 
 /**
  * Illustrative only. Nothing here requests a quote, connects a wallet,
- * calculates an amount or submits an order.
+ * converts an amount or submits an order.
  */
-export default function InvestmentTicket({ side, onSideChange, percent, onPercentChange }: InvestmentTicketProps) {
+export default function InvestmentTicket({
+  side,
+  onSideChange,
+  percent,
+  onPercentChange,
+  initialUnit,
+}: InvestmentTicketProps) {
   const { t, currency, number } = getI18n();
-  const [unit, setUnit] = useState<TicketUnit>("usd");
+  const [unit, setUnit] = useState<TicketUnit>(initialUnit);
   const [amount, setAmount] = useState(() => number(1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
   const [reviewed, setReviewed] = useState(false);
+  const denomination = ticketDenomination(unit, t("designSystem.ticket.denomination"), t("designSystem.ticket.assetSymbol"));
 
   return (
     <div className="ds-ticket">
@@ -65,7 +74,7 @@ export default function InvestmentTicket({ side, onSideChange, percent, onPercen
 
       <div className="ds-ticket__amount">
         <label className="ds-visually-hidden" htmlFor="ds-ticket-amount">
-          {t("designSystem.ticket.amountLabel")}
+          {t(ticketAmountLabelKey(unit))}
         </label>
         <input
           id="ds-ticket-amount"
@@ -76,11 +85,11 @@ export default function InvestmentTicket({ side, onSideChange, percent, onPercen
           onChange={(event) => setAmount(event.target.value)}
         />
         <span id="ds-ticket-denomination" className="ds-ticket__denomination">
-          {t("designSystem.ticket.denomination")}
+          {denomination}
         </span>
       </div>
 
-      <CompactControlGroup label={t("designSystem.percent.label")}>
+      <CompactControlGroup label={t("designSystem.percent.label")} layout="fullWidth">
         {percents.map((value) => (
           <CompactControl key={value} selected={percent === value} onClick={() => onPercentChange(value)}>
             {value === "max" ? t("designSystem.percent.max") : `${value}%`}
@@ -90,7 +99,7 @@ export default function InvestmentTicket({ side, onSideChange, percent, onPercen
       <p className="ds-ticket__note">{t("designSystem.ticket.percentNote")}</p>
 
       <Button fullWidth onClick={() => setReviewed(true)}>
-        {t("designSystem.ticket.review")}
+        {t(ticketReviewKey(side))}
       </Button>
       {reviewed && (
         <p className="ds-ticket__note" role="status">

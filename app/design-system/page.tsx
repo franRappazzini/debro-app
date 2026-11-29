@@ -2,13 +2,14 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { specimenAvailable } from "@/lib/design-system/specimen.mts";
 import Specimen from "./specimen";
-import { readPercent, readSide, readTheme } from "./specimen-data.mts";
+import { readPercent, readSide, readTheme, readUnit } from "./specimen-data.mts";
 
 type SearchValue = string | string[] | undefined;
 type SpecimenSearch = {
   theme?: SearchValue;
   trade?: SearchValue;
   pct?: SearchValue;
+  unit?: SearchValue;
   focus?: SearchValue;
 };
 
@@ -33,6 +34,7 @@ async function SpecimenRoute({ searchParams }: { searchParams: Promise<SpecimenS
       initialTheme={readTheme(first(params.theme))}
       initialSide={readSide(first(params.trade))}
       initialPercent={readPercent(first(params.pct))}
+      initialUnit={readUnit(first(params.unit))}
       focusTarget={first(params.focus) ?? null}
     />
   );

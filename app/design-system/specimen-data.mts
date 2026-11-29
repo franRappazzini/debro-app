@@ -16,3 +16,7 @@ export function readSide(value: string | undefined): SpecimenSide {
 export function readPercent(value: string | undefined): Percent {
   return percents.find((percent) => percent === value) ?? "25";
 }
+
+export function readUnit(value: string | undefined): TicketUnit {
+  return value === "units" ? "units" : "usd";
+}

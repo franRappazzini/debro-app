@@ -26,7 +26,7 @@
  *   muted text #777982 -> #65676F (measured 3.51-4.16:1 -> 4.56-5.40:1)
  *   sell foreground #A34B55 -> #9E454F (measured 4.44:1 -> 4.80:1 on #F2DFE1)
  *   control boundary #C4C6CD -> #767981 (dark #4A4E57 -> #9A9DA6) for 3:1 non-text contrast
- *   selected-state indicator #5F6169 (dark #A4A7B0) for 3:1 selected-state contrast
+ *   selected state uses a checkmark in the selected foreground (no permanent outline)
  *   dark focus #8AB4F8 is a derived shade (approved palette has no dark focus)
  */
 :root {
@@ -55,7 +55,6 @@
   --ds-color-disabled-fg: #6C6E76;
   --ds-color-selected-bg: #E1E2E6;
   --ds-color-selected-fg: #202124;
-  --ds-color-selected-border: #5F6169;
 
   --ds-color-positive: #32674D;
   --ds-color-negative: #A33F49;
@@ -143,7 +142,6 @@
   --ds-color-disabled-fg: #8A8D96;
   --ds-color-selected-bg: #3A3D45;
   --ds-color-selected-fg: #F5F5F6;
-  --ds-color-selected-border: #A4A7B0;
 
   --ds-color-positive: #8FD3AE;
   --ds-color-negative: #F1AFB5;

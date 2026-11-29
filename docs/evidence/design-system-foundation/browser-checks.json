@@ -1,6 +1,7 @@
 {
-  "generatedAt": "2026-11-29T22:56:30.077Z",
+  "generatedAt": "2026-11-29T23:40:55.721Z",
   "origin": "http://127.0.0.1:3100",
+  "chrome": "Playwright-free headless Chrome via CDP",
   "checks": [
     {
       "name": "light-desktop-1440",
@@ -49,6 +50,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -58,8 +67,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            143,
+            143,
+            143,
+            143
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            99,
+            99,
+            99,
+            99
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -111,6 +158,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -120,8 +175,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -173,6 +266,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -182,8 +283,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            69,
+            69,
+            69,
+            69
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            61,
+            61,
+            61,
+            61
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -235,6 +374,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -244,8 +391,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(48, 50, 57)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            143,
+            143,
+            143,
+            143
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            99,
+            99,
+            99,
+            99
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "dark",
+      "computedColorScheme": "dark",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -297,6 +482,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -306,8 +499,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(48, 50, 57)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "dark",
+      "computedColorScheme": "dark",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -359,6 +590,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -368,8 +607,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -421,6 +698,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -430,8 +715,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review sell",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -483,6 +806,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -492,8 +823,478 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(48, 50, 57)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "dark",
+      "computedColorScheme": "dark",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review sell",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse"
+    },
+    {
+      "name": "segmented-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "segmented",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "radios": [
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        }
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            143,
+            143,
+            143,
+            143
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            99,
+            99,
+            99,
+            99
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse"
+    },
+    {
+      "name": "inputs-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "inputs",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "radios": [
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        }
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            143,
+            143,
+            143,
+            143
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            99,
+            99,
+            99,
+            99
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse"
+    },
+    {
+      "name": "compact-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "compact",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "radios": [
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        }
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            143,
+            143,
+            143,
+            143
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            99,
+            99,
+            99,
+            99
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse"
+    },
+    {
+      "name": "compact-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "compact",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "radios": [
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        }
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -545,6 +1346,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -554,8 +1363,154 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse"
+    },
+    {
+      "name": "investment-ticket-units-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "ticket",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "radios": [
+        {
+          "label": "Buy",
+          "checked": "false"
+        },
+        {
+          "label": "Sell",
+          "checked": "true"
+        },
+        {
+          "label": "Buy",
+          "checked": "false"
+        },
+        {
+          "label": "Sell",
+          "checked": "true"
+        }
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "Units",
+      "ticketDenomination": "NSTx",
+      "ticketAmountLabelText": "Illustrative amount in NSTx",
+      "ticketIllustrative": true,
+      "ticketReview": "Review sell",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -607,6 +1562,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -616,8 +1579,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            69,
+            69,
+            69,
+            69
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            61,
+            61,
+            61,
+            61
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -630,7 +1631,8 @@
       "section": "ticket",
       "hover": {
         "pressed": "true",
-        "background": "rgb(225, 226, 230)"
+        "background": "rgb(225, 226, 230)",
+        "check": true
       },
       "innerWidth": 390,
       "scrollWidth": 390,
@@ -673,6 +1675,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -682,8 +1692,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -735,6 +1783,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -744,8 +1800,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(48, 50, 57)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            86.5,
+            86.5,
+            86.5,
+            86.5
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            78.5,
+            78.5,
+            78.5,
+            78.5
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "dark",
+      "computedColorScheme": "dark",
+      "ticketUnit": "Units",
+      "ticketDenomination": "NSTx",
+      "ticketAmountLabelText": "Illustrative amount in NSTx",
       "ticketIllustrative": true,
+      "ticketReview": "Review sell",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -797,6 +1891,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -806,8 +1908,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            143,
+            143,
+            143,
+            143
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            99,
+            99,
+            99,
+            99
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
@@ -859,6 +1999,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -868,8 +2016,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            143,
+            143,
+            143,
+            143
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            99,
+            99,
+            99,
+            99
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse",
@@ -925,6 +2111,14 @@
         {
           "id": "ds-specimen-disabled",
           "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
         }
       ],
       "radiogroups": [
@@ -934,8 +2128,46 @@
         "Illustrative ticket side",
         "Illustrative unit"
       ],
-      "ticketAmountLabel": true,
+      "selectedChecks": 8,
+      "indicatorNamesHidden": true,
+      "selectedSegmentShadow": "none",
+      "selectedChipShadow": "none",
+      "filledInputs": 2,
+      "filledBackground": "rgb(230, 231, 235)",
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "widths": [
+            143,
+            143,
+            143,
+            143
+          ],
+          "equal": true,
+          "overflow": false
+        },
+        {
+          "label": "Illustrative percentage",
+          "widths": [
+            99,
+            99,
+            99,
+            99
+          ],
+          "equal": true,
+          "overflow": false
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
       "ticketIllustrative": true,
+      "ticketReview": "Review buy",
       "reviewButtonType": "button",
       "financialNumeric": "tabular-nums",
       "skeletonAnimation": "ds-skeleton-pulse"
