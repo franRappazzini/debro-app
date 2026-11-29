@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-29T22:38:31.485Z",
-  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 large text and non-text UI",
+  "generatedAt": "2026-11-29T22:53:55.472Z",
+  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 large text, non-text UI boundaries and selected-state indicators",
   "adjustments": [
     {
       "token": "light secondary text",
@@ -13,6 +13,18 @@
       "original": "#A34B55",
       "replacement": "#9E454F",
       "reason": "Original measured 4.44:1 on #F2DFE1; replacement measures 4.80:1."
+    },
+    {
+      "token": "control boundary",
+      "original": "#C4C6CD / #4A4E57",
+      "replacement": "#767981 / #9A9DA6",
+      "reason": "Input and outline-button boundaries raised above 3:1 non-text contrast on every applicable surface."
+    },
+    {
+      "token": "selected-state indicator",
+      "original": "(not defined)",
+      "replacement": "#5F6169 / #A4A7B0",
+      "reason": "1px inset ring on selected segments and chips for >=3:1 against the track, neutral surface and Buy/Sell states."
     },
     {
       "token": "dark focus",
@@ -488,6 +500,222 @@
       "bg": "#303239",
       "need": 3,
       "ratio": 3.86,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / bg (non-text)",
+      "fg": "#767981",
+      "bg": "#F0F0F2",
+      "need": 3,
+      "ratio": 3.83,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "selected indicator #5F6169 / bg (non-text)",
+      "fg": "#5F6169",
+      "bg": "#F0F0F2",
+      "need": 3,
+      "ratio": 5.43,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / surface (non-text)",
+      "fg": "#767981",
+      "bg": "#FAFAFA",
+      "need": 3,
+      "ratio": 4.17,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "selected indicator #5F6169 / surface (non-text)",
+      "fg": "#5F6169",
+      "bg": "#FAFAFA",
+      "need": 3,
+      "ratio": 5.92,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / secondary (non-text)",
+      "fg": "#767981",
+      "bg": "#E6E7EB",
+      "need": 3,
+      "ratio": 3.52,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "selected indicator #5F6169 / secondary (non-text)",
+      "fg": "#5F6169",
+      "bg": "#E6E7EB",
+      "need": 3,
+      "ratio": 5,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / error (non-text)",
+      "fg": "#767981",
+      "bg": "#F2DFE1",
+      "need": 3,
+      "ratio": 3.4,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "selected indicator #5F6169 / error (non-text)",
+      "fg": "#5F6169",
+      "bg": "#F2DFE1",
+      "need": 3,
+      "ratio": 4.83,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / buy (non-text)",
+      "fg": "#767981",
+      "bg": "#D8EBE0",
+      "need": 3,
+      "ratio": 3.5,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "selected indicator #5F6169 / buy (non-text)",
+      "fg": "#5F6169",
+      "bg": "#D8EBE0",
+      "need": 3,
+      "ratio": 4.96,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / chip (non-text)",
+      "fg": "#767981",
+      "bg": "#E1E2E6",
+      "need": 3,
+      "ratio": 3.36,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "selected indicator #5F6169 / chip (non-text)",
+      "fg": "#5F6169",
+      "bg": "#E1E2E6",
+      "need": 3,
+      "ratio": 4.77,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / bg (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#15171C",
+      "need": 3,
+      "ratio": 6.61,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "selected indicator #A4A7B0 / bg (non-text)",
+      "fg": "#A4A7B0",
+      "bg": "#15171C",
+      "need": 3,
+      "ratio": 7.46,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / surface (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#202228",
+      "need": 3,
+      "ratio": 5.87,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "selected indicator #A4A7B0 / surface (non-text)",
+      "fg": "#A4A7B0",
+      "bg": "#202228",
+      "need": 3,
+      "ratio": 6.61,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / secondary (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#303239",
+      "need": 3,
+      "ratio": 4.72,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "selected indicator #A4A7B0 / secondary (non-text)",
+      "fg": "#A4A7B0",
+      "bg": "#303239",
+      "need": 3,
+      "ratio": 5.32,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / error (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#553239",
+      "need": 3,
+      "ratio": 4.07,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "selected indicator #A4A7B0 / error (non-text)",
+      "fg": "#A4A7B0",
+      "bg": "#553239",
+      "need": 3,
+      "ratio": 4.59,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / buy (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#294C3D",
+      "need": 3,
+      "ratio": 3.53,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "selected indicator #A4A7B0 / buy (non-text)",
+      "fg": "#A4A7B0",
+      "bg": "#294C3D",
+      "need": 3,
+      "ratio": 3.98,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / chip (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#3A3D45",
+      "need": 3,
+      "ratio": 4.01,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "selected indicator #A4A7B0 / chip (non-text)",
+      "fg": "#A4A7B0",
+      "bg": "#3A3D45",
+      "need": 3,
+      "ratio": 4.52,
       "pass": true
     }
   ]

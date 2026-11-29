@@ -50,7 +50,7 @@ export default function InvestmentTicket({ side, onSideChange, percent, onPercen
         onChange={onSideChange}
         buyLabel={t("designSystem.buy")}
         sellLabel={t("designSystem.sell")}
-        label={t("designSystem.buySell.label")}
+        label={t("designSystem.ticket.sideLabel")}
       />
 
       <SegmentedControl<TicketUnit>

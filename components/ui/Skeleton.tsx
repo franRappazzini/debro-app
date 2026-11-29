@@ -21,8 +21,6 @@ export default function Skeleton({ className, width, height, radius = "small", l
       role={label ? "status" : undefined}
       aria-label={label}
       aria-hidden={label ? undefined : true}
-    >
-      {label && <span className="ds-visually-hidden">{label}</span>}
-    </span>
+    />
   );
 }

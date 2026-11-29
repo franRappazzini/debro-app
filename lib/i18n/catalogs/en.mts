@@ -350,6 +350,7 @@ export const en = {
   "designSystem.ticket.assetInitials": "NT",
   "designSystem.ticket.referencePrice": "illustrative reference price",
   "designSystem.ticket.unitLabel": "Illustrative unit",
+  "designSystem.ticket.sideLabel": "Illustrative ticket side",
   "designSystem.ticket.unitUsd": "USD",
   "designSystem.ticket.unitUnits": "Units",
   "designSystem.ticket.amountLabel": "Illustrative amount",

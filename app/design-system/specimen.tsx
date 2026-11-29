@@ -109,9 +109,9 @@ export default function Specimen({ initialTheme, initialSide, initialPercent, fo
 
         <Section title={t("designSystem.section.typography.title")} description={t("designSystem.section.typography.description")}>
           <Surface padding="md" className="ds-type-specimen">
-            <h1 className="ds-h1">{t("designSystem.type.heading1")}</h1>
-            <h2 className="ds-h2">{t("designSystem.type.heading2")}</h2>
-            <h3 className="ds-h3">{t("designSystem.type.heading3")}</h3>
+            <p className="ds-h1">{t("designSystem.type.heading1")}</p>
+            <p className="ds-h2">{t("designSystem.type.heading2")}</p>
+            <p className="ds-h3">{t("designSystem.type.heading3")}</p>
             <p className="ds-body">{t("designSystem.type.body")}</p>
             <p className="ds-secondary-text">{t("designSystem.type.secondary")}</p>
             <p className="ds-aux-text">{t("designSystem.type.auxiliary")}</p>

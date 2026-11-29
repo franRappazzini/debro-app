@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-29T22:31:04.215Z",
+  "generatedAt": "2026-11-29T22:56:30.077Z",
   "origin": "http://127.0.0.1:3100",
   "checks": [
     {
@@ -55,7 +55,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -117,7 +117,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -179,7 +179,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -241,7 +241,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -303,7 +303,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -365,7 +365,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -427,7 +427,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -489,7 +489,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -551,7 +551,135 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "ticketAmountLabel": true,
+      "ticketIllustrative": true,
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse"
+    },
+    {
+      "name": "investment-ticket-320",
+      "width": 320,
+      "mobile": true,
+      "full": false,
+      "section": "ticket",
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "radios": [
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        }
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
         "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "ticketAmountLabel": true,
+      "ticketIllustrative": true,
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse"
+    },
+    {
+      "name": "ticket-selected-chip-hover-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "ticket",
+      "hover": {
+        "pressed": "true",
+        "background": "rgb(225, 226, 230)"
+      },
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "radios": [
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        }
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -613,7 +741,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -675,7 +803,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -737,7 +865,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,
@@ -803,7 +931,7 @@
         "Specimen theme",
         "Illustrative period",
         "Illustrative side",
-        "Illustrative side",
+        "Illustrative ticket side",
         "Illustrative unit"
       ],
       "ticketAmountLabel": true,

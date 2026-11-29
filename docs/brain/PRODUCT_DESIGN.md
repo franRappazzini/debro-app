@@ -29,9 +29,11 @@ Single source of truth: `app/globals.css` (`--ds-*` custom properties), integrat
 | Buy active surface / foreground | `#D8EBE0` / `#32674D` |
 | Sell active surface / foreground | `#F2DFE1` / `#9E454F` (approved `#A34B55` adjusted for AA) |
 | Subtle border | `#DDDFE4` |
+| Control boundary (input/outline) | `#767981` (approved `#C4C6CD` adjusted for non-text AA) |
+| Selected-state indicator | `#5F6169` (1px inset ring) |
 | Focus indicator | `#315FBD` |
 
-Documented AA adjustments: secondary text `#777982` measured 3.51–4.16:1 on approved light surfaces and was replaced with `#65676F` (4.56–5.40:1). Sell foreground `#A34B55` measured 4.44:1 on `#F2DFE1` and was replaced with `#9E454F` (4.80:1). All 52 audited foreground/surface pairs pass WCAG AA.
+Documented AA adjustments: secondary text `#777982` measured 3.51–4.16:1 on approved light surfaces and was replaced with `#65676F` (4.56–5.40:1). Sell foreground `#A34B55` measured 4.44:1 on `#F2DFE1` and was replaced with `#9E454F` (4.80:1). The control boundary `#C4C6CD` was replaced with `#767981` (dark `#4A4E57` with `#9A9DA6`) and selected segments/chips use a `#5F6169` (dark `#A4A7B0`) 1px inset ring, so inputs, outline actions and selected states meet 3:1 non-text contrast. All 76 audited text and non-text pairs pass WCAG AA. The selected ring is the only added geometry required by SC 1.4.11; the control track remains borderless and shadow-free.
 
 ### Dark theme foundation
 
@@ -49,6 +51,8 @@ Dark values exist only inside the development specimen (`.ds-specimen[data-theme
 | Buy active surface / foreground | `#294C3D` / `#A5D7BB` |
 | Sell active surface / foreground | `#553239` / `#F1AFB5` |
 | Subtle border | `#363940` |
+| Control boundary (input/outline) | `#9A9DA6` |
+| Selected-state indicator | `#A4A7B0` (1px inset ring) |
 | Focus indicator | `#8AB4F8` (derived; approved palette has no dark focus) |
 
 Hover, active, focus, disabled, loading, positive, negative, warning, error and selected-state tokens are defined for both themes.
@@ -81,7 +85,7 @@ Use tabular numerals for financial amounts and quantities, monospace for technic
 
 ## Shared UI architecture
 
-`components/ui/` contains presentational, strongly typed React components with composable APIs: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialText, Skeleton and StateMessage. They use native HTML semantics and semantic tokens, forward relevant native attributes, expose accessible names and keep localization copy in the consumer. They never fetch data, use authentication, wallets, Privy, Solana Kit, Jupiter or xStocks SDKs, or perform financial operations.
+`components/ui/` contains presentational, strongly typed React components with composable APIs: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialText, Skeleton, StateMessage and Icon. They use native HTML semantics and semantic tokens, forward relevant native attributes, expose accessible names and keep localization copy in the consumer. They never fetch data, use authentication, wallets, Privy, Solana Kit, Jupiter or xStocks SDKs, or perform financial operations.
 
 Light is the only active application theme. The dark foundation is scoped to the local, development-only `/design-system` specimen. There is no global theme switch, OS activation or persistence. The specimen returns 404 in production and has no navigation entry.
 

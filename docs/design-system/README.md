@@ -26,8 +26,10 @@ Foundation for the approved DeBro visual direction. Components are presentationa
 | `CompactControl` / `CompactControlGroup` | `selected`, `label`, children | Pill filter chips using `aria-pressed`. |
 | `FinancialText` | `tone`, `variant`, `trendLabel` | Tabular numerals; positive/negative also get a glyph and hidden label. |
 | `Skeleton` | `width`, `height`, `radius`, `label` | Decorative by default; pulse disabled under reduced motion. |
-| `StateMessage` | `kind`, `title`, `description`, `action` | Loading, empty, unavailable, error, stale; errors use `role="alert"`. |
+| `StateMessage` | `kind`, `title`, `description`, `action` | Loading, empty, unavailable, error, stale and info; errors use `role="alert"`. |
 | `Icon` | `name`, `size`, `className` | Inline stroke SVGs, always `aria-hidden`. |
+
+Selected segments and chips use a 1px inset `--ds-color-selected-border` ring, and inputs/outline actions use `--ds-color-border-strong`, so interactive component boundaries and selected states meet WCAG 1.4.11 non-text contrast. Panel borders remain subtle and decorative.
 
 ## Usage
 

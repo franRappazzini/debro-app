@@ -100,8 +100,8 @@
 .ds-button--outline:not(:disabled):hover { background: var(--ds-color-hover); }
 .ds-button--outline:not(:disabled):active { background: var(--ds-color-active); }
 .ds-button--destructive { background: var(--ds-color-error-bg); color: var(--ds-color-error); }
-.ds-button--destructive:not(:disabled):hover { background: var(--ds-color-sell-bg); color: var(--ds-color-sell-fg); }
-.ds-button--destructive:not(:disabled):active { background: var(--ds-color-sell-bg); color: var(--ds-color-sell-fg); }
+.ds-button--destructive:not(:disabled):hover { background: var(--ds-color-sell-bg); color: var(--ds-color-sell-fg); box-shadow: inset 0 0 0 1px var(--ds-color-sell-fg); }
+.ds-button--destructive:not(:disabled):active { background: var(--ds-color-sell-bg); color: var(--ds-color-sell-fg); box-shadow: inset 0 0 0 1px var(--ds-color-sell-fg); }
 
 .ds-button[data-loading="true"] > :not(.ds-button__spinner) { opacity: 0; }
 .ds-button__spinner {
@@ -221,7 +221,7 @@
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
 }
-.ds-segmented__option[aria-checked="true"] { background: var(--ds-color-surface); color: var(--ds-color-text); font-weight: 600; }
+.ds-segmented__option[aria-checked="true"] { background: var(--ds-color-surface); color: var(--ds-color-text); font-weight: 600; box-shadow: inset 0 0 0 1px var(--ds-color-selected-border); }
 .ds-segmented__option:not(:disabled):not([aria-checked="true"]):hover { background: var(--ds-color-control-hover); color: var(--ds-color-text); }
 .ds-segmented__option:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: -2px; }
 .ds-segmented__option:disabled { opacity: 0.5; cursor: not-allowed; }
@@ -250,8 +250,8 @@
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
 }
-.ds-chip:not(:disabled):hover { background: var(--ds-color-hover); color: var(--ds-color-text); }
-.ds-chip[aria-pressed="true"] { background: var(--ds-color-selected-bg); color: var(--ds-color-selected-fg); }
+.ds-chip:not(:disabled):not([aria-pressed="true"]):hover { background: var(--ds-color-hover); color: var(--ds-color-text); }
+.ds-chip[aria-pressed="true"] { background: var(--ds-color-selected-bg); color: var(--ds-color-selected-fg); box-shadow: inset 0 0 0 1px var(--ds-color-selected-border); }
 .ds-chip:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
 .ds-chip:disabled { opacity: 0.5; cursor: not-allowed; }
 

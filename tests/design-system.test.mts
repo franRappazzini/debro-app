@@ -161,6 +161,18 @@ test("existing focus and skeleton surfaces consume the new semantic tokens", () 
   assert.match(auth, /\.auth-skeleton :where\(div\) \{[^}]*var\(--ds-color-skeleton\)/);
 });
 
+test("non-text control boundaries and selected states use accessible tokens", () => {
+  const globals = read("../app/globals.css");
+  const ui = read("../components/ui/ui.css");
+  assert.match(globals, /--ds-color-border-strong: #767981/);
+  assert.match(globals, /--ds-color-border-strong: #9A9DA6/);
+  assert.match(globals, /--ds-color-selected-border: #5F6169/);
+  assert.match(globals, /--ds-color-selected-border: #A4A7B0/);
+  assert.match(ui, /\.ds-segmented__option\[aria-checked="true"\] \{[^}]*box-shadow: inset 0 0 0 1px var\(--ds-color-selected-border\)/);
+  assert.match(ui, /\.ds-chip\[aria-pressed="true"\] \{[^}]*box-shadow: inset 0 0 0 1px var\(--ds-color-selected-border\)/);
+  assert.match(ui, /\.ds-chip:not\(:disabled\):not\(\[aria-pressed="true"\]\):hover/);
+});
+
 test("shared components stay free of providers, wallets, data access and financial execution", () => {
   const files = [
     "Surface.tsx",
