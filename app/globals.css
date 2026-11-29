@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "../components/ui/ui.css";
 
 :root {
   color-scheme: light;
@@ -17,10 +18,158 @@
   --type-heading-3: 18px;
 }
 
+/*
+ * DeBro Design System semantic tokens.
+ * Light is the only active application theme. Dark values exist only inside the
+ * isolated /design-system specimen (never on :root, never OS-driven).
+ * Documented contrast adjustments:
+ *   muted text #777982 -> #65676F (measured 3.51-4.16:1 -> 4.56-5.40:1)
+ *   sell foreground #A34B55 -> #9E454F (measured 4.44:1 -> 4.80:1 on #F2DFE1)
+ *   dark focus #8AB4F8 is a derived shade (approved palette has no dark focus)
+ */
+:root {
+  --ds-color-bg: #F0F0F2;
+  --ds-color-surface: #FAFAFA;
+  --ds-color-surface-secondary: #E6E7EB;
+  --ds-color-brand: #141B3D;
+  --ds-color-text: #202124;
+  --ds-color-text-muted: #65676F;
+  --ds-color-action-bg: #141B3D;
+  --ds-color-action-fg: #FFFFFF;
+  --ds-color-action-bg-hover: #1E274F;
+  --ds-color-action-bg-active: #101632;
+  --ds-color-buy-bg: #D8EBE0;
+  --ds-color-buy-fg: #32674D;
+  --ds-color-sell-bg: #F2DFE1;
+  --ds-color-sell-fg: #9E454F;
+  --ds-color-border: #DDDFE4;
+  --ds-color-border-strong: #C4C6CD;
+  --ds-color-focus: #315FBD;
+
+  --ds-color-hover: #ECECEF;
+  --ds-color-active: #E2E3E7;
+  --ds-color-control-hover: #DBDDE2;
+  --ds-color-disabled-bg: #E6E7EB;
+  --ds-color-disabled-fg: #6C6E76;
+  --ds-color-selected-bg: #E1E2E6;
+  --ds-color-selected-fg: #202124;
+
+  --ds-color-positive: #32674D;
+  --ds-color-negative: #A33F49;
+  --ds-color-warning: #7A5A16;
+  --ds-color-warning-bg: #F6ECD8;
+  --ds-color-error: #A33F49;
+  --ds-color-error-bg: #F2DFE1;
+  --ds-color-empty-bg: #ECECEF;
+  --ds-color-empty-fg: #5F6169;
+  --ds-color-unavailable-bg: #ECECEF;
+  --ds-color-unavailable-fg: #65676F;
+  --ds-color-stale-fg: #7A5A16;
+  --ds-color-stale-bg: #F6ECD8;
+  --ds-color-skeleton: #E3E4E8;
+  --ds-color-loading-fg: #5F6169;
+  --ds-color-overlay: rgba(20, 27, 61, 0.33);
+
+  --ds-radius-panel: 12px;
+  --ds-radius-input: 10px;
+  --ds-radius-compact: 8px;
+  --ds-radius-small: 6px;
+  --ds-radius-pill: 9999px;
+  --ds-radius-circle: 50%;
+
+  --ds-space-0: 0;
+  --ds-space-1: 4px;
+  --ds-space-2: 8px;
+  --ds-space-3: 12px;
+  --ds-space-4: 16px;
+  --ds-space-5: 20px;
+  --ds-space-6: 24px;
+  --ds-space-7: 32px;
+  --ds-space-8: 40px;
+  --ds-space-9: 48px;
+
+  --ds-target-sm: 32px;
+  --ds-target-md: 44px;
+  --ds-target-lg: 48px;
+
+  --ds-font-sans: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
+  --ds-font-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ds-font-size-h1: 32px;
+  --ds-font-size-h1-mobile: 28px;
+  --ds-font-size-h2: 20px;
+  --ds-font-size-h2-mobile: 18px;
+  --ds-font-size-h3: 18px;
+  --ds-font-size-h3-mobile: 17px;
+  --ds-font-size-body: 16px;
+  --ds-font-size-secondary: 14px;
+  --ds-font-size-auxiliary: 13px;
+  --ds-font-size-table: 14px;
+  --ds-font-size-table-strong: 15px;
+  --ds-font-size-table-heading: 13px;
+  --ds-font-size-input: 16px;
+  --ds-font-size-button: 15px;
+  --ds-font-size-headline: 40px;
+  --ds-font-size-headline-mobile: 32px;
+}
+
+/* Scoped dark-theme foundation. Only the local design-system specimen can opt in. */
+.ds-specimen[data-theme="dark"] {
+  color-scheme: dark;
+  --ds-color-bg: #15171C;
+  --ds-color-surface: #202228;
+  --ds-color-surface-secondary: #303239;
+  --ds-color-brand: #141B3D;
+  --ds-color-text: #F5F5F6;
+  --ds-color-text-muted: #A4A7B0;
+  --ds-color-action-bg: #E9EBF2;
+  --ds-color-action-fg: #141B3D;
+  --ds-color-action-bg-hover: #F4F5F9;
+  --ds-color-action-bg-active: #DDE0EA;
+  --ds-color-buy-bg: #294C3D;
+  --ds-color-buy-fg: #A5D7BB;
+  --ds-color-sell-bg: #553239;
+  --ds-color-sell-fg: #F1AFB5;
+  --ds-color-border: #363940;
+  --ds-color-border-strong: #4A4E57;
+  --ds-color-focus: #8AB4F8;
+
+  --ds-color-hover: #2A2C33;
+  --ds-color-active: #34373F;
+  --ds-color-control-hover: #3A3D45;
+  --ds-color-disabled-bg: #303239;
+  --ds-color-disabled-fg: #8A8D96;
+  --ds-color-selected-bg: #3A3D45;
+  --ds-color-selected-fg: #F5F5F6;
+
+  --ds-color-positive: #8FD3AE;
+  --ds-color-negative: #F1AFB5;
+  --ds-color-warning: #E8C67A;
+  --ds-color-warning-bg: #3B3320;
+  --ds-color-error: #F1AFB5;
+  --ds-color-error-bg: #553239;
+  --ds-color-empty-bg: #26282F;
+  --ds-color-empty-fg: #A4A7B0;
+  --ds-color-unavailable-bg: #26282F;
+  --ds-color-unavailable-fg: #A4A7B0;
+  --ds-color-stale-fg: #E8C67A;
+  --ds-color-stale-bg: #3B3320;
+  --ds-color-skeleton: #303239;
+  --ds-color-loading-fg: #A4A7B0;
+  --ds-color-overlay: rgba(0, 0, 0, 0.55);
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-muted: var(--muted);
+  --color-ds-bg: var(--ds-color-bg);
+  --color-ds-surface: var(--ds-color-surface);
+  --color-ds-surface-secondary: var(--ds-color-surface-secondary);
+  --color-ds-brand: var(--ds-color-brand);
+  --color-ds-text: var(--ds-color-text);
+  --color-ds-muted: var(--ds-color-text-muted);
+  --color-ds-border: var(--ds-color-border);
+  --color-ds-focus: var(--ds-color-focus);
   --font-sans: "Inter Variable", Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif;
 }
 
@@ -40,7 +189,7 @@ button, input, select, textarea {
 }
 
 :focus-visible {
-  outline: 3px solid currentColor;
+  outline: 3px solid var(--ds-color-focus);
   outline-offset: 5px;
 }
 

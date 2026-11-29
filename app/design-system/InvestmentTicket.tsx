@@ -1,0 +1,112 @@
+"use client";
+
+import { useState } from "react";
+import { getI18n } from "@/lib/i18n/index.mts";
+import {
+  Button,
+  BuySellSelector,
+  CompactControl,
+  CompactControlGroup,
+  FinancialText,
+  SegmentedControl,
+  type TradeSide,
+} from "@/components/ui";
+import { percents, type Percent, type TicketUnit } from "./specimen-data.mts";
+
+export interface InvestmentTicketProps {
+  side: TradeSide;
+  onSideChange: (side: TradeSide) => void;
+  percent: Percent;
+  onPercentChange: (percent: Percent) => void;
+}
+
+/**
+ * Illustrative only. Nothing here requests a quote, connects a wallet,
+ * calculates an amount or submits an order.
+ */
+export default function InvestmentTicket({ side, onSideChange, percent, onPercentChange }: InvestmentTicketProps) {
+  const { t, currency, number } = getI18n();
+  const [unit, setUnit] = useState<TicketUnit>("usd");
+  const [amount, setAmount] = useState(() => number(1000, { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
+  const [reviewed, setReviewed] = useState(false);
+
+  return (
+    <div className="ds-ticket">
+      <div className="ds-ticket__asset">
+        <span className="ds-ticket__mark" aria-hidden="true">
+          {t("designSystem.ticket.assetInitials")}
+        </span>
+        <div className="ds-ticket__assetText">
+          <p className="ds-ticket__assetName">{t("designSystem.ticket.assetName")}</p>
+          <p className="ds-ticket__assetMeta">
+            {t("designSystem.ticket.assetSymbol")} · {t("designSystem.ticket.referencePrice")}
+          </p>
+        </div>
+        <FinancialText className="ds-ticket__price">{currency(182.4)}</FinancialText>
+      </div>
+
+      <BuySellSelector
+        value={side}
+        onChange={onSideChange}
+        buyLabel={t("designSystem.buy")}
+        sellLabel={t("designSystem.sell")}
+        label={t("designSystem.buySell.label")}
+      />
+
+      <SegmentedControl<TicketUnit>
+        label={t("designSystem.ticket.unitLabel")}
+        value={unit}
+        onChange={setUnit}
+        options={[
+          { value: "usd", label: t("designSystem.ticket.unitUsd") },
+          { value: "units", label: t("designSystem.ticket.unitUnits") },
+        ]}
+      />
+
+      <div className="ds-ticket__amount">
+        <label className="ds-visually-hidden" htmlFor="ds-ticket-amount">
+          {t("designSystem.ticket.amountLabel")}
+        </label>
+        <input
+          id="ds-ticket-amount"
+          className="ds-ticket__amountInput"
+          inputMode="decimal"
+          value={amount}
+          aria-describedby="ds-ticket-denomination"
+          onChange={(event) => setAmount(event.target.value)}
+        />
+        <span id="ds-ticket-denomination" className="ds-ticket__denomination">
+          {t("designSystem.ticket.denomination")}
+        </span>
+      </div>
+
+      <CompactControlGroup label={t("designSystem.percent.label")}>
+        {percents.map((value) => (
+          <CompactControl key={value} selected={percent === value} onClick={() => onPercentChange(value)}>
+            {value === "max" ? t("designSystem.percent.max") : `${value}%`}
+          </CompactControl>
+        ))}
+      </CompactControlGroup>
+      <p className="ds-ticket__note">{t("designSystem.ticket.percentNote")}</p>
+
+      <Button fullWidth onClick={() => setReviewed(true)}>
+        {t("designSystem.ticket.review")}
+      </Button>
+      {reviewed && (
+        <p className="ds-ticket__note" role="status">
+          {t("designSystem.ticket.reviewNote")}
+        </p>
+      )}
+
+      <div className="ds-ticket__available">
+        <span>{t("designSystem.ticket.available")}</span>
+        <span>
+          {t("designSystem.ticket.illustrative")} ·{" "}
+          <FinancialText variant="secondary">{currency(12500)}</FinancialText>
+        </span>
+      </div>
+      <p className="ds-ticket__note">{t("designSystem.ticket.balanceNote")}</p>
+      <p className="ds-ticket__note ds-ticket__disclaimer">{t("designSystem.ticket.note")}</p>
+    </div>
+  );
+}

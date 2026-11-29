@@ -1,9 +1,98 @@
 # Product design and localization
 
-- Professional broker UX inspired by traditional investing platforms: clear navigation, dense-but-readable asset tables, holdings, detail views and understandable trading flows.
+## Approved visual direction
+
+DeBro should feel like a modern investment platform, not a traditional banking portal or a cryptocurrency exchange. The approved direction is modern, clean, soft, neutral, sophisticated, professional and minimalist without sacrificing financial information density.
+
+- Light neutral-gray application background with slightly lighter primary surfaces.
+- Separate sections mainly through surface contrast and spacing. Use subtle borders only where they improve comprehension. Avoid heavy outlines, decorative shadows, nested cards and oversized decorative spaces.
+- Institutional Navy `#141B3D` remains the primary brand color, reserved mainly for brand identity, primary actions, selected emphasis and specific interactive elements that need strong hierarchy.
+- Ordinary headings, financial information and body content use neutral dark gray. Secondary information uses muted gray. Financial states use soft desaturated green and red.
+- Rounded, soft controls; pill primary and secondary actions; neutral hover surfaces; clearly visible keyboard focus; compact financial controls; no layout shift between interaction states.
+- Avoid crypto/Web3 aesthetics, neon colors, glassmorphism, decorative gradients, heavy shadows, overly saturated financial colors, oversized typography, large decorative spaces, generic AI-dashboard aesthetics and excessive institutional navy.
+
+## Semantic design tokens
+
+Single source of truth: `app/globals.css` (`--ds-*` custom properties), integrated with Tailwind through `@theme inline`. Shared components live in `components/ui/` and consume semantic tokens; `components/ui/ui.css` contains no raw colors.
+
+### Light theme (default and only active application theme)
+
+| Purpose | Value |
+| --- | --- |
+| Application background | `#F0F0F2` |
+| Primary surface | `#FAFAFA` |
+| Secondary surface | `#E6E7EB` |
+| Institutional brand | `#141B3D` |
+| Primary text | `#202124` |
+| Secondary text | `#65676F` (approved `#777982` adjusted for AA) |
+| Primary action background / foreground | `#141B3D` / `#FFFFFF` |
+| Buy active surface / foreground | `#D8EBE0` / `#32674D` |
+| Sell active surface / foreground | `#F2DFE1` / `#9E454F` (approved `#A34B55` adjusted for AA) |
+| Subtle border | `#DDDFE4` |
+| Focus indicator | `#315FBD` |
+
+Documented AA adjustments: secondary text `#777982` measured 3.51–4.16:1 on approved light surfaces and was replaced with `#65676F` (4.56–5.40:1). Sell foreground `#A34B55` measured 4.44:1 on `#F2DFE1` and was replaced with `#9E454F` (4.80:1). All 52 audited foreground/surface pairs pass WCAG AA.
+
+### Dark theme foundation
+
+Dark values exist only inside the development specimen (`.ds-specimen[data-theme="dark"]`). They are not applied to `:root`, not driven by `prefers-color-scheme` and not persisted.
+
+| Purpose | Value |
+| --- | --- |
+| Application background | `#15171C` |
+| Primary surface | `#202228` |
+| Secondary surface | `#303239` |
+| Institutional brand | `#141B3D` |
+| Primary text | `#F5F5F6` |
+| Secondary text | `#A4A7B0` |
+| Primary action background / foreground | `#E9EBF2` / `#141B3D` |
+| Buy active surface / foreground | `#294C3D` / `#A5D7BB` |
+| Sell active surface / foreground | `#553239` / `#F1AFB5` |
+| Subtle border | `#363940` |
+| Focus indicator | `#8AB4F8` (derived; approved palette has no dark focus) |
+
+Hover, active, focus, disabled, loading, positive, negative, warning, error and selected-state tokens are defined for both themes.
+
+### Geometry and spacing
+
+Panel radius 12px; input 10px; compact container 8px; small structural control 6px; action button, segmented control and chip 9999px (pill); circular icon button 50%. Pill geometry is not applied to tables, dialogs, asset logos or structural containers.
+
+Spacing scale: 4, 8, 12, 16, 20, 24, 32, 40, 48px. Spacing establishes hierarchy while keeping information compact but comfortable.
+
+### Typography
+
+Preserve the locally bundled Inter Variable font and the PR #111 foundation.
+
+| Element | Size | Weight |
+| --- | --- | --- |
+| H1 desktop / mobile | 32px / 28px | 600 |
+| H2 desktop / mobile | 20px / 18px | 600 |
+| H3 desktop / mobile | 18px / 17px | 600 |
+| Body | 16px | 400 |
+| Secondary text | 14px | 400 |
+| Auxiliary text | 13px | 400 |
+| Financial table text | 14–15px | 400–500 |
+| Table headings | 13px | 500 |
+| Input text | 16px | 400 |
+| Button text | 15px | 500–600 |
+| Financial headline values | 32–40px | 500 |
+
+Use tabular numerals for financial amounts and quantities, monospace for technical identifiers, moderate weights, and size/weight/spacing/color together for hierarchy. Do not introduce informational text below 13px. Preserve localization-aware number formatting.
+
+## Shared UI architecture
+
+`components/ui/` contains presentational, strongly typed React components with composable APIs: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialText, Skeleton and StateMessage. They use native HTML semantics and semantic tokens, forward relevant native attributes, expose accessible names and keep localization copy in the consumer. They never fetch data, use authentication, wallets, Privy, Solana Kit, Jupiter or xStocks SDKs, or perform financial operations.
+
+Light is the only active application theme. The dark foundation is scoped to the local, development-only `/design-system` specimen. There is no global theme switch, OS activation or persistence. The specimen returns 404 in production and has no navigation entry.
+
+## Progressive redesign
+
+This milestone establishes foundations and does not redesign the Application Shell, Navigation, Header, Home, Discover, Asset Detail, Portfolio, Login or 404 layouts. Later milestones apply the tokens and shared components page by page. Existing disabled Buy/Sell actions remain disabled until the dedicated Asset Detail and Trading Experience milestones.
+
+## Existing constraints
+
+- Brand anchor: Institutional Navy `#141B3D`. Reuse the three approved original DeBro SVGs (icon, horizontal wordmark and vertical wordmark) and preserve their exact paths and geometry.
 - Responsive desktop/mobile, keyboard accessible, with explicit loading, empty, stale, error, unavailable and read-only states.
-- Brand anchor: **Institutional Navy `#141B3D`**. Reuse the **three approved original DeBro SVGs** (icon, horizontal wordmark and vertical wordmark); preserve their exact paths and geometry. Obtain the originals before visual implementation; do not redraw from imagination.
-- Default light theme; support dark theme architecture without unnecessary design overhead.
-- Review actual browser screenshots early in Phase 2. Do not defer visual acceptance until trading features are implemented.
-- All visible copy, validation errors and accessibility labels come from i18n message catalogs using stable keys. Initial locale `en` only; locale-aware numbers, currency, dates, plurals and time zones. Adding languages later should not require rewriting pages.
-- USD is initial display currency, not a presumption about an asset's settlement token. Never silently convert or substitute financial amounts.
+- All visible copy, validation errors and accessibility labels come from i18n message catalogs using stable keys. Initial locale `en` only; locale-aware numbers, currency, dates, plurals and time zones.
+- USD is the initial display currency; never silently convert or substitute financial amounts.
+- Review actual browser screenshots early. Do not defer visual acceptance until trading features are implemented.
