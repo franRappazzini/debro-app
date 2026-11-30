@@ -28,12 +28,5 @@ export function valueHoldings(holdings: readonly Holding[], assets: readonly Dem
   const total = positions.some(position => position.value === null) ? null : positions.reduce((sum, position) => sum + position.value!, 0);
   return { positions, total: total !== null && Number.isFinite(total) ? total : null };
 }
-export const brokerNavigation = [
-  { id: "home", href: "/design-preview", label: "broker.nav.home" },
-  { id: "discover", href: "/design-preview/discover", label: "broker.nav.discover" },
-  { id: "portfolio", href: "/design-preview/portfolio", label: "broker.nav.portfolio" },
-  { id: "watchlist", href: null, label: "broker.nav.watchlist" },
-] as const;
-export function activeNavigation(pathname: string) {
-  return brokerNavigation.find(item => item.href === pathname)?.id ?? null;
-}
+// One typed navigation source, shared with the application shell.
+export { shellNavigation as brokerNavigation, activeNavigation } from "../../components/shell/navigation.mts";

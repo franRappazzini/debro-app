@@ -127,6 +127,8 @@ export const en = {
   "broker.nav.discover": "Discover",
   "broker.nav.portfolio": "Portfolio",
   "broker.nav.watchlist": "Watchlist",
+  "broker.nav.collapse": "Collapse navigation",
+  "broker.nav.expand": "Expand navigation",
   "broker.disabled": "Not available yet",
   "broker.notifications": "Notifications — not available yet",
   "broker.account": "Account",

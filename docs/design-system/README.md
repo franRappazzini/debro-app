@@ -10,8 +10,26 @@ Foundation for the approved DeBro visual direction. Components are presentationa
 | `components/ui/ui.css` | Shared component styles; consumes only semantic tokens and contains no raw colors. |
 | `components/ui/` | Typed React components and pure logic helpers. |
 | `components/ui/index.ts` | Public barrel for the shared UI API. |
+| `components/shell/` | Application Shell components and the single typed navigation config. |
+| `components/shell/shell.css` | Header, sidebar, mobile navigation and content gutters; consumes only semantic tokens. |
 | `app/design-system/` | Development-only interactive specimen (`/design-system`). |
 | `docs/evidence/design-system-foundation/` | Browser screenshots, contrast results and validation evidence. |
+| `docs/evidence/application-shell-redesign/` | Shell screenshots and responsive/accessibility checks. |
+
+## Application Shell
+
+The shell is the shared structure every broker page renders inside. It depends on the tokens and shared components below and owns no data, authentication or financial logic.
+
+| Component | Key props | Notes |
+| --- | --- | --- |
+| `ApplicationShell` | `search`, `account`, `notice?`, `children` | Composes header, sidebar, main content and mobile navigation. Responsive defaults are CSS-owned; only a manual toggle is held in memory. |
+| `AppHeader` | `search`, `account` | 56px header. Brand switches from the horizontal wordmark to the compact icon when the rail collapses. |
+| `AppSidebar` | `navigation`, `active`, `expanded`, `onToggle` | Sticky vertical navigation with a bottom collapse/expand control. |
+| `MobileNavigation` | `navigation`, `active` | Bottom navigation (64px) for the ≤900px shell. |
+| `NavigationItem` | `entry`, `active` | Real `Link` with `aria-current`, or a disabled button while a destination is unavailable. |
+| `navigation.mts` | — | `shellNavigation`, `activeNavigation`, `breakpointForWidth`, `defaultCollapsed`, `localizeNavigation`, `sidebarAttribute`. One config for both surfaces. |
+
+Responsive contract: expanded at ≥1280px, compact at 901–1279px, mobile shell at ≤900px. Content uses a 24px/16px/16px gutter and no obsolete 1440px page wrapper. Collapse state is kept in memory for the client session only — no storage, cookie or account persistence.
 
 ## Component API
 
