@@ -36,6 +36,13 @@ export default function PositionsPanel({ view, portfolioHref, discoverHref }: Po
             description={t("home.positions.unavailableDescription")}
           />
         ) : null}
+        {view.kind === "noWallet" ? (
+          <StateMessage
+            kind="empty"
+            title={t("broker.portfolio.noWalletTitle")}
+            description={t("broker.portfolio.noWalletDescription")}
+          />
+        ) : null}
         {view.kind === "empty" ? (
           <div className="home-empty">
             <ShellIcon name="portfolio" size={24} className="home-empty__icon" />

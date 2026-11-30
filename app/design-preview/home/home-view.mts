@@ -20,6 +20,7 @@ export type PositionRow = { asset: Asset; quantity: string; value: number | null
 export type PositionsView =
   | { kind: "loading" }
   | { kind: "unavailable" }
+  | { kind: "noWallet" }
   | { kind: "empty" }
   | { kind: "rows"; rows: readonly PositionRow[] };
 
@@ -42,7 +43,10 @@ export function allocationSegments(rows: readonly AllocationInput[], total: numb
   }
   const sum = stocks + etfs;
   if (!Number.isFinite(sum) || sum <= 0) return null;
-  const stockPercentage = Math.round((stocks / sum) * 100);
+  // Both classes present: keep each segment at least 1% so neither rounds to a
+  // zero-width segment (and a stray separator) or a misleading "0%" legend.
+  const raw = Math.round((stocks / sum) * 100);
+  const stockPercentage = stocks > 0 && etfs > 0 ? Math.min(99, Math.max(1, raw)) : raw;
   const segments: AllocationSegment[] = [];
   if (stocks > 0) segments.push({ category: "stock", percentage: stockPercentage });
   if (etfs > 0) segments.push({ category: "etf", percentage: 100 - stockPercentage });
@@ -57,6 +61,8 @@ export function investedView(
 ): InvestedView {
   if (state === "loading") return { kind: "loading" };
   if (state === "unavailable") return { kind: "unavailable" };
+  // Confirmed absence of supported holdings (with or without an associated
+  // wallet) shows a numeric zero, per the approved copy; no allocation.
   if (state === "empty" || state === "noWallet") return { kind: "empty", checkedAt };
   if (state === "stale") return { kind: "stale", checkedAt };
   if (total === null || !Number.isFinite(total) || total < 0) return { kind: "partial", checkedAt };
@@ -66,7 +72,10 @@ export function investedView(
 export function positionsView(state: PortfolioViewState, rows: readonly PositionRow[]): PositionsView {
   if (state === "loading") return { kind: "loading" };
   if (state === "unavailable") return { kind: "unavailable" };
-  if (state === "empty" || state === "noWallet" || rows.length === 0) return { kind: "empty" };
+  // A missing associated wallet is a distinct state from an empty but checked
+  // portfolio; it keeps the existing "No Solana wallet associated" guidance.
+  if (state === "noWallet") return { kind: "noWallet" };
+  if (state === "empty" || rows.length === 0) return { kind: "empty" };
   return { kind: "rows", rows: sortFinancialRows(rows, { key: "value", direction: "descending" }).slice(0, 5) };
 }
 

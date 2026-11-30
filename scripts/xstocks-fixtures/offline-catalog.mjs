@@ -52,7 +52,7 @@ export function catalogResponse(url, options) {
     if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error") return new Response("Synthetic upstream failure", { status: 503 });
     if (url.pathname.endsWith("/price-data")) {
       const ticker = decodeURIComponent(url.pathname.split("/").at(-2));
-      const quote = prices[ticker] ?? null;
+      const quote = Object.hasOwn(prices, ticker) ? prices[ticker] : null;
       return Response.json({ quote });
     }
     if (url.pathname !== "/api/v2/public/assets") throw new Error("Unexpected xStocks request");
@@ -67,7 +67,7 @@ export function catalogResponse(url, options) {
       if (portfolioMode() === "rpc-error") return Response.json({ jsonrpc: "2.0", id, error: { code: -32000, message: "Synthetic RPC failure" } }, { status: 500 });
       const program = params[1]?.programId;
       const accounts = portfolioMode() && program === tokenProgram2022
-        ? (holdings[portfolioMode()] ?? []).map((holding) => ({
+        ? (Object.hasOwn(holdings, portfolioMode()) ? holdings[portfolioMode()] : []).map((holding) => ({
           pubkey: holding.pubkey,
           account: { owner: tokenProgram2022, executable: false, data: { program: "spl-token-2022", space: 165, parsed: { type: "account", info: {
             owner: wallet, mint: holding.mint, state: "initialized", tokenAmount: { amount: holding.raw, decimals: 8 },

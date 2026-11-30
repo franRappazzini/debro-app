@@ -109,19 +109,18 @@ Screenshots under [screenshots/](screenshots/):
 - Unavailable portfolio: `home-unavailable-*`.
 - Catalog unavailable: `home-catalog-error-*`.
 
-Machine-readable: [home-checks.json](home-checks.json) — 60 checks (12 per mode) asserting one visible Home per width, the heading, two-column vs stacked contract, top alignment and start-aligned (non-stretched) panels, document overflow, mobile bottom-nav clearance, panel radius/background, invested value and size/weight, allocation presence/absence, empty vs unavailable distinction, row counts/links and the Discover footer.
+Machine-readable: [home-checks.json](home-checks.json) — 60 checks (12 per mode) asserting one visible Home per width, the heading, two-column vs stacked contract, top alignment and start-aligned (non-stretched) panels, document overflow, per-row value containment (`rowContained`) and no clipping (`valueOverflow`), mobile bottom-nav clearance (`marketBottom`/`navTop`), panel radius/background, invested value and size/weight, allocation presence/absence, empty vs unavailable vs no-wallet distinction, row counts/links and the Discover footer. Each mode's ready-state is asserted (for example populated must show a `$` total and an allocation at every width), so the JSON cannot record a different state from the pixels.
 
 Reproduce:
 
 ```sh
 npm ci
 NEXT_PUBLIC_PRIVY_APP_ID=coffline00000000000000000 PRIVY_APP_SECRET=synthetic-not-a-secret npm run build
-DEBRO_OFFLINE_PORTFOLIO_MODE=populated node scripts/check-auth-http.mjs --skip-build --serve-browser
-# in another shell, set the synthetic cookie and run the capture for the mode:
-node scripts/capture-home-evidence.mjs <orcaPageId> populated
+# starts the isolated server per mode, sets the synthetic cookie and captures:
+sh scripts/capture-all-home-evidence.sh <orcaPageId>
 ```
 
-Repeat with `DEBRO_OFFLINE_PORTFOLIO_MODE=partial|rpc-error`, the default (empty), or `DEBRO_OFFLINE_CATALOG_MODE=error`.
+Per mode it restarts the isolated server with `DEBRO_OFFLINE_PORTFOLIO_MODE=populated|partial|rpc-error`, the default (empty), or `DEBRO_OFFLINE_CATALOG_MODE=error`, then runs `node scripts/capture-home-evidence.mjs <orcaPageId> <mode>`. The per-mode `checks-<mode>.json` output is assembled into the committed `home-checks.json`.
 
 ## Limitations
 

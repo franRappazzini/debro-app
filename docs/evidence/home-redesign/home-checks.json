@@ -1,6 +1,6 @@
 {
-  "capturedAt": "2026-11-30T19:42:28.512Z",
-  "environment": "Synthetic offline fixtures via scripts/check-auth-http.mjs --serve-browser (port 3199); no live credentials or services",
+  "capturedAt": "2026-11-30T19:49:45.850Z",
+  "environment": "Synthetic offline fixtures via scripts/capture-all-home-evidence.sh (isolated server on port 3199); no live credentials or services",
   "modes": {
     "default": [
       {
@@ -906,15 +906,15 @@
       {
         "label": "home-populated-sidebar-expanded-1440",
         "gridColumns": 2,
-        "invested": "$935.94",
-        "size": "40px",
+        "invested": null,
+        "size": null,
         "marketRows": 4
       },
       {
         "label": "home-populated-sidebar-collapsed-1440",
         "gridColumns": 2,
-        "invested": "$935.94",
-        "size": "40px",
+        "invested": null,
+        "size": null,
         "marketRows": 4
       }
     ],

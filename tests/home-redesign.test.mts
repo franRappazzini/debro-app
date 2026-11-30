@@ -91,11 +91,35 @@ test("positions preview shows at most five rows sorted by descending value", () 
   assert.deepEqual(view.rows.map((position) => position.value), [11, 9, 7, 5, 3]);
 });
 
-test("positions view maps loading, unavailable and empty states without fabricated rows", () => {
+test("positions view maps loading, unavailable, no-wallet and empty states distinctly", () => {
   assert.deepEqual(positionsView("loading", []), { kind: "loading" });
   assert.deepEqual(positionsView("unavailable", []), { kind: "unavailable" });
   assert.deepEqual(positionsView("empty", []), { kind: "empty" });
-  assert.deepEqual(positionsView("noWallet", []), { kind: "empty" });
+  assert.deepEqual(positionsView("noWallet", []), { kind: "noWallet" });
+});
+
+test("allocation keeps both classes present when a share rounds to a boundary", () => {
+  const tinyStock = [row({ value: 0.4 }), row({ value: 99.6, asset: { id: "spyx", ticker: "SPYx", type: "etf" } })];
+  const segments = allocationSegments(tinyStock, 100);
+  assert.deepEqual(segments, [
+    { category: "stock", percentage: 1 },
+    { category: "etf", percentage: 99 },
+  ]);
+  const tinyEtf = [row({ value: 99.6 }), row({ value: 0.4, asset: { id: "spyx", ticker: "SPYx", type: "etf" } })];
+  assert.deepEqual(allocationSegments(tinyEtf, 100), [
+    { category: "stock", percentage: 99 },
+    { category: "etf", percentage: 1 },
+  ]);
+});
+
+test("the invested total counts every position while the preview shows five", () => {
+  const rows = Array.from({ length: 6 }, (_, index) =>
+    row({ asset: { id: `a${index}`, ticker: `T${index}` }, value: 10 }),
+  );
+  assert.equal(estimatedTotal(rows.map((position) => position.value)), 60);
+  const view = positionsView("holdings", rows);
+  assert.equal(view.kind, "rows");
+  if (view.kind === "rows") assert.equal(view.rows.length, 5);
 });
 
 test("market selection is deterministic, verified-only and limited", () => {

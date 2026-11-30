@@ -236,6 +236,18 @@ test("Positions rows preserve identity, quantity, value and asset detail navigat
   assert.doesNotMatch(html, /Start building your portfolio/u);
 });
 
+test("Positions no-wallet state keeps the existing guidance and is distinct from empty", () => {
+  const html = render("positions-panel", {
+    view: { kind: "noWallet" },
+    portfolioHref: "/design-preview/portfolio",
+    discoverHref: "/design-preview/discover",
+  });
+  assert.match(html, /No Solana wallet associated/u);
+  assert.match(html, /Your authenticated account has no associated Solana wallet to read\./u);
+  assert.doesNotMatch(html, /Start building your portfolio/u);
+  assert.doesNotMatch(html, /home-row/u);
+});
+
 test("Positions unavailable and loading states never masquerade as empty", () => {
   const unavailable = render("positions-panel", {
     view: { kind: "unavailable" },

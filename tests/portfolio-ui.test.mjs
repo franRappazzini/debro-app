@@ -46,10 +46,6 @@ test("real Portfolio renders empty and no-wallet states without illustrative row
   assert.match(render({}).html, /Reading your Devnet portfolio/u);
   assert.match(render({ isError: true }).html, /Portfolio unavailable/u);
 });
-test("Home composition is documented by its own focused suite, not this Portfolio suite", () => {
-  // Home was redesigned in its own milestone; this suite now covers Portfolio only.
-  assert.throws(() => readFileSync(new URL("../app/design-preview/holdings-summary.tsx", import.meta.url), "utf8"), { code: "ENOENT" });
-});
 test("Portfolio retains authorized content during refresh and shows stale/valuation behavior", () => {
   const asset = { id: "fixture", issuerId: "fixture", ticker: "FIX", name: "Fixture", underlying: "FIX", exchange: null, type: "stock", priceUsd: null, change: null };
   const position = { asset, rawAmount: "123456789", baseAmount: "1.23456789", uiAmount: "1.23456789", scaled: false };
