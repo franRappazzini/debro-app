@@ -5,6 +5,7 @@ import {
   breakpointForWidth,
   defaultCollapsed,
   localizeNavigation,
+  retainedOverride,
   shellNavigation,
   sidebarAttribute,
 } from "../components/shell/navigation.mts";
@@ -52,6 +53,22 @@ test("manual sidebar override is emitted only when explicitly chosen", () => {
   assert.equal(sidebarAttribute(null), undefined);
   assert.equal(sidebarAttribute(false), "expanded");
   assert.equal(sidebarAttribute(true), "collapsed");
+});
+
+test("an explicit override is dropped when the viewport crosses a breakpoint", () => {
+  // Chosen at expanded desktop, kept while the breakpoint is unchanged.
+  const collapsedAtExpanded = { value: true, at: "expanded" as const };
+  assert.deepEqual(retainedOverride(collapsedAtExpanded, "expanded"), collapsedAtExpanded);
+  // Crossing to compact discards it, so returning to expanded re-defaults open.
+  assert.equal(retainedOverride(collapsedAtExpanded, "compact"), null);
+  assert.equal(retainedOverride(collapsedAtExpanded, "mobile"), null);
+  // Cross back: nothing stale is resurrected; a fresh state starts from default.
+  assert.equal(retainedOverride(null, "expanded"), null);
+  assert.equal(retainedOverride(null, "compact"), null);
+  // An override made at compact survives only within compact.
+  const expandedAtCompact = { value: false, at: "compact" as const };
+  assert.deepEqual(retainedOverride(expandedAtCompact, "compact"), expandedAtCompact);
+  assert.equal(retainedOverride(expandedAtCompact, "expanded"), null);
 });
 
 test("localized entries resolve labels through the consumer translator", () => {

@@ -40,7 +40,11 @@
   /* Three columns keep the search optically centered in the header rather than
      pushed against the logo: brand and actions take equal flexible sides. */
   display: grid;
-  grid-template-columns: 1fr auto 1fr;
+  /* The middle track is the approved search width: 320px on wide desktops,
+     able to fall to a 280px floor only when the header is genuinely tight.
+     A definite track keeps the search centred and actually at its width; the
+     previous `auto` track collapsed to the trigger's text (~222px). */
+  grid-template-columns: minmax(0, 1fr) minmax(280px, 320px) minmax(0, 1fr);
   align-items: center;
   gap: var(--ds-space-4);
   height: var(--shell-header-height);
@@ -70,10 +74,16 @@
   mask: url("/brand/debro-logo.svg") center / contain no-repeat;
 }
 
+/* The compact isotipo is drawn on a 1024 square viewBox, but its ink only fills
+   the centre (about 60% wide, 37% tall) of that square. A mask with `contain`
+   maps the whole square into the box, so the visible mark ends up a fraction of
+   the box size. Sizing the box as a square that fits the ink to roughly 29x18px
+   keeps the isotipo visually balanced against the 20px rail icons. The SVG file
+   and its viewBox are untouched. */
 .shell-header__mark {
   display: none;
-  width: 28px;
-  height: 28px;
+  width: 48px;
+  height: 48px;
   background: currentColor;
   -webkit-mask: url("/brand/debro-icon.svg") center / contain no-repeat;
   mask: url("/brand/debro-icon.svg") center / contain no-repeat;
@@ -98,6 +108,11 @@
 
 /* Sidebar ---------------------------------------------------------------- */
 
+/* Sticky below the header and always exactly as tall as the remaining
+   viewport, so the collapse control can sit at the bottom edge of the
+   available space rather than directly under the last navigation item.
+   Only the navigation list scrolls on short viewports, which keeps the
+   control visible in both rail states. */
 .shell-sidebar {
   flex: 0 0 auto;
   width: var(--shell-sidebar-width);
@@ -109,19 +124,19 @@
   position: sticky;
   top: calc(var(--shell-header-height) + env(safe-area-inset-top));
   align-self: flex-start;
-  max-height: calc(100svh - var(--shell-header-height) - env(safe-area-inset-top));
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  height: calc(100svh - var(--shell-header-height) - env(safe-area-inset-top));
   transition: width 150ms ease;
 }
 
 .shell-sidebar__nav {
   flex: 1 1 auto;
   min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
 }
 
 .shell-sidebar__footer {
-  margin-top: auto;
+  flex: 0 0 auto;
 }
 
 .shell-nav {
@@ -137,7 +152,13 @@
   margin: 0;
 }
 
-.shell-nav__item {
+/* Every colour-bearing navigation rule is scoped under `.shell-sidebar`. The
+   broker page sheet sets a navy colour on all links (`.broker-shell a`, one
+   element + one class), which would otherwise win over the single-class
+   navigation selectors. Scoping here raises specificity for these links only,
+   so unrelated page links keep their existing styles. Icons use
+   `stroke: currentColor`, so they follow the label colour unchanged. */
+.shell-sidebar .shell-nav__item {
   position: relative;
   box-sizing: border-box;
   display: flex;
@@ -160,18 +181,18 @@
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.shell-nav__item:not([data-active]):not(:disabled):hover {
+.shell-sidebar .shell-nav__item:not([data-active]):not(:disabled):hover {
   background: var(--ds-color-surface-secondary);
   color: var(--ds-color-text);
 }
 
-.shell-nav__item:disabled {
+.shell-sidebar .shell-nav__item:disabled {
   color: var(--ds-color-text-muted);
   cursor: not-allowed;
   opacity: 0.55;
 }
 
-.shell-nav__item[data-active="true"] {
+.shell-sidebar .shell-nav__item[data-active="true"] {
   background: var(--ds-color-surface);
   color: var(--ds-color-text);
   font-weight: 600;
@@ -258,6 +279,14 @@
   display: block;
 }
 
+/* Centre the isotipo over the 64px rail instead of leaving it at the header's
+   16px inline padding. The 48px mask box at 16px padding centres the ink at
+   40px; the rail's icon centre is 32px, so a -8px shift (box/2 - 16px) aligns
+   the mark with the icons directly below it without moving the search track. */
+.shell[data-sidebar="collapsed"] .shell-header__brand {
+  transform: translateX(-8px);
+}
+
 .shell[data-sidebar="collapsed"] .shell-nav__item {
   justify-content: center;
   padding: 0;
@@ -294,8 +323,9 @@
 }
 
 /* Compact desktop / tablet default (901-1279px): collapsed unless the user
-   explicitly expanded it. */
-@media (max-width: 1279px) {
+   explicitly expanded it. Scoped to a real lower bound so it never leaks into
+   the mobile header below 900px. */
+@media (min-width: 901px) and (max-width: 1279px) {
   .shell {
     --shell-gutter: var(--ds-space-4);
   }
@@ -310,6 +340,11 @@
 
   .shell:not([data-sidebar="expanded"]) .shell-header__mark {
     display: block;
+  }
+
+  /* Same rail centring as the explicit collapsed state. */
+  .shell:not([data-sidebar="expanded"]) .shell-header__brand {
+    transform: translateX(-8px);
   }
 
   .shell:not([data-sidebar="expanded"]) .shell-nav__item {
@@ -358,12 +393,13 @@
     padding-inline: var(--ds-space-4);
   }
 
+  /* Mobile header shows the official horizontal wordmark at roughly 120px. */
   .shell-header__logo {
-    display: none;
+    display: block;
   }
 
   .shell-header__mark {
-    display: block;
+    display: none;
   }
 
   /* Collapse the search column into the right-hand actions on mobile. */

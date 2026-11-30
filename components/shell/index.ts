@@ -20,6 +20,7 @@ export {
   breakpointForWidth,
   defaultCollapsed,
   sidebarAttribute,
+  retainedOverride,
 } from "./navigation.mts";
 export type {
   ShellNavigationItem,
@@ -27,4 +28,5 @@ export type {
   ShellNavigationId,
   ShellBreakpoint,
   ShellIconName,
+  ShellSidebarOverride,
 } from "./navigation.mts";

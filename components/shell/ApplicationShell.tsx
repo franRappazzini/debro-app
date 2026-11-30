@@ -11,8 +11,9 @@ import {
   breakpointForWidth,
   defaultCollapsed,
   localizeNavigation,
+  retainedOverride,
   sidebarAttribute,
-  type ShellBreakpoint,
+  type ShellSidebarOverride,
 } from "./navigation.mts";
 
 function subscribe(onChange: () => void) {
@@ -55,11 +56,21 @@ export default function ApplicationShell({ search, account, notice, children }: 
   const { t } = getI18n();
   const active = activeNavigation(pathname);
   const width = useSyncExternalStore(subscribe, viewportWidth, serverWidth);
-
-  const [override, setOverride] = useState<{ value: boolean; at: ShellBreakpoint } | null>(null);
-
   const breakpoint = breakpointForWidth(width);
-  const manual = override !== null && override.at === breakpoint ? override.value : null;
+
+  const [override, setOverride] = useState<ShellSidebarOverride | null>(null);
+  const [trackedBreakpoint, setTrackedBreakpoint] = useState(breakpoint);
+
+  // An explicit choice belongs to the breakpoint it was made at. Adjust state
+  // during render (React's documented pattern) so crossing a breakpoint drops
+  // the stale override and returning later starts from that breakpoint's
+  // default instead of resurrecting it (1440 collapsed -> 1024 -> 1440 open).
+  if (trackedBreakpoint !== breakpoint) {
+    setTrackedBreakpoint(breakpoint);
+    setOverride(null);
+  }
+
+  const manual = retainedOverride(override, breakpoint)?.value ?? null;
   const collapsed = manual ?? defaultCollapsed(breakpoint);
 
   const onToggle = useCallback(() => {

@@ -82,3 +82,23 @@ export function sidebarAttribute(override: boolean | null): "collapsed" | "expan
   if (override === null) return undefined;
   return override ? "collapsed" : "expanded";
 }
+
+/** An explicit rail choice, remembered together with the breakpoint it was made at. */
+export interface ShellSidebarOverride {
+  readonly value: boolean;
+  readonly at: ShellBreakpoint;
+}
+
+/**
+ * An explicit choice only applies to the breakpoint it was made at. Once the
+ * viewport crosses a breakpoint the override is discarded, so returning to the
+ * original width later starts from that breakpoint's default instead of
+ * resurrecting an obsolete override (e.g. collapsed at 1440 -> 1024 -> 1440
+ * must be expanded again).
+ */
+export function retainedOverride(
+  override: ShellSidebarOverride | null,
+  breakpoint: ShellBreakpoint,
+): ShellSidebarOverride | null {
+  return override !== null && override.at === breakpoint ? override : null;
+}
