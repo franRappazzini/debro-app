@@ -101,7 +101,7 @@ The first capture pass exposed two review blockers, both fixed and re-captured:
 ## Final refinements (Human Owner acceptance pass)
 
 - Removed the `Your investment overview` and `Stocks and ETFs` subtitles; Home keeps a single compact heading per panel.
-- Replaced the long market-price paragraph with a collapsed native `<details>` disclosure labelled `Indicative USD prices`, expanding to `Reference prices only, not executable quotes. Source timestamps are not provided.` (no charts reference). Native keyboard focus works; collapsed by default.
+- Replaced the long market-price paragraph with a collapsed native `<details>` disclosure labelled `Indicative USD prices` (native disclosure marker visible), expanding to `Reference prices only, not executable quotes. Source timestamps are not provided.` (no charts reference). Native keyboard focus works; collapsed by default.
 - Allocation categorical tokens updated to `#64739A` (stocks) / `#B8C5D6` (ETFs) in both themes; bar geometry, 8px height, separator and labelled legend preserved.
 - Unavailable values render a muted, right-aligned em dash (`—`) with an accessible description (`Value unavailable` for positions, `Price unavailable` for market prices); never zero.
 - Concise panel copy: `Some holdings could not be valued.` / `Your portfolio could not be loaded.` / `Your positions are unavailable.` + `Open Portfolio to retry.` / `Market data unavailable.` + `Asset data could not be loaded.`

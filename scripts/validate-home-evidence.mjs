@@ -20,6 +20,7 @@ for (const [mode, data] of Object.entries(merged.modes)) {
       continue;
     }
     if (record.rowContained !== true || record.valueOverflow !== false) { console.log("CONTAINMENT", record.label); problems++; }
+    if (!("unavailableDashOk" in record) || !("pricedValuesOk" in record) || !Number.isInteger(record.unavailableValues)) { console.log("VALUE-FIELDS", record.label); problems++; }
     if (record.unavailableDashOk === false || record.pricedValuesOk === false) { console.log("VALUE-RENDER", record.label); problems++; }
     const zero = record.investedValue === "$0.00";
     const value = (record.investedValue || "").startsWith("$");
