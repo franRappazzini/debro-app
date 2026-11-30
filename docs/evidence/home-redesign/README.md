@@ -41,34 +41,43 @@ The authenticated Home at `/design-preview` is now a composition of focused pres
 
 | Width | Columns | Main / aside | Notes |
 | --- | --- | --- | --- |
-| 1920 | 2 | 1063 / 572 px | Full shell, 24px gutter |
-| 1440 | 2 | 763 / 411 px | Expanded rail |
-| 1280 | 2 | 763 / 411 px | Expanded rail |
-| 1024 | 2 | 586 / 315 px | Compact rail (64px) |
+| 1920 | 2 | 1063 / 573 px | Full shell, 24px gutter |
+| 1440 | 2 | 751 / 405 px | Expanded rail |
+| 1280 | 2 | 647 / 349 px | Expanded rail |
+| 1024 | 2 | 595 / 321 px | Compact rail (64px) |
 | 768 | 1 | — | Stacked, 16px gutter |
 | 390 | 1 | — | Stacked, 16px gutter |
-| 320 | 1 | — | Stacked, values readable, no clipping |
+| 320 | 1 | — | Stacked, values readable, no clipping (actual innerWidth 322) |
 
-Document-level horizontal overflow was checked at every width and none was found. On mobile the last panel clears the fixed 64px bottom navigation when scrolled to the end.
+Document-level horizontal overflow was checked at every width and none was found. Each `.home-row__amounts` is additionally asserted to stay inside its panel at every width (`rowContained`) and no value is allowed to ellipsize (`valueOverflow`), so a value cannot silently spill past a card edge. On mobile the last panel clears the fixed 64px bottom navigation when scrolled to the end (measured `marketBottom` < `navTop`: 820 < 836 at 768; 764 < 780 at 390 and 320).
 
 ## Financial correctness (verified)
 
 | State | Invested assets | Your positions | Evidence |
 | --- | --- | --- | --- |
 | Confirmed empty holdings | `$0.00` + checked timestamp, no allocation | Approved empty copy + `Explore assets` → Discover | `home-*-320..1920` |
-| Complete positive holdings | Total + stocks/ETFs allocation bar and legend | Up to 5 rows, quantity + USD value, asset links | `home-populated-*` |
+| Complete positive holdings | Total + stocks/ETFs allocation bar and legend at every width | Up to 5 rows, quantity + USD value, asset links | `home-populated-*` |
 | Partial valuation (one unpriced holding) | `Invested value unavailable`, allocation omitted, partial note | All rows shown, unpriced row says `Value unavailable` | `home-partial-*` |
-| Unavailable portfolio (RPC failure) | `Invested value unavailable` | `Your positions are unavailable` + retry guidance; never the empty state | `home-unavailable-*` |
-| Catalog unavailable | — | — | Market panel shows `Market data unavailable` + Refresh; Discover link retained | `home-catalog-error-*` |
+| Unavailable portfolio (RPC failure) | `Invested value unavailable` + distinct load-failure note | `Your positions are unavailable` + retry guidance; never the empty state | `home-unavailable-*` |
+| Catalog unavailable | Unavailable (holdings need verified mints) | Unavailable | Market panel shows `Market data unavailable` + Refresh; Discover link retained | `home-catalog-error-*` |
 | Stale snapshot | Total withheld as unavailable | Real rows retained | Unit tests (`home-redesign.test.mts`) |
+
+In the default (empty) fixture only one asset (AAPLx) is mint-verified, so the market panel legitimately shows a single row there; the populated/partial/unavailable fixtures add three verified stock/ETF assets so the four-row layout is exercised.
 
 `Invested assets` is the value of supported holdings, not total equity or cash. A numeric total appears only when every position has a compatible indicative USD value; otherwise the panel shows an unavailable state rather than a partial subtotal. Scaled UI positions are valued as unavailable by the existing rules. These behaviours were not changed.
 
 ## Corrected during the milestone
 
-| Area | Defect found in browser | Correction |
+The first capture pass exposed two review blockers, both fixed and re-captured:
+
+| Area | Defect found | Correction |
 | --- | --- | --- |
-| 1024px overflow | Market rows exceeded their column (grid/large-intrinsic width) because list items defaulted to `min-width: auto`. | `.home-list` uses `grid-template-columns: minmax(0, 1fr)` and `li { min-width: 0 }`; no overflow at any width. |
+| 1024px overflow | Market rows exceeded their column because list items defaulted to `min-width: auto`. | `.home-list` uses `grid-template-columns: minmax(0, 1fr)` and `li { min-width: 0 }`. |
+| Row value escaping the panel | `.home-row__amounts` could shrink below its content (`flex: 0 1 auto`, `min-width: 0`) and push a `nowrap` value past the card edge at 1024/1280/320. | `.home-row__amounts` is now `flex: 0 0 auto` with `max-width`/`overflow` guard; `.home-row__value` ellipsizes inside itself. The capture asserts `rowContained` and `valueOverflow` at every width. |
+| Evidence/pixels disagreement | The capture used a fixed 900 ms wait (racing the 15 s reference-price refetch) and the mobile clearance measurement was `JSON.stringify`'d as a Promise, so it recorded `{}`. 1024/320 ended up partial while the JSON claimed complete. | Capture now waits for a per-mode settle condition, re-measures until the rendered state matches, applies the final viewport before settling, and awaits the async clearance properly. All 60 checks and every screenshot now agree; every value is captured at the final width. |
+| Unavailable vs partial copy | Both states showed the same headline. | The unavailable state adds a distinct note ("Your portfolio could not be loaded…"). |
+| Heading outline | "Invested assets" was a paragraph. | It is now an `h2` (styled as the muted label) so the first panel appears in heading navigation. |
+| Hover affordance | Row hover used a 1.13:1 tint. | Hover uses `--ds-color-active`. |
 
 ## Automated validation
 

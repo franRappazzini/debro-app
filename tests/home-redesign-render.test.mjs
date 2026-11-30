@@ -155,6 +155,7 @@ test("Invested assets shows $0.00 only for confirmed absence and keeps the check
   const html = render("invested-assets-panel", { view: { kind: "empty", checkedAt: 1_000 } });
   assert.match(html, /\$0\.00/u);
   assert.match(html, /Invested assets/u);
+  assert.match(html, /<h2 id="home-invested-label" class="home-panel__label">Invested assets<\/h2>/u);
   assert.match(html, /Updated: 1\/1\/70, 12:00 AM/u);
   assert.doesNotMatch(html, /Invested value unavailable/u);
   assert.doesNotMatch(html, /home-allocation/u);
@@ -195,6 +196,9 @@ test("Invested assets omits allocation when it is not reliable and never shows a
   }
   assert.match(render("invested-assets-panel", { view: { kind: "stale", checkedAt: 1_000 } }), /Showing the last successful snapshot/u);
   assert.match(render("invested-assets-panel", { view: { kind: "partial", checkedAt: 1_000 } }), /invested total is withheld/u);
+  // A retrieval failure reads differently from a partial valuation.
+  assert.match(render("invested-assets-panel", { view: { kind: "unavailable" } }), /Your portfolio could not be loaded/u);
+  assert.doesNotMatch(render("invested-assets-panel", { view: { kind: "partial", checkedAt: 1_000 } }), /Your portfolio could not be loaded/u);
   assert.match(render("invested-assets-panel", { view: { kind: "loading" } }), /Loading your overview/u);
 });
 

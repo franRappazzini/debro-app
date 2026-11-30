@@ -73,6 +73,7 @@
 .home-panel__label {
   margin: 0;
   color: var(--ds-color-text-muted);
+  font-family: var(--ds-font-sans);
   font-size: var(--ds-font-size-auxiliary);
   font-weight: 500;
   line-height: 1.4;
@@ -283,7 +284,7 @@
 }
 
 .home .home-row:hover {
-  background: var(--ds-color-hover);
+  background: var(--ds-color-active);
 }
 
 .home .home-row:focus-visible {
@@ -324,20 +325,27 @@
 
 .home-row__amounts {
   display: grid;
-  flex: 0 1 auto;
+  /* Intrinsic width: the identity column absorbs all shrink, so a value can
+     never be pushed past the panel edge. The row only clips in pathological
+     cases, where the value ellipsizes inside its own block. */
+  flex: 0 0 auto;
   justify-items: end;
   gap: 1px;
   min-width: 0;
-  max-width: 55%;
+  max-width: 60%;
+  overflow: hidden;
   text-align: right;
 }
 
 .home-row__value {
+  max-width: 100%;
   color: var(--ds-color-text);
   font-size: var(--ds-font-size-table-strong);
   font-weight: 500;
   line-height: 1.3;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   font-variant-numeric: tabular-nums;
 }
 
@@ -416,6 +424,10 @@
 @media (max-width: 640px) {
   .home .home-heading__title {
     font-size: var(--ds-font-size-h1-mobile);
+  }
+
+  .home-invested__unavailable {
+    font-size: var(--ds-font-size-h2-mobile);
   }
 
   .home-empty__title {

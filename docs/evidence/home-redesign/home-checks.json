@@ -1,5 +1,5 @@
 {
-  "capturedAt": "2026-11-30T18:49:46.179Z",
+  "capturedAt": "2026-11-30T19:42:28.512Z",
   "environment": "Synthetic offline fixtures via scripts/check-auth-http.mjs --serve-browser (port 3199); no live credentials or services",
   "modes": {
     "default": [
@@ -55,7 +55,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-1440",
@@ -109,7 +111,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-1280",
@@ -163,7 +167,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-1024",
@@ -217,10 +223,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-768-clearance"
+        "label": "home-768-clearance",
+        "marketBottom": 820,
+        "navTop": 836
       },
       {
         "label": "home-768",
@@ -274,10 +284,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-390-clearance"
+        "label": "home-390-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-390",
@@ -331,10 +345,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-320-clearance"
+        "label": "home-320-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-320",
@@ -388,7 +406,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-sidebar-expanded-1440",
@@ -468,7 +488,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-populated-1440",
@@ -532,7 +554,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-populated-1280",
@@ -596,7 +620,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-populated-1024",
@@ -608,21 +634,24 @@
         "heading": "Home",
         "subtitle": "Your investment overview",
         "headingColor": "rgb(32, 33, 36)",
-        "investedValue": null,
-        "investedUnavailable": "Invested value unavailable",
-        "investedValueSize": null,
-        "investedValueWeight": null,
-        "hasAllocation": false,
-        "allocationLegend": [],
+        "investedValue": "$935.94",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": true,
+        "allocationLegend": [
+          "Stocks78%",
+          "ETFs22%"
+        ],
         "positionRows": 3,
         "emptyState": null,
         "marketRows": 4,
         "marketTitle": "Explore the market",
         "marketAction": "Discover all assets →",
         "positionLinks": [
-          "/design-preview/assets/aaplx",
           "/design-preview/assets/msftx",
-          "/design-preview/assets/qqqx"
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx"
         ],
         "marketLinks": [
           "/design-preview/assets/aaplx",
@@ -635,7 +664,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 158
+            "height": 203
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -657,10 +686,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-populated-768-clearance"
+        "label": "home-populated-768-clearance",
+        "marketBottom": 820,
+        "navTop": 836
       },
       {
         "label": "home-populated-768",
@@ -724,10 +757,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-populated-390-clearance"
+        "label": "home-populated-390-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-populated-390",
@@ -791,17 +828,21 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-populated-320-clearance"
+        "label": "home-populated-320-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-populated-320",
         "width": 320,
         "height": 844,
         "url": "/design-preview",
-        "innerWidth": 322,
+        "innerWidth": 320,
         "visibleHomes": 1,
         "heading": "Home",
         "subtitle": "Your investment overview",
@@ -858,7 +899,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-populated-sidebar-expanded-1440",
@@ -936,7 +979,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-partial-1440",
@@ -998,7 +1043,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-partial-1280",
@@ -1060,7 +1107,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-partial-1024",
@@ -1122,10 +1171,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-partial-768-clearance"
+        "label": "home-partial-768-clearance",
+        "marketBottom": 820,
+        "navTop": 836
       },
       {
         "label": "home-partial-768",
@@ -1187,10 +1240,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-partial-390-clearance"
+        "label": "home-partial-390-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-partial-390",
@@ -1230,7 +1287,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 177
+            "height": 175
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1248,21 +1305,25 @@
         "mainWidth": 358,
         "asideWidth": 358,
         "mainTop": 234,
-        "asideTop": 733,
+        "asideTop": 730,
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-partial-320-clearance"
+        "label": "home-partial-320-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-partial-320",
         "width": 320,
         "height": 844,
         "url": "/design-preview",
-        "innerWidth": 322,
+        "innerWidth": 320,
         "visibleHomes": 1,
         "heading": "Home",
         "subtitle": "Your investment overview",
@@ -1295,7 +1356,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 177
+            "height": 175
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1313,11 +1374,13 @@
         "mainWidth": 288,
         "asideWidth": 288,
         "mainTop": 254,
-        "asideTop": 748,
+        "asideTop": 745,
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-partial-sidebar-expanded-1440",
@@ -1368,7 +1431,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1390,7 +1453,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-unavailable-1440",
@@ -1425,7 +1490,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1447,7 +1512,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-unavailable-1280",
@@ -1482,7 +1549,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1504,7 +1571,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-unavailable-1024",
@@ -1539,7 +1608,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1561,10 +1630,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-unavailable-768-clearance"
+        "label": "home-unavailable-768-clearance",
+        "marketBottom": 820,
+        "navTop": 836
       },
       {
         "label": "home-unavailable-768",
@@ -1599,7 +1672,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1617,14 +1690,18 @@
         "mainWidth": 736,
         "asideWidth": 736,
         "mainTop": 218,
-        "asideTop": 477,
+        "asideTop": 504,
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-unavailable-390-clearance"
+        "label": "home-unavailable-390-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-unavailable-390",
@@ -1659,7 +1736,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 128
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1677,21 +1754,25 @@
         "mainWidth": 358,
         "asideWidth": 358,
         "mainTop": 234,
-        "asideTop": 511,
+        "asideTop": 556,
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-unavailable-320-clearance"
+        "label": "home-unavailable-320-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-unavailable-320",
         "width": 320,
         "height": 844,
         "url": "/design-preview",
-        "innerWidth": 322,
+        "innerWidth": 320,
         "visibleHomes": 1,
         "heading": "Home",
         "subtitle": "Your investment overview",
@@ -1719,7 +1800,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 128
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1737,11 +1818,13 @@
         "mainWidth": 288,
         "asideWidth": 288,
         "mainTop": 254,
-        "asideTop": 571,
+        "asideTop": 615,
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-unavailable-sidebar-expanded-1440",
@@ -1787,7 +1870,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1809,7 +1892,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-catalog-error-1440",
@@ -1839,7 +1924,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1861,7 +1946,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-catalog-error-1280",
@@ -1891,7 +1978,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1913,7 +2000,9 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "24px"
+        "contentGutter": "24px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-catalog-error-1024",
@@ -1943,7 +2032,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -1965,10 +2054,14 @@
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-catalog-error-768-clearance"
+        "label": "home-catalog-error-768-clearance",
+        "marketBottom": 820,
+        "navTop": 836
       },
       {
         "label": "home-catalog-error-768",
@@ -1998,7 +2091,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 111
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -2016,14 +2109,18 @@
         "mainWidth": 736,
         "asideWidth": 736,
         "mainTop": 218,
-        "asideTop": 477,
+        "asideTop": 504,
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-catalog-error-390-clearance"
+        "label": "home-catalog-error-390-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-catalog-error-390",
@@ -2053,7 +2150,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 128
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -2071,14 +2168,18 @@
         "mainWidth": 358,
         "asideWidth": 358,
         "mainTop": 234,
-        "asideTop": 511,
+        "asideTop": 556,
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
-        "label": "home-catalog-error-320-clearance"
+        "label": "home-catalog-error-320-clearance",
+        "marketBottom": 764,
+        "navTop": 780
       },
       {
         "label": "home-catalog-error-320",
@@ -2108,7 +2209,7 @@
         "panels": [
           {
             "className": "ds-panel home-panel home-invested",
-            "height": 83
+            "height": 128
           },
           {
             "className": "ds-panel home-panel home-positions",
@@ -2126,11 +2227,13 @@
         "mainWidth": 288,
         "asideWidth": 288,
         "mainTop": 254,
-        "asideTop": 571,
+        "asideTop": 615,
         "panelRadius": "12px",
         "panelBackground": "rgb(250, 250, 250)",
         "docOverflow": false,
-        "contentGutter": "16px"
+        "contentGutter": "16px",
+        "rowContained": true,
+        "valueOverflow": false
       },
       {
         "label": "home-catalog-error-sidebar-expanded-1440",

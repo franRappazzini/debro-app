@@ -145,6 +145,7 @@ export const en = {
   "home.loading": "Loading your overview",
   "home.invested.label": "Invested assets",
   "home.invested.unavailable": "Invested value unavailable",
+  "home.invested.unavailableNote": "Your portfolio could not be loaded, so no total is shown.",
   "home.invested.partial": "Some holdings do not have a reliable USD valuation. The invested total is withheld rather than shown as partial.",
   "home.invested.stale": "Showing the last successful snapshot. Values may be out of date.",
   "home.invested.updated": "Updated",

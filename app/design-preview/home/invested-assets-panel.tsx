@@ -24,9 +24,9 @@ export default function InvestedAssetsPanel({ view }: { view: InvestedView }) {
       aria-labelledby="home-invested-label"
       aria-busy={view.kind === "loading" ? true : undefined}
     >
-      <p id="home-invested-label" className="home-panel__label">
+      <h2 id="home-invested-label" className="home-panel__label">
         {t("home.invested.label")}
-      </p>
+      </h2>
 
       {view.kind === "loading" ? (
         <Skeleton className="home-invested__skeleton" width="min(220px, 70%)" height={40} radius="compact" label={t("home.loading")} />
@@ -54,6 +54,7 @@ export default function InvestedAssetsPanel({ view }: { view: InvestedView }) {
 
       {view.kind === "value" ? <p className="home-panel__note">{t("broker.portfolio.estimated")}</p> : null}
       {view.kind === "partial" ? <p className="home-panel__note">{t("home.invested.partial")}</p> : null}
+      {view.kind === "unavailable" ? <p className="home-panel__note">{t("home.invested.unavailableNote")}</p> : null}
       {view.kind === "stale" ? (
         <p className="home-panel__note home-panel__note--stale" role="status">
           {t("home.invested.stale")}
