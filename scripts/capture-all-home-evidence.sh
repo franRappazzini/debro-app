@@ -29,4 +29,6 @@ capture partial "DEBRO_OFFLINE_PORTFOLIO_MODE=partial"
 capture unavailable "DEBRO_OFFLINE_PORTFOLIO_MODE=rpc-error"
 capture catalog-error "DEBRO_OFFLINE_CATALOG_MODE=error"
 
-echo "All modes captured."
+node scripts/merge-home-evidence.mjs
+rm -f docs/evidence/home-redesign/checks-*.json
+echo "All modes captured and home-checks.json assembled."

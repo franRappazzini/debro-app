@@ -75,7 +75,7 @@ The first capture pass exposed two review blockers, both fixed and re-captured:
 | --- | --- | --- |
 | 1024px overflow | Market rows exceeded their column because list items defaulted to `min-width: auto`. | `.home-list` uses `grid-template-columns: minmax(0, 1fr)` and `li { min-width: 0 }`. |
 | Row value escaping the panel | `.home-row__amounts` could shrink below its content (`flex: 0 1 auto`, `min-width: 0`) and push a `nowrap` value past the card edge at 1024/1280/320. | `.home-row__amounts` is now `flex: 0 0 auto` with `max-width`/`overflow` guard; `.home-row__value` ellipsizes inside itself. The capture asserts `rowContained` and `valueOverflow` at every width. |
-| Evidence/pixels disagreement | The capture used a fixed 900 ms wait (racing the 15 s reference-price refetch) and the mobile clearance measurement was `JSON.stringify`'d as a Promise, so it recorded `{}`. 1024/320 ended up partial while the JSON claimed complete. | Capture now waits for a per-mode settle condition, re-measures until the rendered state matches, applies the final viewport before settling, and awaits the async clearance properly. All 60 checks and every screenshot now agree; every value is captured at the final width. |
+| Evidence/pixels disagreement | The capture measured *before* the screenshot and used a fixed wait that raced the 15 s reference-price refetch; the mobile clearance measurement was `JSON.stringify`'d as a Promise so it recorded `{}`. Different widths flipped to partial between measure and shot. | Capture freezes the page clock after settling, waits until no position reads "Value unavailable" and no stale banner is present, screenshots first, then re-measures the same frozen state; a width that cannot settle reloads and retries. Clearance is measured synchronously. All 60 checks now agree with the pixels (`node scripts/validate-home-evidence.mjs` reports 0 problems) and every clearance entry carries numeric values. |
 | Unavailable vs partial copy | Both states showed the same headline. | The unavailable state adds a distinct note ("Your portfolio could not be loaded…"). |
 | Heading outline | "Invested assets" was a paragraph. | It is now an `h2` (styled as the muted label) so the first panel appears in heading navigation. |
 | Hover affordance | Row hover used a 1.13:1 tint. | Hover uses `--ds-color-active`. |
@@ -121,7 +121,9 @@ NEXT_PUBLIC_PRIVY_APP_ID=coffline00000000000000000 PRIVY_APP_SECRET=synthetic-no
 sh scripts/capture-all-home-evidence.sh <orcaPageId>
 ```
 
-Per mode it restarts the isolated server with `DEBRO_OFFLINE_PORTFOLIO_MODE=populated|partial|rpc-error`, the default (empty), or `DEBRO_OFFLINE_CATALOG_MODE=error`, then runs `node scripts/capture-home-evidence.mjs <orcaPageId> <mode>`. The per-mode `checks-<mode>.json` output is assembled into the committed `home-checks.json`.
+Per mode it restarts the isolated server with `DEBRO_OFFLINE_PORTFOLIO_MODE=populated|partial|rpc-error`, the default (empty), or `DEBRO_OFFLINE_CATALOG_MODE=error`, then runs `node scripts/capture-home-evidence.mjs <orcaPageId> <mode>` and assembles the per-mode `checks-<mode>.json` into the committed `home-checks.json` (`node scripts/merge-home-evidence.mjs`). Validate the artifact with `node scripts/validate-home-evidence.mjs`.
+
+Determinism: the capture freezes the page clock once the fixture settles (so 15 s reference-price refetch and 30 s quote expiry cannot flip the panel between measurement and screenshot), waits until no position reads "Value unavailable" and no stale banner is present for a fully-valued fixture, takes the screenshot, then re-measures the same frozen state for the JSON. If a width cannot reach its expected state it reloads and retries, so a committed screenshot and its JSON record always describe one state.
 
 ## Limitations
 

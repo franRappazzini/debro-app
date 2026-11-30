@@ -137,13 +137,23 @@ async function settleHome() {
       : ${JSON.stringify(expected.invested)} === 'value' ? !!value && value.textContent.startsWith('$')
       : !!unavailable;
     if (!investedOk) return false;
-    const allocationOk = (!!home.querySelector('.home-allocation')) === ${expected.allocation};
-    if (!allocationOk) return false;
+    if (${expected.allocation} && !home.querySelector('.home-allocation')) return false;
+    if (!${expected.allocation} && home.querySelector('.home-allocation')) return false;
     const rows = home.querySelectorAll('.home-market .home-row');
     if (rows.length !== ${expected.marketRows}) return false;
     // Every market row must show a resolved price or an explicit unavailable
     // marker; an empty amount would mean a price query is still in flight.
-    return [...rows].every((row) => (row.querySelector('.home-row__value')?.textContent ?? '').trim().length > 0);
+    if (![...rows].every((row) => (row.querySelector('.home-row__value')?.textContent ?? '').trim().length > 0)) return false;
+    // For a fully-valued fixture, no position row may still read "Value
+    // unavailable" (a 15s refetch can briefly drop a quote); a stale banner must
+    // also be absent, or the shot would contradict the JSON.
+    if (${JSON.stringify(expected.invested)} === 'value') {
+      const positionUnavailable = [...home.querySelectorAll('.home-positions .home-row__value')]
+        .some((v) => v.textContent.trim() === 'Value unavailable');
+      if (positionUnavailable) return false;
+    }
+    if (!${expected.stale ?? false} && home.querySelector('.home-market__stale')) return false;
+    return true;
   })()`;
   if (!(await settle(ready, 120))) {
     throw new Error(`${label}: Home did not reach the expected settled state`);
@@ -155,107 +165,127 @@ const results = [];
 const widths = [1920, 1440, 1280, 1024, 768, 390, 320];
 const prefix = label === "default" ? "home" : `home-${label}`;
 
-for (const width of widths) {
-  const height = width <= 390 ? 844 : 900;
-  viewport(width, height, width <= 900);
-  goto("/design-preview");
-  // `goto` reloads the document and resets the emulated viewport, so re-apply it
-  // and wait for innerWidth BEFORE settling: reference prices must be observed at
-  // the final width, not the default one (B2 determinism).
-  viewport(width, height, width <= 900);
-  // Mobile device-metric emulation can round by a couple of pixels; accept a
-  // small tolerance and record the actual innerWidth in the evidence.
-  if (!(await settle(`Math.abs(window.innerWidth - ${width}) <= 2`))) throw new Error(`${label}@${width}: viewport did not apply (${evaluate("window.innerWidth")})`);
-  await settleHome();
-  await new Promise((resolve) => setTimeout(resolve, 300));
-  // Confirm the final width again in case a resize event re-emitted.
-  if (!(await settle(`Math.abs(window.innerWidth - ${width}) <= 2`))) throw new Error(`${label}@${width}: viewport drifted`);
-  // A 15s reference-price refetch can briefly drop a compatible quote. Re-check
-  // readiness and re-measure until the rendered state matches the fixture mode,
-  // so the committed JSON always matches the pixels.
-  let state = null;
-  for (let attempt = 0; attempt < 8; attempt++) {
-    state = measure();
-    if (!state) throw new Error(`${label}@${width}: no Home`);
-    const stateOk =
-      (expected.invested === "zero" ? state.investedValue === "$0.00"
-        : expected.invested === "value" ? (state.investedValue ?? "").startsWith("$")
-        : !!state.investedUnavailable) &&
-      state.hasAllocation === expected.allocation &&
-      state.marketRows === expected.marketRows;
-    if (stateOk) break;
+// Freeze the page clock so reference-price expiry and the catalog-staleness
+// banner cannot flip the rendered state between measurement and screenshot.
+// Restored after each capture; the app is untouched.
+const FREEZE = "window.__homeRealNow=window.__homeRealNow||Date.now;window.__homeFrozenT=Date.now();Date.now=()=>window.__homeFrozenT";
+const UNFREEZE = "if(window.__homeRealNow){Date.now=window.__homeRealNow;delete window.__homeRealNow;delete window.__homeFrozenT}";
+
+function stateMatches(state) {
+  if (!state) return false;
+  const investedOk =
+    expected.invested === "zero" ? state.investedValue === "$0.00"
+      : expected.invested === "value" ? (state.investedValue ?? "").startsWith("$")
+      : !!state.investedUnavailable;
+  return investedOk && state.hasAllocation === expected.allocation && state.marketRows === expected.marketRows;
+}
+
+async function captureWidth(width, height) {
+  for (let attempt = 1; attempt <= 4; attempt++) {
+    viewport(width, height, width <= 900);
+    goto("/design-preview");
+    // `goto` reloads the document and resets the emulated viewport, so re-apply
+    // it and wait for innerWidth BEFORE settling.
+    viewport(width, height, width <= 900);
+    if (!(await settle(`Math.abs(window.innerWidth - ${width}) <= 2`))) throw new Error(`${label}@${width}: viewport did not apply (${evaluate("window.innerWidth")})`);
     await settleHome();
-    await new Promise((resolve) => setTimeout(resolve, 300));
-  }
-  if (!state) throw new Error(`${label}@${width}: no Home`);
-  if (state.visibleHomes !== 1) throw new Error(`${label}@${width}: expected one visible Home, got ${state.visibleHomes}`);
-  if (state.heading !== "Home") throw new Error(`${label}@${width}: heading ${state.heading}`);
-  if (state.docOverflow) throw new Error(`${label}@${width}: document overflow`);
-  // Financial values must never escape their panel, and must not ellipsize at
-  // these approved sizes (B1). A crop/clip would hide a value silently.
-  if (!state.rowContained) throw new Error(`${label}@${width}: row amount escapes its panel`);
-  if (state.valueOverflow) throw new Error(`${label}@${width}: financial value clipped`);
-  // Mode invariants: the rendered state must match this fixture's expectation.
-  if (expected.invested === "zero" && state.investedValue !== "$0.00") throw new Error(`${label}@${width}: expected $0.00`);
-  if (expected.invested === "value" && !(state.investedValue ?? "").startsWith("$")) throw new Error(`${label}@${width}: expected a USD total`);
-  if (expected.invested === "unavailable" && !state.investedUnavailable) throw new Error(`${label}@${width}: expected unavailable total`);
-  if (state.hasAllocation !== expected.allocation) throw new Error(`${label}@${width}: allocation ${state.hasAllocation}`);
-  if (state.marketRows !== expected.marketRows) throw new Error(`${label}@${width}: market rows ${state.marketRows}`);
-  // Two columns only when the content is wide enough for both panels.
-  const stacked = width <= 768;
-  if (stacked && state.gridColumns !== 1) throw new Error(`${label}@${width}: expected one column, got ${state.gridColumns}`);
-  if (!stacked && state.gridColumns !== 2) throw new Error(`${label}@${width}: expected two columns, got ${state.gridColumns}`);
-  if (!stacked && state.mainTop !== state.asideTop) throw new Error(`${label}@${width}: columns not top aligned`);
-  if (!stacked && (state.mainWidth / (state.mainWidth + state.asideWidth)) < 0.62) throw new Error(`${label}@${width}: main column too narrow`);
-  // Natural heights: columns start-aligned so a shorter column/panel is never
-  // stretched to match its neighbour.
-  if (state.gridAlign !== "start") throw new Error(`${label}@${width}: grid align ${state.gridAlign}`);
-  if (!stacked && Math.abs(state.mainTop - state.asideTop) > 1) throw new Error(`${label}@${width}: columns not top aligned`);
-  if (state.panels.some((panel) => !Number.isFinite(panel.height) || panel.height <= 0)) throw new Error(`${label}@${width}: degenerate panel height`);
-  if (width <= 900) {
-    // The background tab can apply scrolling a frame late; measure after two
-    // requestAnimationFrame does not fire in a background tab, so scroll first
-    // and measure synchronously after a short Node-side pause.
-    let clearance = null;
-    for (let attempt = 0; attempt < 20; attempt++) {
-      act("window.scrollTo(0, document.documentElement.scrollHeight)");
+    // Freeze time once the fixture has settled and every value is valid; from
+    // here the panel cannot expire, so the shot and the JSON describe one state.
+    act(FREEZE);
+    let state = null;
+    for (let i = 0; i < 6; i++) {
+      state = measure();
+      if (stateMatches(state)) break;
       await new Promise((resolve) => setTimeout(resolve, 200));
-      const measured = evaluate(`(() => { const home = ${HOME}; const shell = home && home.closest('.shell'); const nav = shell && [...shell.querySelectorAll('.shell-mobile-nav')].find((n) => !n.closest('[hidden]')); const navRect = nav && nav.getBoundingClientRect(); const last = home?.querySelector('.home-market')?.getBoundingClientRect(); return navRect && last && last.height > 0 && navRect.height > 0 ? { marketBottom: Math.round(last.bottom), navTop: Math.round(navRect.top) } : null; })()`);
-      if (measured) { clearance = measured; break; }
     }
-    if (!clearance) throw new Error(`${label}@${width}: clearance could not be measured`);
-    if (clearance.marketBottom > clearance.navTop) throw new Error(`${label}@${width}: market obscured by mobile nav`);
-    results.push({ label: `${prefix}-${width}-clearance`, ...clearance });
-    evaluate("window.scrollTo(0, 0)");
+    if (!stateMatches(state)) {
+      act(UNFREEZE);
+      continue; // reload with a fresh price snapshot and retry
+    }
+    // Screenshot first at scroll-top, then measure the same frozen state.
+    shot(`${prefix}-${width}`);
+    state = measure();
+    if (!stateMatches(state)) {
+      act(UNFREEZE);
+      continue;
+    }
+    if (state.visibleHomes !== 1) throw new Error(`${label}@${width}: expected one visible Home, got ${state.visibleHomes}`);
+    if (state.heading !== "Home") throw new Error(`${label}@${width}: heading ${state.heading}`);
+    if (state.docOverflow) throw new Error(`${label}@${width}: document overflow`);
+    if (!state.rowContained) throw new Error(`${label}@${width}: row amount escapes its panel`);
+    if (state.valueOverflow) throw new Error(`${label}@${width}: financial value clipped`);
+    const stacked = width <= 768;
+    if (stacked && state.gridColumns !== 1) throw new Error(`${label}@${width}: expected one column, got ${state.gridColumns}`);
+    if (!stacked && state.gridColumns !== 2) throw new Error(`${label}@${width}: expected two columns, got ${state.gridColumns}`);
+    if (state.gridAlign !== "start") throw new Error(`${label}@${width}: grid align ${state.gridAlign}`);
+    if (!stacked && Math.abs(state.mainTop - state.asideTop) > 1) throw new Error(`${label}@${width}: columns not top aligned`);
+    if (!stacked && (state.mainWidth / (state.mainWidth + state.asideWidth)) < 0.62) throw new Error(`${label}@${width}: main column too narrow`);
+    if (state.panels.some((panel) => !Number.isFinite(panel.height) || panel.height <= 0)) throw new Error(`${label}@${width}: degenerate panel height`);
+
+    // Clearance (numeric only; pixels already captured at scroll-top).
+    if (width <= 900) {
+      let clearance = null;
+      for (let i = 0; i < 20; i++) {
+        act("window.scrollTo(0, document.documentElement.scrollHeight)");
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        const measured = evaluate(`(() => { const home = ${HOME}; const shell = home && home.closest('.shell'); const nav = shell && [...shell.querySelectorAll('.shell-mobile-nav')].find((n) => !n.closest('[hidden]')); const navRect = nav && nav.getBoundingClientRect(); const last = home?.querySelector('.home-market')?.getBoundingClientRect(); return navRect && last && last.height > 0 && navRect.height > 0 ? { marketBottom: Math.round(last.bottom), navTop: Math.round(navRect.top) } : null; })()`);
+        if (measured) { clearance = measured; break; }
+      }
+      if (!clearance) throw new Error(`${label}@${width}: clearance could not be measured`);
+      if (clearance.marketBottom > clearance.navTop) throw new Error(`${label}@${width}: market obscured by mobile nav`);
+      results.push({ label: `${prefix}-${width}-clearance`, ...clearance });
+      evaluate("window.scrollTo(0, 0)");
+    }
+    act(UNFREEZE);
+    results.push({ label: `${prefix}-${width}`, width, height, ...state });
+    return;
   }
-  shot(`${prefix}-${width}`);
-  results.push({ label: `${prefix}-${width}`, width, height, ...state });
+  throw new Error(`${label}@${width}: could not capture a settled, matching state`);
+}
+
+for (const width of widths) {
+  await captureWidth(width, width <= 390 ? 844 : 900);
 }
 
 // Expanded/collapsed sidebar integration at 1440: reflow without a remount.
 goto("/design-preview");
-await settleHome();
 viewport(1440, 900);
 await settle("window.innerWidth === 1440");
+await settleHome();
 await new Promise((resolve) => setTimeout(resolve, 300));
+act(FREEZE);
 const railWidth = () => evaluate(`Math.round(${HOME}.closest('.shell').querySelector('.shell-sidebar').getBoundingClientRect().width)`);
+async function settleState() {
+  for (let i = 0; i < 15; i++) {
+    const s = measure();
+    if (stateMatches(s)) return s;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  throw new Error(`${label}: sidebar state did not settle to the fixture expectation`);
+}
 if (railWidth() !== 224) {
   act(`${HOME}.closest('.shell').querySelector('.shell-sidebar__toggle').click()`);
-  await settle(`Math.round(${HOME}.closest('.shell').querySelector('.shell-sidebar').getBoundingClientRect().width) === 224`);
+  await settle(`Math.abs(Math.round(${HOME}.closest('.shell').querySelector('.shell-sidebar').getBoundingClientRect().width) - 224) <= 1`);
 }
 await new Promise((resolve) => setTimeout(resolve, 350));
-const expanded = measure();
+const expanded = await settleState();
 shot(`${prefix}-sidebar-expanded-1440`);
+const expandedAfter = measure();
 act(`${HOME}.closest('.shell').querySelector('.shell-sidebar__toggle').click()`);
-await settle(`Math.round(${HOME}.closest('.shell').querySelector('.shell-sidebar').getBoundingClientRect().width) === 64`);
+await settle(`Math.abs(Math.round(${HOME}.closest('.shell').querySelector('.shell-sidebar').getBoundingClientRect().width) - 64) <= 1`);
 await new Promise((resolve) => setTimeout(resolve, 350));
-const collapsed = measure();
+const collapsed = await settleState();
 shot(`${prefix}-sidebar-collapsed-1440`);
+const collapsedAfter = measure();
+act(UNFREEZE);
 // Expanding/collapsing must reflow without remounting Home state or losing values.
 if (expanded.investedValue !== collapsed.investedValue) throw new Error(`${label}: invested value changed with the sidebar`);
 if (expanded.positionRows !== collapsed.positionRows) throw new Error(`${label}: positions changed with the sidebar`);
-results.push({ label: `${prefix}-sidebar-expanded-1440`, gridColumns: expanded.gridColumns, invested: expanded.investedValue, size: expanded.investedValueSize, marketRows: expanded.marketRows });
-results.push({ label: `${prefix}-sidebar-collapsed-1440`, gridColumns: collapsed.gridColumns, invested: collapsed.investedValue, size: collapsed.investedValueSize, marketRows: collapsed.marketRows });
+for (const record of [[expandedAfter, "expanded"], [collapsedAfter, "collapsed"]]) {
+  const state = record[0];
+  if (!state.rowContained || state.valueOverflow) throw new Error(`${label}: sidebar ${record[1]} containment`);
+  results.push({ label: `${prefix}-sidebar-${record[1]}-1440`, width: 1440, height: 900, ...state });
+}
 
 writeFileSync(`${dir}/checks-${label}.json`, JSON.stringify(results, null, 2) + "\n");
 console.log(JSON.stringify(results, null, 2));
