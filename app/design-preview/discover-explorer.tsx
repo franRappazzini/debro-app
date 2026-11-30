@@ -1,38 +1,69 @@
 "use client";
-import { useRef } from "react";
-import { useSearchParams } from "next/navigation";
-import { getI18n } from "@/lib/i18n/index.mts";
-import Icon from "./icons";
+
+import { useRouter, useSearchParams } from "next/navigation";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { catalogOptions } from "@/lib/data/queries.mts";
 import type { Catalog } from "@/lib/xstocks/catalog.mts";
-import CatalogStatus, { useSnapshotStatus } from "./catalog-status";
+import { useSnapshotStatus } from "./catalog-status";
 import { useReferencePrices } from "./reference-prices";
-import FinancialTable from "./financial-table";
-import { discoverQuery, readDiscoverState, selectDiscoverPage, type DiscoverState } from "./table-data.mts";
+import DiscoverPanel from "./discover-panel";
+import {
+  discoverQuery,
+  readDiscoverState,
+  selectDiscoverPage,
+  type DiscoverState,
+} from "./table-data.mts";
+
+/**
+ * Binds the existing catalog and indicative-reference-price queries to the
+ * presentational Discover panel. Sorting, filtering and pagination stay in the
+ * existing URL-backed Discover state.
+ */
 export default function DiscoverExplorer({ catalog }: { catalog: Catalog }) {
-  const { t, number, plural } = getI18n();
   const params = useSearchParams();
+  const router = useRouter();
+  const client = useQueryClient();
   const state = readDiscoverState(params);
   const status = useSnapshotStatus(catalog);
-  const base = selectDiscoverPage(state, status === "error" ? [] : catalog.assets);
-  const prices = useReferencePrices(catalog.assets.filter(asset => base.rows.some(row => row.asset.id === asset.id)));
-  const result = selectDiscoverPage(state, status === "error" ? [] : catalog.assets.map(asset => ({ ...asset, priceUsd: prices.get(asset.id) ?? null })));
-  const input = useRef<HTMLInputElement>(null);
+
+  const allAssets = status === "error" ? [] : catalog.assets;
+  const result = selectDiscoverPage(state, allAssets);
+  // `selectDiscoverPage` keeps the existing demo-row shape; resolve the visible
+  // page back to the full catalog asset so reference prices use the verified
+  // issuer/mint identity and no field is dropped.
+  const byId = new Map(allAssets.map((asset) => [asset.id, asset]));
+  const pageAssets = result.rows.flatMap((row) => {
+    const asset = byId.get(row.asset.id);
+    return asset ? [asset] : [];
+  });
+  const prices = useReferencePrices(pageAssets);
+  const rows = pageAssets.map((asset) => ({
+    asset: { ...asset, priceUsd: prices.get(asset.id) ?? null },
+  }));
+  const refreshing = useIsFetching({ queryKey: catalogOptions.queryKey }) > 0;
+
   function update(patch: Partial<DiscoverState>) {
-    // Native history updates integrate with Next's router without a data request.
+    // Native history updates integrate with Next's router without a data
+    // request. Any filter/search/sort change resets to the first page.
     const query = discoverQuery({ ...state, page: 1, ...patch });
     window.history.replaceState(null, "", `${location.pathname}${query ? `?${query}` : ""}`);
   }
-  return <section aria-label={t("broker.nav.discover")}>
-    <CatalogStatus snapshot={catalog} status={status} />
-    <div className="broker-tableToolbar">
-      <div className="broker-categories" role="group" aria-label={t("broker.category.label")}>
-        {([ ["all", "broker.category.all"], ["stock", "broker.category.stocks"], ["etf", "broker.category.etfs"] ] as const).map(([value, label]) => <button key={value} aria-pressed={state.category === value} onClick={() => update({ category: value })}>{t(label)}</button>)}
-      </div>
-      <div className="broker-localSearch"><Icon name="search" /><label className="sr-only" htmlFor="discover-search">{t("broker.table.search")}</label><input ref={input} id="discover-search" type="search" autoComplete="off" placeholder={t("broker.table.search")} value={state.query} onChange={event => update({ query: event.target.value })} /></div>
-    </div>
-    <FinancialTable rows={result.rows} mode="discover" sort={state.sort} onSort={sort => update({ sort })} />
-    {status !== "error" && !result.total && <div className="broker-empty"><p>{t("broker.table.empty")}</p><button className="broker-back" onClick={() => { update({ query: "", category: "all" }); input.current?.focus(); }}>{t("broker.table.reset")}</button></div>}
-    <div className="broker-tableFooter"><p role="status">{plural("broker.table.results", result.total)}</p><div className="broker-pagination"><button disabled={result.page === 1} onClick={() => update({ page: result.page - 1 })}>{t("broker.table.previous")}</button><span>{t("broker.table.page")} {number(result.page)} {t("broker.table.of")} {number(result.pages)}</span><button disabled={result.page === result.pages} onClick={() => update({ page: result.page + 1 })}>{t("broker.table.next")}</button></div></div>
-    <p className="broker-secondary">{t("broker.catalog.priceNote")}</p>
-  </section>;
+
+  function refresh() {
+    void client.invalidateQueries({ queryKey: catalogOptions.queryKey });
+  }
+
+  return (
+    <DiscoverPanel
+      catalog={catalog}
+      status={status}
+      state={state}
+      result={result}
+      rows={rows}
+      refreshing={refreshing}
+      onUpdate={update}
+      onRefresh={refresh}
+      onNavigate={(id) => router.push(`/design-preview/assets/${id}`)}
+    />
+  );
 }

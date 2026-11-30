@@ -31,4 +31,21 @@ export type { StateMessageProps, StateKind } from "./StateMessage";
 export { default as Icon } from "./Icon";
 export type { IconName } from "./Icon";
 
+export { default as SortableColumnHeader } from "./SortableColumnHeader";
+export type { SortableColumnHeaderProps, SortDirection } from "./SortableColumnHeader";
+
+export { default as FinancialTable } from "./FinancialTable";
+export type {
+  FinancialTableProps,
+  FinancialTableColumn,
+  FinancialTableAlign,
+  FinancialTableSort,
+} from "./FinancialTable";
+
+export { default as Pagination } from "./Pagination";
+export type { PaginationProps } from "./Pagination";
+
+export { default as Disclosure } from "./Disclosure";
+export type { DisclosureProps } from "./Disclosure";
+
 export { cx } from "./cx";

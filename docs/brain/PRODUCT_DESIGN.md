@@ -86,7 +86,7 @@ Use tabular numerals for financial amounts and quantities, monospace for technic
 
 ## Shared UI architecture
 
-`components/ui/` contains presentational, strongly typed React components with composable APIs: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialText, Skeleton, StateMessage and Icon. They use native HTML semantics and semantic tokens, forward relevant native attributes, expose accessible names and keep localization copy in the consumer. They never fetch data, use authentication, wallets, Privy, Solana Kit, Jupiter or xStocks SDKs, or perform financial operations.
+`components/ui/` contains presentational, strongly typed React components with composable APIs: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialTable, SortableColumnHeader, Pagination, Disclosure, FinancialText, Skeleton, StateMessage and Icon. They use native HTML semantics and semantic tokens, forward relevant native attributes, expose accessible names and keep localization copy in the consumer. They never fetch data, use authentication, wallets, Privy, Solana Kit, Jupiter or xStocks SDKs, or perform financial operations.
 
 `Input` supports an `outlined` default and a tokenized `filled` variant for search and financial controls; the filled variant uses a minimal 1px bottom boundary instead of a surrounding outline. `CompactControlGroup` supports intrinsic `compact` and equal-width `fullWidth` layouts; the illustrative ticket uses `fullWidth`. Selected segments and chips use a centered label with a soft fill and weight 600, with no icon, underline or permanent outline, while keyboard focus remains a separate visible outline. The specimen sets the root `color-scheme` to its active theme so native scrollbars follow the specimen; the previous value is restored on unmount, and nothing is persisted or applied to other routes. The illustrative ticket denomination and review label follow the selected unit and side (USD/NSTx, Review buy/Review sell) without conversion, quotes or execution.
 
@@ -94,7 +94,7 @@ Light is the only active application theme. The dark foundation is scoped to the
 
 ## Progressive redesign
 
-The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area) and the Home overview are implemented. Later milestones apply the same tokens and components page by page: Discover, Asset Detail, Portfolio, Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Existing disabled Buy/Sell actions remain disabled until the dedicated Asset Detail and Trading Experience milestones.
+The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), the Home overview and Discover are implemented. Later milestones apply the same tokens and components page by page: Asset Detail, Portfolio, Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Existing disabled Buy/Sell actions remain disabled until the dedicated Asset Detail and Trading Experience milestones.
 
 ### Home overview (implemented)
 
@@ -106,6 +106,19 @@ Authenticated Home (`/design-preview`) is a compact `Home` heading plus three pa
 - Layout is content-aware: two columns (≈65/35, 12px gap, top-aligned, natural heights) only when the Home content is wide enough (container query ≥880px), otherwise one column in the order heading → invested → positions → market. No page-wide fixed maximum width; existing shell gutters and mobile bottom-nav clearance are preserved.
 
 **Deferred enhancement — upcoming corporate actions.** A future compact Home section listing upcoming corporate actions for supported assets is recorded here as deferred and is not implemented, contracted, plumbed or reserved space for in this milestone. Potential future data source: <https://docs.xstocks.fi/apis/openapi/corporate-actions/list_public_corporate_actions_upcoming>.
+
+### Discover (implemented)
+
+The authenticated Discover page (`/design-preview/discover`) is one primary panel using the existing catalog, indicative-reference-price and session-authorization behavior. No new financial logic is introduced.
+
+- Panel: shared `Surface` with a 12px radius and 16px padding, 12px section spacing and semantic light tokens. There is no additional page-wide maximum width.
+- Toolbar: compact `CompactControlGroup` pills (`All assets`, `Stocks`, `ETFs`), a filled 260x40 search input with a search icon and a visually hidden accessible label, and a 40px circular `Refresh market data` icon button. At panel widths of 680px or more the filters and controls share one row; below 680px the filters take the first row and the full-width search plus refresh take the second.
+- Table: exactly four columns — Asset 46% left, Type 16% left, Market 22% left and Price 16% right with tabular numerals. Header 40px, rows at least 56px, 32px logos, 14px/500 tickers, 13px muted names, 14px muted Type/Market, 15px/500 Price, subtle horizontal separators, no vertical borders or alternating rows. Sorting is available for Asset, Type and Market, with the arrow shown only on the active column. Price sorting is temporarily disabled because reference prices are page-scoped; legacy `price`/`change` sort URLs normalize to Asset ascending. Missing values render a muted em dash with an accessible description and are never zero.
+- Mobile: below a 680px panel width the table becomes an Asset/Price list (identifier, muted `Type · Market` line, right-aligned price) with a native six-option sorting selector: `Asset: A–Z`, `Asset: Z–A`, `Type: A–Z`, `Type: Z–A`, `Market: A–Z`, `Market: Z–A`. Desktop and mobile share the same rows, sort state and column definitions; the hidden projection is removed from the accessibility tree.
+- Pagination: 25 assets, URL-backed, inside the panel footer with the actual visible range (`1–25 of 142 assets`) and circular previous/next icon buttons with correct disabled states.
+- Disclosure: exactly one native collapsed `Market data information` disclosure at the bottom of the panel. Expanded it shows the catalog source and environment, the catalog checked time explicitly labelled as a catalog check time rather than a price timestamp, the reference-price caveat and the market-identifier note. Failures and staleness are never hidden inside it.
+- States: skeleton rows match the final table; filtered empty uses `No assets found` with `Reset filters`; a successfully loaded but genuinely empty catalog uses `No assets available`; retrieval failure uses a neutral `Market data unavailable` with `Retry` and no zero count; stale data shows a compact visible warning. Existing asset visibility, verification and detail navigation are preserved.
+- `FinancialTable`, `SortableColumnHeader`, `Pagination` and `Disclosure` are shared in `components/ui/`; Discover keeps its column definitions, state mapping and data orchestration. The legacy Portfolio table remains on its existing implementation until that milestone.
 
 ## Existing constraints
 
