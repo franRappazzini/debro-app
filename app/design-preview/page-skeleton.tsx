@@ -1,6 +1,6 @@
 import { getI18n } from "@/lib/i18n/index.mts";
 
-export function ContentSkeleton({ kind = "home", heading = true }: { kind?: "home" | "discover" | "portfolio" | "asset"; heading?: boolean }) {
+export function ContentSkeleton({ kind = "discover", heading = true }: { kind?: "discover" | "portfolio" | "asset"; heading?: boolean }) {
   return <div aria-busy="true" role="status" aria-label={getI18n().t("broker.loading")}>
     <span className="sr-only">{getI18n().t("broker.loading")}</span>
     <div aria-hidden="true">
@@ -12,12 +12,12 @@ export function ContentSkeleton({ kind = "home", heading = true }: { kind?: "hom
       </> : <>
         {heading && <div className="broker-skeleton broker-skeletonTitle" />}
         {kind === "discover" ? <><div className="broker-skeleton broker-skeletonMetadata" /><div className="broker-skeletonToolbar"><div className="broker-skeleton broker-skeletonFilters" /><div className="broker-skeleton broker-skeletonSearch" /></div></> : <div className="broker-skeleton broker-skeletonBalance" />}
-        {Array.from({ length: kind === "discover" ? 5 : kind === "portfolio" ? 4 : 3 }, (_, row) => <div className="broker-skeleton broker-skeletonRow" key={row} />)}
+        {Array.from({ length: kind === "discover" ? 5 : 4 }, (_, row) => <div className="broker-skeleton broker-skeletonRow" key={row} />)}
       </>}
     </div>
   </div>;
 }
 
-export default function PageSkeleton({ kind = "home" }: { kind?: "home" | "discover" | "portfolio" | "asset" }) {
-  return <main id="main-content" tabIndex={-1} className={`broker-main${kind === "home" ? " broker-loadingHome" : ""}`}><ContentSkeleton kind={kind} /></main>;
+export default function PageSkeleton({ kind = "portfolio" }: { kind?: "discover" | "portfolio" | "asset" }) {
+  return <main id="main-content" tabIndex={-1} className="broker-main"><ContentSkeleton kind={kind} /></main>;
 }

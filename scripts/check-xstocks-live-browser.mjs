@@ -63,16 +63,16 @@ assert.ok(evaluate(`one('.broker-technical').textContent.includes(${JSON.stringi
 capture("detail-live");
 run("viewport", ["--width", "320", "--height", "844", "--mobile"]);
 await until("document.documentElement.scrollWidth<=innerWidth"); capture("detail-mobile-live");
-act("document.querySelector('.broker-nav a[href=\"/design-preview\"]').click()");
-await until("!!one('.broker-home')");
-assert.ok(evaluate("one('main').textContent.includes('$')"));
-act("document.querySelector('.broker-nav a[href=\"/design-preview/portfolio\"]').click()");
+act("document.querySelector('.shell-nav a[href=\"/design-preview\"]').click()");
+await until("!!one('.home')");
+assert.ok(evaluate("one('.home-invested').textContent.includes('$')"));
+act("document.querySelector('.shell-nav a[href=\"/design-preview/portfolio\"]').click()");
 await until("all('tbody tr').length===3");
 assert.ok(evaluate("one('tbody').textContent.includes('$')"));
-act("document.querySelector('.broker-nav a[href=\"/design-preview/discover\"]').click()");
+act("document.querySelector('.shell-nav a[href=\"/design-preview/discover\"]').click()");
 await until("!!one('.broker-tableToolbar')");
 const result = { origin, checkedAt: new Date().toISOString(), total, firstTwoPagesUnique: 50,
   catalog: "Stage on Devnet", priceEndpoint: api, dottedDetail: "BRK.Bx rendered", searchToDetail: "NVDAx rendered with USD price, chart and verified mint",
-  mobile: "320px no horizontal overflow", holdings: "Home/Portfolio remained illustrative", screenshots: directory };
+  mobile: "320px no horizontal overflow", holdings: "Home invested value and Portfolio rows use the real read model", screenshots: directory };
 writeFileSync(`${directory}/results.json`, JSON.stringify(result, null, 2) + "\n");
 console.log(JSON.stringify(result, null, 2));

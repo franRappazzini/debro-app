@@ -172,7 +172,7 @@ try {
         const response = await request(path, value, headers);
         const body = await response.text();
         assert.ok(new URL(response.headers.get("location") || response.headers.get("x-nextjs-redirect") || "/", origin).pathname === "/login" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body), `${path}: denied response status=${response.status} rsc=${Boolean(headers.RSC)} location=${response.headers.get("location")} length=${body.length}`);
-        for (const privateMarker of ["Estimated xStock holdings value", "broker-home", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-", "TEST27p", "CH1436219187"]) {
+        for (const privateMarker of ["Estimated xStock holdings value", "Invested assets", "home-invested", "Start building your portfolio", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-", "TEST27p", "CH1436219187"]) {
           assert.ok(!body.includes(privateMarker), `${path}: denied response leaked brokerage content`);
         }
         assert.match(response.headers.get("cache-control"), /no-store/u);

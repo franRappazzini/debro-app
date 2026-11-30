@@ -1,0 +1,84 @@
+import type { Asset } from "@/lib/xstocks/catalog.mts";
+import { sortFinancialRows } from "../sorting.mts";
+
+export type PortfolioViewState = "loading" | "unavailable" | "stale" | "noWallet" | "holdings" | "empty";
+
+export type AllocationCategory = "stock" | "etf";
+export type AllocationSegment = { category: AllocationCategory; percentage: number };
+export type AllocationInput = { asset: Pick<Asset, "type">; value: number | null };
+
+export type InvestedView =
+  | { kind: "loading" }
+  | { kind: "unavailable" }
+  | { kind: "empty"; checkedAt: number | null }
+  | { kind: "value"; total: number; allocation: readonly AllocationSegment[] | null; checkedAt: number | null }
+  | { kind: "partial"; checkedAt: number | null }
+  | { kind: "stale"; checkedAt: number | null };
+
+export type PositionRow = { asset: Asset; quantity: string; value: number | null };
+
+export type PositionsView =
+  | { kind: "loading" }
+  | { kind: "unavailable" }
+  | { kind: "empty" }
+  | { kind: "rows"; rows: readonly PositionRow[] };
+
+export type MarketRow = { asset: Asset; priceUsd: number | null };
+
+/**
+ * Allocation is shown only when the complete portfolio is valued with existing
+ * stock/ETF classifications. Partial, scaled, unknown or zero-value portfolios
+ * omit it rather than inventing a category or a subtotal.
+ */
+export function allocationSegments(rows: readonly AllocationInput[], total: number | null): AllocationSegment[] | null {
+  if (total === null || !Number.isFinite(total) || total <= 0 || rows.length === 0) return null;
+  let stocks = 0;
+  let etfs = 0;
+  for (const row of rows) {
+    if (row.asset.type !== "stock" && row.asset.type !== "etf") return null;
+    if (row.value === null || !Number.isFinite(row.value) || row.value < 0) return null;
+    if (row.asset.type === "stock") stocks += row.value;
+    else etfs += row.value;
+  }
+  const sum = stocks + etfs;
+  if (!Number.isFinite(sum) || sum <= 0) return null;
+  const stockPercentage = Math.round((stocks / sum) * 100);
+  const segments: AllocationSegment[] = [];
+  if (stocks > 0) segments.push({ category: "stock", percentage: stockPercentage });
+  if (etfs > 0) segments.push({ category: "etf", percentage: 100 - stockPercentage });
+  return segments.length > 0 ? segments : null;
+}
+
+export function investedView(
+  state: PortfolioViewState,
+  total: number | null,
+  rows: readonly AllocationInput[],
+  checkedAt: number | null,
+): InvestedView {
+  if (state === "loading") return { kind: "loading" };
+  if (state === "unavailable") return { kind: "unavailable" };
+  if (state === "empty" || state === "noWallet") return { kind: "empty", checkedAt };
+  if (state === "stale") return { kind: "stale", checkedAt };
+  if (total === null || !Number.isFinite(total) || total < 0) return { kind: "partial", checkedAt };
+  return { kind: "value", total, allocation: allocationSegments(rows, total), checkedAt };
+}
+
+export function positionsView(state: PortfolioViewState, rows: readonly PositionRow[]): PositionsView {
+  if (state === "loading") return { kind: "loading" };
+  if (state === "unavailable") return { kind: "unavailable" };
+  if (state === "empty" || state === "noWallet" || rows.length === 0) return { kind: "empty" };
+  return { kind: "rows", rows: sortFinancialRows(rows, { key: "value", direction: "descending" }).slice(0, 5) };
+}
+
+/** Deterministic, neutral order over verified stock/ETF catalog assets. */
+export function selectMarketAssets(assets: readonly Asset[], limit = 4): Asset[] {
+  if (!Number.isInteger(limit) || limit <= 0) return [];
+  return sortFinancialRows(
+    assets
+      .filter((asset) => asset.verification === "verified" && (asset.type === "stock" || asset.type === "etf"))
+      .map((asset) => ({ asset })),
+    { key: "asset", direction: "ascending" },
+  )
+    .slice(0, limit)
+    .map((row) => row.asset);
+}
