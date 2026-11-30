@@ -10,7 +10,7 @@
 - Semantic `--ds-*` tokens in `app/globals.css`: color, hover/active/focus/disabled/loading/status/selected states, geometry, spacing and typography. Light is the only active application theme; the dark foundation is scoped to `.ds-specimen[data-theme="dark"]`.
 - Shared components in `components/ui/`: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialText, Skeleton and StateMessage, plus a typed barrel export.
 - Isolated interactive specimen at `/design-system` with light/dark selection, all component variants and states, and an illustrative investment ticket.
-- Final visual polish: underline selected indicators with no permanent outline; neutral pill backgrounds for full-width `CompactControlGroup`; a soft filled `Input` with a minimal bottom boundary; specimen-scoped root `color-scheme` for native scrollbars; and unit/side-aware ticket denomination and review text.
+- Final visual polish: selected underlines removed at the Human Owner's direction, leaving soft fills plus weight 600 only; neutral pill backgrounds for full-width `CompactControlGroup`; a soft filled `Input` with a minimal bottom boundary; specimen-scoped root `color-scheme` for native scrollbars; and unit/side-aware ticket denomination and review text.
 - Selective existing-app integration only: the shared focus indicator color and the broker/auth skeleton token values. No page structure, financial data, authentication, wallet or routing behavior was changed.
 
 ## Automated validation
@@ -28,22 +28,22 @@
 
 ## Contrast
 
-All 80 audited pairs pass WCAG AA: 48 text pairs and 32 non-text pairs, including 10 selected-underline pairs. Full machine-readable results: [contrast.json](contrast.json); the file also records the six surface-only selected deltas, all below 3:1, that justify the underline cue.
+All 70 audited pairs pass WCAG AA: 48 text pairs and 22 non-text pairs. Full machine-readable results: [contrast.json](contrast.json); the file also records six surface-only selected deltas, all below 3:1. Selected underlines were removed by final Owner direction, leaving a documented selected-state contrast limitation.
 
 | Token | Approved value | Measured | Replacement | Measured |
 | --- | --- | --- | --- | --- |
 | Light secondary text | `#777982` | 3.51–4.16:1 | `#65676F` | 4.56–5.40:1 |
 | Light Sell foreground | `#A34B55` | 4.44:1 on `#F2DFE1` | `#9E454F` | 4.80:1 |
 | Light control boundary | `#C4C6CD` | 1.32–1.63:1 | `#767981` | 3.36–4.17:1 |
-| Light selected underline | not defined | selected surface delta 1.14–1.18:1 | 2px underline in selected foreground | 4.80–15.42:1 |
-| Light full-width chips | transparent unselected | selected/unselected surface delta 1.17:1 | `#F0F0F2` / `#DDDFE4` with `#65676F` / `#202124` text | 4.96–12.07:1 text, 12.07:1 underline |
+| Light selected state | not defined | selected surface delta 1.14–1.18:1 | soft fill + weight 600 (underline removed) | below 3:1; limitation |
+| Light full-width chips | transparent unselected | selected/unselected surface delta 1.17:1 | `#F0F0F2` / `#DDDFE4` with `#65676F` / `#202124` text | 4.96–12.07:1 text; fill/weight only |
 | Dark control boundary | `#4A4E57` | 1.15–2.15:1 | `#9A9DA6` | 3.53–6.61:1 |
-| Dark selected underline | not defined | selected surface delta 1.24–1.65:1 | 2px underline in selected foreground | 5.94–14.59:1 |
-| Dark full-width chips | transparent unselected | selected/unselected surface delta 1.26:1 | `#292B32` / `#383B42` with `#A4A7B0` / `#F5F5F6` text | 5.88–10.29:1 text, 10.29:1 underline |
+| Dark selected state | not defined | selected surface delta 1.24–1.65:1 | soft fill + weight 600 (underline removed) | below 3:1; limitation |
+| Dark full-width chips | transparent unselected | selected/unselected surface delta 1.26:1 | `#292B32` / `#383B42` with `#A4A7B0` / `#F5F5F6` text | 5.88–10.29:1 text; fill/weight only |
 | Dark focus | not defined | — | `#8AB4F8` | 7.54:1 on `#202228` |
 | Filled input error boundary | surrounding error border | fill alone 1.09:1 light / 1.40:1 dark against page | 1px error-colored bottom border | 5.05:1 light / 7.03:1 dark |
 
-Positive `#32674D`, negative/error `#A33F49`, warning `#7A5A16`, selected, disabled (exempt) and all dark-theme pairs were also verified. Selected segments and chips use the approved soft fill plus a 2px underline in the selected foreground; the underline is the non-color state indicator and the controls have no permanent outline or reserved icon space. The filled input uses the secondary surface with a minimal 1px bottom boundary because its fill alone is only about 1.09:1 against the page; the invalid state keeps an error-colored bottom boundary.
+Positive `#32674D`, negative/error `#A33F49`, warning `#7A5A16`, disabled (exempt) and all dark-theme text/boundary pairs were also verified. Selected segments and chips use the approved soft fill plus font-weight 600 only; no icon, underline, outline or reserved indicator space remains. The selected fill alone is below 3:1 against adjacent surfaces, which is recorded as a limitation rather than a passing non-text cue. The filled input uses the secondary surface with a minimal 1px bottom boundary because its fill alone is only about 1.09:1 against the page; the invalid state keeps an error-colored bottom boundary.
 
 ## Specimen browser evidence
 
@@ -71,7 +71,7 @@ Captured from a real headless Chrome session against `npm run dev` with CDP, at 
 | Keyboard focus (`:focus-visible`) | [focus-primary-1440.png](focus-primary-1440.png) |
 | Loading/empty/error/unavailable/stale | [states-1440.png](states-1440.png) |
 
-Machine-readable checks: [browser-checks.json](browser-checks.json) — 21 checks, 0 failures. They verify no document-level overflow at 1440/390/320, exactly one specimen root, no `data-theme` on the document root, root `color-scheme` following the specimen theme, accessible names for icon buttons and radiogroups, labels for every input and the ticket amount, a non-submitting Review button, tabular numerals, the Buy/Sell selected mapping, a 2px underline on every selected control, zero selection icons/indicator markup and no decorative shadow, centered labels with 600/500 selected/unselected weights, two filled inputs with the secondary surface and a 1px bottom boundary only, equal-width full-width controls with an 8px gap, neutral pill backgrounds and no internal overflow, keyboard-visible focus, a selected chip that keeps its underline and surface on hover, dynamic USD/NSTx denomination and Review buy/Review sell copy, and disabled skeleton/spinner animation under reduced motion.
+Machine-readable checks: [browser-checks.json](browser-checks.json) — 21 checks, 0 failures. They verify no document-level overflow at 1440/390/320, exactly one specimen root, no `data-theme` on the document root, root `color-scheme` following the specimen theme, accessible names for icon buttons and radiogroups, labels for every input and the ticket amount, a non-submitting Review button, tabular numerals, the Buy/Sell selected mapping, zero selected underlines, zero selection icons/indicator markup and no decorative shadow, centered labels with 600/500 selected/unselected weights, two filled inputs with the secondary surface and a 1px bottom boundary only, equal-width full-width controls with an 8px gap, neutral pill backgrounds and no internal overflow, keyboard-visible focus, a selected chip that keeps its selected surface and weight on hover, dynamic USD/NSTx denomination and Review buy/Review sell copy, and disabled skeleton/spinner animation under reduced motion.
 
 ## Production boundary
 
@@ -102,7 +102,7 @@ The specimen sets the root `color-scheme` so native scrollbars follow the active
 - Dark mode is specimen-only. There is no global theme switch, persistence or OS activation in this milestone.
 - The specimen is development-only and returns 404 in production; it has no navigation entry or deployment. Its client chunk is still emitted in the production build, but it contains presentational code and illustrative copy only, with no secrets, data access or execution path.
 - Existing pages were not restructured. Generic buttons and inputs were not mechanically replaced, to avoid changing page composition or behavior; integration is limited to the shared focus color and skeleton tokens. Skeleton and focus integration is covered by tests and the specimen focus capture; no separate existing-page loading/focus screenshots were taken.
-- The selected-state underline is the accessibility replacement for the previous checkmark and permanent outline. It is a shape cue in the selected foreground, with no reserved space or layout shift; focus remains a separate visible outline.
+- The selected-state underline was removed at the Human Owner's final direction. No icon or permanent outline was added. Soft selected fills alone measure 1.14–1.65:1 against adjacent surfaces, so the state cue now relies on fill plus weight 600; this is a known limitation rather than a claim of independently passing WCAG 1.4.11. Focus remains a separate visible outline.
 - The filled input retains a minimal 1px bottom boundary because the secondary-surface fill alone is insufficient non-text contrast.
 - Scrollbar theming uses native `color-scheme`. Chromium was verified through the computed root `color-scheme`; Safari/WebKit remote automation timed out and required enabling remote automation, so native Safari scrollbar rendering was not independently captured in this environment.
 - The TradingView widget may render empty in an offline harness; this is existing behavior and unrelated to this milestone.

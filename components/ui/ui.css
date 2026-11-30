@@ -230,10 +230,6 @@
   background: var(--ds-color-surface);
   color: var(--ds-color-text);
   font-weight: 600;
-  text-decoration-line: underline;
-  text-decoration-thickness: 2px;
-  text-decoration-color: currentColor;
-  text-underline-offset: 4px;
 }
 .ds-segmented__option:not(:disabled):not([aria-checked="true"]):hover { background: var(--ds-color-control-hover); color: var(--ds-color-text); }
 .ds-segmented__option:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: -2px; }
@@ -274,10 +270,6 @@
   background: var(--ds-color-selected-bg);
   color: var(--ds-color-selected-fg);
   font-weight: 600;
-  text-decoration-line: underline;
-  text-decoration-thickness: 2px;
-  text-decoration-color: currentColor;
-  text-underline-offset: 3px;
 }
 .ds-chip-group[data-layout="fullWidth"] .ds-chip:not(:disabled):not([aria-pressed="true"]):hover {
   background: var(--ds-color-control-hover);

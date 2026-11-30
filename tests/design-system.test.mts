@@ -184,7 +184,7 @@ test("existing focus and skeleton surfaces consume the new semantic tokens", () 
   assert.match(auth, /\.auth-skeleton :where\(div\) \{[^}]*var\(--ds-color-skeleton\)/);
 });
 
-test("selected states use accessible underlines with no icons or permanent outlines", () => {
+test("selected states use fills and weight only, with no icons, underlines or permanent outlines", () => {
   const globals = read("../app/globals.css");
   const ui = read("../components/ui/ui.css");
   const segment = read("../components/ui/SegmentedControl.tsx");
@@ -196,8 +196,9 @@ test("selected states use accessible underlines with no icons or permanent outli
   assert.doesNotMatch(ui, /__indicator/);
   assert.doesNotMatch(segment, /Icon|__indicator|name="check"/);
   assert.doesNotMatch(chip, /Icon|__indicator|name="check"/);
-  assert.match(ui, /\.ds-segmented__option\[aria-checked="true"\] \{[^}]*font-weight: 600;[^}]*text-decoration-line: underline/);
-  assert.match(ui, /\.ds-chip\[aria-pressed="true"\] \{[^}]*font-weight: 600;[^}]*text-decoration-line: underline/);
+  assert.match(ui, /\.ds-segmented__option\[aria-checked="true"\] \{[^}]*font-weight: 600;/);
+  assert.match(ui, /\.ds-chip\[aria-pressed="true"\] \{[^}]*font-weight: 600;/);
+  assert.doesNotMatch(ui, /text-decoration-line: underline|text-decoration-thickness|text-underline-offset/);
   assert.match(ui, /\.ds-chip:not\(:disabled\):not\(\[aria-pressed="true"\]\):hover/);
 });
 

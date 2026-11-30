@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-30T00:25:29.428Z",
-  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 non-text UI boundaries and selected-state underlines",
+  "generatedAt": "2026-11-30T00:56:55.975Z",
+  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 non-text UI boundaries",
   "adjustments": [
     {
       "token": "light secondary text",
@@ -22,9 +22,9 @@
     },
     {
       "token": "selected-state indicator",
-      "original": "checkmark in selected foreground",
-      "replacement": "2px underline in selected foreground",
-      "reason": "Removes the final visual checkmark while keeping a high-contrast, non-color state cue. Underlines measure 4.80-15.42:1 light and 5.94-14.59:1 dark."
+      "original": "2px underline in selected foreground",
+      "replacement": "soft fill plus font-weight 600 only",
+      "reason": "The Owner asked to remove the final underline. Surface deltas remain 1.14-1.65:1, so this is recorded as a selected-state contrast limitation rather than a passing non-text cue."
     },
     {
       "token": "dark focus",
@@ -42,7 +42,7 @@
       "token": "full-width chip surfaces",
       "original": "transparent unselected chips",
       "replacement": "#F0F0F2 / #DDDFE4 light and #292B32 / #383B42 dark neutral pills",
-      "reason": "Every enabled full-width option now has its own soft pill surface with an 8px gap; text and underline pairs pass WCAG AA."
+      "reason": "Every enabled full-width option has its own soft pill surface with an 8px gap; text pairs pass WCAG AA. Underline comparisons were removed with the final underline removal."
     },
     {
       "token": "filled input error boundary",
@@ -630,78 +630,6 @@
     },
     {
       "theme": "light",
-      "label": "buy underline #32674D / #D8EBE0 (selected underline, non-text)",
-      "fg": "#32674D",
-      "bg": "#D8EBE0",
-      "need": 3,
-      "ratio": 5.3,
-      "pass": true
-    },
-    {
-      "theme": "light",
-      "label": "sell underline #9E454F / #F2DFE1 (selected underline, non-text)",
-      "fg": "#9E454F",
-      "bg": "#F2DFE1",
-      "need": 3,
-      "ratio": 4.8,
-      "pass": true
-    },
-    {
-      "theme": "light",
-      "label": "chip underline #202124 / #E1E2E6 (selected underline, non-text)",
-      "fg": "#202124",
-      "bg": "#E1E2E6",
-      "need": 3,
-      "ratio": 12.44,
-      "pass": true
-    },
-    {
-      "theme": "light",
-      "label": "segment underline #202124 / #FAFAFA (selected underline, non-text)",
-      "fg": "#202124",
-      "bg": "#FAFAFA",
-      "need": 3,
-      "ratio": 15.42,
-      "pass": true
-    },
-    {
-      "theme": "dark",
-      "label": "buy underline #A5D7BB / #294C3D (selected underline, non-text)",
-      "fg": "#A5D7BB",
-      "bg": "#294C3D",
-      "need": 3,
-      "ratio": 5.94,
-      "pass": true
-    },
-    {
-      "theme": "dark",
-      "label": "sell underline #F1AFB5 / #553239 (selected underline, non-text)",
-      "fg": "#F1AFB5",
-      "bg": "#553239",
-      "need": 3,
-      "ratio": 6.07,
-      "pass": true
-    },
-    {
-      "theme": "dark",
-      "label": "chip underline #F5F5F6 / #3A3D45 (selected underline, non-text)",
-      "fg": "#F5F5F6",
-      "bg": "#3A3D45",
-      "need": 3,
-      "ratio": 9.97,
-      "pass": true
-    },
-    {
-      "theme": "dark",
-      "label": "segment underline #F5F5F6 / #202228 (selected underline, non-text)",
-      "fg": "#F5F5F6",
-      "bg": "#202228",
-      "need": 3,
-      "ratio": 14.59,
-      "pass": true
-    },
-    {
-      "theme": "light",
       "label": "full-width chip unselected text #65676F / #F0F0F2",
       "fg": "#65676F",
       "bg": "#F0F0F2",
@@ -715,15 +643,6 @@
       "fg": "#202124",
       "bg": "#DDDFE4",
       "need": 4.5,
-      "ratio": 12.07,
-      "pass": true
-    },
-    {
-      "theme": "light",
-      "label": "full-width selected underline #202124 / #DDDFE4 (selected state, non-text)",
-      "fg": "#202124",
-      "bg": "#DDDFE4",
-      "need": 3,
       "ratio": 12.07,
       "pass": true
     },
@@ -742,15 +661,6 @@
       "fg": "#F5F5F6",
       "bg": "#383B42",
       "need": 4.5,
-      "ratio": 10.29,
-      "pass": true
-    },
-    {
-      "theme": "dark",
-      "label": "full-width selected underline #F5F5F6 / #383B42 (selected state, non-text)",
-      "fg": "#F5F5F6",
-      "bg": "#383B42",
-      "need": 3,
       "ratio": 10.29,
       "pass": true
     },
@@ -774,23 +684,23 @@
     }
   ],
   "summary": {
-    "total": 80,
-    "pass": 80,
+    "total": 70,
+    "pass": 70,
     "fail": 0,
     "byTheme": {
       "light": {
-        "total": 42,
-        "pass": 42
+        "total": 37,
+        "pass": 37
       },
       "dark": {
-        "total": 38,
-        "pass": 38
+        "total": 33,
+        "pass": 33
       }
     },
     "categories": {
       "text": 48,
-      "nonText": 32,
-      "selectedUnderline": 10
+      "nonText": 22,
+      "selectedUnderline": 0
     }
   },
   "selectedStateSurfaceOnly": [
@@ -837,5 +747,5 @@
       "ratio": 1.26
     }
   ],
-  "selectedStateNote": "Soft selected fills alone are below 3:1 against adjacent surfaces, so a 2px underline in the selected foreground supplies a non-color state cue with at least 3:1 contrast. No icon, reserved indicator space or permanent outline is used."
+  "selectedStateNote": "Per final Owner direction, selected underlines were removed. Soft selected fills alone measure below 3:1 against adjacent surfaces, so the selected state now relies on fill plus font-weight 600 only. No icon, outline or other state cue was added; this is an explicit accessibility limitation rather than a claim that the selected-state cue independently passes WCAG 1.4.11."
 }

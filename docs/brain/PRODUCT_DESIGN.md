@@ -30,10 +30,10 @@ Single source of truth: `app/globals.css` (`--ds-*` custom properties), integrat
 | Sell active surface / foreground | `#F2DFE1` / `#9E454F` (approved `#A34B55` adjusted for AA) |
 | Subtle border | `#DDDFE4` |
 | Control boundary (input/outline) | `#767981` (approved `#C4C6CD` adjusted for non-text AA) |
-| Selected state | Soft filled surface + 2px underline in the selected foreground (no permanent outline) |
+| Selected state | Soft filled surface + weight 600 only (no icon, underline or permanent outline) |
 | Focus indicator | `#315FBD` |
 
-Documented AA adjustments: secondary text `#777982` measured 3.51–4.16:1 on approved light surfaces and was replaced with `#65676F` (4.56–5.40:1). Sell foreground `#A34B55` measured 4.44:1 on `#F2DFE1` and was replaced with `#9E454F` (4.80:1). The control boundary `#C4C6CD` was replaced with `#767981` (dark `#4A4E57` with `#9A9DA6`). Selected segments and chips use the approved soft fill plus a 2px underline in the selected foreground; the underline measures 4.80–15.42:1 light and 5.94–14.59:1 dark, so the selected state no longer needs a permanent outline or a checkmark icon. Full-width percentage chips add neutral pill surfaces: `#F0F0F2`/`#DDDFE4` with `#65676F`/`#202124` text in light and `#292B32`/`#383B42` with `#A4A7B0`/`#F5F5F6` text in dark. The filled input uses the secondary surface with a minimal 1px bottom boundary because the fill alone is only about 1.09:1 against the page; the invalid state keeps an error-colored bottom boundary. All audited text, focus, boundary and selected-underline pairs pass WCAG AA; the updated counts are recorded in the evidence index.
+Documented AA adjustments: secondary text `#777982` measured 3.51–4.16:1 on approved light surfaces and was replaced with `#65676F` (4.56–5.40:1). Sell foreground `#A34B55` measured 4.44:1 on `#F2DFE1` and was replaced with `#9E454F` (4.80:1). The control boundary `#C4C6CD` was replaced with `#767981` (dark `#4A4E57` with `#9A9DA6`). Selected segments and chips use the approved soft fill plus font-weight 600 only. Per final Owner direction the underline was removed, with no icon or permanent outline added; because the selected fills alone measure 1.14–1.65:1 against adjacent surfaces, this is recorded as a selected-state contrast limitation rather than a passing non-text cue. Full-width percentage chips add neutral pill surfaces: `#F0F0F2`/`#DDDFE4` with `#65676F`/`#202124` text in light and `#292B32`/`#383B42` with `#A4A7B0`/`#F5F5F6` text in dark. The filled input uses the secondary surface with a minimal 1px bottom boundary because the fill alone is only about 1.09:1 against the page; the invalid state keeps an error-colored bottom boundary. All audited text, focus and boundary pairs pass WCAG AA; the selected-state limitation and updated counts are recorded in the evidence index.
 
 ### Dark theme foundation
 
@@ -52,7 +52,7 @@ Dark values exist only inside the development specimen (`.ds-specimen[data-theme
 | Sell active surface / foreground | `#553239` / `#F1AFB5` |
 | Subtle border | `#363940` |
 | Control boundary (input/outline) | `#9A9DA6` |
-| Selected state | Soft filled surface + 2px underline in the selected foreground (no permanent outline) |
+| Selected state | Soft filled surface + weight 600 only (no icon, underline or permanent outline) |
 | Focus indicator | `#8AB4F8` (derived; approved palette has no dark focus) |
 
 Hover, active, focus, disabled, loading, positive, negative, warning, error and selected-state tokens are defined for both themes.
@@ -87,7 +87,7 @@ Use tabular numerals for financial amounts and quantities, monospace for technic
 
 `components/ui/` contains presentational, strongly typed React components with composable APIs: Surface, Button, IconButton, Input, SegmentedControl, BuySellSelector, CompactControl, FinancialText, Skeleton, StateMessage and Icon. They use native HTML semantics and semantic tokens, forward relevant native attributes, expose accessible names and keep localization copy in the consumer. They never fetch data, use authentication, wallets, Privy, Solana Kit, Jupiter or xStocks SDKs, or perform financial operations.
 
-`Input` supports an `outlined` default and a tokenized `filled` variant for search and financial controls; the filled variant uses a minimal 1px bottom boundary instead of a surrounding outline. `CompactControlGroup` supports intrinsic `compact` and equal-width `fullWidth` layouts; the illustrative ticket uses `fullWidth`. Selected segments and chips use a centered label with a 2px underline and no permanent outline, while keyboard focus remains a separate visible outline. The specimen sets the root `color-scheme` to its active theme so native scrollbars follow the specimen; the previous value is restored on unmount, and nothing is persisted or applied to other routes. The illustrative ticket denomination and review label follow the selected unit and side (USD/NSTx, Review buy/Review sell) without conversion, quotes or execution.
+`Input` supports an `outlined` default and a tokenized `filled` variant for search and financial controls; the filled variant uses a minimal 1px bottom boundary instead of a surrounding outline. `CompactControlGroup` supports intrinsic `compact` and equal-width `fullWidth` layouts; the illustrative ticket uses `fullWidth`. Selected segments and chips use a centered label with a soft fill and weight 600, with no icon, underline or permanent outline, while keyboard focus remains a separate visible outline. The specimen sets the root `color-scheme` to its active theme so native scrollbars follow the specimen; the previous value is restored on unmount, and nothing is persisted or applied to other routes. The illustrative ticket denomination and review label follow the selected unit and side (USD/NSTx, Review buy/Review sell) without conversion, quotes or execution.
 
 Light is the only active application theme. The dark foundation is scoped to the local, development-only `/design-system` specimen. There is no global theme switch, OS activation or persistence. The specimen returns 404 in production and has no navigation entry.
 

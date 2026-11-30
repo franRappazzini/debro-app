@@ -21,7 +21,7 @@ Foundation for the approved DeBro visual direction. Components are presentationa
 | `Button` | `variant`, `size`, `loading`, `fullWidth`, `leadingIcon`, `trailingIcon`, native button props | Pill action; loading also disables and exposes `aria-busy`. |
 | `IconButton` | `label` (required), `icon`, `size`, `variant`, native button props | Circular control with a mandatory accessible name. |
 | `Input` | `id` (required), `label`, `hint`, `error`, `leading`, `trailing`, `variant?: "outlined" \| "filled"`, native input props | Links label, hint and error through `aria-describedby` and `aria-invalid`; outlined uses a 1px boundary, filled uses a soft surface with a 1px bottom boundary. |
-| `SegmentedControl<T>` | `options`, `value`, `onChange`, `label`, `disabled` | Controlled radiogroup with roving tabindex and arrow/Home/End keys; selected option uses a 2px underline. |
+| `SegmentedControl<T>` | `options`, `value`, `onChange`, `label`, `disabled` | Controlled radiogroup with roving tabindex and arrow/Home/End keys; selected option uses a soft fill and weight 600. |
 | `BuySellSelector` | `value`, `onChange`, `buyLabel`, `sellLabel`, `label` | Thin presentational composition; no trading logic. |
 | `CompactControl` / `CompactControlGroup` | `selected`, `label`, children, `layout?: "compact" \| "fullWidth"` | Pill filter chips using `aria-pressed`; full-width distributes equal-width neutral pills with an 8px gap. |
 | `FinancialText` | `tone`, `variant`, `trendLabel` | Tabular numerals; positive/negative also get a glyph and hidden label. |
@@ -29,7 +29,7 @@ Foundation for the approved DeBro visual direction. Components are presentationa
 | `StateMessage` | `kind`, `title`, `description`, `action` | Loading, empty, unavailable, error, stale and info; errors use `role="alert"`. |
 | `Icon` | `name`, `size`, `className` | Inline stroke SVGs, always `aria-hidden`. |
 
-Selected segments and chips use the approved soft selected surface plus a 2px underline in the selected foreground; labels stay perfectly centered with no icon, reserved space or permanent outline. Keyboard focus remains a separate visible outline. Outlined inputs and outline actions use `--ds-color-border-strong`; the filled input keeps a minimal bottom boundary because its surface fill alone is insufficient non-text contrast. Full-width chips use the centralized `--ds-color-control-*` tokens. Panel borders remain subtle and decorative.
+Selected segments and chips use the approved soft selected surface plus font-weight 600; labels stay perfectly centered with no icon, underline, reserved space or permanent outline. Keyboard focus remains a separate visible outline. The selected fill alone is below 3:1 against adjacent surfaces, so it is recorded as a known selected-state contrast limitation. Outlined inputs and outline actions use `--ds-color-border-strong`; the filled input keeps a minimal bottom boundary because its surface fill alone is insufficient non-text contrast. Full-width chips use the centralized `--ds-color-control-*` tokens. Panel borders remain subtle and decorative.
 
 ## Usage
 
