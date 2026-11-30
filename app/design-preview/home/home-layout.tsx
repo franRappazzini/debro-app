@@ -17,7 +17,6 @@ export default function HomeLayout({ invested, positions, market }: HomeLayoutPr
     <div className="home">
       <header className="home-heading">
         <h1 className="home-heading__title">{t("broker.home.title")}</h1>
-        <p className="home-heading__subtitle">{t("home.subtitle")}</p>
       </header>
       <div className="home-grid">
         <div className="home-column home-column--main">

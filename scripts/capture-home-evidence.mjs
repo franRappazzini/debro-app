@@ -103,6 +103,16 @@ function measure() {
         return a.right <= p.right + 1 && a.left >= p.left - 1;
       }),
       valueOverflow: [...home.querySelectorAll('.home-row__value')].some((value) => value.scrollWidth > value.clientWidth + 1),
+      // Unavailable values render an em dash with a visually-hidden description,
+      // marked semantically with data-state="unavailable" (no reliance on text).
+      unavailableValues: home.querySelectorAll('.home-row__value[data-state="unavailable"]').length,
+      unavailableDashOk: [...home.querySelectorAll('.home-row__value[data-state="unavailable"]')].every((v) => {
+        const dash = v.querySelector('[aria-hidden="true"]');
+        const described = v.querySelector('.ds-visually-hidden');
+        return dash?.textContent.trim() === '—' && !!described && described.textContent.trim().length > 0;
+      }),
+      pricedValuesOk: [...home.querySelectorAll('.home-row__value:not([data-state="unavailable"])')]
+        .every((v) => v.textContent.trim().startsWith('$')),
     };
   })()`);
 }
@@ -144,12 +154,12 @@ async function settleHome() {
     // Every market row must show a resolved price or an explicit unavailable
     // marker; an empty amount would mean a price query is still in flight.
     if (![...rows].every((row) => (row.querySelector('.home-row__value')?.textContent ?? '').trim().length > 0)) return false;
-    // For a fully-valued fixture, no position row may still read "Value
-    // unavailable" (a 15s refetch can briefly drop a quote); a stale banner must
-    // also be absent, or the shot would contradict the JSON.
+    // For a fully-valued fixture, no position may still be unavailable (a 15s
+    // refetch can briefly drop a quote); a stale banner must also be absent, or
+    // the shot would contradict the JSON. Unavailability is read from the
+    // semantic data-state, not from visible text.
     if (${JSON.stringify(expected.invested)} === 'value') {
-      const positionUnavailable = [...home.querySelectorAll('.home-positions .home-row__value')]
-        .some((v) => v.textContent.trim() === 'Value unavailable');
+      const positionUnavailable = home.querySelectorAll('.home-positions .home-row__value[data-state="unavailable"]').length > 0;
       if (positionUnavailable) return false;
     }
     if (!${expected.stale ?? false} && home.querySelector('.home-market__stale')) return false;
@@ -214,6 +224,8 @@ async function captureWidth(width, height) {
     if (state.docOverflow) throw new Error(`${label}@${width}: document overflow`);
     if (!state.rowContained) throw new Error(`${label}@${width}: row amount escapes its panel`);
     if (state.valueOverflow) throw new Error(`${label}@${width}: financial value clipped`);
+    if (!state.unavailableDashOk) throw new Error(`${label}@${width}: unavailable value is not an em dash with a description`);
+    if (!state.pricedValuesOk) throw new Error(`${label}@${width}: priced value is not rendered as currency`);
     const stacked = width <= 768;
     if (stacked && state.gridColumns !== 1) throw new Error(`${label}@${width}: expected one column, got ${state.gridColumns}`);
     if (!stacked && state.gridColumns !== 2) throw new Error(`${label}@${width}: expected two columns, got ${state.gridColumns}`);

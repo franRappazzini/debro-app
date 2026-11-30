@@ -26,7 +26,6 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
           <h2 id="home-market-title" className="home-panel__title">
             {t("home.market.title")}
           </h2>
-          <p className="home-panel__subtitle">{t("home.market.subtitle")}</p>
         </div>
       </div>
 
@@ -61,6 +60,7 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
                     href={`/design-preview/assets/${row.asset.id}`}
                     asset={row.asset}
                     value={row.priceUsd}
+                    unavailableDescription={t("home.market.priceUnavailable")}
                   />
                 </li>
               ))}
@@ -73,7 +73,10 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
         <Link className="home-panel__link home-panel__discover" href={discoverHref}>
           {t("home.market.discover")} <span aria-hidden="true">→</span>
         </Link>
-        <p className="home-panel__note home-panel__note--disclosure">{t("broker.catalog.priceNote")}</p>
+        <details className="home-disclosure">
+          <summary className="home-disclosure__summary">{t("home.market.priceDisclosure")}</summary>
+          <p className="home-panel__note">{t("home.market.priceDisclosureBody")}</p>
+        </details>
       </footer>
     </Surface>
   );
@@ -86,7 +89,6 @@ export function MarketPanelLoading() {
       <div className="home-panel__header">
         <div className="home-panel__heading">
           <h2 className="home-panel__title">{t("home.market.title")}</h2>
-          <p className="home-panel__subtitle">{t("home.market.subtitle")}</p>
         </div>
       </div>
       <div className="home-panel__body">

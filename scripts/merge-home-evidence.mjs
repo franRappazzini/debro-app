@@ -31,6 +31,7 @@ for (const mode of modes) {
       continue;
     }
     if (record.rowContained !== true || record.valueOverflow !== false) { console.log("CONTAINMENT", record.label); problems++; }
+    if (record.unavailableDashOk === false || record.pricedValuesOk === false) { console.log("VALUE-RENDER", record.label); problems++; }
     const zero = record.investedValue === "$0.00";
     const value = (record.investedValue || "").startsWith("$");
     if (expected.invested === "zero" && !zero) { console.log("INVESTED", record.label, JSON.stringify(record.investedValue)); problems++; }

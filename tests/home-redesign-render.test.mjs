@@ -141,7 +141,8 @@ test("Home layout renders the compact heading and the required single-column DOM
     market: jsx("div", { children: "MARKET" }),
   });
   assert.match(html, /<h1 class="home-heading__title">Home<\/h1>/u);
-  assert.match(html, /<p class="home-heading__subtitle">Your investment overview<\/p>/u);
+  assert.doesNotMatch(html, /Your investment overview/u);
+  assert.doesNotMatch(html, /home-heading__subtitle/u);
   const invested = html.indexOf("INVESTED");
   const positions = html.indexOf("POSITIONS");
   const market = html.indexOf("MARKET");
@@ -195,9 +196,9 @@ test("Invested assets omits allocation when it is not reliable and never shows a
     assert.doesNotMatch(html, /home-allocation/u);
   }
   assert.match(render("invested-assets-panel", { view: { kind: "stale", checkedAt: 1_000 } }), /Showing the last successful snapshot/u);
-  assert.match(render("invested-assets-panel", { view: { kind: "partial", checkedAt: 1_000 } }), /invested total is withheld/u);
+  assert.match(render("invested-assets-panel", { view: { kind: "partial", checkedAt: 1_000 } }), /Some holdings could not be valued\./u);
   // A retrieval failure reads differently from a partial valuation.
-  assert.match(render("invested-assets-panel", { view: { kind: "unavailable" } }), /Your portfolio could not be loaded/u);
+  assert.match(render("invested-assets-panel", { view: { kind: "unavailable" } }), /Your portfolio could not be loaded\./u);
   assert.doesNotMatch(render("invested-assets-panel", { view: { kind: "partial", checkedAt: 1_000 } }), /Your portfolio could not be loaded/u);
   assert.match(render("invested-assets-panel", { view: { kind: "loading" } }), /Loading your overview/u);
 });
@@ -232,7 +233,10 @@ test("Positions rows preserve identity, quantity, value and asset detail navigat
   assert.match(html, /12\.5/u);
   assert.match(html, /\$262\.50/u);
   assert.match(html, /href="\/design-preview\/assets\/spyx"/u);
-  assert.match(html, /Value unavailable/u);
+  assert.match(html, /data-state="unavailable"/u);
+  assert.match(html, /—/u);
+  // The value is never replaced with zero; the accessible description is present.
+  assert.match(html, /<span class="ds-visually-hidden">Value unavailable<\/span>/u);
   assert.doesNotMatch(html, /Start building your portfolio/u);
 });
 
@@ -277,13 +281,17 @@ test("Market panel renders deterministic rows, links, footer and the reference-p
     discoverHref: "/design-preview/discover",
   });
   assert.match(html, /Explore the market/u);
-  assert.match(html, /Stocks and ETFs/u);
+  assert.doesNotMatch(html, /Stocks and ETFs/u);
+  assert.doesNotMatch(html, /home-panel__subtitle/u);
   assert.match(html, /href="\/design-preview\/assets\/aaplx"/u);
   assert.match(html, /href="\/design-preview\/assets\/spyx"/u);
   assert.match(html, /\$353\.09/u);
-  assert.match(html, /Value unavailable/u);
+  assert.match(html, /data-state="unavailable"/u);
+  assert.match(html, /<span class="ds-visually-hidden">Price unavailable<\/span>/u);
   assert.match(html, /href="\/design-preview\/discover" class="home-panel__link home-panel__discover">Discover all assets/u);
-  assert.match(html, /Indicative USD reference prices only/u);
+  assert.match(html, /<summary class="home-disclosure__summary">Indicative USD prices<\/summary>/u);
+  assert.match(html, /Reference prices only, not executable quotes\. Source timestamps are not provided\./u);
+  assert.doesNotMatch(html, /Charts are informational/u);
   assert.doesNotMatch(html, /recommend|trending|top movers|personalized/iu);
 });
 

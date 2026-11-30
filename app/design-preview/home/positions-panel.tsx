@@ -62,6 +62,7 @@ export default function PositionsPanel({ view, portfolioHref, discoverHref }: Po
                   asset={row.asset}
                   value={row.value}
                   quantity={exactQuantity(row.quantity)}
+                  unavailableDescription={t("broker.unavailable")}
                 />
               </li>
             ))}
