@@ -25,30 +25,16 @@
 .broker-demo { display: flex; justify-content: center; gap: 12px; padding: 10px 24px; background: var(--ds-color-surface-secondary); color: var(--ds-color-text-muted); font-size: var(--type-auxiliary); border-radius: var(--ds-radius-panel); }
 .broker-demo span { color: var(--ds-color-brand); font-weight: 600; white-space: nowrap; }
 .broker-demo p { margin: 0; }
-.broker-home { max-width: 880px; }
 .broker-main h1 { font-size: var(--type-heading-1); color: var(--navy); font-weight: 600; letter-spacing: -.025em; line-height: 1.2; margin: 0 0 32px; }
 .broker-balance { margin: 0 0 44px; }
 .broker-balance p { color: var(--secondary); font-size: var(--type-auxiliary); margin: 0 0 8px; }
 .broker-balance > strong { display: block; font-size: 40px; font-weight: 500; line-height: 1.2; letter-spacing: -.03em; color: var(--navy); font-variant-numeric: tabular-nums; margin-bottom: 8px; }
-.broker-sectionHeading { display: flex; justify-content: space-between; align-items: center; gap: 16px; padding-bottom: 12px; }
-.broker-sectionHeading h2 { font-size: var(--type-heading-2); font-weight: 600; line-height: 1.3; letter-spacing: -.015em; margin: 0; }
-.broker-sectionHeading a { font-size: var(--type-secondary); font-weight: 500; min-height: 44px; display: inline-flex; align-items: center; gap: 8px; }
-.broker-positions ul, .broker-assetList { list-style: none; padding: 0; margin: 0; }
-.broker-position { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 52px; padding: 8px 0; border-top: 1px solid #e9ecf1; }
-.broker-position:hover, .broker-searchResult:hover { background: #f8f9fb; }
+.broker-assetList { list-style: none; padding: 0; margin: 0; }
+.broker-searchResult:hover { background: #f8f9fb; }
 .broker-identity { display: inline-flex; align-items: center; gap: 12px; min-width: 0; }
 .broker-identity img { flex-shrink: 0; width: 32px; height: 32px; object-fit: contain; border-radius: var(--radius); }
 .broker-identity strong { display: block; font-size: 15px; font-weight: 500; line-height: 1.3; }
 .broker-assetName { display: block; margin-top: 2px; }
-.broker-value { font-size: 15px; font-weight: 500; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.broker-explore { display: inline-flex; align-items: center; gap: 24px; min-height: 44px; margin-top: 24px; font-size: var(--type-secondary); font-weight: 500; }
-.broker-explore:hover, .broker-sectionHeading a:hover { text-decoration: underline; }
-.broker-homeEmpty { padding: 24px 20px; margin-top: 20px; border: 1px solid var(--border); border-radius: var(--radius); }
-.broker-homeEmpty h3 { margin: 0 0 8px; font-size: var(--type-heading-3); font-weight: 600; line-height: 1.3; }
-.broker-homeEmpty p { margin: 0; }
-.broker-positionAmounts { display: grid; gap: 4px; min-width: 0; max-width: 50%; text-align: right; overflow-wrap: anywhere; }
-.broker-positionAmounts .broker-value { white-space: normal; }
-.broker-home .broker-balance > strong { overflow-wrap: anywhere; }
 .broker-searchDialog { position: fixed; inset: 0; margin: auto; width: min(460px, calc(100% - 32px)); max-height: min(600px, calc(100dvh - 64px)); padding: 0; border: 0; border-radius: var(--ds-radius-panel); background: var(--ds-color-surface); color: var(--ds-color-text); overflow: hidden; }
 .broker-searchDialog::backdrop { background: var(--ds-color-overlay); }
 .broker-searchDialog[open] { display: flex; flex-direction: column; }
@@ -89,9 +75,6 @@
   .broker-main h1 { font-size: 28px; margin-bottom: 28px; }
   .broker-balance { margin-bottom: 32px; }
   .broker-balance > strong { font-size: 36px; }
-  .broker-sectionHeading { gap: 8px; padding-bottom: 8px; }
-  .broker-sectionHeading h2 { font-size: 18px; }
-  .broker-position { min-height: 60px; }
   .broker-identity { gap: 10px; }
   .broker-searchDialog { width: calc(100% - 24px); height: calc(100dvh - 32px - env(safe-area-inset-top) - env(safe-area-inset-bottom)); max-height: calc(100dvh - 32px); margin-block: auto; }
   .broker-searchField input { font-size: 16px; }
@@ -202,7 +185,6 @@
   .broker-chartFrame { height: 520px; }
   .broker-chartNote { font-size: 13px; }
   .broker-chartHeading h2, .broker-operations h2, .broker-dialogHeading h2, .broker-portfolioEmpty h2 { font-size: 18px; }
-  .broker-homeEmpty h3 { font-size: 17px; }
 }
 /* Final integration: leave focused content clear of the sticky header and, on
    mobile, the fixed bottom navigation and safe areas. */
@@ -232,7 +214,6 @@
 .broker-skeletonPrice { width: 200px; max-width: 100%; height: 100px; }
 .broker-skeletonFilters { width: 190px; max-width: 100%; height: 44px; }
 .broker-skeletonSearch { width: 260px; max-width: 100%; height: 44px; }
-.broker-loadingHome { max-width: 880px; }
 .broker-skeletonToolbar { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin-bottom: 20px; }
 .broker-skeletonAssetHeading { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 32px; }
 @media (max-width: 900px) {

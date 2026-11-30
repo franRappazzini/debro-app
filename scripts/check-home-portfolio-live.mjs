@@ -19,9 +19,10 @@ const read = expression => evaluate(`(()=>{${visible}return (${expression})})()`
 async function until(expression) { for (let i = 0; i < 150; i++) { if (read(expression)) return; await pause(100); } assert.fail(expression); }
 const requestCount = () => read("performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname==='/api/portfolio').length");
 const home = "/design-preview", portfolio = `${home}/portfolio`;
+const homeReady = `${visible}!!one('.home') && !one('.home-skeleton-list')`;
 async function navigate(path) {
-  act(`${visible}one('.broker-nav a[href="${path}"]').click()`);
-  await until(`location.pathname===${JSON.stringify(path)} && !!one('${path === home ? ".broker-homeEmpty" : ".broker-portfolioEmpty"}')`);
+  act(`${visible}one('.shell-nav a[href="${path}"]').click()`);
+  await until(`location.pathname===${JSON.stringify(path)} && !!one('${path === home ? ".home" : ".broker-portfolioEmpty"}')`);
 }
 // Orca's synthetic click can miss delegated React handlers after Activity
 // restoration. Exercise only the mounted Refresh button's existing handler;
@@ -29,19 +30,22 @@ async function navigate(path) {
 const refresh = `${visible}const button=one('.broker-refresh');const key=Object.keys(button).find(key=>key.startsWith('__reactProps'));if(!key||typeof button[key].onClick!=='function')throw Error('Refresh handler unavailable');button[key].onClick()`;
 const evidence = [];
 run("goto", ["--url", `https://dev.debro.finance${home}`]);
-await until("!!one('.broker-homeEmpty')");
-assert.ok(read("one('main').textContent.includes('No xStock holdings yet') && !one('main').textContent.includes('$') && !one('.broker-balance') && !one('.broker-position')"));
-assert.ok(read("!!one('.broker-positions a[href=\"/design-preview/portfolio\"]')"));
+await until(homeReady);
+assert.ok(read("one('.home-invested').textContent.includes('Invested assets')"));
+// Confirmed absence shows $0.00 in Invested assets and the approved empty positions copy.
+assert.ok(read("one('.home-invested').textContent.includes('$0.00') && !!one('.home-empty') && !one('.home-row')"));
+assert.ok(read("one('.home-empty').textContent.includes('Start building your portfolio')"));
+assert.ok(read("!!one('.home-positions a[href=\"/design-preview/portfolio\"]')"));
 const initial = requestCount(); assert.equal(initial, 1);
-act(`${visible}window.__homeCheck={fetch:window.fetch,shell:one('.broker-shell'),initialCard:one('.broker-homeEmpty')}`);
-const homeStatus = read("one('main [role=status]').textContent");
+act(`${visible}window.__homeCheck={fetch:window.fetch,shell:one('.broker-shell'),initialEmpty:one('.home-empty')}`);
+const homeChecked = read("one('.home-panel__checked')?.textContent ?? ''");
 for (const path of [portfolio, home, portfolio, home]) {
-  act(`${visible}window.__homeCheck.frames=0;window.__homeCheck.sampling=true;const sample=()=>{if(!window.__homeCheck.sampling)return;if(one('.broker-skeleton')||one('main [aria-busy=true]:not(button)'))window.__homeCheck.frames++;requestAnimationFrame(sample)};requestAnimationFrame(sample)`);
+  act(`${visible}window.__homeCheck.frames=0;window.__homeCheck.sampling=true;const sample=()=>{if(!window.__homeCheck.sampling)return;if(one('.home-skeleton-list')||one('main [aria-busy=true]:not(button)'))window.__homeCheck.frames++;requestAnimationFrame(sample)};requestAnimationFrame(sample)`);
   await navigate(path);
   act("window.__homeCheck.sampling=false");
   assert.equal(read("window.__homeCheck.frames"), 0);
   assert.ok(read("one('.broker-shell')===window.__homeCheck.shell"));
-  assert.equal(read("one('main [role=status]').textContent"), homeStatus);
+  if (path === home) assert.equal(read("one('.home-panel__checked')?.textContent ?? ''"), homeChecked);
 }
 assert.equal(requestCount(), initial, "Normal warm Home/Portfolio navigation must reuse the initial Portfolio request");
 evidence.push({ initialPortfolioRequests: initial, portfolioRequestsAfterFourWarmTransitions: requestCount(), sameSnapshotAndShell: true, loadingFrames: 0 });
@@ -60,23 +64,25 @@ act(refresh);
 await until("window.__homeCheck.refreshCalls===1 && one('.broker-refresh').disabled");
 assert.ok(read("!!one('.broker-portfolioEmpty') && !one('.broker-skeleton')"));
 await navigate(home);
-assert.ok(read("!!one('.broker-homeEmpty') && !one('main [aria-busy=true]')"));
-await until("window.__homeCheck.refreshCalls===1 && !one('main').textContent.includes('Stale portfolio')");
+assert.ok(read("!!one('.home-empty') && !one('main [aria-busy=true]')"));
+await until("window.__homeCheck.refreshCalls===1 && !one('.home-invested').textContent.includes('Showing the last successful snapshot')");
 // Let the actual delayed request settle before replacing its network wrapper.
 await navigate(portfolio); await until("!one('.broker-refresh').disabled");
 act("window.fetch=window.__homeCheck.fetch");
 evidence.push({ delayedBackgroundRefreshRetainsBothViews: true });
 act("window.__homeCheck.failedCalls=0;window.fetch=(input,options)=>{if(String(input).includes('/api/portfolio')){window.__homeCheck.failedCalls++;return Promise.reject(Error('Read-only browser network fault'))}return window.__homeCheck.fetch(input,options)}");
 act(refresh);
-await until("window.__homeCheck.failedCalls>0 && one('main').textContent.includes('Stale portfolio')");
+await until("window.__homeCheck.failedCalls>0 && one('.home-invested') && one('main').textContent.includes('Stale portfolio')");
 await navigate(home);
-assert.ok(read("one('main').textContent.includes('Stale portfolio') && !!one('.broker-homeEmpty') && !one('.broker-balance')"));
+// Stale semantics withhold the invested total but keep the real empty positions state.
+await until("one('.home-invested').textContent.includes('Invested value unavailable')");
+assert.ok(read("!one('.home-invested').textContent.includes('$') && !!one('.home-empty')"));
 copyFileSync(run("screenshot").path, `${directory}/home-stale-320.png`);
 act("window.fetch=window.__homeCheck.fetch");
 await navigate(portfolio); act(refresh);
 await until("!one('.broker-refresh').disabled && !one('main').textContent.includes('Stale portfolio')");
 await navigate(home);
-assert.ok(read("!one('main').textContent.includes('Stale portfolio') && !!one('.broker-homeEmpty')"));
+assert.ok(read("!one('.home-invested').textContent.includes('Invested value unavailable') && !!one('.home-empty')"));
 evidence.push({ sharedStaleStateAndRecovery: true });
 await navigate(portfolio);
 act("window.fetch=(input,options)=>String(input).includes('/api/portfolio')?window.__homeCheck.fetch(input,{...options,headers:{Authorization:'Bearer malformed'}}):window.__homeCheck.fetch(input,options)");
@@ -84,8 +90,8 @@ act(refresh);
 await until("typeof window.__homeCheck==='undefined' || !one('.broker-shell')");
 // A valid cookie is untouched; recover through normal server authorization.
 run("goto", ["--url", `https://dev.debro.finance${home}`]);
-await until("!!one('.broker-homeEmpty')");
-assert.ok(read("!one('.broker-position') && !one('.broker-balance')"));
+await until(homeReady);
+assert.ok(read("!!one('.home-empty') && !one('.home-row')"));
 evidence.push({ actualApi401RemovesProtectedContent: true, authorizedEmptyHomeRecovers: true, positivePositionsAndEstimates: "fixture-verified only" });
 writeFileSync(`${directory}/checks.json`, JSON.stringify(evidence, null, 2) + "\n");
 console.log(JSON.stringify(evidence));

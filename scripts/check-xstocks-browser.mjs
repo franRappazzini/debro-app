@@ -75,11 +75,11 @@ await until("select('main').textContent.includes('Unavailable — mint not verif
 goto("/design-preview/assets/not-an-asset");
 await until("select('h1')?.textContent==='Asset unavailable'");
 goto("/design-preview");
-await until("!!select('.broker-home')");
-assert.ok(evaluate("select('main').textContent.includes('$')"));
+await until("!!select('.home')");
+assert.ok(evaluate("select('.home-invested').textContent.includes('$0.00')"));
 goto("/design-preview/portfolio");
 await until("!!select('tbody')");
 assert.ok(evaluate("select('tbody').textContent.includes('$')"));
-evidence.push({ unavailableAndHoldings: "unverified/missing asset states and illustrative Home/Portfolio passed" });
+evidence.push({ unavailableAndHoldings: "unverified/missing asset states and Home/Portfolio states passed" });
 writeFileSync(`${directory}/browser-checks.json`, JSON.stringify(evidence, null, 2) + "\n");
 console.log("Passed xStocks browser checks: Discover, search, detail, charts, responsive layout, stale expiry, unavailable assets and demo holdings.");

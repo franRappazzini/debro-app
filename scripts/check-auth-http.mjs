@@ -133,11 +133,15 @@ try {
   assert.equal((await request("/api/portfolio?address=untrusted", a)).status, 400); passed++;
   const portfolio = await request("/api/portfolio", a);
   assert.match(portfolio.headers.get("cache-control"), /no-store/u);
-  if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error") assert.equal(portfolio.status, 503);
+  if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error" || process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "rpc-error") assert.equal(portfolio.status, 503);
   else {
     assert.equal(portfolio.status, 200);
     const data = await portfolio.json();
-    assert.equal(data.walletCount, 1); assert.deepEqual(data.positions, []); assert.equal(data.cluster, "devnet");
+    assert.equal(data.walletCount, 1); assert.equal(data.cluster, "devnet");
+    // The default isolated fixture has no balances; the dedicated Home evidence
+    // server opts into synthetic positive holdings through this variable.
+    if (["populated", "partial"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE)) assert.ok(data.positions.length > 0);
+    else assert.deepEqual(data.positions, []);
   }
   passed++;
   const catalogResponse = await request("/api/assets/catalog", a);
@@ -172,7 +176,7 @@ try {
         const response = await request(path, value, headers);
         const body = await response.text();
         assert.ok(new URL(response.headers.get("location") || response.headers.get("x-nextjs-redirect") || "/", origin).pathname === "/login" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body), `${path}: denied response status=${response.status} rsc=${Boolean(headers.RSC)} location=${response.headers.get("location")} length=${body.length}`);
-        for (const privateMarker of ["Estimated xStock holdings value", "broker-home", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-", "TEST27p", "CH1436219187"]) {
+        for (const privateMarker of ["Estimated xStock holdings value", "Invested assets", "home-invested", "Explore the market", "broker-tableToolbar", "broker-detailIdentity", "did:privy:offline-", "TEST27p", "CH1436219187"]) {
           assert.ok(!body.includes(privateMarker), `${path}: denied response leaked brokerage content`);
         }
         assert.match(response.headers.get("cache-control"), /no-store/u);
