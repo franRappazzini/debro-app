@@ -49,6 +49,7 @@ The first shell commit landed the structure but left four defects, corrected her
 | Global search width | Grid `auto` column collapsed the trigger to ~222px. | Definite `minmax(280px, 320px)` middle track; measured **320×36** and centred at ≥1280px. |
 | Navigation colours | `.broker-shell a` (0,1,1) overrode muted labels, so inactive links/icons were navy. | Colour rules scoped under `.shell-sidebar` (0,2,x) so inactive=muted, active=primary text, active bg=primary surface, indicator=navy; unrelated page links untouched. |
 | Stale override | Collapsing at 1440, crossing to 1024 and returning to 1440 stayed collapsed. | `retainedOverride` drops an override on a breakpoint change (adjust-state-during-render), so returning re-defaults open. |
+| Duplicate skip link | Authenticated pages rendered **two** "Skip to main content" links — the layout wrapper and the shell each added one. | The shell owns the single skip link; the duplicate was removed from `verified-layout.tsx` and the capture now asserts exactly one per visible shell. |
 
 ## Responsive behavior (verified)
 

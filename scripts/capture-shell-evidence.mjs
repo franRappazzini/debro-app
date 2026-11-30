@@ -143,6 +143,9 @@ for (const [label, path] of routes) {
         mobileNavBottom: mobileNav ? Math.round(mobileNav.getBoundingClientRect().bottom) : null,
         contentPaddingBottom: Math.round(parseFloat(getComputedStyle(q('.shell-content')).paddingBottom) || 0),
         skipLink: !!q('.skip-link'),
+        // Scoped to the visible shell: Next.js keeps an offscreen copy of the
+        // route tree, so a document-wide count would double it.
+        skipLinkCount: s.querySelectorAll('.skip-link').length,
       };
     })()`);
     if (state.visibleShells !== 1) throw new Error(`${label}@${width}: expected one visible shell, got ${state.visibleShells}`);
@@ -152,6 +155,8 @@ for (const [label, path] of routes) {
     if (state.docOverflow) throw new Error(`${label}@${width}: document overflow`);
     if (state.brandVisible !== 1) throw new Error(`${label}@${width}: brand mark count ${state.brandVisible}`);
     if (!state.skipLink) throw new Error(`${label}@${width}: skip link missing`);
+    // Exactly one skip link: the shell owns it and the layout must not add another.
+    if (state.skipLinkCount !== 1) throw new Error(`${label}@${width}: expected exactly one skip link, got ${state.skipLinkCount}`);
     const onDetail = state.url.endsWith("/aaplx");
     if (state.visibleActiveCount !== (onDetail ? 0 : 1)) throw new Error(`${label}@${width}: active nav count ${state.visibleActiveCount}`);
     if (state.headerHeight !== 56) throw new Error(`${label}@${width}: header height ${state.headerHeight}`);
