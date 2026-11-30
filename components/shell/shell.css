@@ -226,7 +226,10 @@
   white-space: nowrap;
 }
 
-.shell-nav__item:focus-visible {
+/* Scoped under `.shell-sidebar` so it outranks the broker sheet's
+   `.broker-shell :where(button, a, input):focus-visible` (0,2,1) by
+   specificity, not stylesheet order. */
+.shell-sidebar .shell-nav__item:focus-visible {
   outline: 2px solid var(--ds-color-focus);
   outline-offset: 2px;
 }
@@ -444,8 +447,11 @@
     display: flex;
   }
 
-  .shell-mobile-nav a,
-  .shell-mobile-nav button {
+  /* Raised with the `.shell` prefix for the same reason as the desktop nav:
+     the broker sheet's `.broker-shell a` (element + class) must not win by
+     stylesheet order. These selectors only match the bottom navigation. */
+  .shell .shell-mobile-nav a,
+  .shell .shell-mobile-nav button {
     position: relative;
     flex: 1 1 0;
     min-width: 0;
@@ -466,13 +472,13 @@
     cursor: pointer;
   }
 
-  .shell-mobile-nav a[data-active="true"] {
+  .shell .shell-mobile-nav a[data-active="true"] {
     color: var(--ds-color-text);
     font-weight: 600;
   }
 
   /* High-contrast active cue that does not rely on a pastel fill. */
-  .shell-mobile-nav a[data-active="true"]::before {
+  .shell .shell-mobile-nav a[data-active="true"]::before {
     content: "";
     position: absolute;
     top: 0;
@@ -484,7 +490,7 @@
     background: var(--ds-color-brand);
   }
 
-  .shell-mobile-nav button:disabled {
+  .shell .shell-mobile-nav button:disabled {
     color: var(--ds-color-text-muted);
     opacity: 0.55;
     cursor: not-allowed;
@@ -497,8 +503,10 @@
     white-space: nowrap;
   }
 
-  .shell-mobile-nav a:focus-visible,
-  .shell-mobile-nav button:focus-visible {
+  /* Focus ring that wins over `.broker-shell :where(...):focus-visible`
+     regardless of stylesheet order. */
+  .shell .shell-mobile-nav a:focus-visible,
+  .shell .shell-mobile-nav button:focus-visible {
     outline: 2px solid var(--ds-color-focus);
     outline-offset: -2px;
   }

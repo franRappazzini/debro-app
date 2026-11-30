@@ -1019,7 +1019,7 @@
     "tag": "A",
     "focused": true,
     "height": 40,
-    "focusRule": ".shell-nav__item:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }",
+    "focusRule": ".shell-sidebar .shell-nav__item:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }",
     "tabbable": true,
     "pageHasOsFocus": false
   },
