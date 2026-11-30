@@ -255,10 +255,15 @@
 
 .home-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
+}
+
+.home-list > li {
+  min-width: 0;
 }
 
 .home-list > li + li {

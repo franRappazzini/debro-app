@@ -1,0 +1,2152 @@
+{
+  "capturedAt": "2026-11-30T18:49:46.179Z",
+  "environment": "Synthetic offline fixtures via scripts/check-auth-http.mjs --serve-browser (port 3199); no live credentials or services",
+  "modes": {
+    "default": [
+      {
+        "label": "home-1920",
+        "width": 1920,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1920,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$0.00",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": "Start building your portfolioExplore stocks and ETFs to discover your next investment.Explore assets",
+        "marketRows": 1,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 130
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 250
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 253
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1648,
+        "mainWidth": 1063,
+        "asideWidth": 573,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-1440",
+        "width": 1440,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1440,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$0.00",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": "Start building your portfolioExplore stocks and ETFs to discover your next investment.Explore assets",
+        "marketRows": 1,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 130
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 250
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 253
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1168,
+        "mainWidth": 751,
+        "asideWidth": 405,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-1280",
+        "width": 1280,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1280,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$0.00",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": "Start building your portfolioExplore stocks and ETFs to discover your next investment.Explore assets",
+        "marketRows": 1,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 130
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 250
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 253
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1008,
+        "mainWidth": 647,
+        "asideWidth": 349,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-1024",
+        "width": 1024,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1024,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$0.00",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": "Start building your portfolioExplore stocks and ETFs to discover your next investment.Explore assets",
+        "marketRows": 1,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 130
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 250
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 253
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 928,
+        "mainWidth": 595,
+        "asideWidth": 321,
+        "mainTop": 196,
+        "asideTop": 196,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-768-clearance"
+      },
+      {
+        "label": "home-768",
+        "width": 768,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 768,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$0.00",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": "Start building your portfolioExplore stocks and ETFs to discover your next investment.Explore assets",
+        "marketRows": 1,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 130
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 250
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 253
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 736,
+        "mainWidth": 736,
+        "asideWidth": 736,
+        "mainTop": 218,
+        "asideTop": 622,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-390-clearance"
+      },
+      {
+        "label": "home-390",
+        "width": 390,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 390,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$0.00",
+        "investedUnavailable": null,
+        "investedValueSize": "32px",
+        "investedValueWeight": "500",
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": "Start building your portfolioExplore stocks and ETFs to discover your next investment.Explore assets",
+        "marketRows": 1,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 121
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 249
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 253
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 358,
+        "mainWidth": 358,
+        "asideWidth": 358,
+        "mainTop": 234,
+        "asideTop": 627,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-320-clearance"
+      },
+      {
+        "label": "home-320",
+        "width": 320,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 320,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$0.00",
+        "investedUnavailable": null,
+        "investedValueSize": "32px",
+        "investedValueWeight": "500",
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": "Start building your portfolioExplore stocks and ETFs to discover your next investment.Explore assets",
+        "marketRows": 1,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 121
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 249
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 273
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 288,
+        "mainWidth": 288,
+        "asideWidth": 288,
+        "mainTop": 254,
+        "asideTop": 648,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-sidebar-expanded-1440",
+        "gridColumns": 2,
+        "invested": "$0.00",
+        "size": "40px",
+        "marketRows": 1
+      },
+      {
+        "label": "home-sidebar-collapsed-1440",
+        "gridColumns": 2,
+        "invested": "$0.00",
+        "size": "40px",
+        "marketRows": 1
+      }
+    ],
+    "populated": [
+      {
+        "label": "home-populated-1920",
+        "width": 1920,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1920,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$935.94",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": true,
+        "allocationLegend": [
+          "Stocks78%",
+          "ETFs22%"
+        ],
+        "positionRows": 3,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 203
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 242
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1648,
+        "mainWidth": 1063,
+        "asideWidth": 573,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-populated-1440",
+        "width": 1440,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1440,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$935.94",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": true,
+        "allocationLegend": [
+          "Stocks78%",
+          "ETFs22%"
+        ],
+        "positionRows": 3,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 203
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 242
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1168,
+        "mainWidth": 751,
+        "asideWidth": 405,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-populated-1280",
+        "width": 1280,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1280,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$935.94",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": true,
+        "allocationLegend": [
+          "Stocks78%",
+          "ETFs22%"
+        ],
+        "positionRows": 3,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 203
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 242
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1008,
+        "mainWidth": 647,
+        "asideWidth": 349,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-populated-1024",
+        "width": 1024,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1024,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 3,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 158
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 242
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 928,
+        "mainWidth": 595,
+        "asideWidth": 321,
+        "mainTop": 196,
+        "asideTop": 196,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-populated-768-clearance"
+      },
+      {
+        "label": "home-populated-768",
+        "width": 768,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 768,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$935.94",
+        "investedUnavailable": null,
+        "investedValueSize": "40px",
+        "investedValueWeight": "500",
+        "hasAllocation": true,
+        "allocationLegend": [
+          "Stocks78%",
+          "ETFs22%"
+        ],
+        "positionRows": 3,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 203
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 242
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 736,
+        "mainWidth": 736,
+        "asideWidth": 736,
+        "mainTop": 218,
+        "asideTop": 688,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-populated-390-clearance"
+      },
+      {
+        "label": "home-populated-390",
+        "width": 390,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 390,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$935.94",
+        "investedUnavailable": null,
+        "investedValueSize": "32px",
+        "investedValueWeight": "500",
+        "hasAllocation": true,
+        "allocationLegend": [
+          "Stocks78%",
+          "ETFs22%"
+        ],
+        "positionRows": 3,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 195
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 242
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 358,
+        "mainWidth": 358,
+        "asideWidth": 358,
+        "mainTop": 234,
+        "asideTop": 694,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-populated-320-clearance"
+      },
+      {
+        "label": "home-populated-320",
+        "width": 320,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 322,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": "$935.94",
+        "investedUnavailable": null,
+        "investedValueSize": "32px",
+        "investedValueWeight": "500",
+        "hasAllocation": true,
+        "allocationLegend": [
+          "Stocks78%",
+          "ETFs22%"
+        ],
+        "positionRows": 3,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 195
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 238
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 434
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 288,
+        "mainWidth": 288,
+        "asideWidth": 288,
+        "mainTop": 254,
+        "asideTop": 711,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-populated-sidebar-expanded-1440",
+        "gridColumns": 2,
+        "invested": "$935.94",
+        "size": "40px",
+        "marketRows": 4
+      },
+      {
+        "label": "home-populated-sidebar-collapsed-1440",
+        "gridColumns": 2,
+        "invested": "$935.94",
+        "size": "40px",
+        "marketRows": 4
+      }
+    ],
+    "partial": [
+      {
+        "label": "home-partial-1920",
+        "width": 1920,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1920,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 4,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/vtix"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 138
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 298
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1648,
+        "mainWidth": 1063,
+        "asideWidth": 573,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-partial-1440",
+        "width": 1440,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1440,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 4,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/vtix"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 138
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 298
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1168,
+        "mainWidth": 751,
+        "asideWidth": 405,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-partial-1280",
+        "width": 1280,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1280,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 4,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/vtix"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 158
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 298
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1008,
+        "mainWidth": 647,
+        "asideWidth": 349,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-partial-1024",
+        "width": 1024,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1024,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 4,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/vtix"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 158
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 298
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 928,
+        "mainWidth": 595,
+        "asideWidth": 321,
+        "mainTop": 196,
+        "asideTop": 196,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-partial-768-clearance"
+      },
+      {
+        "label": "home-partial-768",
+        "width": 768,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 768,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 4,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/vtix"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 138
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 298
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 736,
+        "mainWidth": 736,
+        "asideWidth": 736,
+        "mainTop": 218,
+        "asideTop": 678,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-partial-390-clearance"
+      },
+      {
+        "label": "home-partial-390",
+        "width": 390,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 390,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 4,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/vtix"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 55,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 177
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 298
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 358,
+        "mainWidth": 358,
+        "asideWidth": 358,
+        "mainTop": 234,
+        "asideTop": 733,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-partial-320-clearance"
+      },
+      {
+        "label": "home-partial-320",
+        "width": 320,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 322,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 4,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/vtix"
+        ],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 177
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 293
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 434
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 288,
+        "mainWidth": 288,
+        "asideWidth": 288,
+        "mainTop": 254,
+        "asideTop": 748,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-partial-sidebar-expanded-1440",
+        "gridColumns": 2,
+        "invested": null,
+        "size": null,
+        "marketRows": 4
+      },
+      {
+        "label": "home-partial-sidebar-collapsed-1440",
+        "gridColumns": 2,
+        "invested": null,
+        "size": null,
+        "marketRows": 4
+      }
+    ],
+    "unavailable": [
+      {
+        "label": "home-unavailable-1920",
+        "width": 1920,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1920,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1648,
+        "mainWidth": 1063,
+        "asideWidth": 573,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-unavailable-1440",
+        "width": 1440,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1440,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1168,
+        "mainWidth": 751,
+        "asideWidth": 405,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-unavailable-1280",
+        "width": 1280,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1280,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1008,
+        "mainWidth": 647,
+        "asideWidth": 349,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-unavailable-1024",
+        "width": 1024,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1024,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 928,
+        "mainWidth": 595,
+        "asideWidth": 321,
+        "mainTop": 196,
+        "asideTop": 196,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-unavailable-768-clearance"
+      },
+      {
+        "label": "home-unavailable-768",
+        "width": 768,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 768,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 736,
+        "mainWidth": 736,
+        "asideWidth": 736,
+        "mainTop": 218,
+        "asideTop": 477,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-unavailable-390-clearance"
+      },
+      {
+        "label": "home-unavailable-390",
+        "width": 390,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 390,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 171
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 415
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 358,
+        "mainWidth": 358,
+        "asideWidth": 358,
+        "mainTop": 234,
+        "asideTop": 511,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-unavailable-320-clearance"
+      },
+      {
+        "label": "home-unavailable-320",
+        "width": 320,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 322,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 4,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [
+          "/design-preview/assets/aaplx",
+          "/design-preview/assets/msftx",
+          "/design-preview/assets/qqqx",
+          "/design-preview/assets/vtix"
+        ],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": 53,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 210
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 434
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 288,
+        "mainWidth": 288,
+        "asideWidth": 288,
+        "mainTop": 254,
+        "asideTop": 571,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-unavailable-sidebar-expanded-1440",
+        "gridColumns": 2,
+        "invested": null,
+        "size": null,
+        "marketRows": 4
+      },
+      {
+        "label": "home-unavailable-sidebar-collapsed-1440",
+        "gridColumns": 2,
+        "invested": null,
+        "size": null,
+        "marketRows": 4
+      }
+    ],
+    "catalog-error": [
+      {
+        "label": "home-catalog-error-1920",
+        "width": 1920,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1920,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 0,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": null,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 320
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1648,
+        "mainWidth": 1063,
+        "asideWidth": 573,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-catalog-error-1440",
+        "width": 1440,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1440,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 0,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": null,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 320
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1168,
+        "mainWidth": 751,
+        "asideWidth": 405,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-catalog-error-1280",
+        "width": 1280,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1280,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 0,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": null,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 320
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 1008,
+        "mainWidth": 647,
+        "asideWidth": 349,
+        "mainTop": 204,
+        "asideTop": 204,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "24px"
+      },
+      {
+        "label": "home-catalog-error-1024",
+        "width": 1024,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 1024,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 0,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": null,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 339
+          }
+        ],
+        "gridColumns": 2,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 928,
+        "mainWidth": 595,
+        "asideWidth": 321,
+        "mainTop": 196,
+        "asideTop": 196,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-catalog-error-768-clearance"
+      },
+      {
+        "label": "home-catalog-error-768",
+        "width": 768,
+        "height": 900,
+        "url": "/design-preview",
+        "innerWidth": 768,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 0,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": null,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 151
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 320
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 736,
+        "mainWidth": 736,
+        "asideWidth": 736,
+        "mainTop": 218,
+        "asideTop": 477,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-catalog-error-390-clearance"
+      },
+      {
+        "label": "home-catalog-error-390",
+        "width": 390,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 390,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 0,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": null,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 171
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 320
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 358,
+        "mainWidth": 358,
+        "asideWidth": 358,
+        "mainTop": 234,
+        "asideTop": 511,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-catalog-error-320-clearance"
+      },
+      {
+        "label": "home-catalog-error-320",
+        "width": 320,
+        "height": 844,
+        "url": "/design-preview",
+        "innerWidth": 320,
+        "visibleHomes": 1,
+        "heading": "Home",
+        "subtitle": "Your investment overview",
+        "headingColor": "rgb(32, 33, 36)",
+        "investedValue": null,
+        "investedUnavailable": "Invested value unavailable",
+        "investedValueSize": null,
+        "investedValueWeight": null,
+        "hasAllocation": false,
+        "allocationLegend": [],
+        "positionRows": 0,
+        "emptyState": null,
+        "marketRows": 0,
+        "marketTitle": "Explore the market",
+        "marketAction": "Discover all assets →",
+        "positionLinks": [],
+        "marketLinks": [],
+        "portfolioLink": "/design-preview/portfolio",
+        "rowMinHeight": null,
+        "panels": [
+          {
+            "className": "ds-panel home-panel home-invested",
+            "height": 83
+          },
+          {
+            "className": "ds-panel home-panel home-positions",
+            "height": 210
+          },
+          {
+            "className": "ds-panel home-panel home-market",
+            "height": 359
+          }
+        ],
+        "gridColumns": 1,
+        "gridGap": "12px",
+        "gridAlign": "start",
+        "gridWidth": 288,
+        "mainWidth": 288,
+        "asideWidth": 288,
+        "mainTop": 254,
+        "asideTop": 571,
+        "panelRadius": "12px",
+        "panelBackground": "rgb(250, 250, 250)",
+        "docOverflow": false,
+        "contentGutter": "16px"
+      },
+      {
+        "label": "home-catalog-error-sidebar-expanded-1440",
+        "gridColumns": 2,
+        "invested": null,
+        "size": null,
+        "marketRows": 0
+      },
+      {
+        "label": "home-catalog-error-sidebar-collapsed-1440",
+        "gridColumns": 2,
+        "invested": null,
+        "size": null,
+        "marketRows": 0
+      }
+    ]
+  },
+  "totalChecks": 60
+}
