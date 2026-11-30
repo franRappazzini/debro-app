@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-11-30T00:13:40.838Z",
+  "generatedAt": "2026-11-30T00:25:29.428Z",
   "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 non-text UI boundaries and selected-state underlines",
   "adjustments": [
     {
@@ -43,6 +43,12 @@
       "original": "transparent unselected chips",
       "replacement": "#F0F0F2 / #DDDFE4 light and #292B32 / #383B42 dark neutral pills",
       "reason": "Every enabled full-width option now has its own soft pill surface with an 8px gap; text and underline pairs pass WCAG AA."
+    },
+    {
+      "token": "filled input error boundary",
+      "original": "surrounding error border",
+      "replacement": "error-colored 1px bottom border",
+      "reason": "Preserves the visible invalid state after the filled variant drops its surrounding border; #A33F49 / #F1AFB5 measure 5.05:1 / 7.03:1 on the filled surfaces."
     }
   ],
   "checks": [
@@ -747,25 +753,43 @@
       "need": 3,
       "ratio": 10.29,
       "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "filled input error bottom boundary #A33F49 / #E6E7EB (non-text)",
+      "fg": "#A33F49",
+      "bg": "#E6E7EB",
+      "need": 3,
+      "ratio": 5.05,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "filled input error bottom boundary #F1AFB5 / #303239 (non-text)",
+      "fg": "#F1AFB5",
+      "bg": "#303239",
+      "need": 3,
+      "ratio": 7.03,
+      "pass": true
     }
   ],
   "summary": {
-    "total": 78,
-    "pass": 78,
+    "total": 80,
+    "pass": 80,
     "fail": 0,
     "byTheme": {
       "light": {
-        "total": 41,
-        "pass": 41
+        "total": 42,
+        "pass": 42
       },
       "dark": {
-        "total": 37,
-        "pass": 37
+        "total": 38,
+        "pass": 38
       }
     },
     "categories": {
       "text": 48,
-      "nonText": 30,
+      "nonText": 32,
       "selectedUnderline": 10
     }
   },

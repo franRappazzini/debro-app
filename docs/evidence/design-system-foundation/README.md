@@ -28,7 +28,7 @@
 
 ## Contrast
 
-All 78 audited pairs pass WCAG AA: 48 text pairs and 30 non-text pairs, including 10 selected-underline pairs. Full machine-readable results: [contrast.json](contrast.json); the file also records the six surface-only selected deltas, all below 3:1, that justify the underline cue.
+All 80 audited pairs pass WCAG AA: 48 text pairs and 32 non-text pairs, including 10 selected-underline pairs. Full machine-readable results: [contrast.json](contrast.json); the file also records the six surface-only selected deltas, all below 3:1, that justify the underline cue.
 
 | Token | Approved value | Measured | Replacement | Measured |
 | --- | --- | --- | --- | --- |
@@ -41,8 +41,9 @@ All 78 audited pairs pass WCAG AA: 48 text pairs and 30 non-text pairs, includin
 | Dark selected underline | not defined | selected surface delta 1.24–1.65:1 | 2px underline in selected foreground | 5.94–14.59:1 |
 | Dark full-width chips | transparent unselected | selected/unselected surface delta 1.26:1 | `#292B32` / `#383B42` with `#A4A7B0` / `#F5F5F6` text | 5.88–10.29:1 text, 10.29:1 underline |
 | Dark focus | not defined | — | `#8AB4F8` | 7.54:1 on `#202228` |
+| Filled input error boundary | surrounding error border | fill alone 1.09:1 light / 1.40:1 dark against page | 1px error-colored bottom border | 5.05:1 light / 7.03:1 dark |
 
-Positive `#32674D`, negative/error `#A33F49`, warning `#7A5A16`, selected, disabled (exempt) and all dark-theme pairs were also verified. Selected segments and chips use the approved soft fill plus a 2px underline in the selected foreground; the underline is the non-color state indicator and the controls have no permanent outline or reserved icon space. The filled input uses the secondary surface with a minimal 1px bottom boundary because its fill alone is only about 1.18:1 against the page.
+Positive `#32674D`, negative/error `#A33F49`, warning `#7A5A16`, selected, disabled (exempt) and all dark-theme pairs were also verified. Selected segments and chips use the approved soft fill plus a 2px underline in the selected foreground; the underline is the non-color state indicator and the controls have no permanent outline or reserved icon space. The filled input uses the secondary surface with a minimal 1px bottom boundary because its fill alone is only about 1.09:1 against the page; the invalid state keeps an error-colored bottom boundary.
 
 ## Specimen browser evidence
 

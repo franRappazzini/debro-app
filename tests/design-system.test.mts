@@ -210,6 +210,7 @@ test("filled inputs keep the accessible boundary and tokenized surface", () => {
   assert.match(ui, /\.ds-input \{[^}]*border: 1px solid var\(--ds-color-border-strong\)/);
   assert.match(ui, /\.ds-input\[data-variant="filled"\] \{[^}]*border: 0;[^}]*border-bottom: 1px solid var\(--ds-color-border-strong\)/);
   assert.match(ui, /\.ds-input\[data-variant="filled"\] \{[^}]*background: var\(--ds-color-surface-secondary\)/);
+  assert.match(ui, /\.ds-input\[data-invalid="true"\]\[data-variant="filled"\] \{ border-bottom-color: var\(--ds-color-error\)/);
 });
 
 test("compact control groups support intrinsic and full-width layouts", () => {

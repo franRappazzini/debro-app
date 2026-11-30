@@ -172,6 +172,7 @@
   border-bottom: 1px solid var(--ds-color-border-strong);
   background: var(--ds-color-surface-secondary);
 }
+.ds-input[data-invalid="true"][data-variant="filled"] { border-bottom-color: var(--ds-color-error); }
 .ds-input[data-disabled="true"] { background: var(--ds-color-disabled-bg); }
 .ds-input__control {
   flex: 1 1 auto;
