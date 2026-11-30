@@ -1,0 +1,476 @@
+/*
+ * DeBro application shell.
+ * Consumes only semantic --ds-* tokens from app/globals.css. No raw colors,
+ * no gradients, no decorative shadows. Light is the only active theme.
+ *
+ * State model
+ *   Responsive defaults live in CSS media queries, so server and first client
+ *   render agree and nothing flashes. An explicit user toggle writes
+ *   data-sidebar="expanded|collapsed" on the root, which wins at every width.
+ *   Collapsed visual treatment is expressed twice (attribute and compact
+ *   default) so it needs no extra client state.
+ */
+
+.shell {
+  --shell-header-height: 56px;
+  --shell-sidebar-expanded: 224px;
+  --shell-sidebar-collapsed: 64px;
+  --shell-sidebar-width: var(--shell-sidebar-expanded);
+  --shell-gutter: var(--ds-space-6);
+  display: flex;
+  flex-direction: column;
+  min-height: 100svh;
+  background: var(--ds-color-bg);
+  color: var(--ds-color-text);
+}
+
+.shell-body {
+  flex: 1 1 auto;
+  display: flex;
+  align-items: stretch;
+  min-height: 0;
+}
+
+/* Header ------------------------------------------------------------------ */
+
+.shell-header {
+  position: sticky;
+  top: 0;
+  z-index: 6;
+  /* Three columns keep the search optically centered in the header rather than
+     pushed against the logo: brand and actions take equal flexible sides. */
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--ds-space-4);
+  height: var(--shell-header-height);
+  padding-inline: var(--ds-space-4);
+  padding-top: env(safe-area-inset-top);
+  box-sizing: content-box;
+  background: var(--ds-color-bg);
+}
+
+.shell-header__brand {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  flex-shrink: 0;
+  min-height: 40px;
+  color: var(--ds-color-brand);
+}
+
+/* The two official SVGs are used unchanged, as a color mask. The horizontal
+   2521.63 x 470.32 geometry keeps its aspect ratio at 120px wide. */
+.shell-header__logo {
+  display: block;
+  width: 120px;
+  height: 22.38px;
+  background: currentColor;
+  -webkit-mask: url("/brand/debro-logo.svg") center / contain no-repeat;
+  mask: url("/brand/debro-logo.svg") center / contain no-repeat;
+}
+
+.shell-header__mark {
+  display: none;
+  width: 28px;
+  height: 28px;
+  background: currentColor;
+  -webkit-mask: url("/brand/debro-icon.svg") center / contain no-repeat;
+  mask: url("/brand/debro-icon.svg") center / contain no-repeat;
+}
+
+.shell-header__search {
+  justify-self: center;
+  width: 100%;
+  min-width: 0;
+  max-width: 320px;
+  display: flex;
+  justify-content: center;
+}
+
+.shell-header__actions {
+  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  flex-shrink: 0;
+}
+
+/* Sidebar ---------------------------------------------------------------- */
+
+.shell-sidebar {
+  flex: 0 0 auto;
+  width: var(--shell-sidebar-width);
+  box-sizing: border-box;
+  padding: var(--ds-space-3);
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  position: sticky;
+  top: calc(var(--shell-header-height) + env(safe-area-inset-top));
+  align-self: flex-start;
+  max-height: calc(100svh - var(--shell-header-height) - env(safe-area-inset-top));
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  transition: width 150ms ease;
+}
+
+.shell-sidebar__nav {
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.shell-sidebar__footer {
+  margin-top: auto;
+}
+
+.shell-nav {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-1);
+}
+
+.shell-nav__row {
+  margin: 0;
+}
+
+.shell-nav__item {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  width: 100%;
+  height: 40px;
+  padding: 0 var(--ds-space-3);
+  border: 0;
+  border-radius: var(--ds-radius-compact);
+  background: transparent;
+  color: var(--ds-color-text-muted);
+  font-family: var(--ds-font-sans);
+  font-size: var(--ds-font-size-secondary);
+  font-weight: 500;
+  line-height: 1;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.shell-nav__item:not([data-active]):not(:disabled):hover {
+  background: var(--ds-color-surface-secondary);
+  color: var(--ds-color-text);
+}
+
+.shell-nav__item:disabled {
+  color: var(--ds-color-text-muted);
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.shell-nav__item[data-active="true"] {
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font-weight: 600;
+}
+
+/* Discreet 3px brand leading indicator for the active route. */
+.shell-nav__indicator {
+  display: none;
+  position: absolute;
+  left: 0;
+  top: 50%;
+  width: 3px;
+  height: 20px;
+  margin-top: -10px;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-brand);
+}
+
+.shell-nav__item[data-active="true"] > .shell-nav__indicator {
+  display: block;
+}
+
+.shell-nav__icon {
+  flex-shrink: 0;
+}
+
+.shell-nav__label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shell-nav__item:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+/* Toggle label and chevron swap, CSS-only. */
+.shell-sidebar__toggle .shell-sidebar__chevron-collapsed,
+.shell-sidebar__toggle .shell-sidebar__label-collapsed {
+  display: none;
+}
+
+/* Content ---------------------------------------------------------------- */
+
+.shell-content {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--ds-space-3);
+  padding: var(--shell-gutter);
+  box-sizing: border-box;
+}
+
+/* Remove the obsolete shell-wide 1440px wrapper. Page-specific widths from
+   earlier milestones stay untouched until their own redesign; the gutter now
+   lives on .shell-content so shell-level sections and page content align. */
+.shell .broker-main {
+  width: auto;
+  margin-inline: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.shell-mobile-nav {
+  display: none;
+}
+
+/* Collapsed rail: centred icons; labels hidden visually but still announced.
+   Declared once here for the explicit attribute, and once below for the compact
+   breakpoint default, because CSS cannot derive a selector from a property. */
+.shell[data-sidebar="collapsed"] {
+  --shell-sidebar-width: var(--shell-sidebar-collapsed);
+}
+
+.shell[data-sidebar="collapsed"] .shell-header__logo,
+.shell[data-sidebar="collapsed"] .shell-header__mark {
+  display: none;
+}
+
+.shell[data-sidebar="collapsed"] .shell-header__mark {
+  display: block;
+}
+
+.shell[data-sidebar="collapsed"] .shell-nav__item {
+  justify-content: center;
+  padding: 0;
+}
+
+.shell[data-sidebar="collapsed"] .shell-nav__indicator {
+  left: 3px;
+}
+
+.shell[data-sidebar="collapsed"] .shell-nav__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+.shell[data-sidebar="collapsed"] .shell-sidebar__toggle .shell-sidebar__chevron-expanded,
+.shell[data-sidebar="collapsed"] .shell-sidebar__toggle .shell-sidebar__label-expanded {
+  display: none;
+}
+
+.shell[data-sidebar="collapsed"] .shell-sidebar__toggle .shell-sidebar__chevron-collapsed {
+  display: block;
+}
+
+/* Explicit expanded wins everywhere. */
+.shell[data-sidebar="expanded"] {
+  --shell-sidebar-width: var(--shell-sidebar-expanded);
+}
+
+/* Compact desktop / tablet default (901-1279px): collapsed unless the user
+   explicitly expanded it. */
+@media (max-width: 1279px) {
+  .shell {
+    --shell-gutter: var(--ds-space-4);
+  }
+
+  .shell:not([data-sidebar]):not([data-sidebar="expanded"]) {
+    --shell-sidebar-width: var(--shell-sidebar-collapsed);
+  }
+
+  .shell:not([data-sidebar="expanded"]) .shell-header__logo {
+    display: none;
+  }
+
+  .shell:not([data-sidebar="expanded"]) .shell-header__mark {
+    display: block;
+  }
+
+  .shell:not([data-sidebar="expanded"]) .shell-nav__item {
+    justify-content: center;
+    padding: 0;
+  }
+
+  .shell:not([data-sidebar="expanded"]) .shell-nav__indicator {
+    left: 3px;
+  }
+
+  .shell:not([data-sidebar="expanded"]) .shell-nav__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .shell:not([data-sidebar="expanded"]) .shell-sidebar__toggle .shell-sidebar__chevron-expanded,
+  .shell:not([data-sidebar="expanded"]) .shell-sidebar__toggle .shell-sidebar__label-expanded {
+    display: none;
+  }
+
+  .shell:not([data-sidebar="expanded"]) .shell-sidebar__toggle .shell-sidebar__chevron-collapsed {
+    display: block;
+  }
+}
+
+/* Mobile shell ----------------------------------------------------------- */
+
+@media (max-width: 900px) {
+  .shell {
+    --shell-gutter: var(--ds-space-4);
+  }
+
+  .shell-header {
+    /* Mobile header: logo left; search icon then account on the right. The
+       brand column absorbs the free space so both controls sit together. */
+    grid-template-columns: 1fr auto auto;
+    gap: var(--ds-space-2);
+    padding-inline: var(--ds-space-4);
+  }
+
+  .shell-header__logo {
+    display: none;
+  }
+
+  .shell-header__mark {
+    display: block;
+  }
+
+  /* Collapse the search column into the right-hand actions on mobile. */
+  .shell-header__search {
+    justify-self: end;
+    width: auto;
+    max-width: none;
+  }
+
+  .shell-sidebar {
+    display: none;
+  }
+
+  /* Keep page content clear of the fixed 64px bottom navigation. */
+  .shell-content {
+    padding-bottom: calc(64px + var(--ds-space-4) + env(safe-area-inset-bottom));
+  }
+
+  .shell-mobile-nav {
+    position: fixed;
+    inset-inline: 0;
+    bottom: 0;
+    z-index: 7;
+    display: block;
+    background: var(--ds-color-surface);
+    padding-bottom: env(safe-area-inset-bottom);
+  }
+
+  .shell-mobile-nav ul {
+    list-style: none;
+    margin: 0;
+    padding: 0 var(--ds-space-1);
+    display: flex;
+    align-items: stretch;
+    height: 64px;
+    box-sizing: content-box;
+  }
+
+  .shell-mobile-nav li {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+  }
+
+  .shell-mobile-nav a,
+  .shell-mobile-nav button {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    padding: 0 var(--ds-space-1);
+    border: 0;
+    background: transparent;
+    color: var(--ds-color-text-muted);
+    font-family: var(--ds-font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    line-height: 1.2;
+    text-decoration: none;
+    cursor: pointer;
+  }
+
+  .shell-mobile-nav a[data-active="true"] {
+    color: var(--ds-color-text);
+    font-weight: 600;
+  }
+
+  /* High-contrast active cue that does not rely on a pastel fill. */
+  .shell-mobile-nav a[data-active="true"]::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    width: 20px;
+    height: 3px;
+    margin-left: -10px;
+    border-radius: var(--ds-radius-pill);
+    background: var(--ds-color-brand);
+  }
+
+  .shell-mobile-nav button:disabled {
+    color: var(--ds-color-text-muted);
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .shell-mobile-nav__label {
+    max-width: 100%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .shell-mobile-nav a:focus-visible,
+  .shell-mobile-nav button:focus-visible {
+    outline: 2px solid var(--ds-color-focus);
+    outline-offset: -2px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shell-sidebar,
+  .shell-nav__item {
+    transition: none;
+  }
+}

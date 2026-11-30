@@ -1,0 +1,143 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+import * as React from "react";
+import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+
+// Render the shell's presentational components without the Next runtime.
+// Each component imports navigation types only (`import type`), so they are
+// erased at build time and no ESM module resolution is needed here.
+const modules = new Map();
+
+function cx(...values) {
+  return values.filter(Boolean).join(" ");
+}
+
+function load(name) {
+  if (modules.has(name)) return modules.get(name);
+  const source = ts.transpileModule(
+    readFileSync(new URL(`../components/shell/${name}.tsx`, import.meta.url), "utf8"),
+    {
+      compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
+        module: ts.ModuleKind.CommonJS,
+        target: ts.ScriptTarget.ES2022,
+        esModuleInterop: true,
+      },
+    },
+  ).outputText;
+  const compiled = { exports: {} };
+  // Mark CJS output as an ES module so `import X from` resolves `exports.default`.
+  Object.defineProperty(compiled.exports, "__esModule", { value: true });
+  modules.set(name, compiled.exports);
+  vm.runInNewContext(source, {
+    exports: compiled.exports,
+    module: compiled,
+    require: (id) => {
+      if (id === "react") return React;
+      if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+      if (id === "next/link") {
+        const Link = ({ href, children, ...rest }) => jsx("a", { href, ...rest, children });
+        return { __esModule: true, default: Link };
+      }
+      if (id === "./icon") return load("icon");
+      if (id === "./NavigationItem") return load("NavigationItem");
+      if (id === "../ui/cx") return { __esModule: true, cx };
+      if (id === "@/lib/i18n/index.mts") {
+        return { __esModule: true, getI18n: () => ({ t: (key) => key }) };
+      }
+      throw new Error(`Unresolved module in shell test: ${id}`);
+    },
+    console,
+  });
+  modules.set(name, compiled.exports);
+  return compiled.exports;
+}
+
+function render(name, props) {
+  return renderToStaticMarkup(jsx(load(name).default, props));
+}
+
+const activeEntry = { id: "discover", href: "/design-preview/discover", label: "Discover", icon: "discover" };
+const inactiveEntry = { id: "home", href: "/design-preview", label: "Home", icon: "home" };
+const unavailableEntry = { id: "watchlist", href: null, label: "Watchlist", icon: "watchlist" };
+
+test("NavigationItem keeps a real link, aria-current and the brand indicator", () => {
+  const active = render("NavigationItem", { entry: activeEntry, active: true });
+  assert.match(active, /<a href="\/design-preview\/discover" class="shell-nav__item" aria-current="page" data-active="true" title="Discover">/);
+  assert.match(active, /shell-nav__indicator/);
+  assert.match(active, /shell-nav__label">Discover<\//);
+
+  const inactive = render("NavigationItem", { entry: inactiveEntry, active: false });
+  assert.doesNotMatch(inactive, /aria-current/);
+  assert.doesNotMatch(inactive, /data-active/);
+  // The indicator node is always present but only painted for the active route.
+  assert.match(inactive, /shell-nav__indicator/);
+  assert.match(inactive, /<a href="\/design-preview" class="shell-nav__item" title="Home">/);
+});
+
+test("NavigationItem preserves disabled unavailable destinations as buttons", () => {
+  const html = render("NavigationItem", { entry: unavailableEntry, active: false });
+  assert.match(html, /<button type="button" class="shell-nav__item" disabled="" title="Watchlist">/);
+  assert.doesNotMatch(html, /aria-current/);
+  assert.match(html, /shell-nav__label">Watchlist<\//);
+});
+
+test("NavigationItem labels are always in the DOM so names survive collapsing", () => {
+  for (const entry of [activeEntry, inactiveEntry, unavailableEntry]) {
+    assert.match(render("NavigationItem", { entry, active: false }), /class="shell-nav__label"/);
+  }
+});
+
+test("MobileNavigation exposes equal-width destinations and an accessible active state", () => {
+  const html = render("MobileNavigation", {
+    navigation: [activeEntry, inactiveEntry, unavailableEntry],
+    active: "discover",
+  });
+  assert.match(html, /<nav class="shell-mobile-nav" aria-label="broker\.nav\.label">/);
+  assert.equal((html.match(/<li>/g) ?? []).length, 3);
+  assert.match(html, /aria-current="page" data-active="true"/);
+  assert.match(html, /shell-mobile-nav__label">Watchlist<\//);
+  assert.match(html, /<button type="button" disabled="" title="broker\.disabled">/);
+  assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+});
+
+test("AppSidebar renders the four destinations plus a collapse control", () => {
+  const html = render("AppSidebar", {
+    navigation: [activeEntry, inactiveEntry, unavailableEntry],
+    active: "discover",
+    expanded: true,
+    onToggle: () => {},
+  });
+  assert.match(html, /<aside class="shell-sidebar">/);
+  assert.match(html, /<nav id="shell-navigation" class="shell-sidebar__nav" aria-label="broker\.nav\.label">/);
+  assert.match(html, /class="shell-nav__item shell-sidebar__toggle" aria-expanded="true" aria-controls="shell-navigation"/);
+  assert.match(html, /shell-sidebar__label-expanded">broker\.nav\.collapse</);
+  assert.match(html, /shell-sidebar__label-collapsed">broker\.nav\.expand</);
+});
+
+test("AppSidebar reports a collapsed rail through aria-expanded", () => {
+  const html = render("AppSidebar", {
+    navigation: [activeEntry],
+    active: null,
+    expanded: false,
+    onToggle: () => {},
+  });
+  assert.match(html, /aria-expanded="false"/);
+  assert.match(html, /title="broker\.nav\.expand"/);
+});
+
+test("AppHeader brands the shell with both official marks and never adds actions", () => {
+  const html = render("AppHeader", { search: jsx("button", { children: "Search" }), account: jsx("button", { children: "Account" }) });
+  assert.match(html, /<header class="broker-header shell-header">/);
+  assert.match(html, /aria-label="brand\.name" class="shell-header__brand"/);
+  assert.match(html, /shell-header__logo/);
+  assert.match(html, /shell-header__mark/);
+  assert.match(html, /<div class="shell-header__search"><button>Search<\/button><\/div>/);
+  assert.match(html, /<div class="shell-header__actions"><button>Account<\/button><\/div>/);
+  // Only the two supplied controls; no deposit/notification/settings actions.
+  assert.equal((html.match(/<button/g) ?? []).length, 2);
+});

@@ -12,10 +12,11 @@
 .auth-note { margin-top: 1.75rem; font-size: var(--type-auxiliary); color: #62708a; line-height: 1.5; }
 .auth-card [role="alert"] { margin-bottom: 1rem; font-size: var(--type-secondary); font-weight: 500; line-height: 1.5; color: #9d3434; }
 .broker-account { position: relative; }
-.broker-accountMenu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 180px; padding: 12px; background: white; border: 1px solid #dfe4ec; border-radius: 8px; box-shadow: 0 8px 24px #141b3d15; }
-.broker-accountMenu p { font-size: var(--type-auxiliary); color: #62708a; margin-bottom: 10px; }
-.broker-accountMenu button { width: 100%; text-align: left; padding: 8px; border-radius: 4px; font-size: var(--type-secondary); font-weight: 500; cursor: pointer; }
-.broker-accountMenu button:hover { background: #f1f4f8; }
+.broker-accountMenu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 200px; padding: var(--ds-space-2); background: var(--ds-color-surface); border: 1px solid var(--ds-color-border); border-radius: var(--ds-radius-panel); box-shadow: none; }
+.broker-accountMenu p { font-size: var(--type-auxiliary); color: var(--ds-color-text-muted); margin: 0; padding: var(--ds-space-2) var(--ds-space-3); }
+.broker-accountMenu button { width: 100%; text-align: left; padding: var(--ds-space-2) var(--ds-space-3); border: 0; border-radius: var(--ds-radius-compact); background: transparent; color: var(--ds-color-text); font-size: var(--type-secondary); font-weight: 500; cursor: pointer; }
+.broker-accountMenu button:hover { background: var(--ds-color-hover); }
+.broker-accountMenu button:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
 
 .auth-status:has(.auth-skeleton) { display: block; min-height: 100svh; padding: 0; background: #fff; }
 .auth-skeleton { max-width: 1440px; margin-inline: auto; padding: 28px max(16px, 3.125vw); }
