@@ -2,7 +2,6 @@
 
 import type { ButtonHTMLAttributes, ReactNode } from "react";
 import { cx } from "./cx";
-import Icon from "./Icon";
 
 export type CompactControlGroupLayout = "compact" | "fullWidth";
 
@@ -20,9 +19,6 @@ export default function CompactControl({
 }: CompactControlProps) {
   return (
     <button {...rest} type={type} aria-pressed={selected} className={cx("ds-chip", className)}>
-      <span className="ds-chip__indicator" aria-hidden="true">
-        {selected && <Icon name="check" size={12} />}
-      </span>
       {children}
     </button>
   );

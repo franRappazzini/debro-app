@@ -167,7 +167,11 @@
 }
 .ds-input:focus-within { border-color: var(--ds-color-focus); outline: 2px solid var(--ds-color-focus); outline-offset: 1px; }
 .ds-input[data-invalid="true"] { border-color: var(--ds-color-error); }
-.ds-input[data-variant="filled"] { background: var(--ds-color-surface-secondary); }
+.ds-input[data-variant="filled"] {
+  border: 0;
+  border-bottom: 1px solid var(--ds-color-border-strong);
+  background: var(--ds-color-surface-secondary);
+}
 .ds-input[data-disabled="true"] { background: var(--ds-color-disabled-bg); }
 .ds-input__control {
   flex: 1 1 auto;
@@ -202,13 +206,11 @@
   background: var(--ds-color-surface-secondary);
 }
 .ds-segmented__option {
-  position: relative;
   flex: 1 1 0;
   min-width: 0;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--ds-space-2);
   min-height: 34px;
   padding: 0 var(--ds-space-3);
   border: 0;
@@ -223,45 +225,35 @@
   cursor: pointer;
   transition: background-color 150ms ease, color 150ms ease;
 }
-.ds-segmented__option[aria-checked="true"] { background: var(--ds-color-surface); color: var(--ds-color-text); font-weight: 600; }
+.ds-segmented__option[aria-checked="true"] {
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font-weight: 600;
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+  text-underline-offset: 4px;
+}
 .ds-segmented__option:not(:disabled):not([aria-checked="true"]):hover { background: var(--ds-color-control-hover); color: var(--ds-color-text); }
 .ds-segmented__option:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: -2px; }
 .ds-segmented__option:disabled { opacity: 0.5; cursor: not-allowed; }
 .ds-segmented__option--buy[aria-checked="true"] { background: var(--ds-color-buy-bg); color: var(--ds-color-buy-fg); }
 .ds-segmented__option--sell[aria-checked="true"] { background: var(--ds-color-sell-bg); color: var(--ds-color-sell-fg); }
-.ds-segmented__indicator {
-  position: absolute;
-  left: var(--ds-space-2);
-  top: 50%;
-  transform: translateY(-50%);
-  display: inline-flex;
-  width: 14px;
-  height: 14px;
-  color: currentColor;
-  pointer-events: none;
-}
-.ds-segmented__indicator svg { width: 14px; height: 14px; stroke-width: 2; }
-
 /* Compact filter / percentage chip */
 .ds-chip-group { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-1); }
-.ds-chip-group[data-layout="fullWidth"] { display: flex; flex-wrap: nowrap; width: 100%; }
-.ds-chip-group[data-layout="fullWidth"] .ds-chip { flex: 1 1 0; min-width: 0; padding-inline: var(--ds-space-2); gap: 2px; }
-.ds-chip__indicator {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 12px;
-  height: 12px;
-  flex-shrink: 0;
-  color: currentColor;
+.ds-chip-group[data-layout="fullWidth"] { display: flex; flex-wrap: nowrap; width: 100%; gap: var(--ds-space-2); }
+.ds-chip-group[data-layout="fullWidth"] .ds-chip {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--ds-space-2);
+  background: var(--ds-color-control-bg);
+  color: var(--ds-color-control-fg);
 }
-.ds-chip__indicator svg { width: 12px; height: 12px; stroke-width: 2; }
 .ds-chip {
   box-sizing: border-box;
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: var(--ds-space-1);
   min-height: 32px;
   padding: 0 var(--ds-space-3);
   border: 0;
@@ -277,7 +269,23 @@
   transition: background-color 150ms ease, color 150ms ease;
 }
 .ds-chip:not(:disabled):not([aria-pressed="true"]):hover { background: var(--ds-color-hover); color: var(--ds-color-text); }
-.ds-chip[aria-pressed="true"] { background: var(--ds-color-selected-bg); color: var(--ds-color-selected-fg); }
+.ds-chip[aria-pressed="true"] {
+  background: var(--ds-color-selected-bg);
+  color: var(--ds-color-selected-fg);
+  font-weight: 600;
+  text-decoration-line: underline;
+  text-decoration-thickness: 2px;
+  text-decoration-color: currentColor;
+  text-underline-offset: 3px;
+}
+.ds-chip-group[data-layout="fullWidth"] .ds-chip:not(:disabled):not([aria-pressed="true"]):hover {
+  background: var(--ds-color-control-hover);
+  color: var(--ds-color-control-selected-fg);
+}
+.ds-chip-group[data-layout="fullWidth"] .ds-chip[aria-pressed="true"] {
+  background: var(--ds-color-control-selected-bg);
+  color: var(--ds-color-control-selected-fg);
+}
 .ds-chip:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
 .ds-chip:disabled { opacity: 0.5; cursor: not-allowed; }
 

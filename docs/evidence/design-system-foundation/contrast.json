@@ -1,6 +1,6 @@
 {
-  "generatedAt": "2026-11-29T23:36:33.579Z",
-  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 large text, non-text UI boundaries and selected-state checkmarks",
+  "generatedAt": "2026-11-30T00:13:40.838Z",
+  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 non-text UI boundaries and selected-state underlines",
   "adjustments": [
     {
       "token": "light secondary text",
@@ -22,15 +22,27 @@
     },
     {
       "token": "selected-state indicator",
-      "original": "1px inset outline",
-      "replacement": "checkmark in selected foreground",
-      "reason": "Soft filled surface plus a high-contrast checkmark with no permanent outline. Check contrast is 4.80-15.42:1 light and 5.94-14.59:1 dark."
+      "original": "checkmark in selected foreground",
+      "replacement": "2px underline in selected foreground",
+      "reason": "Removes the final visual checkmark while keeping a high-contrast, non-color state cue. Underlines measure 4.80-15.42:1 light and 5.94-14.59:1 dark."
     },
     {
       "token": "dark focus",
       "original": "(not defined)",
       "replacement": "#8AB4F8",
       "reason": "Approved palette has no dark focus value; derived shade measures 7.54:1 on the dark primary surface."
+    },
+    {
+      "token": "filled input boundary",
+      "original": "1px surrounding border",
+      "replacement": "1px bottom border only",
+      "reason": "The secondary-surface fill is below 3:1 against the page; the retained #767981 / #9A9DA6 bottom boundary measures at least 3:1 without a prominent outline."
+    },
+    {
+      "token": "full-width chip surfaces",
+      "original": "transparent unselected chips",
+      "replacement": "#F0F0F2 / #DDDFE4 light and #292B32 / #383B42 dark neutral pills",
+      "reason": "Every enabled full-width option now has its own soft pill surface with an 8px gap; text and underline pairs pass WCAG AA."
     }
   ],
   "checks": [
@@ -522,7 +534,7 @@
     },
     {
       "theme": "light",
-      "label": "control boundary #767981 / secondary (non-text)",
+      "label": "filled input bottom boundary #767981 / filled surface (non-text)",
       "fg": "#767981",
       "bg": "#E6E7EB",
       "need": 3,
@@ -576,7 +588,7 @@
     },
     {
       "theme": "dark",
-      "label": "control boundary #9A9DA6 / secondary (non-text)",
+      "label": "filled input bottom boundary #9A9DA6 / filled surface (non-text)",
       "fg": "#9A9DA6",
       "bg": "#303239",
       "need": 3,
@@ -612,7 +624,7 @@
     },
     {
       "theme": "light",
-      "label": "buy check #32674D / #D8EBE0 (selected check, non-text)",
+      "label": "buy underline #32674D / #D8EBE0 (selected underline, non-text)",
       "fg": "#32674D",
       "bg": "#D8EBE0",
       "need": 3,
@@ -621,7 +633,7 @@
     },
     {
       "theme": "light",
-      "label": "sell check #9E454F / #F2DFE1 (selected check, non-text)",
+      "label": "sell underline #9E454F / #F2DFE1 (selected underline, non-text)",
       "fg": "#9E454F",
       "bg": "#F2DFE1",
       "need": 3,
@@ -630,7 +642,7 @@
     },
     {
       "theme": "light",
-      "label": "chip check #202124 / #E1E2E6 (selected check, non-text)",
+      "label": "chip underline #202124 / #E1E2E6 (selected underline, non-text)",
       "fg": "#202124",
       "bg": "#E1E2E6",
       "need": 3,
@@ -639,7 +651,7 @@
     },
     {
       "theme": "light",
-      "label": "segment check #202124 / #FAFAFA (selected check, non-text)",
+      "label": "segment underline #202124 / #FAFAFA (selected underline, non-text)",
       "fg": "#202124",
       "bg": "#FAFAFA",
       "need": 3,
@@ -648,7 +660,7 @@
     },
     {
       "theme": "dark",
-      "label": "buy check #A5D7BB / #294C3D (selected check, non-text)",
+      "label": "buy underline #A5D7BB / #294C3D (selected underline, non-text)",
       "fg": "#A5D7BB",
       "bg": "#294C3D",
       "need": 3,
@@ -657,7 +669,7 @@
     },
     {
       "theme": "dark",
-      "label": "sell check #F1AFB5 / #553239 (selected check, non-text)",
+      "label": "sell underline #F1AFB5 / #553239 (selected underline, non-text)",
       "fg": "#F1AFB5",
       "bg": "#553239",
       "need": 3,
@@ -666,7 +678,7 @@
     },
     {
       "theme": "dark",
-      "label": "chip check #F5F5F6 / #3A3D45 (selected check, non-text)",
+      "label": "chip underline #F5F5F6 / #3A3D45 (selected underline, non-text)",
       "fg": "#F5F5F6",
       "bg": "#3A3D45",
       "need": 3,
@@ -675,12 +687,131 @@
     },
     {
       "theme": "dark",
-      "label": "segment check #F5F5F6 / #202228 (selected check, non-text)",
+      "label": "segment underline #F5F5F6 / #202228 (selected underline, non-text)",
       "fg": "#F5F5F6",
       "bg": "#202228",
       "need": 3,
       "ratio": 14.59,
       "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "full-width chip unselected text #65676F / #F0F0F2",
+      "fg": "#65676F",
+      "bg": "#F0F0F2",
+      "need": 4.5,
+      "ratio": 4.96,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "full-width chip selected text #202124 / #DDDFE4",
+      "fg": "#202124",
+      "bg": "#DDDFE4",
+      "need": 4.5,
+      "ratio": 12.07,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "full-width selected underline #202124 / #DDDFE4 (selected state, non-text)",
+      "fg": "#202124",
+      "bg": "#DDDFE4",
+      "need": 3,
+      "ratio": 12.07,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "full-width chip unselected text #A4A7B0 / #292B32",
+      "fg": "#A4A7B0",
+      "bg": "#292B32",
+      "need": 4.5,
+      "ratio": 5.88,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "full-width chip selected text #F5F5F6 / #383B42",
+      "fg": "#F5F5F6",
+      "bg": "#383B42",
+      "need": 4.5,
+      "ratio": 10.29,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "full-width selected underline #F5F5F6 / #383B42 (selected state, non-text)",
+      "fg": "#F5F5F6",
+      "bg": "#383B42",
+      "need": 3,
+      "ratio": 10.29,
+      "pass": true
     }
-  ]
+  ],
+  "summary": {
+    "total": 78,
+    "pass": 78,
+    "fail": 0,
+    "byTheme": {
+      "light": {
+        "total": 41,
+        "pass": 41
+      },
+      "dark": {
+        "total": 37,
+        "pass": 37
+      }
+    },
+    "categories": {
+      "text": 48,
+      "nonText": 30,
+      "selectedUnderline": 10
+    }
+  },
+  "selectedStateSurfaceOnly": [
+    {
+      "theme": "light",
+      "label": "segmented selected surface / track",
+      "fg": "#FAFAFA",
+      "bg": "#E6E7EB",
+      "ratio": 1.18
+    },
+    {
+      "theme": "light",
+      "label": "compact selected surface / page",
+      "fg": "#E1E2E6",
+      "bg": "#F0F0F2",
+      "ratio": 1.14
+    },
+    {
+      "theme": "light",
+      "label": "full-width selected surface / unselected surface",
+      "fg": "#DDDFE4",
+      "bg": "#F0F0F2",
+      "ratio": 1.17
+    },
+    {
+      "theme": "dark",
+      "label": "segmented selected surface / track",
+      "fg": "#202228",
+      "bg": "#303239",
+      "ratio": 1.24
+    },
+    {
+      "theme": "dark",
+      "label": "compact selected surface / page",
+      "fg": "#3A3D45",
+      "bg": "#15171C",
+      "ratio": 1.65
+    },
+    {
+      "theme": "dark",
+      "label": "full-width selected surface / unselected surface",
+      "fg": "#383B42",
+      "bg": "#292B32",
+      "ratio": 1.26
+    }
+  ],
+  "selectedStateNote": "Soft selected fills alone are below 3:1 against adjacent surfaces, so a 2px underline in the selected foreground supplies a non-color state cue with at least 3:1 contrast. No icon, reserved indicator space or permanent outline is used."
 }

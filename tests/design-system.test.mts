@@ -129,6 +129,10 @@ test("dark tokens are scoped to the specimen and never activated by the OS", () 
     "--ds-color-active",
     "--ds-color-selected-bg",
     "--ds-color-selected-fg",
+    "--ds-color-control-bg",
+    "--ds-color-control-fg",
+    "--ds-color-control-selected-bg",
+    "--ds-color-control-selected-fg",
     "--ds-color-positive",
     "--ds-color-negative",
     "--ds-color-warning",
@@ -180,7 +184,7 @@ test("existing focus and skeleton surfaces consume the new semantic tokens", () 
   assert.match(auth, /\.auth-skeleton :where\(div\) \{[^}]*var\(--ds-color-skeleton\)/);
 });
 
-test("non-text boundaries and selected checkmarks use accessible tokens", () => {
+test("selected states use accessible underlines with no icons or permanent outlines", () => {
   const globals = read("../app/globals.css");
   const ui = read("../components/ui/ui.css");
   const segment = read("../components/ui/SegmentedControl.tsx");
@@ -189,14 +193,11 @@ test("non-text boundaries and selected checkmarks use accessible tokens", () => 
   assert.match(globals, /--ds-color-border-strong: #9A9DA6/);
   assert.doesNotMatch(globals, /--ds-color-selected-border/);
   assert.doesNotMatch(ui, /box-shadow: inset 0 0 0 1px var\(--ds-color-selected-border\)/);
-  assert.match(ui, /\.ds-segmented__indicator \{[^}]*color: currentColor/);
-  assert.match(ui, /\.ds-segmented__indicator svg \{[^}]*stroke-width: 2/);
-  assert.match(ui, /\.ds-chip__indicator \{[^}]*color: currentColor/);
-  assert.match(ui, /\.ds-chip__indicator svg \{[^}]*stroke-width: 2/);
-  assert.ok(segment.includes('className="ds-segmented__indicator"'));
-  assert.ok(segment.includes('name="check"'));
-  assert.ok(chip.includes('className="ds-chip__indicator"'));
-  assert.ok(chip.includes('name="check"'));
+  assert.doesNotMatch(ui, /__indicator/);
+  assert.doesNotMatch(segment, /Icon|__indicator|name="check"/);
+  assert.doesNotMatch(chip, /Icon|__indicator|name="check"/);
+  assert.match(ui, /\.ds-segmented__option\[aria-checked="true"\] \{[^}]*font-weight: 600;[^}]*text-decoration-line: underline/);
+  assert.match(ui, /\.ds-chip\[aria-pressed="true"\] \{[^}]*font-weight: 600;[^}]*text-decoration-line: underline/);
   assert.match(ui, /\.ds-chip:not\(:disabled\):not\(\[aria-pressed="true"\]\):hover/);
 });
 
@@ -207,7 +208,8 @@ test("filled inputs keep the accessible boundary and tokenized surface", () => {
   assert.match(input, /variant = "outlined"/);
   assert.match(input, /data-variant=\{variant\}/);
   assert.match(ui, /\.ds-input \{[^}]*border: 1px solid var\(--ds-color-border-strong\)/);
-  assert.match(ui, /\.ds-input\[data-variant="filled"\] \{ background: var\(--ds-color-surface-secondary\)/);
+  assert.match(ui, /\.ds-input\[data-variant="filled"\] \{[^}]*border: 0;[^}]*border-bottom: 1px solid var\(--ds-color-border-strong\)/);
+  assert.match(ui, /\.ds-input\[data-variant="filled"\] \{[^}]*background: var\(--ds-color-surface-secondary\)/);
 });
 
 test("compact control groups support intrinsic and full-width layouts", () => {
@@ -216,8 +218,9 @@ test("compact control groups support intrinsic and full-width layouts", () => {
   assert.match(chip, /layout\?: CompactControlGroupLayout/);
   assert.match(chip, /layout = "compact"/);
   assert.match(chip, /data-layout=\{layout\}/);
-  assert.match(ui, /\.ds-chip-group\[data-layout="fullWidth"\]/);
-  assert.match(ui, /\.ds-chip-group\[data-layout="fullWidth"\] \.ds-chip \{[^}]*flex: 1 1 0/);
+  assert.match(ui, /\.ds-chip-group\[data-layout="fullWidth"\] \{[^}]*gap: var\(--ds-space-2\)/);
+  assert.match(ui, /\.ds-chip-group\[data-layout="fullWidth"\] \.ds-chip \{[^}]*flex: 1 1 0[^}]*background: var\(--ds-color-control-bg\)/);
+  assert.match(ui, /\.ds-chip-group\[data-layout="fullWidth"\] \.ds-chip\[aria-pressed="true"\] \{[^}]*background: var\(--ds-color-control-selected-bg\)/);
 });
 
 test("shared components stay free of providers, wallets, data access and financial execution", () => {
