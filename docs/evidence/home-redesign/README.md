@@ -47,7 +47,7 @@ The authenticated Home at `/design-preview` is now a composition of focused pres
 | 1024 | 2 | 595 / 321 px | Compact rail (64px) |
 | 768 | 1 | — | Stacked, 16px gutter |
 | 390 | 1 | — | Stacked, 16px gutter |
-| 320 | 1 | — | Stacked, values readable, no clipping (actual innerWidth 322) |
+| 320 | 1 | — | Stacked, values readable, no clipping |
 
 Document-level horizontal overflow was checked at every width and none was found. Each `.home-row__amounts` is additionally asserted to stay inside its panel at every width (`rowContained`) and no value is allowed to ellipsize (`valueOverflow`), so a value cannot silently spill past a card edge. On mobile the last panel clears the fixed 64px bottom navigation when scrolled to the end (measured `marketBottom` < `navTop`: 820 < 836 at 768; 764 < 780 at 390 and 320).
 
@@ -128,7 +128,7 @@ Determinism: the capture freezes the page clock once the fixture settles (so 15 
 ## Limitations
 
 - Screenshots use a synthetic offline-auth session and Google Chrome through Orca. Physical iOS/Android and cross-browser (Safari/Firefox) verification were not captured.
-- Mobile device-metric emulation reports `innerWidth` 322 at a 320 request (a 2px rounding); the actual value is recorded per width.
 - Positive, partial and unavailable portfolio states were produced only with the isolated Devnet fixture, never with production data; the live development deployment returns an empty portfolio.
+- The populated fixture holds three priced positions (AAPLx, MSFTx, QQQx). The market panel thresholds to four verified assets, so its fourth (VTIx in this fixture) is intentionally unpriced and reads `Value unavailable`; this is a market reference row, not a portfolio position, and is identical at every width.
 - The existing approved temporary development dependency exception is unchanged and its high findings are not claimed as resolved.
 - This branch is an unmerged Draft PR: no auto-merge, no ready-for-review transition, no merge.
