@@ -1,0 +1,751 @@
+{
+  "generatedAt": "2026-11-30T00:56:55.975Z",
+  "standard": "WCAG 2.1 AA: 4.5:1 normal text, 3:1 non-text UI boundaries",
+  "adjustments": [
+    {
+      "token": "light secondary text",
+      "original": "#777982",
+      "replacement": "#65676F",
+      "reason": "Original measured 3.51-4.16:1 on approved light surfaces; replacement measures 4.56-5.40:1."
+    },
+    {
+      "token": "light sell foreground",
+      "original": "#A34B55",
+      "replacement": "#9E454F",
+      "reason": "Original measured 4.44:1 on #F2DFE1; replacement measures 4.80:1."
+    },
+    {
+      "token": "control boundary",
+      "original": "#C4C6CD / #4A4E57",
+      "replacement": "#767981 / #9A9DA6",
+      "reason": "Input and outline-button boundaries raised above 3:1 non-text contrast on every applicable surface."
+    },
+    {
+      "token": "selected-state indicator",
+      "original": "2px underline in selected foreground",
+      "replacement": "soft fill plus font-weight 600 only",
+      "reason": "The Owner asked to remove the final underline. Surface deltas remain 1.14-1.65:1, so this is recorded as a selected-state contrast limitation rather than a passing non-text cue."
+    },
+    {
+      "token": "dark focus",
+      "original": "(not defined)",
+      "replacement": "#8AB4F8",
+      "reason": "Approved palette has no dark focus value; derived shade measures 7.54:1 on the dark primary surface."
+    },
+    {
+      "token": "filled input boundary",
+      "original": "1px surrounding border",
+      "replacement": "1px bottom border only",
+      "reason": "The secondary-surface fill is below 3:1 against the page; the retained #767981 / #9A9DA6 bottom boundary measures at least 3:1 without a prominent outline."
+    },
+    {
+      "token": "full-width chip surfaces",
+      "original": "transparent unselected chips",
+      "replacement": "#F0F0F2 / #DDDFE4 light and #292B32 / #383B42 dark neutral pills",
+      "reason": "Every enabled full-width option has its own soft pill surface with an 8px gap; text pairs pass WCAG AA. Underline comparisons were removed with the final underline removal."
+    },
+    {
+      "token": "filled input error boundary",
+      "original": "surrounding error border",
+      "replacement": "error-colored 1px bottom border",
+      "reason": "Preserves the visible invalid state after the filled variant drops its surrounding border; #A33F49 / #F1AFB5 measure 5.05:1 / 7.03:1 on the filled surfaces."
+    }
+  ],
+  "checks": [
+    {
+      "theme": "light",
+      "label": "text / bg",
+      "fg": "#202124",
+      "bg": "#F0F0F2",
+      "need": 4.5,
+      "ratio": 14.15,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "text-muted (adjusted #65676F) / bg",
+      "fg": "#65676F",
+      "bg": "#F0F0F2",
+      "need": 4.5,
+      "ratio": 4.96,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "brand / bg",
+      "fg": "#141B3D",
+      "bg": "#F0F0F2",
+      "need": 4.5,
+      "ratio": 14.72,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "positive / bg",
+      "fg": "#32674D",
+      "bg": "#F0F0F2",
+      "need": 4.5,
+      "ratio": 5.8,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "negative / bg",
+      "fg": "#A33F49",
+      "bg": "#F0F0F2",
+      "need": 4.5,
+      "ratio": 5.48,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "focus (non-text) / bg",
+      "fg": "#315FBD",
+      "bg": "#F0F0F2",
+      "need": 3,
+      "ratio": 5.27,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "text / surface",
+      "fg": "#202124",
+      "bg": "#FAFAFA",
+      "need": 4.5,
+      "ratio": 15.42,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "text-muted (adjusted #65676F) / surface",
+      "fg": "#65676F",
+      "bg": "#FAFAFA",
+      "need": 4.5,
+      "ratio": 5.4,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "brand / surface",
+      "fg": "#141B3D",
+      "bg": "#FAFAFA",
+      "need": 4.5,
+      "ratio": 16.05,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "positive / surface",
+      "fg": "#32674D",
+      "bg": "#FAFAFA",
+      "need": 4.5,
+      "ratio": 6.32,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "negative / surface",
+      "fg": "#A33F49",
+      "bg": "#FAFAFA",
+      "need": 4.5,
+      "ratio": 5.98,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "focus (non-text) / surface",
+      "fg": "#315FBD",
+      "bg": "#FAFAFA",
+      "need": 3,
+      "ratio": 5.74,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "text / secondary",
+      "fg": "#202124",
+      "bg": "#E6E7EB",
+      "need": 4.5,
+      "ratio": 13.03,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "text-muted (adjusted #65676F) / secondary",
+      "fg": "#65676F",
+      "bg": "#E6E7EB",
+      "need": 4.5,
+      "ratio": 4.56,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "brand / secondary",
+      "fg": "#141B3D",
+      "bg": "#E6E7EB",
+      "need": 4.5,
+      "ratio": 13.55,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "positive / secondary",
+      "fg": "#32674D",
+      "bg": "#E6E7EB",
+      "need": 4.5,
+      "ratio": 5.34,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "negative / secondary",
+      "fg": "#A33F49",
+      "bg": "#E6E7EB",
+      "need": 4.5,
+      "ratio": 5.05,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "focus (non-text) / secondary",
+      "fg": "#315FBD",
+      "bg": "#E6E7EB",
+      "need": 3,
+      "ratio": 4.85,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "action fg / action bg",
+      "fg": "#FFFFFF",
+      "bg": "#141B3D",
+      "need": 4.5,
+      "ratio": 16.75,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "action fg / action hover",
+      "fg": "#FFFFFF",
+      "bg": "#1E274F",
+      "need": 4.5,
+      "ratio": 14.4,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "buy fg / buy bg",
+      "fg": "#32674D",
+      "bg": "#D8EBE0",
+      "need": 4.5,
+      "ratio": 5.3,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "sell fg (adjusted #9E454F) / sell bg",
+      "fg": "#9E454F",
+      "bg": "#F2DFE1",
+      "need": 4.5,
+      "ratio": 4.8,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "error fg / error bg",
+      "fg": "#A33F49",
+      "bg": "#F2DFE1",
+      "need": 4.5,
+      "ratio": 4.88,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "warning fg / warning bg",
+      "fg": "#7A5A16",
+      "bg": "#F6ECD8",
+      "need": 4.5,
+      "ratio": 5.42,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "empty fg / empty bg",
+      "fg": "#5F6169",
+      "bg": "#ECECEF",
+      "need": 4.5,
+      "ratio": 5.24,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "unavailable fg / unavailable bg",
+      "fg": "#65676F",
+      "bg": "#ECECEF",
+      "need": 4.5,
+      "ratio": 4.78,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "selected fg / selected bg",
+      "fg": "#202124",
+      "bg": "#E1E2E6",
+      "need": 4.5,
+      "ratio": 12.44,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "disabled fg / disabled bg (exempt)",
+      "fg": "#6C6E76",
+      "bg": "#E6E7EB",
+      "need": 3,
+      "ratio": 4.12,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "text / bg",
+      "fg": "#F5F5F6",
+      "bg": "#15171C",
+      "need": 4.5,
+      "ratio": 16.46,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "text-muted / bg",
+      "fg": "#A4A7B0",
+      "bg": "#15171C",
+      "need": 4.5,
+      "ratio": 7.46,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "positive / bg",
+      "fg": "#8FD3AE",
+      "bg": "#15171C",
+      "need": 4.5,
+      "ratio": 10.33,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "negative / bg",
+      "fg": "#F1AFB5",
+      "bg": "#15171C",
+      "need": 4.5,
+      "ratio": 9.85,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "focus (non-text) / bg",
+      "fg": "#8AB4F8",
+      "bg": "#15171C",
+      "need": 3,
+      "ratio": 8.51,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "text / surface",
+      "fg": "#F5F5F6",
+      "bg": "#202228",
+      "need": 4.5,
+      "ratio": 14.59,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "text-muted / surface",
+      "fg": "#A4A7B0",
+      "bg": "#202228",
+      "need": 4.5,
+      "ratio": 6.61,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "positive / surface",
+      "fg": "#8FD3AE",
+      "bg": "#202228",
+      "need": 4.5,
+      "ratio": 9.16,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "negative / surface",
+      "fg": "#F1AFB5",
+      "bg": "#202228",
+      "need": 4.5,
+      "ratio": 8.74,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "focus (non-text) / surface",
+      "fg": "#8AB4F8",
+      "bg": "#202228",
+      "need": 3,
+      "ratio": 7.54,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "text / secondary",
+      "fg": "#F5F5F6",
+      "bg": "#303239",
+      "need": 4.5,
+      "ratio": 11.75,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "text-muted / secondary",
+      "fg": "#A4A7B0",
+      "bg": "#303239",
+      "need": 4.5,
+      "ratio": 5.32,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "positive / secondary",
+      "fg": "#8FD3AE",
+      "bg": "#303239",
+      "need": 4.5,
+      "ratio": 7.37,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "negative / secondary",
+      "fg": "#F1AFB5",
+      "bg": "#303239",
+      "need": 4.5,
+      "ratio": 7.03,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "focus (non-text) / secondary",
+      "fg": "#8AB4F8",
+      "bg": "#303239",
+      "need": 3,
+      "ratio": 6.07,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "action fg / action bg",
+      "fg": "#141B3D",
+      "bg": "#E9EBF2",
+      "need": 4.5,
+      "ratio": 14.06,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "buy fg / buy bg",
+      "fg": "#A5D7BB",
+      "bg": "#294C3D",
+      "need": 4.5,
+      "ratio": 5.94,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "sell fg / sell bg",
+      "fg": "#F1AFB5",
+      "bg": "#553239",
+      "need": 4.5,
+      "ratio": 6.07,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "error fg / error bg",
+      "fg": "#F1AFB5",
+      "bg": "#553239",
+      "need": 4.5,
+      "ratio": 6.07,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "warning fg / warning bg",
+      "fg": "#E8C67A",
+      "bg": "#3B3320",
+      "need": 4.5,
+      "ratio": 7.61,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "empty fg / empty bg",
+      "fg": "#A4A7B0",
+      "bg": "#26282F",
+      "need": 4.5,
+      "ratio": 6.12,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "unavailable fg / unavailable bg",
+      "fg": "#A4A7B0",
+      "bg": "#26282F",
+      "need": 4.5,
+      "ratio": 6.12,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "selected fg / selected bg",
+      "fg": "#F5F5F6",
+      "bg": "#3A3D45",
+      "need": 4.5,
+      "ratio": 9.97,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "disabled fg / disabled bg (exempt)",
+      "fg": "#8A8D96",
+      "bg": "#303239",
+      "need": 3,
+      "ratio": 3.86,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / bg (non-text)",
+      "fg": "#767981",
+      "bg": "#F0F0F2",
+      "need": 3,
+      "ratio": 3.83,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / surface (non-text)",
+      "fg": "#767981",
+      "bg": "#FAFAFA",
+      "need": 3,
+      "ratio": 4.17,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "filled input bottom boundary #767981 / filled surface (non-text)",
+      "fg": "#767981",
+      "bg": "#E6E7EB",
+      "need": 3,
+      "ratio": 3.52,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / error (non-text)",
+      "fg": "#767981",
+      "bg": "#F2DFE1",
+      "need": 3,
+      "ratio": 3.4,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / buy (non-text)",
+      "fg": "#767981",
+      "bg": "#D8EBE0",
+      "need": 3,
+      "ratio": 3.5,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "control boundary #767981 / chip (non-text)",
+      "fg": "#767981",
+      "bg": "#E1E2E6",
+      "need": 3,
+      "ratio": 3.36,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / bg (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#15171C",
+      "need": 3,
+      "ratio": 6.61,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / surface (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#202228",
+      "need": 3,
+      "ratio": 5.87,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "filled input bottom boundary #9A9DA6 / filled surface (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#303239",
+      "need": 3,
+      "ratio": 4.72,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / error (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#553239",
+      "need": 3,
+      "ratio": 4.07,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / buy (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#294C3D",
+      "need": 3,
+      "ratio": 3.53,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "control boundary #9A9DA6 / chip (non-text)",
+      "fg": "#9A9DA6",
+      "bg": "#3A3D45",
+      "need": 3,
+      "ratio": 4.01,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "full-width chip unselected text #65676F / #F0F0F2",
+      "fg": "#65676F",
+      "bg": "#F0F0F2",
+      "need": 4.5,
+      "ratio": 4.96,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "full-width chip selected text #202124 / #DDDFE4",
+      "fg": "#202124",
+      "bg": "#DDDFE4",
+      "need": 4.5,
+      "ratio": 12.07,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "full-width chip unselected text #A4A7B0 / #292B32",
+      "fg": "#A4A7B0",
+      "bg": "#292B32",
+      "need": 4.5,
+      "ratio": 5.88,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "full-width chip selected text #F5F5F6 / #383B42",
+      "fg": "#F5F5F6",
+      "bg": "#383B42",
+      "need": 4.5,
+      "ratio": 10.29,
+      "pass": true
+    },
+    {
+      "theme": "light",
+      "label": "filled input error bottom boundary #A33F49 / #E6E7EB (non-text)",
+      "fg": "#A33F49",
+      "bg": "#E6E7EB",
+      "need": 3,
+      "ratio": 5.05,
+      "pass": true
+    },
+    {
+      "theme": "dark",
+      "label": "filled input error bottom boundary #F1AFB5 / #303239 (non-text)",
+      "fg": "#F1AFB5",
+      "bg": "#303239",
+      "need": 3,
+      "ratio": 7.03,
+      "pass": true
+    }
+  ],
+  "summary": {
+    "total": 70,
+    "pass": 70,
+    "fail": 0,
+    "byTheme": {
+      "light": {
+        "total": 37,
+        "pass": 37
+      },
+      "dark": {
+        "total": 33,
+        "pass": 33
+      }
+    },
+    "categories": {
+      "text": 48,
+      "nonText": 22,
+      "selectedUnderline": 0
+    }
+  },
+  "selectedStateSurfaceOnly": [
+    {
+      "theme": "light",
+      "label": "segmented selected surface / track",
+      "fg": "#FAFAFA",
+      "bg": "#E6E7EB",
+      "ratio": 1.18
+    },
+    {
+      "theme": "light",
+      "label": "compact selected surface / page",
+      "fg": "#E1E2E6",
+      "bg": "#F0F0F2",
+      "ratio": 1.14
+    },
+    {
+      "theme": "light",
+      "label": "full-width selected surface / unselected surface",
+      "fg": "#DDDFE4",
+      "bg": "#F0F0F2",
+      "ratio": 1.17
+    },
+    {
+      "theme": "dark",
+      "label": "segmented selected surface / track",
+      "fg": "#202228",
+      "bg": "#303239",
+      "ratio": 1.24
+    },
+    {
+      "theme": "dark",
+      "label": "compact selected surface / page",
+      "fg": "#3A3D45",
+      "bg": "#15171C",
+      "ratio": 1.65
+    },
+    {
+      "theme": "dark",
+      "label": "full-width selected surface / unselected surface",
+      "fg": "#383B42",
+      "bg": "#292B32",
+      "ratio": 1.26
+    }
+  ],
+  "selectedStateNote": "Per final Owner direction, selected underlines were removed. Soft selected fills alone measure below 3:1 against adjacent surfaces, so the selected state now relies on fill plus font-weight 600 only. No icon, outline or other state cue was added; this is an explicit accessibility limitation rather than a claim that the selected-state cue independently passes WCAG 1.4.11."
+}

@@ -1,0 +1,456 @@
+{
+  "generatedAt": "2026-11-29T22:58:28.931Z",
+  "origin": "http://127.0.0.1:3199",
+  "checks": [
+    {
+      "name": "home",
+      "path": "/design-preview",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "scrollHeight": 900,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Home",
+      "url": "/design-preview"
+    },
+    {
+      "name": "home",
+      "path": "/design-preview",
+      "viewport": {
+        "width": 1024,
+        "height": 768,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1024,
+      "scrollWidth": 1024,
+      "scrollHeight": 768,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Home",
+      "url": "/design-preview"
+    },
+    {
+      "name": "home",
+      "path": "/design-preview",
+      "viewport": {
+        "width": 768,
+        "height": 1024,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 768,
+      "scrollWidth": 768,
+      "scrollHeight": 1024,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Home",
+      "url": "/design-preview"
+    },
+    {
+      "name": "home",
+      "path": "/design-preview",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "scrollHeight": 844,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Home",
+      "url": "/design-preview"
+    },
+    {
+      "name": "home",
+      "path": "/design-preview",
+      "viewport": {
+        "width": 320,
+        "height": 740,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "scrollHeight": 740,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Home",
+      "url": "/design-preview"
+    },
+    {
+      "name": "discover",
+      "path": "/design-preview/discover",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "scrollHeight": 2076,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Discover",
+      "url": "/design-preview/discover"
+    },
+    {
+      "name": "discover",
+      "path": "/design-preview/discover",
+      "viewport": {
+        "width": 1024,
+        "height": 768,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1024,
+      "scrollWidth": 1024,
+      "scrollHeight": 2076,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Discover",
+      "url": "/design-preview/discover"
+    },
+    {
+      "name": "discover",
+      "path": "/design-preview/discover",
+      "viewport": {
+        "width": 768,
+        "height": 1024,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 768,
+      "scrollWidth": 768,
+      "scrollHeight": 2337,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Discover",
+      "url": "/design-preview/discover"
+    },
+    {
+      "name": "discover",
+      "path": "/design-preview/discover",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "scrollHeight": 2378,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Discover",
+      "url": "/design-preview/discover"
+    },
+    {
+      "name": "discover",
+      "path": "/design-preview/discover",
+      "viewport": {
+        "width": 320,
+        "height": 740,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "scrollHeight": 2417,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Discover",
+      "url": "/design-preview/discover"
+    },
+    {
+      "name": "portfolio",
+      "path": "/design-preview/portfolio",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "scrollHeight": 900,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Portfolio",
+      "url": "/design-preview/portfolio"
+    },
+    {
+      "name": "portfolio",
+      "path": "/design-preview/portfolio",
+      "viewport": {
+        "width": 1024,
+        "height": 768,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1024,
+      "scrollWidth": 1024,
+      "scrollHeight": 795,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Portfolio",
+      "url": "/design-preview/portfolio"
+    },
+    {
+      "name": "portfolio",
+      "path": "/design-preview/portfolio",
+      "viewport": {
+        "width": 768,
+        "height": 1024,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 768,
+      "scrollWidth": 768,
+      "scrollHeight": 1024,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Portfolio",
+      "url": "/design-preview/portfolio"
+    },
+    {
+      "name": "portfolio",
+      "path": "/design-preview/portfolio",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "scrollHeight": 844,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Portfolio",
+      "url": "/design-preview/portfolio"
+    },
+    {
+      "name": "portfolio",
+      "path": "/design-preview/portfolio",
+      "viewport": {
+        "width": 320,
+        "height": 740,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "scrollHeight": 858,
+      "title": "DeBro | Brokerage demo",
+      "h1": "Portfolio",
+      "url": "/design-preview/portfolio"
+    },
+    {
+      "name": "asset",
+      "path": "/design-preview/assets/apple",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "scrollHeight": 1276,
+      "title": "DeBro | Brokerage demo | DeBro",
+      "h1": "Apple xStock",
+      "url": "/design-preview/assets/apple"
+    },
+    {
+      "name": "asset",
+      "path": "/design-preview/assets/apple",
+      "viewport": {
+        "width": 1024,
+        "height": 768,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1024,
+      "scrollWidth": 1024,
+      "scrollHeight": 1316,
+      "title": "DeBro | Brokerage demo | DeBro",
+      "h1": "Apple xStock",
+      "url": "/design-preview/assets/apple"
+    },
+    {
+      "name": "asset",
+      "path": "/design-preview/assets/apple",
+      "viewport": {
+        "width": 768,
+        "height": 1024,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 768,
+      "scrollWidth": 768,
+      "scrollHeight": 1923,
+      "title": "DeBro | Brokerage demo | DeBro",
+      "h1": "Apple xStock",
+      "url": "/design-preview/assets/apple"
+    },
+    {
+      "name": "asset",
+      "path": "/design-preview/assets/apple",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "scrollHeight": 2046,
+      "title": "Apple xStock | DeBro",
+      "h1": "Apple xStock",
+      "url": "/design-preview/assets/apple"
+    },
+    {
+      "name": "asset",
+      "path": "/design-preview/assets/apple",
+      "viewport": {
+        "width": 320,
+        "height": 740,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "scrollHeight": 2087,
+      "title": "DeBro | Brokerage demo | DeBro",
+      "h1": "Apple xStock",
+      "url": "/design-preview/assets/apple"
+    },
+    {
+      "name": "notfound",
+      "path": "/missing-route",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "scrollHeight": 900,
+      "title": "Page not found | DeBro",
+      "h1": "Page not found",
+      "url": "/missing-route"
+    },
+    {
+      "name": "notfound",
+      "path": "/missing-route",
+      "viewport": {
+        "width": 1024,
+        "height": 768,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1024,
+      "scrollWidth": 1024,
+      "scrollHeight": 768,
+      "title": "Page not found | DeBro",
+      "h1": "Page not found",
+      "url": "/missing-route"
+    },
+    {
+      "name": "notfound",
+      "path": "/missing-route",
+      "viewport": {
+        "width": 768,
+        "height": 1024,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 768,
+      "scrollWidth": 768,
+      "scrollHeight": 1024,
+      "title": "Page not found | DeBro",
+      "h1": "Page not found",
+      "url": "/missing-route"
+    },
+    {
+      "name": "notfound",
+      "path": "/missing-route",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "scrollHeight": 844,
+      "title": "Page not found | DeBro",
+      "h1": "Page not found",
+      "url": "/missing-route"
+    },
+    {
+      "name": "notfound",
+      "path": "/missing-route",
+      "viewport": {
+        "width": 320,
+        "height": 740,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "scrollHeight": 740,
+      "title": "Page not found | DeBro",
+      "h1": "Page not found",
+      "url": "/missing-route"
+    },
+    {
+      "name": "login",
+      "path": "/login",
+      "viewport": {
+        "width": 1440,
+        "height": 900,
+        "mobile": false
+      },
+      "found": true,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "scrollHeight": 900,
+      "title": "DeBro | Application in development",
+      "h1": "Welcome to DeBro",
+      "url": "/login"
+    },
+    {
+      "name": "login",
+      "path": "/login",
+      "viewport": {
+        "width": 390,
+        "height": 844,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "scrollHeight": 844,
+      "title": "DeBro | Application in development",
+      "h1": "Welcome to DeBro",
+      "url": "/login"
+    },
+    {
+      "name": "login",
+      "path": "/login",
+      "viewport": {
+        "width": 320,
+        "height": 740,
+        "mobile": true
+      },
+      "found": true,
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "scrollHeight": 740,
+      "title": "DeBro | Application in development",
+      "h1": "Welcome to DeBro",
+      "url": "/login"
+    }
+  ],
+  "failures": [],
+  "pass": true
+}

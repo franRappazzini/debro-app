@@ -82,7 +82,7 @@
 .broker-tradeActions button { flex: 1; height: 48px; font-size: var(--type-control); font-weight: 600; line-height: 1.35; opacity: 1; border: 1px solid var(--navy); border-radius: var(--radius); background: var(--navy); color: #fff; }
 .broker-tradeActions button + button { background: #fff; border-color: #b42332; color: #b42332; }
 .broker-tradeActions button + button:enabled:hover { background: #fff4f4; }
-.broker-skeleton { background: #eef0f4; border-radius: var(--radius); }
+.broker-skeleton { background: var(--ds-color-skeleton); border-radius: var(--ds-radius-small); }
 .broker-skeletonTitle { width: 100px; height: 30px; margin-bottom: 32px; }
 .broker-skeletonBalance { width: 220px; height: 96px; margin-bottom: 44px; }
 .broker-skeletonRow { height: 48px; margin-block: 8px; }
@@ -240,7 +240,7 @@
 
 .broker-assetLogo { display: inline-grid; position: relative; place-items: center; flex-shrink: 0; overflow: hidden; border-radius: 3px; background: #f2f4f8; color: #141b3d; font-size: 14px; font-weight: 500; }
 .broker-assetLogo img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
-.broker-skeleton { border-radius: 3px; background: #eef0f4; }
+.broker-skeleton { border-radius: var(--ds-radius-small); background: var(--ds-color-skeleton); }
 .broker-skeletonUtility { width: 64px; height: 16px; }
 .broker-skeletonMetadata { width: min(100%, 360px); height: 18px; margin: 8px 0 24px; }
 .broker-skeletonIdentity { width: min(100%, 260px); height: 64px; }

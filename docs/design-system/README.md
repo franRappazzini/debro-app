@@ -1,0 +1,82 @@
+# DeBro Design System
+
+Foundation for the approved DeBro visual direction. Components are presentational, token-driven, strongly typed and independent of application pages, authentication, wallets and financial logic.
+
+## Where things live
+
+| Path | Purpose |
+| --- | --- |
+| `app/globals.css` | Semantic `--ds-*` tokens (light defaults, specimen-scoped dark foundation), spacing, radius and typography. |
+| `components/ui/ui.css` | Shared component styles; consumes only semantic tokens and contains no raw colors. |
+| `components/ui/` | Typed React components and pure logic helpers. |
+| `components/ui/index.ts` | Public barrel for the shared UI API. |
+| `app/design-system/` | Development-only interactive specimen (`/design-system`). |
+| `docs/evidence/design-system-foundation/` | Browser screenshots, contrast results and validation evidence. |
+
+## Component API
+
+| Component | Key props | Notes |
+| --- | --- | --- |
+| `Surface` | `variant?: "primary" \| "secondary"`, `padding?: "none" \| "sm" \| "md" \| "lg"`, `bordered?`, `as?` | Soft 12px panel, no shadow. |
+| `Button` | `variant`, `size`, `loading`, `fullWidth`, `leadingIcon`, `trailingIcon`, native button props | Pill action; loading also disables and exposes `aria-busy`. |
+| `IconButton` | `label` (required), `icon`, `size`, `variant`, native button props | Circular control with a mandatory accessible name. |
+| `Input` | `id` (required), `label`, `hint`, `error`, `leading`, `trailing`, `variant?: "outlined" \| "filled"`, native input props | Links label, hint and error through `aria-describedby` and `aria-invalid`; outlined uses a 1px boundary, filled uses a soft surface with a 1px bottom boundary. |
+| `SegmentedControl<T>` | `options`, `value`, `onChange`, `label`, `disabled` | Controlled radiogroup with roving tabindex and arrow/Home/End keys; selected option uses a soft fill and weight 600. |
+| `BuySellSelector` | `value`, `onChange`, `buyLabel`, `sellLabel`, `label` | Thin presentational composition; no trading logic. |
+| `CompactControl` / `CompactControlGroup` | `selected`, `label`, children, `layout?: "compact" \| "fullWidth"` | Pill filter chips using `aria-pressed`; full-width distributes equal-width neutral pills with an 8px gap. |
+| `FinancialText` | `tone`, `variant`, `trendLabel` | Tabular numerals; positive/negative also get a glyph and hidden label. |
+| `Skeleton` | `width`, `height`, `radius`, `label` | Decorative by default; pulse disabled under reduced motion. |
+| `StateMessage` | `kind`, `title`, `description`, `action` | Loading, empty, unavailable, error, stale and info; errors use `role="alert"`. |
+| `Icon` | `name`, `size`, `className` | Inline stroke SVGs, always `aria-hidden`. |
+
+Selected segments and chips use the approved soft selected surface plus font-weight 600; labels stay perfectly centered with no icon, underline, reserved space or permanent outline. Keyboard focus remains a separate visible outline. The selected fill alone is below 3:1 against adjacent surfaces, so it is recorded as a known selected-state contrast limitation. Outlined inputs and outline actions use `--ds-color-border-strong`; the filled input keeps a minimal bottom boundary because its surface fill alone is insufficient non-text contrast. Full-width chips use the centralized `--ds-color-control-*` tokens. Panel borders remain subtle and decorative.
+
+## Usage
+
+```tsx
+import { Button, BuySellSelector, FinancialText, Surface } from "@/components/ui";
+
+<Surface padding="md">
+  <FinancialText variant="headline">USD 12,500.00</FinancialText>
+  <BuySellSelector
+    value={side}
+    onChange={setSide}
+    buyLabel={t("designSystem.buy")}
+    sellLabel={t("designSystem.sell")}
+    label={t("designSystem.buySell.label")}
+  />
+  <Button fullWidth onClick={review}>
+    {t("designSystem.ticket.reviewBuy")}
+  </Button>
+</Surface>
+```
+
+Pass localized copy from the consumer through props. Components do not import the i18n catalog, fetch data, use Privy/Solana/Jupiter/xStocks SDKs or hardcode application content.
+
+## Adding or extending a component
+
+1. Prefer composing existing primitives over adding new variants.
+2. Add semantic tokens to `app/globals.css`; never add raw colors to `components/ui/ui.css`.
+3. Use native semantics and forward the relevant native HTML attributes.
+4. Keep pure state, keyboard and accessibility logic in `.mts` helpers so `node --test` can cover it.
+5. Add a render test in `tests/design-system-components.test.mjs` and a focused logic test in `tests/design-system.test.mts`.
+6. Export the component from `components/ui/index.ts` and demonstrate it in the specimen.
+
+## Running the specimen locally
+
+```sh
+git fetch origin
+git switch feat/design-system-foundation
+npm ci            # committed lockfile; includes devDependencies
+npm run dev
+```
+
+Open <http://localhost:3000/design-system> (or the port shown by Next). The specimen is development-only: a production build or `next start` returns 404. It has `robots: noindex, nofollow`, no navigation entry and no public deployment.
+
+Use the Light/Dark selector for the scoped dark foundation. Repeatable screenshot parameters: `?theme=dark`, `?trade=sell`, `?pct=50`, `?unit=units`, `?focus=ds-focus-primary`, and section anchors such as `#ticket`, `#inputs`, `#segmented`, `#compact` and `#states`.
+
+The specimen sets the root `color-scheme` to its active theme so native scrollbars follow the specimen; the previous value is restored on unmount and nothing is persisted. Chromium behavior was verified through the computed `color-scheme`; Safari/WebKit remote automation was not available in this environment, so native Safari scrollbar rendering was not independently captured.
+
+The illustrative ticket's denomination follows the selected unit (USD or NSTx), and the Review button follows the selected side (Review buy / Review sell). It performs no conversion, quotes or execution.
+
+The specimen is illustrative only. It requests no quotes, connects no wallet, submits no order and performs no financial calculation.

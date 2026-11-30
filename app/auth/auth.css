@@ -20,7 +20,7 @@
 .auth-status:has(.auth-skeleton) { display: block; min-height: 100svh; padding: 0; background: #fff; }
 .auth-skeleton { max-width: 1440px; margin-inline: auto; padding: 28px max(16px, 3.125vw); }
 .auth-skeletonBrand { display: block; width: 112px; height: 22px; background: #141b3d; mask: url('/brand/debro-logo.svg') center / contain no-repeat; margin-bottom: 72px; }
-.auth-skeleton :where(div) { background: #eef0f4; border-radius: 3px; }
+.auth-skeleton :where(div) { background: var(--ds-color-skeleton); border-radius: var(--ds-radius-small); }
 .auth-skeletonHeading { width: 140px; height: 30px; margin-bottom: 32px; }
 .auth-skeletonValue { width: 220px; max-width: 100%; height: 96px; margin-bottom: 44px; }
 .auth-skeletonRow { height: 52px; margin-block: 8px; }

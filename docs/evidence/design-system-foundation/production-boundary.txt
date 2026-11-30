@@ -1,0 +1,17 @@
+Design System specimen — production boundary
+Date: 2026-11-29
+Server: production build (`npm run build`), `next start --hostname 127.0.0.1 --port 3198`
+Environment: synthetic non-secret CI values only
+
+GET /design-system      -> 404
+GET /login              -> 200
+GET /                   -> 200
+GET /definitely-missing -> 404
+
+The 404 response includes the global "Page not found" / `not-found-number` markers.
+The requested path was `/design-system`, so this is not a redirect to the 404 route.
+
+The specimen route is statically prerendered as a not-found page and is only
+available when `process.env.NODE_ENV === "development"` (`npm run dev`).
+No production route, navigation entry, feature-branch deployment or public
+domain is provided.

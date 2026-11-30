@@ -1,0 +1,4763 @@
+{
+  "generatedAt": "2026-11-30T00:58:40.089Z",
+  "standard": "Chromium CDP checks against npm run dev; CSS-pixel viewports; no Safari/WebKit claim",
+  "summary": {
+    "total": 21,
+    "screenshots": 20,
+    "failures": 0
+  },
+  "checks": [
+    {
+      "name": "light-desktop-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": true,
+      "section": null,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "light-mobile-390",
+      "width": 390,
+      "mobile": true,
+      "full": true,
+      "section": null,
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "light-mobile-320",
+      "width": 320,
+      "mobile": true,
+      "full": true,
+      "section": null,
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            66,
+            66,
+            66,
+            66
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            58,
+            58,
+            58,
+            58
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "dark-desktop-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": true,
+      "section": null,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "dark",
+      "rootColorScheme": "dark",
+      "computedColorScheme": "dark",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "false"
+        },
+        {
+          "label": "Dark",
+          "checked": "true"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(245, 245, 246)",
+        "rgb(165, 215, 187)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(56, 59, 66)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(56, 59, 66)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(32, 34, 40)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(32, 34, 40)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(154, 157, 166)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(154, 157, 166)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "dark-mobile-390",
+      "width": 390,
+      "mobile": true,
+      "full": true,
+      "section": null,
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "dark",
+      "rootColorScheme": "dark",
+      "computedColorScheme": "dark",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "false"
+        },
+        {
+          "label": "Dark",
+          "checked": "true"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(245, 245, 246)",
+        "rgb(165, 215, 187)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(56, 59, 66)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(56, 59, 66)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(32, 34, 40)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(32, 34, 40)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(154, 157, 166)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(154, 157, 166)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "buy-selected-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "#buy-sell",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "sell-selected-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "#buy-sell",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "false"
+        },
+        {
+          "label": "Sell",
+          "checked": "true"
+        },
+        {
+          "label": "Buy",
+          "checked": "false"
+        },
+        {
+          "label": "Sell",
+          "checked": "true"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(158, 69, 79)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review sell",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "dark-sell-selected-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "#buy-sell",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "dark",
+      "rootColorScheme": "dark",
+      "computedColorScheme": "dark",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "false"
+        },
+        {
+          "label": "Dark",
+          "checked": "true"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "false"
+        },
+        {
+          "label": "Sell",
+          "checked": "true"
+        },
+        {
+          "label": "Buy",
+          "checked": "false"
+        },
+        {
+          "label": "Sell",
+          "checked": "true"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(245, 245, 246)",
+        "rgb(241, 175, 181)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(56, 59, 66)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(56, 59, 66)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(32, 34, 40)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(32, 34, 40)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(154, 157, 166)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(154, 157, 166)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review sell",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "segmented-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "#segmented",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "inputs-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "#inputs",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "compact-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "#compact",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "compact-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "#compact",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "investment-ticket-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "#ticket",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "investment-ticket-units-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "#ticket",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "false"
+        },
+        {
+          "label": "Units",
+          "checked": "true"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "Units",
+      "ticketDenomination": "NSTx",
+      "ticketAmountLabelText": "Illustrative amount in NSTx",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "investment-ticket-320",
+      "width": 320,
+      "mobile": true,
+      "full": false,
+      "section": "#ticket",
+      "innerWidth": 320,
+      "scrollWidth": 320,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            66,
+            66,
+            66,
+            66
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            58,
+            58,
+            58,
+            58
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "ticket-selected-chip-hover-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "#ticket",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      },
+      "hover": {
+        "pressed": "true",
+        "background": "rgb(221, 223, 228)",
+        "underline": "none",
+        "font": "600"
+      }
+    },
+    {
+      "name": "dark-investment-ticket-390",
+      "width": 390,
+      "mobile": true,
+      "full": false,
+      "section": "#ticket",
+      "innerWidth": 390,
+      "scrollWidth": 390,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "dark",
+      "rootColorScheme": "dark",
+      "computedColorScheme": "dark",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "false"
+        },
+        {
+          "label": "Dark",
+          "checked": "true"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "false"
+        },
+        {
+          "label": "Units",
+          "checked": "true"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(245, 245, 246)",
+        "rgb(165, 215, 187)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            83.5,
+            83.5,
+            83.5,
+            83.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(56, 59, 66)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            75.5,
+            75.5,
+            75.5,
+            75.5
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(56, 59, 66)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)",
+            "rgb(41, 43, 50)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(32, 34, 40)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(32, 34, 40)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(154, 157, 166)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(48, 50, 57)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(154, 157, 166)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "Units",
+      "ticketDenomination": "NSTx",
+      "ticketAmountLabelText": "Illustrative amount in NSTx",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "buttons-states-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "#buttons",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "focus-primary-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "#buttons",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": "ds-focus-primary",
+        "outlineStyle": "solid",
+        "outlineColor": "rgb(49, 95, 189)"
+      }
+    },
+    {
+      "name": "states-1440",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": "#states",
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "ds-skeleton-pulse",
+      "reducedMotion": false,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    },
+    {
+      "name": "reduced-motion",
+      "width": 1440,
+      "mobile": false,
+      "full": false,
+      "section": null,
+      "innerWidth": 1440,
+      "scrollWidth": 1440,
+      "specimenCount": 1,
+      "htmlTheme": null,
+      "theme": "light",
+      "rootColorScheme": "light",
+      "computedColorScheme": "light",
+      "radios": [
+        {
+          "label": "Light",
+          "checked": "true"
+        },
+        {
+          "label": "Dark",
+          "checked": "false"
+        },
+        {
+          "label": "1D",
+          "checked": "false"
+        },
+        {
+          "label": "1W",
+          "checked": "false"
+        },
+        {
+          "label": "1M",
+          "checked": "true"
+        },
+        {
+          "label": "1Y",
+          "checked": "false"
+        },
+        {
+          "label": "1H",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "Buy",
+          "checked": "true"
+        },
+        {
+          "label": "Sell",
+          "checked": "false"
+        },
+        {
+          "label": "USD",
+          "checked": "true"
+        },
+        {
+          "label": "Units",
+          "checked": "false"
+        }
+      ],
+      "radiogroups": [
+        "Specimen theme",
+        "Illustrative period",
+        "Illustrative side",
+        "Illustrative ticket side",
+        "Illustrative unit"
+      ],
+      "iconButtons": [
+        "Search",
+        "Notifications",
+        "Add",
+        "Close"
+      ],
+      "inputs": [
+        {
+          "id": "ds-specimen-name",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-email",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-disabled",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-search",
+          "labelled": true
+        },
+        {
+          "id": "ds-specimen-filled-amount",
+          "labelled": true
+        }
+      ],
+      "selectedUnderlines": 0,
+      "selectionIcons": 0,
+      "indicatorMarkup": 0,
+      "selectedShadows": [
+        "none"
+      ],
+      "selectedFontWeights": [
+        "600"
+      ],
+      "unselectedFontWeights": [
+        "500"
+      ],
+      "labelAlignment": [
+        "center"
+      ],
+      "underlineThickness": [
+        "auto"
+      ],
+      "underlineColor": [
+        "rgb(32, 33, 36)",
+        "rgb(50, 103, 77)"
+      ],
+      "fullWidthGroups": [
+        {
+          "label": "Full-width percentage selection",
+          "gap": "8px",
+          "widths": [
+            140,
+            140,
+            140,
+            140
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        },
+        {
+          "label": "Illustrative percentage",
+          "gap": "8px",
+          "widths": [
+            96,
+            96,
+            96,
+            96
+          ],
+          "equal": true,
+          "overflow": false,
+          "backgrounds": [
+            "rgb(221, 223, 228)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)",
+            "rgb(240, 240, 242)"
+          ],
+          "fontWeights": [
+            "600",
+            "500"
+          ]
+        }
+      ],
+      "fullWidthGroup": true,
+      "fullWidthEqual": true,
+      "fullWidthOverflow": false,
+      "outlinedInputs": [
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(250, 250, 250)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderWidth": "1px",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "filledInputs": [
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        },
+        {
+          "background": "rgb(230, 231, 235)",
+          "borderTopWidth": "0px",
+          "borderBottomWidth": "1px",
+          "borderBottomColor": "rgb(118, 121, 129)",
+          "radius": "10px",
+          "shadow": "none"
+        }
+      ],
+      "ticketUnit": "USD",
+      "ticketDenomination": "USD",
+      "ticketAmountLabelText": "Illustrative amount in USD",
+      "ticketIllustrative": true,
+      "ticketReview": "Review buy",
+      "reviewButtonType": "button",
+      "financialNumeric": "tabular-nums",
+      "skeletonAnimation": "none",
+      "reducedMotion": true,
+      "focus": {
+        "id": null,
+        "outlineStyle": "none",
+        "outlineColor": "rgb(20, 27, 61)"
+      }
+    }
+  ]
+}
