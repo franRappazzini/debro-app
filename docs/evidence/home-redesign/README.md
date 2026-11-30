@@ -56,6 +56,7 @@ Document-level horizontal overflow was checked at every width and none was found
 | State | Invested assets | Your positions | Evidence |
 | --- | --- | --- | --- |
 | Confirmed empty holdings | `$0.00` + checked timestamp, no allocation | Approved empty copy + `Explore assets` → Discover | `home-*-320..1920` |
+| No associated wallet | `Invested value unavailable` (holdings unreadable, never a false `$0.00`) | `No Solana wallet associated` | Unit/render tests (`home-redesign*`) |
 | Complete positive holdings | Total + stocks/ETFs allocation bar and legend at every width | Up to 5 rows, quantity + USD value, asset links | `home-populated-*` |
 | Partial valuation (one unpriced holding) | `Invested value unavailable`, allocation omitted, partial note | All rows shown, unpriced row says `Value unavailable` | `home-partial-*` |
 | Unavailable portfolio (RPC failure) | `Invested value unavailable` + distinct load-failure note | `Your positions are unavailable` + retry guidance; never the empty state | `home-unavailable-*` |

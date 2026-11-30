@@ -61,9 +61,10 @@ export function investedView(
 ): InvestedView {
   if (state === "loading") return { kind: "loading" };
   if (state === "unavailable") return { kind: "unavailable" };
-  // Confirmed absence of supported holdings (with or without an associated
-  // wallet) shows a numeric zero, per the approved copy; no allocation.
-  if (state === "empty" || state === "noWallet") return { kind: "empty", checkedAt };
+  // `$0.00` is reserved for a confirmed-absent portfolio. A missing associated
+  // wallet means holdings could not be read, so the total is unavailable, not 0.
+  if (state === "noWallet") return { kind: "unavailable" };
+  if (state === "empty") return { kind: "empty", checkedAt };
   if (state === "stale") return { kind: "stale", checkedAt };
   if (total === null || !Number.isFinite(total) || total < 0) return { kind: "partial", checkedAt };
   return { kind: "value", total, allocation: allocationSegments(rows, total), checkedAt };

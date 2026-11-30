@@ -45,7 +45,10 @@ function row(overrides: { asset?: Partial<Asset>; quantity?: string; value?: num
 
 test("confirmed empty holdings render a numeric zero total, never an unavailable state", () => {
   assert.deepEqual(investedView("empty", 0, [], 1_000), { kind: "empty", checkedAt: 1_000 });
-  assert.deepEqual(investedView("noWallet", 0, [], 1_000), { kind: "empty", checkedAt: 1_000 });
+});
+
+test("a missing associated wallet is unavailable, never a fabricated $0.00", () => {
+  assert.deepEqual(investedView("noWallet", null, [], 1_000), { kind: "unavailable" });
 });
 
 test("complete positive holdings show the total and a stock/ETF allocation", () => {
