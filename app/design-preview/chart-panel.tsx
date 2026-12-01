@@ -8,7 +8,7 @@ export default function ChartPanel({ details, source, onSourceChange }: { detail
   const chart = chooseChart(details, source === "underlying");
   return <section className="detail-chart">
     {details.tokenChart && details.underlyingChart && <SegmentedControl label={t("detail.chartSource")} value={source} onChange={onSourceChange} options={[{ value: "token", label: t("detail.xstock") }, { value: "underlying", label: t("detail.underlying") }]} />}
-    {chart ? <><p className="detail-muted">{t(chart.kind === "token" ? "broker.chart.token" : "broker.chart.underlying")} · {chart.symbol}</p><TradingViewChart chart={chart} /></> : <StateMessage kind="unavailable" title={t("detail.chartUnavailable")} />}
+    {chart ? <><p className="detail-muted">{t(chart.kind === "token" ? "broker.chart.token" : "broker.chart.underlying")} · {chart.symbol}</p><TradingViewChart key={chart.symbol} chart={chart} /></> : <StateMessage kind="unavailable" title={t("detail.chartUnavailable")} />}
     <p className="detail-muted">{t("detail.chartNote")}</p>
   </section>;
 }

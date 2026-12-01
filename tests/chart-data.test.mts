@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { brokerAssets } from "../app/design-preview/broker-data.mts";
-import { chooseChart, instrumentDetails } from "../app/design-preview/chart-data.mts";
+import { chartOptions, chooseChart, instrumentDetails } from "../app/design-preview/chart-data.mts";
 test("every fixture has issuer-sourced identifiers and explicit Mainnet mint references", () => {
   assert.equal(instrumentDetails.length, brokerAssets.length);
   for (const asset of brokerAssets) {
@@ -36,4 +36,17 @@ test("only explicit reviewed chart mappings can enter the widget", () => {
       assert.equal(details.underlyingChart.symbol, `${asset.exchange}:${asset.underlying}`);
     }
   }
+});
+test("Advanced Chart config keeps candlesticks and tools while hiding drawing tools only in compact layouts", () => {
+  const config = chartOptions("KRAKEN:AAPLXUSD");
+  assert.equal(config.theme, "light");
+  assert.equal(config.style, "1");
+  assert.equal(config.hide_side_toolbar, false);
+  assert.equal(config.hide_top_toolbar, false);
+  assert.equal(config.withdateranges, true);
+  assert.equal(config.autosize, true);
+  assert.equal(config.allow_symbol_change, false);
+  assert.equal(config.interval, "D");
+  assert.equal(chartOptions("KRAKEN:AAPLXUSD", "en", true).hide_side_toolbar, true);
+  assert.equal(chartOptions("KRAKEN:AAPLXUSD", "en", true).hide_top_toolbar, false);
 });
