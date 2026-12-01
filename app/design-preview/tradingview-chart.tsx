@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { chartOptions, type ChartReference } from "./chart-data.mts";
-import { Skeleton } from "@/components/ui";
+import { Button, Skeleton } from "@/components/ui";
 export default function TradingViewChart({ chart }: { chart: ChartReference }) {
   const { t, locale } = useMemo(() => getI18n(), []);
   const host = useRef<HTMLDivElement>(null);
@@ -67,7 +67,7 @@ export default function TradingViewChart({ chart }: { chart: ChartReference }) {
     <div className="broker-chartFrame" aria-busy={status === "loading"}>
       <div ref={host} className="tradingview-widget-container broker-widgetHost" />
       {status === "loading" && <div className="broker-chartState" role="status"><Skeleton width="100%" height="100%" /><p>{t("broker.chart.loading")}</p></div>}
-      {status === "error" && <div className="broker-chartState" role="status"><p>{t("broker.chart.error")}</p><button className="broker-back" onClick={() => { setStatus("loading"); setAttempt(attempt + 1); }}>{t("broker.retry")}</button></div>}
+      {status === "error" && <div className="broker-chartState" role="status"><p>{t("broker.chart.error")}</p><Button variant="secondary" size="sm" onClick={() => { setStatus("loading"); setAttempt(attempt + 1); }}>{t("broker.retry")}</Button></div>}
     </div>
     <a className="broker-chartLink" href={chart.url} target="_blank" rel="noopener nofollow">{t("broker.chart.link")} <span aria-hidden="true">↗</span></a>
   </>;

@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useState } from "react";
-import { FinancialTable, Skeleton, StateMessage, Surface, Tabs } from "@/components/ui";
+import { Button, FinancialTable, Skeleton, StateMessage, Surface, Tabs } from "@/components/ui";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { exactQuantity } from "@/lib/portfolio/view.mts";
 import { usePortfolio } from "./portfolio-query";
@@ -15,10 +15,10 @@ export default function AssetActivity({ assetId, mint }: { assetId: string; mint
   const holdings = (selected: boolean) => {
     const visible = selected ? rows.filter(row => mint !== null && row.asset.id === assetId && row.asset.mint === mint) : rows;
     if (state === "loading") return <Skeleton height="56px" label={t("broker.portfolio.loading")} />;
-    if (state === "unavailable") return <StateMessage kind="unavailable" title={t("detail.holdingsUnavailable")} action={<button onClick={() => { void query.refetch(); }}>{t("broker.retry")}</button>} />;
-    if (state === "noWallet" || (query.data && !query.data.walletCount)) return <>{state === "stale" && <StateMessage kind="stale" title={t("detail.staleHoldings")} action={<button onClick={() => { void query.refetch(); }}>{t("broker.retry")}</button>} />}<StateMessage kind="unavailable" title={t("detail.walletUnavailable")} /></>;
+    if (state === "unavailable") return <StateMessage kind="unavailable" title={t("detail.holdingsUnavailable")} action={<Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("broker.retry")}</Button>} />;
+    if (state === "noWallet" || (query.data && !query.data.walletCount)) return <>{state === "stale" && <StateMessage kind="stale" title={t("detail.staleHoldings")} action={<Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("broker.retry")}</Button>} />}<StateMessage kind="unavailable" title={t("detail.walletUnavailable")} /></>;
     if (selected && !mint) return <StateMessage kind="unavailable" title={t("detail.holdingsUnavailable")} />;
-    return <>{state === "stale" && <StateMessage kind="stale" title={t("detail.staleHoldings")} action={<button onClick={() => { void query.refetch(); }}>{t("broker.retry")}</button>} />}{selected && <p className="detail-muted">{t("detail.holdingsScope")}</p>}{visible.length ? <><FinancialTable className="detail-holdings-table" label={t(selected ? "detail.positions" : "detail.balances")} rows={visible} rowKey={row => row.asset.id} columns={[
+    return <>{state === "stale" && <StateMessage kind="stale" title={t("detail.staleHoldings")} action={<Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("broker.retry")}</Button>} />}{selected && <p className="detail-muted">{t("detail.holdingsScope")}</p>}{visible.length ? <><FinancialTable className="detail-holdings-table" label={t(selected ? "detail.positions" : "detail.balances")} rows={visible} rowKey={row => row.asset.id} columns={[
       { key: "asset", header: t("broker.table.asset"), rowHeader: true, render: row => <AssetIdentity asset={row.asset} /> },
       { key: "quantity", header: t(selected ? "broker.table.quantity" : "detail.balance"), align: "right", render: row => exactQuantity(row.quantity) },
       { key: "value", header: t("detail.value"), align: "right", render: row => row.value === null ? <span className="detail-muted" aria-label={t("broker.unavailable")}>—</span> : currency(row.value) },

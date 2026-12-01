@@ -57,8 +57,6 @@
   --ds-color-disabled-fg: #6C6E76;
   --ds-color-selected-bg: #E1E2E6;
   --ds-color-selected-fg: #202124;
-  --ds-color-tab-selected-bg: #8D9096;
-  --ds-color-tab-selected-fg: #202124;
   --ds-color-control-bg: #F0F0F2;
   --ds-color-control-fg: #65676F;
   --ds-color-control-selected-bg: #DDDFE4;
@@ -152,8 +150,6 @@
   --ds-color-disabled-fg: #8A8D96;
   --ds-color-selected-bg: #3A3D45;
   --ds-color-selected-fg: #F5F5F6;
-  --ds-color-tab-selected-bg: #8D9096;
-  --ds-color-tab-selected-fg: #202124;
   --ds-color-control-bg: #292B32;
   --ds-color-control-fg: #A4A7B0;
   --ds-color-control-selected-bg: #383B42;

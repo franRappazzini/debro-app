@@ -230,9 +230,10 @@
 .detail-layout > * { min-width:0; }
 .detail-side-column { display:contents; }
 .detail-research { display:flex; flex-direction:column; gap:12px; }
-.detail-research > .broker-backLink { align-self:flex-start; min-width:44px; justify-content:flex-start; }
+.detail-identity > .broker-backLink { flex:none; min-width:32px; justify-content:flex-start; }
 .detail-identity { display:flex; gap:12px; align-items:center; min-width:0; }
-.detail-identity > div { flex:1; min-width:0; }
+.detail-identity > .detail-identity__copy { flex:1; min-width:0; }
+.detail-identity__name { display:flex; flex-wrap:wrap; align-items:baseline; column-gap:8px; }
 .detail-identity h1 { margin:0; color:var(--ds-color-text); font-size:24px; font-weight:500; line-height:1.2; }
 .detail-identity p { margin:0; font-size:16px; color:var(--ds-color-text-muted); }
 .detail-identity p.detail-muted { font-size:13px; }
@@ -241,7 +242,8 @@
 .detail-price strong { font-size:40px; font-weight:500; font-variant-numeric:tabular-nums; line-height:1.2; }
 .detail-price strong .detail-muted { font-size:inherit; }
 .detail-chart { min-width:0; padding-top:12px; }
-.detail-chart .ds-segmented { width:max-content; max-width:100%; height:32px; }
+.detail-chart .ds-segmented { width:max-content; max-width:100%; height:32px; min-height:32px; padding:2px; }
+.detail-chart .ds-segmented__option { min-height:28px; padding:0 8px; font-size:13px; }
 .detail-chart .broker-chartFrame { height:360px; }
 .detail-chart .broker-chartLink { display:inline-block; }
 .detail-about { padding-top:12px; }
@@ -253,6 +255,10 @@
 @container detail (min-width:960px) {
   .detail-layout { grid-template-columns:minmax(0,1fr) 340px; }
   .detail-side-column { display:flex; flex-direction:column; gap:12px; min-width:0; grid-column:2; grid-row:1 / span 2; }
+  .detail-side-column[data-sticky="column"] { position:sticky; top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); }
+  .detail-side-column[data-sticky="ticket"] { align-self:stretch; }
+  .detail-side-column[data-sticky="ticket"] > .ds-ticket { flex:none; }
+  .detail-side-column[data-sticky="ticket"][data-ticket-can-stick="true"] > .ds-ticket { position:sticky; top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); z-index:1; }
   .detail-research { grid-column:1; grid-row:1; }
   .detail-activity { grid-column:1; grid-row:2; }
   .detail-chart .broker-chartFrame { height:520px; }

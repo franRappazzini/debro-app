@@ -30,7 +30,7 @@ Single source of truth: `app/globals.css` (`--ds-*` custom properties), integrat
 | Sell active surface / foreground | `#F2DFE1` / `#9E454F` (approved `#A34B55` adjusted for AA) |
 | Subtle border | `#DDDFE4` |
 | Control boundary (input/outline) | `#767981` (approved `#C4C6CD` adjusted for non-text AA) |
-| Selected state | Soft filled surface + weight 600 only (no icon, underline or permanent outline) |
+| Selected state | Soft filled surface + weight 600, without underline, icon or permanent outline |
 | Focus indicator | `#315FBD` |
 | Allocation stock / ETF | `#64739A` / `#B8C5D6` (light and dark; dedicated categorical, never green/red, always paired with a labelled legend) |
 
@@ -53,7 +53,7 @@ Dark values exist only inside the development specimen (`.ds-specimen[data-theme
 | Sell active surface / foreground | `#553239` / `#F1AFB5` |
 | Subtle border | `#363940` |
 | Control boundary (input/outline) | `#9A9DA6` |
-| Selected state | Soft filled surface + weight 600 only (no icon, underline or permanent outline) |
+| Selected state | Soft filled surface + weight 600, without underline, icon or permanent outline |
 | Focus indicator | `#8AB4F8` (derived; approved palette has no dark focus) |
 
 Hover, active, focus, disabled, loading, positive, negative, warning, error and selected-state tokens are defined for both themes.
@@ -98,7 +98,7 @@ The Design System foundation (tokens and shared components), the Application She
 
 ### Asset Detail
 
-The authenticated asset page composes a research panel, a presentation-only investment ticket, market information and account activity. Its container-aware layout stacks these panels on narrow content widths. Research uses reviewed TradingView mappings and issuer catalog descriptions; holdings reuse the session-owned portfolio and indicative-price queries. The ticket's interactive selectors change presentation only, while amount entry, percentage controls and execution remain disabled. Orders and history are unavailable rather than simulated. Visible stale and verification states remain separate from the collapsed metadata disclosures.
+The authenticated asset page composes a research panel, a presentation-only investment ticket, market information and account activity. Its container-aware layout stacks these panels on narrow content widths; on wider layouts the right column sticks below the shell header when it fits, otherwise the ticket sticks when it fits but temporarily scrolls normally while Market info passes to prevent overlap, and neither sticks if the ticket cannot fit. Research uses reviewed TradingView mappings and issuer catalog descriptions; holdings reuse the session-owned portfolio and indicative-price queries. The ticket's interactive selectors change presentation only, while amount entry, percentage controls and execution remain disabled. Orders and history are unavailable rather than simulated. Visible stale and verification states remain separate from the collapsed metadata disclosures.
 
 ### Home overview (implemented)
 

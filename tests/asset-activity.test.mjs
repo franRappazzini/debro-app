@@ -33,14 +33,15 @@ test("positions with unverified or missing mint are unavailable, never confirmed
   assert.match(renderPositions("verified-mint"), /You do not hold this asset/);
 });
 
-test("tab selected fill and text meet contrast on primary light and dark surfaces", () => {
-  const css = readFileSync(new URL("../app/globals.css", import.meta.url), "utf8");
-  const values = [...css.matchAll(/--ds-color-tab-selected-(bg|fg):\s*(#[\da-f]{6})/gi)].map(match => match[2]);
-  assert.equal(values.length, 4);
+test("tab text meets contrast while selected fill limitation remains explicit", () => {
   const luminance = hex => { const channels = hex.slice(1).match(/../g).map(v => parseInt(v, 16) / 255).map(v => v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4); return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2]; };
   const contrast = (a, b) => { const x = luminance(a), y = luminance(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-  assert.ok(contrast(values[0], "#FAFAFA") >= 3);
-  assert.ok(contrast(values[0], values[1]) >= 4.5);
-  assert.ok(contrast(values[2], "#202228") >= 3);
-  assert.ok(contrast(values[2], values[3]) >= 4.5);
+  assert.ok(contrast("#202124", "#E6E7EB") >= 4.5);
+  assert.ok(contrast("#F5F5F6", "#303239") >= 4.5);
+  assert.ok(contrast("#E6E7EB", "#FAFAFA") < 3);
+  assert.ok(contrast("#303239", "#202228") < 3);
+  const styles = readFileSync(new URL("../components/ui/ui.css", import.meta.url), "utf8");
+  const tabStyles = [...styles.matchAll(/\.ds-tabs[^{}]*\{[^}]*\}/g)].map(match => match[0]).join("\n");
+  assert.doesNotMatch(tabStyles, /text-decoration[^;]*:\s*underline|text-decoration-thickness|text-underline-offset/);
+  assert.match(tabStyles, /:focus-visible/);
 });

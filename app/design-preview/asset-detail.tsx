@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { notFound } from "next/navigation";
 import { Disclosure, IconButton, InvestmentTicket, KeyValueList, StateMessage, Surface, Tabs, type TradeSide } from "@/components/ui";
@@ -16,6 +16,33 @@ import ChartPanel from "./chart-panel";
 import AssetActivity from "./asset-activity";
 import { useCatalog, unavailableCatalog } from "./catalog-query";
 import PageSkeleton from "./page-skeleton";
+
+function DetailSide({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [sticky, setSticky] = useState<"column" | "ticket" | "none">("none");
+  const [ticketCanStick, setTicketCanStick] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    const ticket = element?.querySelector<HTMLElement>(".ds-ticket");
+    const market = element?.querySelector<HTMLElement>(".detail-market");
+    if (!ticket || !market) return;
+    const update = () => {
+      const header = document.querySelector<HTMLElement>(".shell-header")?.getBoundingClientRect().height ?? 56;
+      const available = window.innerHeight - header - 24;
+      const ticketHeight = ticket.getBoundingClientRect().height;
+      const total = ticketHeight + market.getBoundingClientRect().height + 12;
+      setSticky(total <= available ? "column" : ticketHeight <= available ? "ticket" : "none");
+      const stickyTop = header + 12;
+      const marketRect = market.getBoundingClientRect();
+      setTicketCanStick(marketRect.top >= stickyTop + ticketHeight + 12 || marketRect.bottom <= stickyTop);
+    };
+    const observer = new ResizeObserver(update);
+    observer.observe(ticket); observer.observe(market);
+    window.addEventListener("resize", update); window.addEventListener("scroll", update, { passive: true }); update();
+    return () => { observer.disconnect(); window.removeEventListener("resize", update); window.removeEventListener("scroll", update); };
+  }, []);
+  return <div ref={ref} className="detail-side-column" data-sticky={sticky} data-ticket-can-stick={ticketCanStick}>{children}</div>;
+}
 
 function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
   const { t, date, number, currency } = getI18n();
@@ -40,7 +67,7 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
     { label: t("broker.catalog.program"), value: value(asset.tokenProgram, t("detail.valueUnavailable")) },
   ]}/><p className="detail-muted">{t("broker.catalog.mintNote")}</p></Disclosure><a href={issuerUrl} target="_blank" rel="noopener noreferrer">{t("broker.detail.source")} ↗</a></div>;
   return <main id="main-content" tabIndex={-1} className="broker-main detail-container"><div className="detail-layout">
-    <Surface padding="md" className="detail-research"><BackButton compact /><div className="detail-identity"><AssetLogo src={asset.logo} name={asset.name} size={40}/><div><h1>{asset.name}</h1><p>{asset.ticker}</p><p className="detail-muted">{[asset.exchange, asset.type && t(`broker.type.${asset.type}`)].filter(Boolean).join(" · ")}</p></div><IconButton label={t("broker.catalog.refresh")} icon="refresh" disabled={pending} aria-busy={pending} onClick={() => { void client.invalidateQueries({ queryKey: catalogOptions.queryKey }); }}/></div>
+    <Surface padding="md" className="detail-research"><div className="detail-identity"><BackButton compact /><AssetLogo src={asset.logo} name={asset.name} size={40}/><div className="detail-identity__copy"><div className="detail-identity__name"><h1>{asset.name}</h1><p>{asset.ticker}</p></div><p className="detail-muted">{[asset.exchange, asset.type && t(`broker.type.${asset.type}`)].filter(Boolean).join(" · ")}</p></div><IconButton label={t("broker.catalog.refresh")} icon="refresh" disabled={pending} aria-busy={pending} onClick={() => { void client.invalidateQueries({ queryKey: catalogOptions.queryKey }); }}/></div>
       {status !== "fresh" && <StateMessage kind={status === "stale" ? "stale" : "unavailable"} title={t(`broker.catalog.${status}`)} />}
       {asset.verification !== "verified" && <StateMessage kind="unavailable" title={t("broker.catalog.unavailable")} />}
       {asset.halted && <StateMessage kind="unavailable" title={t("broker.catalog.halted")} />}
@@ -48,11 +75,11 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
       <Tabs label={t("detail.research")} value={research} onChange={setResearch} options={[{ value:"chart", label:t("detail.chart"), content:<ChartPanel details={catalogCharts(asset)} source={source} onSourceChange={setSource}/> }, { value:"about", label:t("detail.about"), content:about }]}/>
       <Disclosure label={t("detail.marketData")}><p>{t("broker.catalog.fresh")} · {t(`broker.catalog.${catalog.environment}`)}</p>{catalog.fetchedAt !== null && <p>{t("broker.catalog.checked")}: {date(new Date(catalog.fetchedAt), { dateStyle:"short", timeStyle:"short" })}</p>}<p>{t("detail.referenceNote")}</p></Disclosure>
     </Surface>
-    <div className="detail-side-column"><InvestmentTicket logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>} ticker={asset.ticker} name={asset.name} side={side} onSideChange={setSide} unit={unit} onUnitChange={setUnit} labels={{ side:t("detail.side"), buy:t("broker.buy"), sell:t("broker.sell"), denomination:t("detail.denomination"), usd:t("detail.usd"), units:t("detail.units"), percentage:t("detail.percentage"), max:t("detail.max"), unavailable:t("detail.tradingUnavailable"), balance:t("detail.availableBalance"), balanceUnavailable:t("detail.balanceUnavailable") }}/>
+    <DetailSide><InvestmentTicket logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>} ticker={asset.ticker} name={asset.name} side={side} onSideChange={setSide} unit={unit} onUnitChange={setUnit} labels={{ side:t("detail.side"), buy:t("broker.buy"), sell:t("broker.sell"), denomination:t("detail.denomination"), usd:t("detail.usd"), units:t("detail.units"), percentage:t("detail.percentage"), max:t("detail.max"), unavailable:t("detail.tradingUnavailable"), balance:t("detail.availableBalance"), balanceUnavailable:t("detail.balanceUnavailable") }}/>
     <Surface padding="md" className="detail-market"><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[
       { label:t("detail.assetType"), value:asset.type ? t(`broker.type.${asset.type}`) : missing(t("detail.valueUnavailable")) }, { label:t("detail.underlyingSymbol"), value:value(asset.underlying, t("detail.valueUnavailable")) },
       { label:t("detail.exchange"), value:value(asset.exchange, t("detail.valueUnavailable")) }, { label:t("detail.issuer"), value:t("detail.xstocks") },
-    ]}/></Surface></div><AssetActivity assetId={asset.id} mint={asset.verification === "verified" ? asset.mint : null}/>
+    ]}/></Surface></DetailSide><AssetActivity assetId={asset.id} mint={asset.verification === "verified" ? asset.mint : null}/>
   </div></main>;
 }
 export default function AssetContent({ id }: { id: string }) {
