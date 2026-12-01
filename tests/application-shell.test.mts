@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   activeNavigation,
@@ -80,4 +81,12 @@ test("localized entries resolve labels through the consumer translator", () => {
     "t:broker.nav.watchlist",
   ]);
   assert.equal(translated[3].href, null);
+});
+
+test("broker routes share one authenticated shell and session boundary", () => {
+  const layout = readFileSync(new URL("../app/(application)/(broker)/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /<BrokerSession userId=/u);
+  assert.match(layout, /<BrokerShell/u);
+  assert.doesNotMatch(layout, /key=\{/u);
+  assert.doesNotMatch(layout, /redirect\(/u);
 });

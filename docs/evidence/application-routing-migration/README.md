@@ -10,8 +10,9 @@ This evidence covers the canonical route migration for `/`, `/discover`,
 
 Representative browser captures:
 
-- [Canonical login recovery](canonical-discover-login.png)
-- [Legacy Discover login recovery](legacy-discover-login.png)
+- [Canonical login recovery, settled state](canonical-discover-login.png)
+- [Legacy Discover login recovery, settled state](legacy-discover-login.png)
+- [Login recovery, settled state](login-recovery.png)
 - [404 recovery](not-found.png)
 
 Additional route and auth evidence is covered by the offline HTTP suite and unit tests.

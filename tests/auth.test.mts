@@ -55,6 +55,19 @@ test("recovery destinations reject external URLs, traversal and callback/token p
   assert.equal(loginDestination("//attacker.invalid"), "/login?next=%2F");
 });
 
+test("recovery preserves valid encoded Discover text while rejecting malformed query encoding", () => {
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc"), "/discover?q=AAPL+Inc");
+  assert.equal(brokerDestination("/discover?q=BRK%2FB"), "/discover?q=BRK%2FB");
+  assert.equal(brokerDestination("/discover?q=%25"), "/discover?q=%25");
+  assert.equal(brokerDestination("/discover?q=AAPL%ZZ"), "/");
+  assert.equal(brokerDestination("/discover?q=%2"), "/");
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc&callback=oauth"), "/");
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc&%6eext=%2Fportfolio"), "/");
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc&token=never"), "/discover?q=AAPL+Inc");
+  assert.equal(brokerDestination("/discover?q=value??%ZZ"), "/");
+  assert.equal(brokerDestination("/discover?q=%00"), "/discover");
+});
+
 test("client configuration restricts login methods and wallet chain", () => {
   assert.deepEqual(privyConfig.loginMethods, ["email", "google", "wallet"]);
   assert.equal(privyConfig.appearance.theme, "light");

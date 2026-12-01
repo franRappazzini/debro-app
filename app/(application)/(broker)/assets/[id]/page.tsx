@@ -13,7 +13,6 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default function AssetDetail(props: { params: Promise<{ id: string }> }) {
   return <Suspense fallback={<AuthStatus />}><AssetEntry {...props} /></Suspense>;
 }
-
 async function AssetEntry({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await requireAssetIfKnown(id);

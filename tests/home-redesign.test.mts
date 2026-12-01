@@ -142,7 +142,7 @@ test("market selection is deterministic, verified-only and limited", () => {
 });
 
 test("Home keeps server authorization and stays free of demo fixtures and provider SDKs", () => {
-  const page = readFileSync(new URL("../app/(application)/page.tsx", import.meta.url), "utf8");
+  const page = readFileSync(new URL("../app/(application)/(broker)/page.tsx", import.meta.url), "utf8");
   assert.match(page, /requireIdentity\("\/"\)/u);
   assert.doesNotMatch(page, /demoHoldings|valueHoldings|brokerAssets|demo-assets/u);
   const sources = [
