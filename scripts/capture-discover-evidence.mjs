@@ -102,6 +102,7 @@ function measure() {
     const lastCell = table ? table.querySelector('tbody tr td:last-child') : null;
     const state = q('.ds-state');
     const pagination = q('.ds-pagination__summary');
+    const controlsGroup = q('.ds-pagination__controls');
     const controls = p.querySelectorAll('.ds-pagination__controls button');
     const disclosure = q('details.discover-disclosure');
     const label = q('.discover-search .ds-field__label');
@@ -110,6 +111,12 @@ function measure() {
     const meta = q('.discover-mobile-meta');
     const identityText = q('.discover-mobile-main .broker-identity > span:last-child');
     const visibleLogo = desktopVisible ? desktop.querySelector('.broker-assetLogo') : p.querySelector('.discover-mobile-list .broker-assetLogo');
+    const sortSelect = q('#discover-sort');
+    const sortStyle = sortSelect ? getComputedStyle(sortSelect) : null;
+    const mobileList = q('.discover-mobile-list');
+    const mobileMetaRows = mobileList ? [...mobileList.querySelectorAll('li')] : [];
+    const metaRow = mobileMetaRows.find((li) => li.querySelector('.discover-mobile-meta'));
+    const metaFreeRow = mobileMetaRows.find((li) => !li.querySelector('.discover-mobile-meta'));
     let metaTextLeft = null;
     if (meta) {
       const range = document.createRange();
@@ -151,6 +158,21 @@ function measure() {
       searchGap: searchRect && refreshRect ? Math.round(refreshRect.left - searchRect.right) : null,
       metaPadding: meta ? getComputedStyle(meta).paddingInlineStart : null,
       metaAligned: metaTextLeft === null || !identityText || Math.abs(metaTextLeft - identityText.getBoundingClientRect().left) <= 1,
+      mobileMetaCount: mobileList ? mobileList.querySelectorAll('.discover-mobile-meta').length : 0,
+      mobileMissingMetaCount: mobileList
+        ? [...mobileList.querySelectorAll('.ds-visually-hidden')].filter((e) => e.textContent.trim() === 'Type and market unavailable').length
+        : 0,
+      metaRowHeight: metaRow ? Math.round(metaRow.getBoundingClientRect().height) : null,
+      metaFreeRowHeight: metaFreeRow ? Math.round(metaFreeRow.getBoundingClientRect().height) : null,
+      controlsVisible: !!controlsGroup,
+      sortHeight: sortSelect ? Math.round(sortSelect.getBoundingClientRect().height) : null,
+      sortRadius: sortStyle?.borderRadius ?? null,
+      sortBackground: sortStyle?.backgroundColor ?? null,
+      sortFontSize: sortStyle?.fontSize ?? null,
+      sortFontWeight: sortStyle?.fontWeight ?? null,
+      sortBorderTopWidth: sortStyle?.borderTopWidth ?? null,
+      sortBorderBottomWidth: sortStyle?.borderBottomWidth ?? null,
+      sortAppearance: sortStyle?.appearance ?? null,
       unavailableDescriptions: [...p.querySelectorAll('.ds-visually-hidden')].map((e) => e.textContent.trim()).filter(Boolean),
       stateTitle: state?.querySelector('.ds-state__title')?.textContent ?? null,
       stateDescription: state?.querySelector('.ds-state__description')?.textContent ?? null,
@@ -191,17 +213,17 @@ function measureClearance() {
 
 const scenarios = {
   default: [
-    { name: "discover-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
-    { name: "discover-1024", width: 1024, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
-    { name: "discover-390", width: 390, height: 844, path: "/design-preview/discover", expect: "rows", priced: true, layout: "mobile", rows: 25, pagination: "1–25 of 30 assets", sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
-    { name: "discover-320", width: 320, height: 844, path: "/design-preview/discover", expect: "rows", priced: true, layout: "mobile", rows: 25, pagination: "1–25 of 30 assets", sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
-    { name: "discover-filtered-1440", width: 1440, height: 900, path: "/design-preview/discover?category=etf", expect: "rows", layout: "desktop", rows: 1, pagination: "1–1 of 1 asset", sort: "asset:ascending", selectedCategory: "ETFs", firstHref: "/design-preview/assets/spyx", prevDisabled: true, nextDisabled: true },
-    { name: "discover-search-1440", width: 1440, height: 900, path: "/design-preview/discover?q=aapl", expect: "rows", priced: true, layout: "desktop", rows: 1, pagination: "1–1 of 1 asset", sort: "asset:ascending", firstHref: "/design-preview/assets/aaplx", prevDisabled: true, nextDisabled: true },
-    { name: "discover-sorted-1440", width: 1440, height: 900, path: "/design-preview/discover?sort=market&direction=descending", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", sort: "market:descending", firstHref: "/design-preview/assets/spyx", prevDisabled: true, nextDisabled: false },
-    { name: "discover-page2-1440", width: 1440, height: 900, path: "/design-preview/discover?page=2", expect: "rows", layout: "desktop", rows: 5, pagination: "26–30 of 30 assets", sort: "asset:ascending", prevDisabled: false, nextDisabled: true },
+    { name: "discover-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
+    { name: "discover-1024", width: 1024, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
+    { name: "discover-390", width: 390, height: 844, path: "/design-preview/discover", expect: "rows", priced: true, layout: "mobile", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
+    { name: "discover-320", width: 320, height: 844, path: "/design-preview/discover", expect: "rows", priced: true, layout: "mobile", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
+    { name: "discover-filtered-1440", width: 1440, height: 900, path: "/design-preview/discover?category=etf", expect: "rows", layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, sort: "asset:ascending", selectedCategory: "ETFs", firstHref: "/design-preview/assets/spyx" },
+    { name: "discover-search-1440", width: 1440, height: 900, path: "/design-preview/discover?q=aapl", expect: "rows", priced: true, layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, sort: "asset:ascending", firstHref: "/design-preview/assets/aaplx" },
+    { name: "discover-sorted-1440", width: 1440, height: 900, path: "/design-preview/discover?sort=market&direction=descending", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "market:descending", firstHref: "/design-preview/assets/spyx", prevDisabled: true, nextDisabled: false },
+    { name: "discover-page2-1440", width: 1440, height: 900, path: "/design-preview/discover?page=2", expect: "rows", layout: "desktop", rows: 5, pagination: "26–30 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: false, nextDisabled: true },
     { name: "discover-empty-1440", width: 1440, height: 900, path: "/design-preview/discover?q=zzzz", expect: "filtered-empty", layout: "desktop", stateTitle: "No assets found", stateDescription: "Try a different search or reset your filters." },
-    { name: "discover-missing-1440", width: 1440, height: 900, path: "/design-preview/discover?q=TEST00", expect: "rows", layout: "desktop", rows: 1, missing: true },
-    { name: "discover-stale-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, stale: true, waitMs: 66_000 },
+    { name: "discover-missing-1440", width: 1440, height: 900, path: "/design-preview/discover?q=TEST00", expect: "rows", layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, missing: true },
+    { name: "discover-stale-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, stale: true, waitMs: 66_000 },
   ],
   "catalog-empty": [
     { name: "discover-catalog-empty-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "catalog-empty", layout: "desktop", stateTitle: "No assets available" },
@@ -276,6 +298,15 @@ for (const scenario of scenarios[mode]) {
       if (state.logoSize !== null && state.logoSize !== 32) throw new Error(`${scenario.name}: mobile logo size ${state.logoSize}`);
       if (state.metaPadding !== "40px") throw new Error(`${scenario.name}: mobile meta padding ${state.metaPadding}`);
       if (!state.metaAligned) throw new Error(`${scenario.name}: mobile Type/Market line is not aligned with the identity`);
+      if (state.mobileMetaCount + state.mobileMissingMetaCount !== state.rowCount) throw new Error(`${scenario.name}: metadata line count does not match the rows`);
+      if (state.metaRowHeight !== null && state.metaFreeRowHeight !== null && state.metaFreeRowHeight >= state.metaRowHeight) throw new Error(`${scenario.name}: missing metadata still reserves vertical space`);
+      if (state.sortHeight !== 36) throw new Error(`${scenario.name}: sort select height ${state.sortHeight}`);
+      if (!/^9999px/u.test(state.sortRadius ?? "")) throw new Error(`${scenario.name}: sort select radius ${state.sortRadius}`);
+      if (state.sortBackground !== "rgb(230, 231, 235)") throw new Error(`${scenario.name}: sort select background ${state.sortBackground}`);
+      if (state.sortFontSize !== "13px") throw new Error(`${scenario.name}: sort select font size ${state.sortFontSize}`);
+      if (state.sortFontWeight !== "500") throw new Error(`${scenario.name}: sort select font weight ${state.sortFontWeight}`);
+      if (state.sortBorderTopWidth !== "0px" || state.sortBorderBottomWidth !== "1px") throw new Error(`${scenario.name}: sort select boundary ${state.sortBorderTopWidth}/${state.sortBorderBottomWidth}`);
+      if (state.sortAppearance === "none") throw new Error(`${scenario.name}: native select appearance was removed`);
       const clearance = measureClearance();
       if (!clearance) throw new Error(`${scenario.name}: clearance could not be measured`);
       if (clearance.contentBottom > clearance.navTop) throw new Error(`${scenario.name}: content obscured by mobile nav`);
@@ -283,6 +314,8 @@ for (const scenario of scenarios[mode]) {
     }
     if (scenario.rows !== undefined && state.rowCount !== scenario.rows) throw new Error(`${scenario.name}: expected ${scenario.rows} rows, got ${state.rowCount}`);
     if (scenario.pagination && state.paginationText !== scenario.pagination) throw new Error(`${scenario.name}: pagination ${state.paginationText}`);
+    if (scenario.controlsVisible !== undefined && state.controlsVisible !== scenario.controlsVisible) throw new Error(`${scenario.name}: pagination controls visible ${state.controlsVisible}`);
+    if (state.controlsVisible === false && (state.prevDisabled !== null || state.nextDisabled !== null)) throw new Error(`${scenario.name}: controls remain present on a single page`);
     if (scenario.prevDisabled !== undefined && state.prevDisabled !== scenario.prevDisabled) throw new Error(`${scenario.name}: previous disabled ${state.prevDisabled}`);
     if (scenario.nextDisabled !== undefined && state.nextDisabled !== scenario.nextDisabled) throw new Error(`${scenario.name}: next disabled ${state.nextDisabled}`);
     if (scenario.sort && state.sortSelectValue !== scenario.sort) throw new Error(`${scenario.name}: sort selector ${state.sortSelectValue}`);
@@ -350,12 +383,14 @@ for (const scenario of scenarios[mode]) {
         sortLabel: sort?.getAttribute('aria-label') ?? null,
         linkFocusRule: rules.some((text) => text.includes('ds-financial-table tbody a:focus-visible')),
         sortFocusRule: rules.some((text) => text.includes('ds-sortable-header:focus-visible')),
+        selectFocusRule: rules.some((text) => text.includes('discover-sort__select:focus-visible')),
         mobileSelectLabelled: !!p.querySelector('label[for="discover-sort"]'),
       };
     })()`);
     if (!keyboard.linkFocusable || !keyboard.linkFocused) throw new Error("discover-1440: asset link is not focusable");
     if (!keyboard.sortIsButton || !keyboard.sortLabel) throw new Error("discover-1440: sortable header is not an accessible button");
     if (!keyboard.linkFocusRule || !keyboard.sortFocusRule) throw new Error("discover-1440: visible focus rule missing");
+    if (!keyboard.selectFocusRule) throw new Error("discover-1440: mobile sort select focus rule missing");
     if (!keyboard.mobileSelectLabelled) throw new Error("discover-1440: mobile sort select lacks a label");
     results.push({ label: "discover-keyboard-1440", ...keyboard });
   }

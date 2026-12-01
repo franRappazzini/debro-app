@@ -89,6 +89,7 @@ export default function DiscoverPanel({
   const filteredEmpty = view === "filtered-empty";
   const showTable = view === "rows";
   const range = discoverRange(result.page, pageSize, rows.length);
+  const singlePage = result.pages <= 1;
 
   return (
     <Surface as="section" padding="md" className="discover-panel">
@@ -217,10 +218,14 @@ export default function DiscoverPanel({
           <footer className="discover-footer">
             <Pagination
               summary={
-                <>
-                  {number(range.start)}–{number(range.end)} {t("discover.rangeOf")}{" "}
-                  {plural("broker.table.results", result.total)}
-                </>
+                singlePage ? (
+                  plural("broker.table.results", result.total)
+                ) : (
+                  <>
+                    {number(range.start)}–{number(range.end)} {t("discover.rangeOf")}{" "}
+                    {plural("broker.table.results", result.total)}
+                  </>
+                )
               }
               status={
                 <>
@@ -234,6 +239,7 @@ export default function DiscoverPanel({
               canNext={result.page < result.pages}
               onPrevious={() => onUpdate({ page: result.page - 1 })}
               onNext={() => onUpdate({ page: result.page + 1 })}
+              showControls={!singlePage}
             />
           </footer>
         </>

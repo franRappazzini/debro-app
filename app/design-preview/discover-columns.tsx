@@ -127,13 +127,12 @@ export function discoverMobileMeta(row: DiscoverRow): ReactNode {
   const { t } = getI18n();
   const type = typeLabel(t, row.asset.type);
   const market = row.asset.exchange || null;
-  const content =
-    !type && !market ? (
-      <DiscoverUnavailable description={t("discover.typeMarketUnavailable")} />
-    ) : (
-      [type, market].filter(Boolean).join(" · ")
-    );
-  return <span className="discover-mobile-meta">{content}</span>;
+  if (!type && !market) {
+    // No visible metadata line and no reserved vertical space; keep the
+    // unavailable description for assistive technology only.
+    return <span className="ds-visually-hidden">{t("discover.typeMarketUnavailable")}</span>;
+  }
+  return <span className="discover-mobile-meta">{[type, market].filter(Boolean).join(" · ")}</span>;
 }
 
 export function discoverMobilePrice(row: DiscoverRow): ReactNode {

@@ -15,6 +15,8 @@ export interface PaginationProps {
   canNext: boolean;
   onPrevious: () => void;
   onNext: () => void;
+  /** Hide the circular controls and page indicator for single-page results. */
+  showControls?: boolean;
   className?: string;
 }
 
@@ -28,6 +30,7 @@ export default function Pagination({
   canNext,
   onPrevious,
   onNext,
+  showControls = true,
   className,
 }: PaginationProps) {
   return (
@@ -35,17 +38,19 @@ export default function Pagination({
       <p className="ds-pagination__summary" role="status">
         {summary}
       </p>
-      <div className="ds-pagination__controls">
-        <IconButton
-          icon="chevron-left"
-          label={previousLabel}
-          size="sm"
-          disabled={!canPrevious}
-          onClick={onPrevious}
-        />
-        <span className="ds-pagination__status">{status}</span>
-        <IconButton icon="chevron-right" label={nextLabel} size="sm" disabled={!canNext} onClick={onNext} />
-      </div>
+      {showControls ? (
+        <div className="ds-pagination__controls">
+          <IconButton
+            icon="chevron-left"
+            label={previousLabel}
+            size="sm"
+            disabled={!canPrevious}
+            onClick={onPrevious}
+          />
+          <span className="ds-pagination__status">{status}</span>
+          <IconButton icon="chevron-right" label={nextLabel} size="sm" disabled={!canNext} onClick={onNext} />
+        </div>
+      ) : null}
     </div>
   );
 }

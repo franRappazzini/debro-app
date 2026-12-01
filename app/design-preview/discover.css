@@ -170,14 +170,19 @@
 
 .discover-sort__select {
   box-sizing: border-box;
-  min-height: 40px;
+  height: 36px;
+  min-height: 36px;
   padding: 0 var(--ds-space-3);
-  border: 1px solid var(--ds-color-border-strong);
-  border-radius: var(--ds-radius-input);
-  background: var(--ds-color-surface);
+  /* Soft filled pill with only a minimal bottom boundary, matching the filled
+     Input rather than a prominent surrounding outline. The native dropdown
+     arrow and appearance are preserved. */
+  border: 0;
+  border-bottom: 1px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface-secondary);
   color: var(--ds-color-text);
   font-family: var(--ds-font-sans);
-  font-size: var(--ds-font-size-secondary);
+  font-size: var(--ds-font-size-auxiliary);
   font-weight: 500;
 }
 

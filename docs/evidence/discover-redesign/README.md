@@ -59,7 +59,7 @@ The responsive switch is a container query on the panel width, not the viewport.
 | 390 | 358px | 278px | Mobile list | 25 rows, `1–25 of 30 assets` |
 | 320 | 288px | 208px | Mobile list | 25 rows, `1–25 of 30 assets` |
 
-Panel widths vary by a few pixels when a page has no vertical scrollbar; the container query still resolves to the expected projection. The mobile search field keeps an 8px gap from the 40px refresh control at every width (208px field in a 288px panel at 320), and the mobile `Type · Market` line is indented 40px so it aligns with the ticker/name rather than the logo. No horizontal overflow, clipped price or mobile bottom-navigation overlap was found at any captured width.
+Panel widths vary by a few pixels when a page has no vertical scrollbar; the container query still resolves to the expected projection. The mobile search field keeps an 8px gap from the 40px refresh control at every width (208px field in a 288px panel at 320), and the mobile `Type · Market` line is indented 40px so it aligns with the ticker/name rather than the logo. The mobile sort selector is a 36px pill on the secondary surface with 13px/500 text, the native dropdown arrow, a visible focus outline and only a minimal 1px bottom boundary. Rows whose Type and Market are both unavailable omit the secondary line entirely, so they do not reserve metadata space. No horizontal overflow, clipped price or mobile bottom-navigation overlap was found at any captured width.
 
 ## States (verified)
 
@@ -67,21 +67,22 @@ Panel widths vary by a few pixels when a page has no vertical scrollbar; the con
 | --- | --- | --- |
 | Loading | Skeletons with the final row/toolbar geometry; no financial values | Unit/render tests (`DiscoverLoading`) |
 | Rows | Four desktop columns or mobile Asset/Price rows, pagination, disclosure | `discover-1440/1024/390/320` |
-| Category filter | `ETFs` selected; only the ETF row; `1–1 of 1 asset`; both pager controls disabled | `discover-filtered-1440` |
-| Local search | `aapl` matches one asset with a resolved price | `discover-search-1440` |
+| Category filter | `ETFs` selected; only the ETF row; `1 asset`; navigation controls hidden | `discover-filtered-1440` |
+| Local search | `aapl` matches one asset with a resolved price; `1 asset`; controls hidden | `discover-search-1440` |
 | Sorting | Market descending; arrow on Market only; SPYx first | `discover-sorted-1440` |
 | Pagination | Page 2 shows `26–30 of 30 assets`; previous enabled, next disabled | `discover-page2-1440` |
+| Mobile metadata | Type · Market line when either exists; no line or reserved space when both are missing | `discover-390`, `discover-320` |
 | Filtered empty | `No assets found`, guidance and secondary `Reset filters` pill; no result count | `discover-empty-1440` |
 | Empty catalog | Compact `No assets available`; never confused with a filtered search | `discover-catalog-empty-1440` |
 | Catalog unavailable | Neutral `Market data unavailable` + `Asset data could not be loaded.` + `Retry`; no zero count | `discover-unavailable-1440` |
 | Stale catalog | Compact `Showing older market data.` warning while rows remain visible | `discover-stale-1440` |
-| Missing values | Muted em dashes with accessible descriptions | `discover-missing-1440` |
+| Missing values | Muted em dashes with accessible descriptions; `1 asset`; controls hidden | `discover-missing-1440` |
 
 The stale capture waits 66 seconds so the existing 60-second freshness window genuinely expires; reference prices keep refreshing during that time, so the warning is shown with real rows rather than hiding the table.
 
 ## Pagination and disclosure
 
-- Pagination remains 25 assets and URL-backed. The footer shows the actual visible range (`1–25 of 30 assets`, `1–1 of 1 asset`, `26–30 of 30 assets`) on the left and circular previous/next icon buttons plus `page / pages` on the right. Disabled states are asserted for the first page, the only page and the last page.
+- Pagination remains 25 assets and URL-backed. With multiple pages the footer shows the actual visible range (`1–25 of 30 assets`, `26–30 of 30 assets`) on the left and circular previous/next icon buttons plus `page / pages` on the right. With a single page it shows only the actual count (`1 asset`, `12 assets`) and hides both navigation buttons and the page indicator. Disabled states are asserted for the first and last page; the shared `Pagination` gates only the control group.
 - The former long catalog line and price paragraph are replaced by exactly one native collapsed disclosure labelled `Market data information`. Expanding it shows the catalog source and environment, the catalog checked timestamp explicitly labelled as a catalog check time (not a price timestamp), `Reference prices only, not executable quotes. Source timestamps are not provided.` and `Market identifies the underlying exchange.` Failures and staleness remain visible outside the disclosure.
 
 ## Corrected during review
@@ -95,13 +96,23 @@ The independent UI review inspected the first capture pass and found two blockin
 
 A smaller cleanup also followed the code review: the Discover column order and geometry now come from one `discoverColumnSpecs` source consumed by the desktop column builder.
 
+## Final polish (Human Owner acceptance)
+
+The approved design requested three final refinements; all are implemented and re-captured. Only the five affected screenshots were replaced.
+
+- **Mobile sorting selector:** the native `<select>` now uses the secondary surface, a pill radius, 36px height, 13px/500 text and the native dropdown arrow. The only boundary is a minimal 1px bottom line using the control-boundary token; there is no prominent surrounding border or decorative shadow. All six options, the accessible label and the existing URL behavior are unchanged, and the focus outline remains visible.
+- **Single-page pagination:** the shared, domain-independent `Pagination` gains an optional `showControls` flag. Discover hides both navigation buttons and the page indicator when there is only one page and shows the localized actual count instead: `1 asset` for one result and e.g. `12 assets` for multiple results on one page. Multi-page pagination keeps its ranges, controls and disabled states.
+- **Missing mobile metadata:** when Type and Market are both unavailable, the visible secondary line and its reserved vertical space are removed while a visually hidden `Type and market unavailable` description remains. A row with either value shows it normally; both values keep the middle-dot separator. Missing price em dashes and the desktop table are unchanged.
+
+The final capture asserts the 36px pill, secondary fill, 13px/500 typography, 0px top and 1px bottom boundary, native select appearance and the six options; the single-page count with `controlsVisible: false` and no pager nodes; and `visible metadata lines + hidden unavailable descriptions = visible rows`. At 390 and 320 the metadata-free rows measure 57px against 73px for rows with the line, proving no reserved space.
+
 ## Automated validation
 
 | Gate | Command | Result |
 | --- | --- | --- |
 | Lint | `npm run lint` | Pass |
 | Typecheck | `npm run typecheck` | Pass |
-| Unit + render tests | `npm test` | Pass — 187 tests (includes the new Discover suites) |
+| Unit + render tests | `npm test` | Pass — 191 tests (includes the new Discover suites) |
 | Production build | `npm run build` | Pass |
 | Offline auth HTTP | `node scripts/check-auth-http.mjs --skip-build` | Pass |
 | Browser Discover checks | `sh scripts/capture-all-discover-evidence.sh <orcaPageId>` | Pass — 17 records across three fixture modes, 0 problems |
@@ -123,7 +134,7 @@ Screenshots under [screenshots/](screenshots/):
 - States: `discover-empty-1440.png`, `discover-catalog-empty-1440.png`, `discover-unavailable-1440.png`, `discover-stale-1440.png`, `discover-missing-1440.png`.
 - Disclosure: `discover-disclosure-1440.png`.
 
-Machine-readable: [discover-checks.json](discover-checks.json) — 17 records (eleven default-mode captures, one expanded disclosure content check, one keyboard/accessibility record, one clearance record per mobile width, and the empty/unavailable modes). Each record asserts one visible panel, the `Discover` heading, panel radius/background/padding, 40px refresh, search label/placeholder, collapsed disclosure, overflow and mobile price clipping; desktop records assert four columns, three sortable headers, exactly one arrow, right-aligned prices and row/logo geometry; records also assert result counts, disabled states and state copy.
+Machine-readable: [discover-checks.json](discover-checks.json) — 17 records (eleven default-mode captures, one expanded disclosure content check, one keyboard/accessibility record, one clearance record per mobile width, and the empty/unavailable modes). Each record asserts one visible panel, the `Discover` heading, panel radius/background/padding, 40px refresh, search label/placeholder, collapsed disclosure, overflow and mobile price clipping; desktop records assert four columns, three sortable headers, exactly one arrow, right-aligned prices and row/logo geometry; records also assert result counts, disabled states, state copy, single-page control hiding, the mobile sort selector's 36px pill geometry/native appearance, and the mobile metadata-line presence and saved space.
 
 Reproduce:
 

@@ -37,6 +37,7 @@ for (const mode of modes) {
       check(record.linkFocusable === true && record.linkFocused === true, `${record.label}: link focus`);
       check(record.sortIsButton === true && Boolean(record.sortLabel), `${record.label}: sort button`);
       check(record.linkFocusRule === true && record.sortFocusRule === true, `${record.label}: focus rules`);
+      check(record.selectFocusRule === true, `${record.label}: select focus rule`);
       check(record.mobileSelectLabelled === true, `${record.label}: select label`);
       continue;
     }
@@ -59,6 +60,28 @@ for (const mode of modes) {
       check(record.sortArrows === 1, `${record.label}: sort arrows`);
       check(record.priceAlign === "right", `${record.label}: price alignment`);
       check(record.ariaSort.filter(Boolean).length === 3, `${record.label}: aria-sort`);
+    }
+    if (record.desktopVisible || record.mobileVisible) {
+      if (record.controlsVisible === false) {
+        check(/^\d+ assets?$/u.test(record.paginationText ?? ""), `${record.label}: single-page count`);
+        check(record.prevDisabled === null && record.nextDisabled === null, `${record.label}: single-page controls`);
+      } else {
+        check(record.controlsVisible === true, `${record.label}: controls visible`);
+        check(typeof record.prevDisabled === "boolean" && typeof record.nextDisabled === "boolean", `${record.label}: pager states`);
+      }
+    }
+    if (record.mobileVisible) {
+      check(record.metaAligned === true, `${record.label}: meta alignment`);
+      check(record.mobileMetaCount + record.mobileMissingMetaCount === record.rowCount, `${record.label}: metadata count`);
+      if (record.metaRowHeight !== null && record.metaFreeRowHeight !== null) {
+        check(record.metaFreeRowHeight < record.metaRowHeight, `${record.label}: metadata space`);
+      }
+      check(record.sortHeight === 36, `${record.label}: sort height`);
+      check(/^9999px/u.test(record.sortRadius ?? ""), `${record.label}: sort radius`);
+      check(record.sortBackground === "rgb(230, 231, 235)", `${record.label}: sort background`);
+      check(record.sortFontSize === "13px" && record.sortFontWeight === "500", `${record.label}: sort typography`);
+      check(record.sortBorderTopWidth === "0px" && record.sortBorderBottomWidth === "1px", `${record.label}: sort boundary`);
+      check(record.sortAppearance !== "none", `${record.label}: native select appearance`);
     }
     if (record.stateTitle) {
       check(record.desktopVisible === false && record.mobileVisible === false, `${record.label}: table in state mode`);

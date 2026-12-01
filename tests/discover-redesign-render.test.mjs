@@ -225,11 +225,58 @@ test("Discover renders the compact toolbar, four-column table and remaining cont
   // Only the active column shows an arrow.
   assert.equal((html.match(/ds-sortable-header__arrow/gu) ?? []).length, 1);
   assert.match(html, /aria-sort="ascending"/);
-  // Pagination and disclosure live inside the panel.
-  assert.match(html, /1–2 of 2 assets/);
-  assert.match(html, /aria-label="Previous page"/);
-  assert.match(html, /aria-label="Next page"/);
+  // A single page shows only the actual count; no navigation controls.
+  assert.match(html, /class="ds-pagination__summary" role="status">2 assets</);
+  assert.doesNotMatch(html, /aria-label="Previous page"|aria-label="Next page"|ds-pagination__status/);
   assert.match(html, /<summary class="ds-disclosure__summary">Market data information<\/summary>/);
+});
+
+test("single-page pagination shows the actual count and hides controls", () => {
+  const one = panel({ assets: [asset()] });
+  assert.match(one, /class="ds-pagination__summary" role="status">1 asset</);
+  assert.doesNotMatch(one, /aria-label="Previous page"|aria-label="Next page"|ds-pagination__controls/);
+
+  const many = panel({ result: { rows: [{ asset: asset() }], total: 12, pages: 1, page: 1 } });
+  assert.match(many, /class="ds-pagination__summary" role="status">12 assets</);
+  assert.doesNotMatch(many, /ds-pagination__controls|ds-pagination__status/);
+});
+
+test("multi-page pagination keeps ranges, controls and disabled states", () => {
+  const first = panel({
+    result: { rows: [{ asset: asset() }, { asset: asset({ id: "spyx", ticker: "SPYx" }) }], total: 30, pages: 2, page: 1 },
+  });
+  assert.match(first, /1–2 of 30 assets/);
+  assert.match(first, /class="ds-pagination__controls"/);
+  assert.match(first, /ds-pagination__status/);
+  const firstPrev = first.match(/<button[^>]*aria-label="Previous page"[^>]*>/u)?.[0] ?? "";
+  const firstNext = first.match(/<button[^>]*aria-label="Next page"[^>]*>/u)?.[0] ?? "";
+  assert.match(firstPrev, /disabled=""/);
+  assert.doesNotMatch(firstNext, /disabled/);
+
+  const second = panel({
+    result: { rows: [{ asset: asset() }, { asset: asset({ id: "spyx", ticker: "SPYx" }) }], total: 30, pages: 2, page: 2 },
+  });
+  assert.match(second, /26–27 of 30 assets/);
+  const secondPrev = second.match(/<button[^>]*aria-label="Previous page"[^>]*>/u)?.[0] ?? "";
+  const secondNext = second.match(/<button[^>]*aria-label="Next page"[^>]*>/u)?.[0] ?? "";
+  assert.doesNotMatch(secondPrev, /disabled/);
+  assert.match(secondNext, /disabled=""/);
+});
+
+test("Pagination hides the control group for single-page results", () => {
+  const html = render("Pagination", {
+    summary: "12 assets",
+    status: "1 / 1",
+    previousLabel: "Previous page",
+    nextLabel: "Next page",
+    canPrevious: false,
+    canNext: false,
+    onPrevious: () => {},
+    onNext: () => {},
+    showControls: false,
+  });
+  assert.match(html, /class="ds-pagination__summary" role="status">12 assets</);
+  assert.doesNotMatch(html, /ds-pagination__controls|aria-label="Previous page"|aria-label="Next page"/);
 });
 
 test("table rows keep identity, muted metadata, tabular price and asset navigation", () => {
@@ -255,8 +302,21 @@ test("missing values render a muted em dash with an accessible description, neve
   assert.match(html, /ds-visually-hidden">Type unavailable</);
   assert.match(html, /ds-visually-hidden">Market unavailable</);
   assert.match(html, /ds-visually-hidden">Price unavailable</);
+  // Both mobile values are missing: keep the description, drop the visible line.
   assert.match(html, /ds-visually-hidden">Type and market unavailable</);
+  assert.doesNotMatch(html, /class="discover-mobile-meta"/);
   assert.doesNotMatch(html, /\$0\.00/);
+});
+
+test("mobile metadata shows whichever value exists and uses a middle dot for both", () => {
+  const typeOnly = asset({ id: "typeonly", ticker: "TONx", name: "Type only", type: "stock", exchange: null, priceUsd: null });
+  const marketOnly = asset({ id: "marketonly", ticker: "MONx", name: "Market only", type: null, exchange: "NASDAQ", priceUsd: null });
+  const both = asset({ id: "both", ticker: "BOTHx", name: "Both", type: "etf", exchange: "NYSE ARCA", priceUsd: null });
+  const assets = [typeOnly, marketOnly, both];
+  const html = panel({ assets, rows: assets.map((item) => ({ asset: item })) });
+  assert.match(html, /class="discover-mobile-meta">Stock</);
+  assert.match(html, /class="discover-mobile-meta">NASDAQ</);
+  assert.match(html, /class="discover-mobile-meta">ETF · NYSE ARCA</);
 });
 
 test("filtered empty, empty catalog and unavailable states are distinct", () => {
@@ -336,6 +396,15 @@ test("shared FinancialTable stays domain-free and Discover CSS is token-only and
   assert.match(css, /\.discover-mobile \{\s*display: block;/u);
   assert.match(css, /\.discover-search \{[\s\S]*width: 260px/u);
   assert.match(css, /\.discover-refresh \{[\s\S]*width: 40px;[\s\S]*height: 40px/u);
+  const select = css.match(/\.discover-sort__select \{[^}]*\}/u)?.[0] ?? "";
+  assert.match(select, /height: 36px/u);
+  assert.match(select, /min-height: 36px/u);
+  assert.match(select, /border-bottom: 1px solid var\(--ds-color-border-strong\)/u);
+  assert.match(select, /border-radius: var\(--ds-radius-pill\)/u);
+  assert.match(select, /background: var\(--ds-color-surface-secondary\)/u);
+  assert.match(select, /font-size: var\(--ds-font-size-auxiliary\)/u);
+  assert.match(select, /font-weight: 500/u);
+  assert.doesNotMatch(select, /border: 1px solid/u);
   // New Discover styles must consume semantic tokens, never raw colors.
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/iu);
   const ui = readFileSync(new URL("../components/ui/ui.css", import.meta.url), "utf8");
