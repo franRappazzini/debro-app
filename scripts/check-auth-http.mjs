@@ -15,6 +15,7 @@ const env = {
   NEXT_PUBLIC_PRIVY_CLIENT_ID: "",
   PRIVY_APP_SECRET: "synthetic-not-a-secret",
   XSTOCKS_ENVIRONMENT: "stage",
+  COINGECKO_API_KEY: "",
   DEBRO_OFFLINE_PUBLIC_JWK: JSON.stringify(publicJwk),
   NEXT_TELEMETRY_DISABLED: "1",
 };
@@ -125,6 +126,18 @@ try {
     assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
   }
   assert.equal((await request("/api/assets/catalog", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
+  for (const value of bad) {
+    const response = await request("/api/assets/market-data", value);
+    assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /private.*no-store/u); passed++;
+  }
+  for (const authorization of ["Bearer malformed", "malformed"]) {
+    const response = await request("/api/assets/market-data", a, { Authorization: authorization });
+    assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
+  }
+  const market = await request("/api/assets/market-data", a);
+  assert.equal(market.status, 200); assert.match(market.headers.get("cache-control"), /private.*no-store/u);
+  assert.ok((await market.json()).assets.every(asset => asset.network === "solana-mainnet" && asset.indicativePriceUsd === null)); passed++;
+
   for (const value of bad) {
     const response = await request("/api/portfolio", value);
     assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;

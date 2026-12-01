@@ -11,6 +11,8 @@ export type MarketAsset = {
   retrievedAt: number | null; providerTimestamp: string | null;
   metadataRetrievedAt: number | null; priceRetrievedAt: number | null; statisticsRetrievedAt: number | null;
   availability: Availability; freshness: Freshness;
+  metadataFreshness: Freshness; priceFreshness: Freshness; statisticsFreshness: Freshness;
+  providerTimestampSource: "metadata_last_updated" | null;
   priceUnitCompatibility: PriceUnitCompatibility; eligibleForValuation: false;
 };
 export type MarketDataProvider = { getMarketData(): Promise<{ assets: MarketAsset[]; retrievedAt: number }> };
