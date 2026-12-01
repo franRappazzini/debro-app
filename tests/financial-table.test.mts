@@ -36,15 +36,17 @@ test("all column sort directions are deterministic and preserve source rows", ()
   assert.deepEqual(sortFinancialRows(rows, { key: "value", direction: "descending" }).map(row => row.value), [2520, 2100, 1400]);
   assert.deepEqual(rows, original);
 });
-test("sorting occurs before slicing pages, unknown values remain last in both directions", () => {
-  const ascending = selectDiscoverPage({ ...initial, sort: { key: "price", direction: "ascending" } });
-  const last = selectDiscoverPage({ ...initial, page: 2, sort: { key: "price", direction: "ascending" } });
-  assert.ok(ascending.rows.at(-1)!.asset.priceUsd! <= last.rows[0].asset.priceUsd!);
+test("sorting occurs before slicing pages and unknown comparator values remain last", () => {
+  const collator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+  const ascending = selectDiscoverPage({ ...initial, sort: { key: "asset", direction: "ascending" } });
+  const last = selectDiscoverPage({ ...initial, page: 2, sort: { key: "asset", direction: "ascending" } });
+  assert.ok(collator.compare(ascending.rows.at(-1)!.asset.ticker, last.rows[0].asset.ticker) <= 0);
+  // The generic comparator still keeps unknown values last in either direction.
   const fixtures = [brokerAssets[0], { ...brokerAssets[1], priceUsd: null }].map(asset => ({ asset }));
   for (const direction of ["ascending", "descending"] as const) assert.equal(sortFinancialRows(fixtures, { key: "price", direction }).at(-1)?.asset.priceUsd, null);
 });
 test("Discover state roundtrips in its URL for Back, reload and deep links", () => {
-  const state = { query: "xStock", category: "stock", page: 2, sort: { key: "price", direction: "descending" } } as const;
+  const state = { query: "xStock", category: "stock", page: 2, sort: { key: "market", direction: "descending" } } as const;
   assert.deepEqual(readDiscoverState(new URLSearchParams(discoverQuery(state))), state);
   const invalid = readDiscoverState(new URLSearchParams("page=-2&sort=unknown&category=unknown&direction=unknown"));
   assert.deepEqual(invalid, initial);

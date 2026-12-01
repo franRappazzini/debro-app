@@ -50,6 +50,11 @@ const prices = { AAPLx: 353.085, MSFTx: 428.5, QQQx: 512.3 };
 export function catalogResponse(url, options) {
   if (["api.dev.backed.fi", "api.stage.backed.fi"].includes(url.hostname)) {
     if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error") return new Response("Synthetic upstream failure", { status: 503 });
+    // Isolated evidence mode: a successful catalog response with no assets, so
+    // an empty catalog can be distinguished from a retrieval failure.
+    if (url.pathname === "/api/v2/public/assets" && process.env.DEBRO_OFFLINE_CATALOG_MODE === "empty") {
+      return Response.json({ nodes: [], page: { currentPage: 0, hasNextPage: false } });
+    }
     if (url.pathname.endsWith("/price-data")) {
       const ticker = decodeURIComponent(url.pathname.split("/").at(-2));
       const quote = Object.hasOwn(prices, ticker) ? prices[ticker] : null;

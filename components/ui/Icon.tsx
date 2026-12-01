@@ -16,6 +16,9 @@ const paths = {
   "arrow-right": <path d="M5 12h14m-6-6 6 6-6 6" />,
   "arrow-up": <path d="m6 15 6-6 6 6" />,
   "arrow-down": <path d="m6 9 6 6 6-6" />,
+  "chevron-left": <path d="m15 5-7 7 7 7" />,
+  "chevron-right": <path d="m9 5 7 7-7 7" />,
+  refresh: <><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 5M20 7l-3-3" /></>,
   alert: (
     <>
       <path d="M12 3 2 21h20L12 3Z" />

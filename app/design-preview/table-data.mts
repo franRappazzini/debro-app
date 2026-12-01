@@ -1,20 +1,33 @@
 import { brokerAssets, type DemoAsset } from "./broker-data.mts";
-import { sortFinancialRows, type SortKey, type SortState } from "./sorting.mts";
+import { sortFinancialRows, type SortState } from "./sorting.mts";
 export { sortFinancialRows, toggleSort } from "./sorting.mts";
 export type { SortKey, SortState } from "./sorting.mts";
 export type FinancialRow = { asset: DemoAsset; quantity?: number | string; value?: number | null };
-export type DiscoverState = { query: string; category: "all" | "stock" | "etf"; page: number; sort: SortState };
+export type DiscoverSortKey = "asset" | "type" | "market";
+export type DiscoverState = {
+  query: string;
+  category: "all" | "stock" | "etf";
+  page: number;
+  sort: { key: DiscoverSortKey; direction: SortState["direction"] };
+};
 export const pageSize = 25;
-const discoverKeys: SortKey[] = ["asset", "type", "market", "price", "change"];
 export function readDiscoverState(params: Pick<URLSearchParams, "get">): DiscoverState {
   const category = params.get("category");
-  const key = params.get("sort") as SortKey;
   const page = Number(params.get("page") ?? 1);
+  const requested = params.get("sort");
+  // Price sorting is temporarily disabled: reference prices are fetched for the
+  // visible page, not the complete catalog. Legacy price/change (and any
+  // unknown) values resolve to a deterministic ticker A–Z order.
+  const key: DiscoverSortKey = requested === "type" || requested === "market" ? requested : "asset";
+  const legacy = requested !== null && requested !== key;
   return {
     query: params.get("q") ?? "",
     category: category === "stock" || category === "etf" ? category : "all",
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
-    sort: { key: discoverKeys.includes(key) ? key : "asset", direction: params.get("direction") === "descending" ? "descending" : "ascending" },
+    sort: {
+      key,
+      direction: legacy || params.get("direction") !== "descending" ? "ascending" : "descending",
+    },
   };
 }
 export function discoverQuery(state: DiscoverState) {
