@@ -22,9 +22,29 @@ export function sanitizeDiscoverQuery(searchParams: URLSearchParams): string {
   return result.toString();
 }
 
+function unsafeRecoveryPath(value: string): boolean {
+  const rawPath = value.split(/[?#]/u, 1)[0];
+  if (/[\\\u0000-\u001f\u007f]/u.test(rawPath) || rawPath.includes("//")) return true;
+  if (/(?:^|\/)\.{1,2}(?:\/|$)/u.test(rawPath)) return true;
+
+  let decoded = rawPath;
+  for (let pass = 0; pass < 3; pass++) {
+    if (/%(?![0-9a-fA-F]{2})/u.test(decoded)) return true;
+    try {
+      decoded = decodeURIComponent(decoded);
+    } catch {
+      return true;
+    }
+    if (/[\\\u0000-\u001f\u007f]/u.test(decoded) || decoded.includes("//")) return true;
+    if (/(?:^|\/)\.{1,2}(?:\/|$)/u.test(decoded)) return true;
+  }
+  return false;
+}
+
 /** Public recovery accepts only broker destinations, never external URLs. */
 export function brokerDestination(value: unknown): string {
   if (typeof value !== "string" || /[\\#\u0000-\u001f\u007f]/u.test(value) || !value.startsWith("/")) return "/";
+  if (unsafeRecoveryPath(value)) return "/";
   const queryIndex = value.indexOf("?");
   const fragment = queryIndex >= 0 ? value.slice(queryIndex + 1) : "";
   if (/%(?![0-9a-fA-F]{2})/u.test(fragment)) return "/";

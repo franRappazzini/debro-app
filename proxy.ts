@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { sanitizeDiscoverQuery } from "@/lib/auth/navigation.mts";
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
@@ -26,15 +27,8 @@ export function proxy(request: NextRequest) {
     }
   }
   if (destination === "/discover") {
-    for (const key of ["q", "category", "sort", "direction", "page"]) {
-      const value = request.nextUrl.searchParams.get(key);
-      if (value === null) continue;
-      if (key === "q" && value.length <= 100) target.searchParams.set(key, value);
-      if (key === "category" && ["all", "stock", "etf"].includes(value)) target.searchParams.set(key, value);
-      if (key === "sort" && ["asset", "type", "market"].includes(value)) target.searchParams.set(key, value);
-      if (key === "direction" && ["ascending", "descending"].includes(value)) target.searchParams.set(key, value);
-      if (key === "page" && /^[1-9]\d{0,5}$/u.test(value)) target.searchParams.set(key, value);
-    }
+    const query = sanitizeDiscoverQuery(request.nextUrl.searchParams);
+    if (query) target.search = `?${query}`;
   }
 
   return NextResponse.redirect(target, 307);

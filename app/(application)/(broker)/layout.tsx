@@ -18,7 +18,7 @@ async function BrokerEntry({ children }: { children: React.ReactNode }) {
     return <BrokerShell search={null} account={null}>{children}</BrokerShell>;
   }
   return (
-    <BrokerSession userId={identity.userId} initialExpiresAt={identity.expiresAt}>
+    <BrokerSession key={identity.userId} userId={identity.userId} initialExpiresAt={identity.expiresAt}>
       <BrokerShell
         search={<Suspense fallback={<SearchLoading />}><CatalogSearch /></Suspense>}
         account={<Account />}

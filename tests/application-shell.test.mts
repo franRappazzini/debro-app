@@ -85,8 +85,8 @@ test("localized entries resolve labels through the consumer translator", () => {
 
 test("broker routes share one authenticated shell and session boundary", () => {
   const layout = readFileSync(new URL("../app/(application)/(broker)/layout.tsx", import.meta.url), "utf8");
-  assert.match(layout, /<BrokerSession userId=/u);
+  assert.match(layout, /<BrokerSession key=\{identity\.userId\} userId=/u);
   assert.match(layout, /<BrokerShell/u);
-  assert.doesNotMatch(layout, /key=\{/u);
+  assert.match(layout, /key=\{identity\.userId\}/u);
   assert.doesNotMatch(layout, /redirect\(/u);
 });

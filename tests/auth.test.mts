@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 import { createIdentityVerifier } from "../lib/auth/identity.mts";
@@ -66,6 +67,27 @@ test("recovery preserves valid encoded Discover text while rejecting malformed q
   assert.equal(brokerDestination("/discover?q=AAPL%20Inc&token=never"), "/discover?q=AAPL+Inc");
   assert.equal(brokerDestination("/discover?q=value??%ZZ"), "/");
   assert.equal(brokerDestination("/discover?q=%00"), "/discover");
+});
+
+test("proxy and recovery share one Discover sanitizer and reject traversal before normalization", () => {
+  const proxy = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8");
+  assert.match(proxy, /sanitizeDiscoverQuery/u);
+  assert.doesNotMatch(proxy, /if \(key === "q"/u);
+
+  for (const value of [
+    "/../portfolio",
+    "/./discover",
+    "/assets/../portfolio",
+    "/%2e%2e/portfolio",
+    "/%2E%2E%2Fportfolio",
+    "/%252e%252e%252fportfolio",
+    "/discover/../portfolio",
+    "/discover//portfolio",
+  ]) {
+    assert.equal(brokerDestination(value), "/", value);
+  }
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc"), "/discover?q=AAPL+Inc");
+  assert.equal(brokerDestination("/assets/brk.bx"), "/assets/brk.bx");
 });
 
 test("client configuration restricts login methods and wallet chain", () => {
