@@ -8,6 +8,22 @@
 | Solana RPC | Token and balance reads, transaction inspection/simulation/finality | RPC cluster and genesis checks; no Devnet/Mainnet mixing |
 | TradingView widgets | Informational charts | Not a source for executable prices or settlement evidence |
 
+## `gecko` research market data
+
+CoinGecko Pro is the research market data provider on the `gecko` integration
+branch for six reviewed Mainnet xStocks only. Public Mainnet quotes are kept
+separate from the existing Devnet catalog, wallet balances and execution. This
+registry is not a trading allowlist. The adapter reads CoinGecko category
+metadata, batched mint-specific simple prices and batched token market
+statistics. It never substitutes category prices for mint prices. Cache TTLs:
+metadata 300 seconds, prices 60 seconds and statistics 300 seconds; last
+successful data may be marked stale for up to 15 minutes. The current six-asset
+coverage is AAPLx, NVDAx, TSLAx, SPYx, QQQx and VTIx. CoinGecko price-unit
+compatibility with Token-2022 Scaled UI Amount semantics remains unverified;
+quotes are ineligible for valuation, sizing and execution until verified.
+Jupiter market data may replace CoinGecko in a later milestone if API access
+expires. This does not change the existing Jupiter execution restrictions.
+
 The authenticated application embeds TradingView's Advanced Chart iframe and also loads the provider bootstrap script in the application document. That third-party script runs with authenticated page privileges; reviewing or isolating it is deferred security work required before live trading, and the iframe alone does not isolate the bootstrap. No CSP relaxation is part of this integration.
 
 ## Jupiter transaction invariants
