@@ -94,7 +94,7 @@ Light is the only active application theme. The dark foundation is scoped to the
 
 ## Progressive redesign
 
-The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), the Home overview, Discover and Asset Detail are implemented. Later milestones apply the same tokens and components page by page: Portfolio, Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Trading remains disabled.
+The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), the Home overview, Discover, Asset Detail and Portfolio are implemented. Later milestones apply the same tokens and components page by page: Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Trading remains disabled.
 
 ### Asset Detail
 

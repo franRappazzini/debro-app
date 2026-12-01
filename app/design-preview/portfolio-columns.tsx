@@ -1,0 +1,129 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
+import type { SortDirection } from "@/components/ui/SortableColumnHeader";
+import { getI18n } from "@/lib/i18n/index.mts";
+import AssetIdentity from "./asset-identity";
+import { exactQuantity } from "@/lib/portfolio/view.mts";
+import type { Asset } from "@/lib/xstocks/catalog.mts";
+import type { SortKey, SortState } from "./table-data.mts";
+
+export type PortfolioRow = { asset: Asset; quantity: string; value: number | null };
+
+export const portfolioColumnSpecs = [
+  { key: "asset", width: "40%", align: "left", sortable: true },
+  { key: "quantity", width: "18%", align: "right", sortable: true },
+  { key: "price", width: "20%", align: "right", sortable: true },
+  { key: "value", width: "22%", align: "right", sortable: true },
+] as const;
+
+export const portfolioSortOptions = [
+  { value: "asset:ascending", key: "asset", direction: "ascending", label: "portfolio.sort.assetAsc" },
+  { value: "asset:descending", key: "asset", direction: "descending", label: "portfolio.sort.assetDesc" },
+  { value: "quantity:ascending", key: "quantity", direction: "ascending", label: "portfolio.sort.quantityAsc" },
+  { value: "quantity:descending", key: "quantity", direction: "descending", label: "portfolio.sort.quantityDesc" },
+  { value: "price:ascending", key: "price", direction: "ascending", label: "portfolio.sort.priceAsc" },
+  { value: "price:descending", key: "price", direction: "descending", label: "portfolio.sort.priceDesc" },
+  { value: "value:ascending", key: "value", direction: "ascending", label: "portfolio.sort.valueAsc" },
+  { value: "value:descending", key: "value", direction: "descending", label: "portfolio.sort.valueDesc" },
+] as const;
+
+export function portfolioAssetHref(id: string) {
+  return `/design-preview/assets/${id}`;
+}
+
+export function portfolioSortValue(sort: SortState) {
+  return `${sort.key}:${sort.direction}`;
+}
+
+export function parsePortfolioSort(value: string): SortState {
+  const option = portfolioSortOptions.find((item) => item.value === value);
+  return option ? { key: option.key as SortKey, direction: option.direction } : { key: "value", direction: "descending" };
+}
+
+export function PortfolioUnavailable({ description }: { description: string }) {
+  return (
+    <span className="portfolio-muted">
+      <span aria-hidden="true">—</span>
+      <span className="ds-visually-hidden">{description}</span>
+    </span>
+  );
+}
+
+function sortLabel(t: ReturnType<typeof getI18n>["t"], name: string, direction: SortDirection) {
+  const order = direction === "ascending" ? t("broker.table.ascending") : t("broker.table.descending");
+  return `${t("broker.table.sort")} ${name}, ${order}`;
+}
+
+type PortfolioColumnKey = (typeof portfolioColumnSpecs)[number]["key"];
+type PortfolioColumnContent = Pick<FinancialTableColumn<PortfolioRow>, "header" | "rowHeader" | "sortAriaLabel" | "render">;
+
+export function createPortfolioColumns(): FinancialTableColumn<PortfolioRow>[] {
+  const { t, currency } = getI18n();
+  const content: Record<PortfolioColumnKey, PortfolioColumnContent> = {
+    asset: {
+      header: t("broker.table.asset"),
+      rowHeader: true,
+      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.asset"), direction),
+      render: (row) => (
+        <Link href={portfolioAssetHref(row.asset.id)}>
+          <AssetIdentity asset={row.asset} />
+        </Link>
+      ),
+    },
+    quantity: {
+      header: t("broker.table.quantity"),
+      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.quantity"), direction),
+      render: (row) =>
+        row.quantity == null ? (
+          <PortfolioUnavailable description={t("broker.unavailable")} />
+        ) : (
+          <span className="portfolio-numeric">{exactQuantity(row.quantity)}</span>
+        ),
+    },
+    price: {
+      header: t("broker.table.price"),
+      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.price"), direction),
+      render: (row) =>
+        row.asset.priceUsd == null ? (
+          <PortfolioUnavailable description={t("home.market.priceUnavailable")} />
+        ) : (
+          <span className="portfolio-numeric">{currency(row.asset.priceUsd)}</span>
+        ),
+    },
+    value: {
+      header: t("broker.table.value"),
+      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.value"), direction),
+      render: (row) =>
+        row.value == null ? (
+          <PortfolioUnavailable description={t("broker.unavailable")} />
+        ) : (
+          <span className="portfolio-value">{currency(row.value)}</span>
+        ),
+    },
+  };
+  return portfolioColumnSpecs.map((spec) => ({
+    ...content[spec.key],
+    key: spec.key,
+    width: spec.width,
+    align: spec.align as "left" | "right",
+    sortable: spec.sortable,
+  }));
+}
+
+export function portfolioMobileMeta(row: PortfolioRow): ReactNode {
+  const { t, currency } = getI18n();
+  return (
+    <span className="portfolio-mobile-meta">
+      {exactQuantity(row.quantity)} {t("portfolio.units")} ·{" "}
+      {row.asset.priceUsd == null ? (
+        <span className="portfolio-muted">
+          <span aria-hidden="true">—</span>
+          <span className="ds-visually-hidden">{t("home.market.priceUnavailable")}</span>
+        </span>
+      ) : (
+        `${currency(row.asset.priceUsd)}/unit`
+      )}
+    </span>
+  );
+}
