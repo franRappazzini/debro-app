@@ -17,6 +17,7 @@ Foundation for the approved DeBro visual direction. Components are presentationa
 | `docs/evidence/design-system-foundation/` | Browser screenshots, contrast results and validation evidence. |
 | `docs/evidence/application-shell-redesign/` | Shell screenshots and responsive/accessibility checks. |
 | `docs/evidence/home-redesign/` | Home screenshots per data state plus machine-readable checks. |
+| `docs/evidence/redesign-final-polish/` | Final public-route browser measurements and verification matrix. |
 
 ## Application Shell
 

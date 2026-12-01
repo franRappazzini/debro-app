@@ -10,4 +10,8 @@
 8. **Phase 7 — staging QA:** end-to-end security, financial reconciliation, resilience, visual QA and explicit human acceptance.
 9. **Phase 8 — production:** separate human-approved Mainnet production release, security/legal gates and monitoring.
 
+**Redesign completion:** Issue #130 / Draft PR #131 completed the final responsive,
+accessibility and design-system consistency pass after PR #129. This completion
+does not authorize staging, Mainnet, production deployment or trading.
+
 Ship each slice with actual checks/evidence. Implement only the current slice and real dependencies; don't prebuild later modules. `staging` and `main` are never auto-merged or deployed by Orca.

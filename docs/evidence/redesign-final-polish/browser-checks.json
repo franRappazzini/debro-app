@@ -1,0 +1,33 @@
+{
+  "milestone": "redesign-final-polish",
+  "issue": 130,
+  "pr": 131,
+  "branch": "feat/redesign-final-polish",
+  "browser": "Chromium via integrated browser automation",
+  "live_auth": "not verified",
+  "public_routes": [
+    {
+      "route": "/login",
+      "viewports": [
+        { "width": 1440, "height": 900, "documentWidth": 1440, "bodyWidth": 1440, "horizontalOverflow": false },
+        { "width": 1280, "height": 800, "documentWidth": 1280, "bodyWidth": 1280, "horizontalOverflow": false },
+        { "width": 1024, "height": 768, "documentWidth": 1024, "bodyWidth": 1024, "horizontalOverflow": false },
+        { "width": 768, "height": 1024, "documentWidth": 768, "bodyWidth": 768, "horizontalOverflow": false },
+        { "width": 390, "height": 844, "documentWidth": 390, "bodyWidth": 390, "horizontalOverflow": false },
+        { "width": 320, "height": 568, "documentWidth": 320, "bodyWidth": 320, "horizontalOverflow": false }
+      ]
+    },
+    {
+      "route": "/404",
+      "viewports": [
+        { "width": 320, "height": 568, "documentWidth": 320, "bodyWidth": 320, "horizontalOverflow": false }
+      ]
+    }
+  ],
+  "limitations": [
+    "Authenticated broker routes require a live or fixture session and were covered by existing evidence plus offline tests, not a new live authentication session.",
+    "No production credentials or Mainnet transactions were used.",
+    "The local login rendered the existing neutral unavailable/loading state in this unconfigured environment.",
+    "Safari/WebKit and physical-keyboard-only browser coverage were not available."
+  ]
+}
