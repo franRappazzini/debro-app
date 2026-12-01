@@ -1,25 +1,23 @@
 .not-found {
-  position: relative;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
   box-sizing: border-box;
-  min-height: 100dvh;
-  padding: 96px 24px;
-  color: var(--foreground);
-  background: var(--background);
+  min-height: 100svh;
+  padding-inline: 16px;
+  color: var(--ds-color-text);
+  background: var(--ds-color-bg);
 }
-.not-found-content { width: 100%; max-width: 480px; text-align: center; }
-.not-found-number { margin: 0 0 24px; font-size: 128px; font-weight: 500; line-height: 1; letter-spacing: -0.05em; }
-.not-found h1 { margin: 0 0 16px; font-size: var(--type-heading-1); font-weight: 600; line-height: 1.2; letter-spacing: -.025em; }
-.not-found-description { margin: 0; color: var(--muted); font-size: var(--type-secondary); font-weight: 400; line-height: 1.5; }
+.not-found-content { width: 100%; max-width: 480px; margin: auto; text-align: center; }
+.not-found-number { margin: 0 0 24px; font-size: 144px; font-weight: 500; line-height: 1; letter-spacing: -0.05em; }
+.not-found h1 { margin: 0 0 16px; font-size: 24px; font-weight: 600; line-height: 1.2; letter-spacing: -.025em; }
+.not-found-description { margin: 0; color: var(--ds-color-text-muted); font-size: var(--ds-font-size-secondary); font-weight: 400; line-height: 1.5; }
 .not-found-description > span { display: block; }
-.not-found a { color: var(--foreground); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
-.not-found a:hover { color: var(--muted); }
-.not-found a:focus-visible { outline: 3px solid currentColor; outline-offset: 5px; }
+.not-found a { color: var(--ds-color-text); font-weight: 500; text-decoration: underline; text-underline-offset: 2px; }
+.not-found a:hover { color: var(--ds-color-text-muted); }
+.not-found a:focus-visible { outline: 3px solid var(--ds-color-focus); outline-offset: 5px; }
 /* Preserve the official SVG paths and proportions, using the existing brand mask treatment. */
-.not-found-logo { position: absolute; bottom: 32px; left: 50%; transform: translateX(-50%); width: 96px; aspect-ratio: 2521.63 / 470.32; background: var(--foreground); mask: url('/brand/debro-logo.svg') center / contain no-repeat; }
+.not-found-logo { display: block; flex: 0 0 auto; width: 96px; aspect-ratio: 2521.63 / 470.32; margin: 0 auto 32px; background: var(--ds-color-brand); -webkit-mask: url('/brand/debro-logo.svg') center / contain no-repeat; mask: url('/brand/debro-logo.svg') center / contain no-repeat; }
 @media (width < 640px) {
   .not-found-number { font-size: 96px; }
-  .not-found h1 { font-size: 28px; }
-  .not-found-logo { width: 80px; bottom: 24px; }
+  .not-found-logo { width: 80px; margin-bottom: 24px; }
 }

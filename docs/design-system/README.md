@@ -84,6 +84,26 @@ import { Button, BuySellSelector, FinancialText, Surface } from "@/components/ui
 
 Pass localized copy from the consumer through props. Components do not import the i18n catalog, fetch data, use Privy/Solana/Jupiter/xStocks SDKs or hardcode application content.
 
+## Login and 404
+
+The login and recovery card lives in `app/auth/status.tsx` and composes `Surface`,
+`Button`, `Skeleton` and `StateMessage`; its layout and token styling are in
+`app/auth/auth.css`. The card is capped at 400px, has no border or shadow, and uses
+the original horizontal SVG as a navy mask. The `/login` callback, session checks,
+recovery actions and Privy configuration remain in their existing auth modules.
+
+The installed Privy SDK supports `appearance.theme`, `accentColor` and a custom
+React SVG/image logo. The brand logo uses the original SVG as a navy mask through
+that supported logo element. The installed public config has no typography or
+corner-radius option; preserve SDK defaults for those details and do not target
+undocumented modal DOM/CSS. The modal's supported appearance retains the light
+theme and navy accent.
+
+The root `app/not-found.tsx` preserves localized copy and its existing
+`/design-preview` link. `app/not-found.css` uses semantic background/text tokens
+and a normal-flow footer mark so the content and logo cannot overlap on short
+viewports. See [visual evidence](../evidence/auth-404-redesign/README.md).
+
 ## Adding or extending a component
 
 1. Prefer composing existing primitives over adding new variants.

@@ -94,7 +94,15 @@ Light is the only active application theme. The dark foundation is scoped to the
 
 ## Progressive redesign
 
-The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), the Home overview, Discover, Asset Detail and Portfolio are implemented. Later milestones apply the same tokens and components page by page: Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Trading remains disabled.
+The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), Home, Discover, Asset Detail, Portfolio, Login and 404 are implemented. Each keeps its existing content, data, order and behavior; redesigns add no routes, features or financial content. Trading remains disabled.
+
+### Login and 404 (implemented)
+
+- Login uses a centered, borderless 400px maximum-width `Surface` on `--ds-color-bg`, with the original horizontal DeBro SVG masked in brand navy, 26px heading, centered 14px description, full-width primary pill and a compact 12px development/trading disclosure. The development notice says `Development environment. Trading is unavailable.` The flow, callbacks and authentication-state recovery remain owned by the existing Privy integration.
+- Privy's installed `appearance` configuration officially supports the light theme, navy accent and an image/SVG React logo. Its public configuration does not expose a font-family or pill-radius option; retain Privy's defaults for those properties rather than styling SDK internals.
+- Authentication loading keeps the full-page skeleton and uses shared `Skeleton`, `Surface`, `Button` and `StateMessage` components. Recovery screens hide private content and preserve their existing retry, logout and redirect actions.
+- The root 404 keeps its localized message and `/design-preview` link, uses the semantic application background, a 144px/96px responsive number and a 96px/80px navy SVG mark. Its natural document flow keeps the bottom mark separate from content on short viewports and allows scrolling.
+- Browser evidence and focused measurements are recorded in [auth/404 redesign evidence](../evidence/auth-404-redesign/README.md).
 
 ### Asset Detail
 
