@@ -20,7 +20,7 @@ export default function AppHeader({ search, account }: AppHeaderProps) {
   const { t } = getI18n();
   return (
     <header className="broker-header shell-header">
-      <Link href="/design-preview" aria-label={t("brand.name")} className="shell-header__brand">
+      <Link href="/" aria-label={t("brand.name")} className="shell-header__brand">
         <span className="shell-header__logo" aria-hidden="true" />
         <span className="shell-header__mark" aria-hidden="true" />
       </Link>

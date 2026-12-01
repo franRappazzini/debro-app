@@ -27,7 +27,7 @@ export const discoverSortOptions = [
 ] as const;
 
 export function discoverAssetHref(id: string) {
-  return `/design-preview/assets/${id}`;
+  return `/assets/${id}`;
 }
 
 export function discoverSortValue(sort: DiscoverState["sort"]) {

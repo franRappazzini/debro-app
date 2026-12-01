@@ -60,7 +60,7 @@ export default function GlobalSearch({ catalog }: { catalog: Catalog }) {
       <CatalogStatus snapshot={catalog} status={status} />
       <div className="broker-searchResults">
         {query.trim() && results.length > 0 && <p className="sr-only" role="status">{plural("broker.search.results", results.length)}</p>}
-        {results.map(asset => <Link className="broker-searchResult" key={asset.id} href={`/design-preview/assets/${asset.id}`} onClick={close}><AssetIdentity asset={asset} /><span className="broker-secondary">{t("broker.underlying")} {asset.underlying} · {asset.exchange}</span></Link>)}
+        {results.map(asset => <Link className="broker-searchResult" key={asset.id} href={`/assets/${asset.id}`} onClick={close}><AssetIdentity asset={asset} /><span className="broker-secondary">{t("broker.underlying")} {asset.underlying} · {asset.exchange}</span></Link>)}
         {status !== "error" && query.trim() && !results.length && <p className="broker-noResults" role="status">{t("broker.search.none")}</p>}
       </div>
     </dialog>

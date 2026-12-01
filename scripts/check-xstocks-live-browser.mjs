@@ -24,7 +24,7 @@ function fill(name, value) {
   const entry = Object.entries(refs).find(([, item]) => item.role === "searchbox" && item.name === name);
   assert.ok(entry); run("fill", ["--element", `@${entry[0]}`, "--value", value]);
 }
-run("goto", ["--url", `${origin}/design-preview/discover`]);
+run("goto", ["--url", `${origin}/discover`]);
 run("viewport", ["--width", "1440", "--height", "1000"]);
 await until("all('tbody tr').length===25 && one('tbody').textContent.includes('$')");
 const first = evaluate("all('tbody a').map(a=>a.getAttribute('href'))");
@@ -51,8 +51,8 @@ assert.ok(evaluate("one('h1').textContent.length>0"));
 act("one('.broker-searchTrigger').click()");
 await until("!!one('dialog[open]')");
 fill("Search assets", "NVDA");
-await until("!!one('.broker-searchResult[href=\"/design-preview/assets/nvdax\"]')");
-act("one('.broker-searchResult[href=\"/design-preview/assets/nvdax\"]').click()");
+await until("!!one('.broker-searchResult[href=\"/assets/nvdax\"]')");
+act("one('.broker-searchResult[href=\"/assets/nvdax\"]').click()");
 await until("location.pathname.endsWith('/nvdax') && !!one('.broker-detailIdentity') && one('.broker-detailQuote strong').textContent.includes('$')");
 assert.ok(evaluate("one('.broker-chartPanel').textContent.includes('NVDA')"));
 assert.ok(evaluate("one('main').textContent.includes('Verified on Devnet')"));
@@ -63,13 +63,13 @@ assert.ok(evaluate(`one('.broker-technical').textContent.includes(${JSON.stringi
 capture("detail-live");
 run("viewport", ["--width", "320", "--height", "844", "--mobile"]);
 await until("document.documentElement.scrollWidth<=innerWidth"); capture("detail-mobile-live");
-act("document.querySelector('.shell-nav a[href=\"/design-preview\"]').click()");
+act("document.querySelector('.shell-nav a[href=\"/\"]').click()");
 await until("!!one('.home')");
 assert.ok(evaluate("one('.home-invested').textContent.includes('$')"));
-act("document.querySelector('.shell-nav a[href=\"/design-preview/portfolio\"]').click()");
+act("document.querySelector('.shell-nav a[href=\"/portfolio\"]').click()");
 await until("all('tbody tr').length===3");
 assert.ok(evaluate("one('tbody').textContent.includes('$')"));
-act("document.querySelector('.shell-nav a[href=\"/design-preview/discover\"]').click()");
+act("document.querySelector('.shell-nav a[href=\"/discover\"]').click()");
 await until("!!one('.broker-tableToolbar')");
 const result = { origin, checkedAt: new Date().toISOString(), total, firstTwoPagesUnique: 50,
   catalog: "Stage on Devnet", priceEndpoint: api, dottedDetail: "BRK.Bx rendered", searchToDetail: "NVDAx rendered with USD price, chart and verified mint",

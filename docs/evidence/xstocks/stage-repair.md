@@ -80,7 +80,7 @@ isolated test scripts; there is no application auth bypass or synthetic key opti
 
 PR #38 merged with successful CI. Its actual Vercel development deployment
 `dpl_DEbP4Q6XrigYrPGbLfJ1SUKscowf` rendered 913 assets in signed-in Discover at
-`https://dev.debro.finance/design-preview/discover`. Final quote/deployed flow
+`https://dev.debro.finance/discover`. Final quote/deployed flow
 verification is recorded on [Issue #34](https://github.com/franRappazzini/debro-app/issues/34)
 after the price PR merges. Close it only when the live acceptance checks pass.
 

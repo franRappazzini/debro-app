@@ -65,10 +65,14 @@ These helpers format values; they do not validate financial inputs.
 
 ## Brokerage demo
 
-Open `/design-preview` for the login-first broker: Home, Discover, Portfolio
+Open `/` for the login-first broker: Home, Discover, Portfolio
 and Asset Detail pages. Privy verifies sessions on the server; configuration and
 validation evidence are in [authentication evidence](docs/evidence/privy-auth/README.md).
 The broker remains noindex/nofollow.
+
+Canonical application routes are `/`, `/discover`, `/portfolio`, `/assets/[id]`
+and `/login`. Temporary `/design-preview` URLs redirect to their canonical
+counterparts; unknown paths retain normal 404 behavior.
 
 Discover, global search and Asset Detail read official xStocks v2 metadata through
 a typed server adapter. `XSTOCKS_ENVIRONMENT` defaults to `stage` (Owner-selected,

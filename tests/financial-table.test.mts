@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brokerAssets, demoHoldings, valueHoldings } from "../app/design-preview/broker-data.mts";
-import { discoverQuery, pageSize, readDiscoverState, selectDiscoverPage, sortFinancialRows, toggleSort, type SortKey } from "../app/design-preview/table-data.mts";
+import { brokerAssets, demoHoldings, valueHoldings } from "../app/broker/broker-data.mts";
+import { discoverQuery, pageSize, readDiscoverState, selectDiscoverPage, sortFinancialRows, toggleSort, type SortKey } from "../app/broker/table-data.mts";
 const initial = readDiscoverState(new URLSearchParams());
 test("Discover defaults to ticker A–Z, 25 rows and all 30 assets", () => {
   const result = selectDiscoverPage(initial);

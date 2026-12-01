@@ -29,7 +29,7 @@ export const portfolioSortOptions = [
 ] as const;
 
 export function portfolioAssetHref(id: string) {
-  return `/design-preview/assets/${id}`;
+  return `/assets/${id}`;
 }
 
 export function portfolioSortValue(sort: SortState) {

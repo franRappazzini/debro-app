@@ -13,9 +13,9 @@ import {
 test("one navigation config drives both surfaces and preserves existing destinations", () => {
   assert.deepEqual(shellNavigation.map((item) => item.id), ["home", "discover", "portfolio", "watchlist"]);
   assert.deepEqual(shellNavigation.map((item) => item.href), [
-    "/design-preview",
-    "/design-preview/discover",
-    "/design-preview/portfolio",
+    "/",
+    "/discover",
+    "/portfolio",
     null,
   ]);
   // Watchlist remains explicitly unavailable; no new route is invented.
@@ -24,13 +24,13 @@ test("one navigation config drives both surfaces and preserves existing destinat
 });
 
 test("active route indication is exact-path and never marks an asset detail", () => {
-  assert.equal(activeNavigation("/design-preview"), "home");
-  assert.equal(activeNavigation("/design-preview/discover"), "discover");
-  assert.equal(activeNavigation("/design-preview/portfolio"), "portfolio");
-  assert.equal(activeNavigation("/design-preview/assets/apple"), null);
-  assert.equal(activeNavigation("/design-preview/discover/extra"), null);
+  assert.equal(activeNavigation("/"), "home");
+  assert.equal(activeNavigation("/discover"), "discover");
+  assert.equal(activeNavigation("/portfolio"), "portfolio");
+  assert.equal(activeNavigation("/assets/apple"), null);
+  assert.equal(activeNavigation("/discover/extra"), null);
   assert.equal(activeNavigation("/login"), null);
-  assert.equal(activeNavigation("/"), null);
+  assert.equal(activeNavigation("/"), "home");
 });
 
 test("shell breakpoints match the approved responsive contract", () => {

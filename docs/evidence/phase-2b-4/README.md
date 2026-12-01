@@ -9,7 +9,7 @@ The Human Owner approved the first visual slice in chat before subsequent implem
 | Asset Detail and verified TradingView integration | [#26](https://github.com/franRappazzini/debro-app/pull/26) | CI passed and merged |
 | Integration review and polish | Final PR linked from Issue #27 | Local verification below; CI/merge recorded in GitHub |
 
-Open `/design-preview` after `npm run build` and `npm run start -- --port 3001`. The default app screen is Home. The unrelated public `/` development page is preserved, including its default viewport policy. All preview routes retain noindex/nofollow. No authentication boundary is implied by these public synthetic screens.
+Open `/` after `npm run build` and `npm run start -- --port 3001`. The default app screen is Home. The unrelated public `/` development page is preserved, including its default viewport policy. All preview routes retain noindex/nofollow. No authentication boundary is implied by these public synthetic screens.
 
 ## Final experience
 

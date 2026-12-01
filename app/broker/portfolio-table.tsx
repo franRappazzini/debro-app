@@ -96,7 +96,7 @@ export default function PortfolioTable() {
                 <div className="portfolio-empty">
                   <h3 className="portfolio-empty__title">{t("portfolio.empty.title")}</h3>
                   <p className="portfolio-empty__text">{t("portfolio.empty.description")}</p>
-                  <Link className="ds-button ds-button--primary ds-button--md portfolio-empty__action" href="/design-preview/discover">
+                  <Link className="ds-button ds-button--primary ds-button--md portfolio-empty__action" href="/discover">
                     {t("broker.discover.link")}
                   </Link>
                 </div>

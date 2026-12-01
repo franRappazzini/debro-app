@@ -9,11 +9,11 @@ Reference milestones: [Design System Foundation](../design-system-foundation/REA
 
 ## What changed
 
-The authenticated Home at `/design-preview` is now a composition of focused presentational components. All data still comes from the existing session-owned queries (`portfolioOptions`, `catalogOptions`, indicative reference prices); the components receive typed props and hold no provider or financial logic.
+The authenticated Home at `/` is now a composition of focused presentational components. All data still comes from the existing session-owned queries (`portfolioOptions`, `catalogOptions`, indicative reference prices); the components receive typed props and hold no provider or financial logic.
 
 | Component | Responsibility |
 | --- | --- |
-| `app/design-preview/home-overview.tsx` | Binds the existing portfolio/catalog/price queries to the presentational Home. |
+| `app/broker/home-overview.tsx` | Binds the existing portfolio/catalog/price queries to the presentational Home. |
 | `home/home-layout.tsx` | Compact `Home` heading and the content-aware two-column grid. |
 | `home/invested-assets-panel.tsx` | Invested assets label, USD value, checked timestamp and optional allocation. |
 | `home/allocation-bar.tsx` | Thin 8px segmented allocation bar with a labelled legend (never colour-only). |
@@ -21,13 +21,13 @@ The authenticated Home at `/design-preview` is now a composition of focused pres
 | `home/market-panel.tsx` | `Explore the market`, up to four verified assets, a collapsed `Indicative USD prices` disclosure, footer and broken/stale states. |
 | `home/asset-row.tsx` | Compact navigable row shared by positions and market. |
 | `home/home-view.mts` | Pure state mapping, allocation gating and deterministic market selection. |
-| `app/design-preview/sorting.mts` | Existing deterministic row sorting extracted from `table-data.mts` so Home can reuse it without importing demo fixtures. |
+| `app/broker/sorting.mts` | Existing deterministic row sorting extracted from `table-data.mts` so Home can reuse it without importing demo fixtures. |
 
-`app/design-preview/holdings-summary.tsx` (the previous single-column Home summary) was removed; the page now renders `HomeOverview`.
+`app/broker/holdings-summary.tsx` (the previous single-column Home summary) was removed; the page now renders `HomeOverview`.
 
 ## Design system usage
 
-- Consumes semantic `--ds-*` tokens only. New styles live in `app/design-preview/home.css`, which contains no raw colors (asserted by a render test).
+- Consumes semantic `--ds-*` tokens only. New styles live in `app/broker/home.css`, which contains no raw colors (asserted by a render test).
 - Two dedicated categorical tokens in `app/globals.css` drive the allocation bar: `--ds-color-category-stock` (`#64739A`) and `--ds-color-category-etf` (`#B8C5D6`), identical in the light and dark foundations. Neither is green or red (reserved for financial performance and semantic states). Against the light panel surface `#FAFAFA`, stock measures 4.51:1 and ETF 1.68:1; the two fills differ by 2.69:1. ETF is therefore always paired with a labelled legend (category names and percentages) and the 2px surface-coloured separator, so the information never depends on colour.
 - Panels use the shared `Surface` (primary, 12px radius), the legacy panel padding is reduced to 16px inside the Home sheet, and financial values use tabular numerals via the shared `FinancialText` (headline 40px desktop / 32px mobile, weight 500). Buttons use the approved pill `Button`.
 - Light remains the only active theme; the dark-theme token architecture is preserved without enabling dark mode.

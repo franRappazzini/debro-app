@@ -9,7 +9,7 @@ import { getI18n } from "../lib/i18n/index.mts";
 import { exactQuantity } from "../lib/portfolio/view.mts";
 
 function renderPositions(mint, rows = []) {
-  const source = ts.transpileModule(readFileSync(new URL("../app/design-preview/asset-activity.tsx", import.meta.url), "utf8"), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;
+  const source = ts.transpileModule(readFileSync(new URL("../app/broker/asset-activity.tsx", import.meta.url), "utf8"), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;
   const compiled = { exports: {} };
   const wrapper = ({ children }) => jsx("div", { children });
   vm.runInNewContext(source, { module: compiled, exports: compiled.exports, require: name => {

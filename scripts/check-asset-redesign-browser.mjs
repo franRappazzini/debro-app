@@ -13,7 +13,7 @@ function captureViewport(name) { copyFileSync(run("screenshot").path, `${dir}/${
 async function until(expression) { for (let i=0; i<80; i++) { if (read(expression)) return; await pause(250); } throw new Error(`Timed out: ${expression}`); }
 const cookie = readFileSync("/tmp/debro-xstocks-browser-cookie.txt", "utf8").split(";")[0].slice("privy-token=".length);
 run("cookie", ["set", "--name", "privy-token", "--value", cookie, "--domain", "127.0.0.1", "--path", "/"]);
-run("goto", ["--url", "http://127.0.0.1:3199/design-preview/assets/aaplx"]);
+run("goto", ["--url", "http://127.0.0.1:3199/assets/aaplx"]);
 run("wait", ["--selector", ".detail-research"]);
 const results = [];
 for (const width of [1440,1024,390,320]) {
@@ -62,7 +62,7 @@ assert.equal(read("document.activeElement.textContent"), "Chart");
 // Isolated browser-only positive holding. The application's production paths are unchanged.
 act("[...document.querySelectorAll('[role=tab]')].find(e=>e.textContent==='Balances').click()");
 await act(`(async()=>{const real=window.fetch.bind(window);const catalog=await (await real('/api/assets/catalog')).json();const asset=catalog.assets.find(a=>a.ticker==='AAPLx');window.__assetFixtureFetch=real;window.__fixtureMode='positive';window.fetch=(input,options)=>{if(!String(input).includes('/api/portfolio'))return real(input,options);if(window.__fixtureMode==='failure')return Promise.reject(new Error('isolated failure'));return Promise.resolve(new Response(JSON.stringify({walletCount:window.__fixtureMode==='noWallet'?0:1,positions:window.__fixtureMode==='noWallet'?[]:[{asset,rawAmount:'123456789',baseAmount:'1.23456789',uiAmount:'1.23456789',scaled:false}],fetchedAt:Date.now()-(window.__fixtureMode==='stale'?61000:0),cluster:'devnet',status:'fresh'}),{headers:{'Content-Type':'application/json'}}))};document.querySelector('.detail-link').click()})()`);
-await until("location.pathname==='/design-preview/portfolio' && !!document.querySelector('.broker-refresh')");
+await until("location.pathname==='/portfolio' && !!document.querySelector('.broker-refresh')");
 act("document.querySelector('.broker-refresh').click()");
 await until("document.querySelector('main').textContent.includes('1.23456789')");
 run("back");
@@ -74,20 +74,20 @@ capture("positions-populated-390");
 // Refetch through the existing Portfolio control to exercise the shared cache.
 act("[...document.querySelectorAll('[role=tab]')].find(e=>e.textContent==='Balances').click();window.__fixtureMode='stale'");
 await until("!!document.querySelector('.detail-link')"); act("document.querySelector('.detail-link').click()");
-await until("location.pathname==='/design-preview/portfolio' && !!document.querySelector('.broker-refresh')"); act("document.querySelector('.broker-refresh').click()");
+await until("location.pathname==='/portfolio' && !!document.querySelector('.broker-refresh')"); act("document.querySelector('.broker-refresh').click()");
 await until("document.querySelector('main').textContent.includes('Stale portfolio')"); run("back");
 await until("document.querySelector('.detail-activity')?.textContent.includes('Showing older holdings.')"); capture("stale-holdings-390");
 act("window.__fixtureMode='noWallet';document.querySelector('.detail-activity .ds-state__action button').click()");
 await until("document.querySelector('.detail-activity')?.textContent.includes('Wallet unavailable.')"); capture("no-wallet-390");
-act("window.__fixtureMode='failure';document.querySelector('a[href=\"/design-preview/portfolio\"]').click()");
-await until("location.pathname==='/design-preview/portfolio' && !!document.querySelector('.broker-refresh')"); act("document.querySelector('.broker-refresh').click()");
+act("window.__fixtureMode='failure';document.querySelector('a[href=\"/portfolio\"]').click()");
+await until("location.pathname==='/portfolio' && !!document.querySelector('.broker-refresh')"); act("document.querySelector('.broker-refresh').click()");
 await until("document.querySelector('main').textContent.includes('Portfolio unavailable.') || document.querySelector('main').textContent.includes('Stale portfolio')");
 run("back");
 await until("!!document.querySelector('.detail-activity') && (document.querySelector('.detail-activity').textContent.includes('Holdings unavailable.') || document.querySelector('.detail-activity').textContent.includes('Showing older holdings.'))");
 const retrievalUnavailable = read("document.querySelector('.detail-activity').textContent.includes('Holdings unavailable.')");
 capture("retrieval-failure-390");
 act("window.fetch=window.__assetFixtureFetch;delete window.__assetFixtureFetch;delete window.__fixtureMode");
-run("goto", ["--url", "http://127.0.0.1:3199/design-preview/assets/test27p"]);
+run("goto", ["--url", "http://127.0.0.1:3199/assets/test27p"]);
 await until("document.querySelector('.detail-chart')?.textContent.includes('Chart unavailable.')"); capture("missing-chart-mapping-390");
 act("[...document.querySelectorAll('[role=tab]')].find(e=>e.textContent==='Positions').click()");
 await until("document.querySelector('.detail-activity')?.textContent.includes('Holdings unavailable.')");

@@ -61,13 +61,13 @@ function render(name, props) {
   return renderToStaticMarkup(jsx(load(name).default, props));
 }
 
-const activeEntry = { id: "discover", href: "/design-preview/discover", label: "Discover", icon: "discover" };
-const inactiveEntry = { id: "home", href: "/design-preview", label: "Home", icon: "home" };
+const activeEntry = { id: "discover", href: "/discover", label: "Discover", icon: "discover" };
+const inactiveEntry = { id: "home", href: "/", label: "Home", icon: "home" };
 const unavailableEntry = { id: "watchlist", href: null, label: "Watchlist", icon: "watchlist" };
 
 test("NavigationItem keeps a real link, aria-current and the brand indicator", () => {
   const active = render("NavigationItem", { entry: activeEntry, active: true });
-  assert.match(active, /<a href="\/design-preview\/discover" class="shell-nav__item" aria-current="page" data-active="true" title="Discover">/);
+  assert.match(active, /<a href="\/discover" class="shell-nav__item" aria-current="page" data-active="true" title="Discover">/);
   assert.match(active, /shell-nav__indicator/);
   assert.match(active, /shell-nav__label">Discover<\//);
 
@@ -76,7 +76,7 @@ test("NavigationItem keeps a real link, aria-current and the brand indicator", (
   assert.doesNotMatch(inactive, /data-active/);
   // The indicator node is always present but only painted for the active route.
   assert.match(inactive, /shell-nav__indicator/);
-  assert.match(inactive, /<a href="\/design-preview" class="shell-nav__item" title="Home">/);
+  assert.match(inactive, /<a href="\/" class="shell-nav__item" title="Home">/);
 });
 
 test("NavigationItem preserves disabled unavailable destinations as buttons", () => {

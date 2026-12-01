@@ -16,7 +16,7 @@ const source = ts.transpileModule(readFileSync(new URL("../app/auth/broker-sessi
 function harness() {
   const clients = [];
   const hooks = [], effects = [], timers = new Map(), listeners = new Map();
-  let cursor = 0, now = 1_000_000, timerId = 0, path = "/design-preview";
+  let cursor = 0, now = 1_000_000, timerId = 0, path = "/";
   let requests = 0, resolveRequest, rejectRequest;
   const redirects = [], reloads = [];
   const sdk = { ready: true, authenticated: true, user: { id: "user-a" }, getAccessToken: async () => "synthetic", logout: async () => {} };
@@ -114,7 +114,7 @@ test("focus/foreground and navigation keep the verified shell during a pending r
   await h.flush(); await h.settle();
   assert.ok(h.private());
   const count = h.requests();
-  for (const route of ["/design-preview/discover", "/design-preview/portfolio", "/design-preview/assets/apple", "/design-preview"]) h.navigate(route);
+  for (const route of ["/discover", "/portfolio", "/assets/apple", "/"]) h.navigate(route);
   await h.flush();
   assert.equal(h.requests(), count, "navigation must not restart the session effect");
   h.event("focus"); h.event("visibilitychange"); h.event("focus");
@@ -127,10 +127,10 @@ test("focus/foreground and navigation keep the verified shell during a pending r
 
 test("rejected, mismatched and malformed server sessions hide content and recover to the current route", async () => {
   for (const [status, identity] of [[401, null], [403, null], [200, { user: { id: "user-b" }, expiresAt: 1600 }], [200, { user: { id: "user-a" }, expiresAt: 900 }], [200, { user: { id: "user-a" } }]]) {
-    const h = harness(); h.render(); h.navigate("/design-preview/portfolio");
+    const h = harness(); h.render(); h.navigate("/portfolio");
     await h.flush(); await h.settle(status, identity);
     assert.equal(h.private(), false);
-    assert.deepEqual(h.redirects, ["/login?next=%2Fdesign-preview%2Fportfolio"]);
+    assert.deepEqual(h.redirects, ["/login?next=%2Fportfolio"]);
   }
 });
 
@@ -233,6 +233,6 @@ test("session verification outage exposes the existing login recovery destinatio
   assert.equal(findElements(screen, h.StateMessage)[0].props.title, "auth.error");
   assert.equal(findElements(screen, h.Button)[0].props.children, "auth.retry");
   findElements(screen, h.Button)[0].props.onClick();
-  assert.deepEqual(h.assigns, ["/login?next=%2Fdesign-preview"]);
+  assert.deepEqual(h.assigns, ["/login?next=%2F"]);
   assert.equal(h.private(), false);
 });

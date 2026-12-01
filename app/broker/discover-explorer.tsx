@@ -63,7 +63,7 @@ export default function DiscoverExplorer({ catalog }: { catalog: Catalog }) {
       refreshing={refreshing}
       onUpdate={update}
       onRefresh={refresh}
-      onNavigate={(id) => router.push(`/design-preview/assets/${id}`)}
+      onNavigate={(id) => router.push(`/assets/${id}`)}
     />
   );
 }

@@ -12,8 +12,8 @@ import PositionsPanel from "./home/positions-panel";
 import MarketPanel, { MarketPanelLoading } from "./home/market-panel";
 import { investedView, positionsView, selectMarketAssets } from "./home/home-view.mts";
 
-const portfolioHref = "/design-preview/portfolio";
-const discoverHref = "/design-preview/discover";
+const portfolioHref = "/portfolio";
+const discoverHref = "/discover";
 
 /**
  * Binds the existing session-owned portfolio, catalog and reference-price

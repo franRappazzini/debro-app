@@ -5,7 +5,7 @@ import vm from 'node:vm';
 import ts from 'typescript';
 import { jsx } from 'react/jsx-runtime';
 
-const source=ts.transpileModule(readFileSync(new URL('../app/design-preview/reference-prices.tsx',import.meta.url),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
+const source=ts.transpileModule(readFileSync(new URL('../app/broker/reference-prices.tsx',import.meta.url),'utf8'),{compilerOptions:{jsx:ts.JsxEmit.ReactJSX,module:ts.ModuleKind.CommonJS}}).outputText;
 test('the real price hook schedules exact observation expiry and rechecks on foreground',()=>{
   let now=1000,ticks=0;
   const timers=[],listeners=new Map();

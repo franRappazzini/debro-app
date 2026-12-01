@@ -4,7 +4,7 @@ Status: approved by the Human Owner in chat on 2026-11-24. PR #22 merged into de
 
 ## Review
 
-Run `npm run build` then `npm run start -- --port 3001`. Open `/design-preview`, the existing synthetic preview boundary. Its default screen is now Home; the unrelated `/` public placeholder is unchanged. This is synthetic public content with noindex/nofollow, not an authentication implementation.
+Run `npm run build` then `npm run start -- --port 3001`. Open `/`, the existing synthetic preview boundary. Its default screen is now Home; the unrelated `/` public placeholder is unchanged. This is synthetic public content with noindex/nofollow, not an authentication implementation.
 
 | Viewport | Home | Empty-first search |
 | --- | --- | --- |

@@ -68,7 +68,7 @@ function harness({ configured = true, ready = true } = {}) {
     onLoginError: () => onLoginError,
     render() {
       cursor = 0;
-      const entry = compiled.exports.default({ destination: "/design-preview" });
+      const entry = compiled.exports.default({ destination: "/" });
       if (entry.type === AuthCard || entry.type === AuthStatus) return entry;
       cursor = 0;
       return entry.type(entry.props);

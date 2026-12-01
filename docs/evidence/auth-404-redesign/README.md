@@ -36,7 +36,7 @@ unchanged.
 `node scripts/check-not-found-browser.mjs <Orca browserPageId>` passed all 16
 scenarios using the isolated local fixture server. This covers unmatched top-level
 and nested paths, existing missing-asset behavior, responsive dimensions,
-centering, spacing, no overlap or horizontal overflow, the existing `/design-preview`
+centering, spacing, no overlap or horizontal overflow, the existing `/`
 link, Tab/Enter navigation, the semantic focus outline, and authenticated and
 unauthenticated fixture sessions. Both system color-scheme preferences retain the
 application's light theme.

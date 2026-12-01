@@ -24,7 +24,7 @@ preparation is preserved; no Phase 2B implementation is repeated.
   state. A valid server-verified cookie redirects to the broker without rendering
   the login card. Callback parameters are consumed by the SDK on the public entry;
   they do not grant access to protected data.
-- Each `/design-preview` page and asset metadata verifies the SDK's `privy-token`
+- Each `/` page and asset metadata verifies the SDK's `privy-token`
   cookie independently, before its RSC content is returned. The layout separately
   verifies its shell. Cookie presence, client readiness and routing are insufficient.
   Request reads sit behind Suspense; neither identity nor authorization is cached

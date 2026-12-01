@@ -31,9 +31,9 @@ export interface ShellNavigationItem {
 }
 
 export const shellNavigation: readonly ShellNavigationItem[] = [
-  { id: "home", href: "/design-preview", label: "broker.nav.home", icon: "home" },
-  { id: "discover", href: "/design-preview/discover", label: "broker.nav.discover", icon: "discover" },
-  { id: "portfolio", href: "/design-preview/portfolio", label: "broker.nav.portfolio", icon: "portfolio" },
+  { id: "home", href: "/", label: "broker.nav.home", icon: "home" },
+  { id: "discover", href: "/discover", label: "broker.nav.discover", icon: "discover" },
+  { id: "portfolio", href: "/portfolio", label: "broker.nav.portfolio", icon: "portfolio" },
   { id: "watchlist", href: null, label: "broker.nav.watchlist", icon: "watchlist" },
 ];
 

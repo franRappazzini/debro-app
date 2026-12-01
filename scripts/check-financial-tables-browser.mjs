@@ -18,7 +18,7 @@ async function until(expression) {
 function goto(path) { run("goto", ["--url", `http://localhost:3001${path}`]); }
 const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR || "docs/evidence/phase-2b-2"; mkdirSync(directory, { recursive: true });
 function capture(name) { copyFileSync(run("screenshot").path, `${directory}/${name}.png`); }
-goto("/design-preview/discover");
+goto("/discover");
 run("viewport", ["--width", "1440", "--height", "900"]);
 await until("document.querySelectorAll('tbody tr').length===25");
 assert.equal(evaluate("document.querySelector('thead th').getAttribute('aria-sort')"), "ascending");
@@ -55,7 +55,7 @@ click(".broker-back");
 await until(`location.href===${JSON.stringify(saved)}`);
 assert.equal(evaluate("document.querySelectorAll('main:not([hidden]) tbody tr').length"), 5);
 const results = [{ filteringSortingPaginationAndRestoration: "pass" }];
-for (const [mode,path] of [["discover","/design-preview/discover"],["portfolio","/design-preview/portfolio"]]) {
+for (const [mode,path] of [["discover","/discover"],["portfolio","/portfolio"]]) {
   goto(path); await until("!!document.querySelector('tbody tr')");
   for (const width of [390,320]) {
     run("viewport", ["--width", String(width), "--height", "844", "--mobile"]);

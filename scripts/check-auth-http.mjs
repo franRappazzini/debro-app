@@ -79,7 +79,7 @@ try {
     }
   }
   for (const value of [undefined, a]) {
-    const response = await request("/design-preview/assets/missing-404-check", value);
+    const response = await request("/assets/missing-404-check", value);
     const body = await response.text();
     if (process.env.DEBRO_OFFLINE_CATALOG_MODE !== "error") {
       // A request-time catalog lookup may follow Next's streamed 200 + noindex convention.
@@ -169,7 +169,7 @@ try {
   assert.match(quotes.headers.get("cache-control"), /no-store/u); passed++;
   assert.equal((await request("/api/assets/prices?asset=..", a)).status, 400); passed++;
   assert.equal((await request("/api/assets/prices?asset=aaplx", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
-  const routes = ["/design-preview", "/design-preview/discover", "/design-preview/portfolio", "/design-preview/assets/apple"];
+  const routes = ["/", "/discover", "/portfolio", "/assets/apple"];
   for (const path of routes) {
     for (const headers of [{}, { RSC: "1" }]) {
       for (const value of [undefined, "malformed", token({ exp: now - 5 })]) {
@@ -196,10 +196,17 @@ try {
       }
     }
   }
-  for (const path of ["/", "/login"]) {
-    const response = await request(path, a);
+  {
+    const response = await request("/", a);
     const body = await response.text();
-    assert.ok(response.headers.get("location") === "/design-preview" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body));
+    assert.equal(response.status, 200);
+    assert.ok(!body.includes("Welcome to DeBro"), "Returning verified user must receive canonical Home, not the login card");
+    passed++;
+  }
+  {
+    const response = await request("/login", a);
+    const body = await response.text();
+    assert.ok(response.headers.get("location") === "/" || /NEXT_REDIRECT|http-equiv="refresh"/u.test(body));
     assert.ok(!body.includes("Welcome to DeBro"), "Returning verified user must not receive the login card");
     passed++;
   }

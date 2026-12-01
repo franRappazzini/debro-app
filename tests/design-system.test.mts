@@ -99,7 +99,7 @@ test("the interactive specimen is available only in local development", () => {
   assert.match(layout, /index: false/);
   assert.match(layout, /follow: false/);
 
-  const navigation = read("../app/design-preview/broker-data.mts");
+  const navigation = read("../app/broker/broker-data.mts");
   assert.doesNotMatch(navigation, /design-system/);
 });
 
@@ -177,7 +177,7 @@ test("shared component styles contain no raw color values", () => {
 
 test("existing focus and skeleton surfaces consume the new semantic tokens", () => {
   const globals = read("../app/globals.css");
-  const broker = read("../app/design-preview/broker.css");
+  const broker = read("../app/broker/broker.css");
   const auth = read("../app/auth/auth.css");
   assert.match(globals, /:focus-visible \{[^}]*var\(--ds-color-focus\)/);
   assert.equal((broker.match(/var\(--ds-color-skeleton\)/g) ?? []).length, 2);
@@ -187,8 +187,8 @@ test("existing focus and skeleton surfaces consume the new semantic tokens", () 
 });
 
 test("the focusable Market info scroll region keeps a visible focus indicator", () => {
-  const broker = read("../app/design-preview/broker.css");
-  const detail = read("../app/design-preview/asset-detail.tsx");
+  const broker = read("../app/broker/broker.css");
+  const detail = read("../app/broker/asset-detail.tsx");
   const market = /<Surface[^>]*className="detail-market"[^>]*tabIndex=\{0\}/u.exec(detail)?.[0] ?? "";
   assert.match(market, /role="region"/);
   assert.match(market, /aria-label=/);
