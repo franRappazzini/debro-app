@@ -43,6 +43,15 @@ export default function TradingViewChart({ chart }: { chart: ChartReference }) {
     script.src = "https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js";
     script.async = true;
     script.textContent = JSON.stringify(chartOptions(chart.symbol, locale, compact));
+    const observer = new MutationObserver(() => {
+      const next = container.querySelector("iframe");
+      if (next && next !== frame) {
+        frame = next;
+        frame.title = `${t("broker.chart.frame")}: ${chart.symbol}`;
+        frame.addEventListener("load", loaded, { once: true });
+      }
+    });
+    const timeout = window.setTimeout(fail, 20000);
     function fail() {
       if (disposed) return;
       observer.disconnect();
@@ -57,15 +66,6 @@ export default function TradingViewChart({ chart }: { chart: ChartReference }) {
       // An iframe load confirms the embed only, never price/data availability.
       setStatus("embedded");
     }
-    const observer = new MutationObserver(() => {
-      const next = container.querySelector("iframe");
-      if (next && next !== frame) {
-        frame = next;
-        frame.title = `${t("broker.chart.frame")}: ${chart.symbol}`;
-        frame.addEventListener("load", loaded, { once: true });
-      }
-    });
-    const timeout = window.setTimeout(fail, 20000);
     script.addEventListener("error", fail);
     observer.observe(container, { childList: true, subtree: true });
     container.replaceChildren(widget, copyright, script);
