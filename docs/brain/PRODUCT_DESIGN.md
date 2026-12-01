@@ -102,6 +102,11 @@ uses them.
 
 The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), Home, Discover, Asset Detail, Portfolio, Login and 404 are implemented. Each keeps its existing content, data, order and behavior; redesigns add no routes, features or financial content. Trading remains disabled.
 
+The final responsive, accessibility and consistency pass is complete. It preserves
+the approved compositions and the existing shared-component contracts, and
+records only evidence-backed limitations. Browser coverage is stored in
+[redesign final polish evidence](../evidence/redesign-final-polish/README.md).
+
 ### Login and 404 (implemented)
 
 - Login uses a centered, borderless 400px maximum-width `Surface` on `--ds-color-bg`, with the original horizontal DeBro SVG masked in brand navy, 26px heading, centered 14px description, full-width primary pill and a compact 12px development/trading disclosure. The development notice says `Development environment. Trading is unavailable.` The flow, callbacks and authentication-state recovery remain owned by the existing Privy integration.
