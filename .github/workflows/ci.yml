@@ -102,9 +102,9 @@ jobs:
       - name: Dependency audit
         if: steps.app.outputs.exists == 'true'
         env:
-          # Only normal development checks may use the Owner-reviewed exception.
-          # dev3, staging, main and other dispatch refs retain a strict audit.
-          DEBRO_AUDIT_CONTEXT: ${{ ((github.event_name == 'pull_request' && github.base_ref == 'development' && !contains(github.head_ref, 'dev3')) || (github.event_name != 'pull_request' && github.ref == 'refs/heads/development')) && 'development' || 'strict' }}
+          # Normal development and gecko checks may use the Owner-reviewed exception.
+          # dev3, staging, main and unrelated refs retain a strict audit.
+          DEBRO_AUDIT_CONTEXT: ${{ ((github.event_name == 'pull_request' && (github.base_ref == 'development' || github.base_ref == 'gecko') && !contains(github.head_ref, 'dev3')) || (github.event_name != 'pull_request' && (github.ref == 'refs/heads/development' || github.ref == 'refs/heads/gecko'))) && 'development' || 'strict' }}
         run: node scripts/security/audit.mjs
 
   merge-development:
