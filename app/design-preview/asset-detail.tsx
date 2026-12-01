@@ -20,7 +20,6 @@ import PageSkeleton from "./page-skeleton";
 function DetailSide({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);
   const [sticky, setSticky] = useState<"column" | "ticket" | "none">("none");
-  const [ticketCanStick, setTicketCanStick] = useState(false);
   useEffect(() => {
     const element = ref.current;
     const ticket = element?.querySelector<HTMLElement>(".ds-ticket");
@@ -30,18 +29,15 @@ function DetailSide({ children }: { children: ReactNode }) {
       const header = document.querySelector<HTMLElement>(".shell-header")?.getBoundingClientRect().height ?? 56;
       const available = window.innerHeight - header - 24;
       const ticketHeight = ticket.getBoundingClientRect().height;
-      const total = ticketHeight + market.getBoundingClientRect().height + 12;
+      const total = ticketHeight + Math.max(market.getBoundingClientRect().height, market.scrollHeight) + 12;
       setSticky(total <= available ? "column" : ticketHeight <= available ? "ticket" : "none");
-      const stickyTop = header + 12;
-      const marketRect = market.getBoundingClientRect();
-      setTicketCanStick(marketRect.top >= stickyTop + ticketHeight + 12 || marketRect.bottom <= stickyTop);
     };
     const observer = new ResizeObserver(update);
     observer.observe(ticket); observer.observe(market);
-    window.addEventListener("resize", update); window.addEventListener("scroll", update, { passive: true }); update();
-    return () => { observer.disconnect(); window.removeEventListener("resize", update); window.removeEventListener("scroll", update); };
+    window.addEventListener("resize", update); update();
+    return () => { observer.disconnect(); window.removeEventListener("resize", update); };
   }, []);
-  return <div ref={ref} className="detail-side-column" data-sticky={sticky} data-ticket-can-stick={ticketCanStick}>{children}</div>;
+  return <div ref={ref} className="detail-side-column" data-sticky={sticky}>{children}</div>;
 }
 
 function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
@@ -76,7 +72,7 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
       <Disclosure label={t("detail.marketData")}><p>{t("broker.catalog.fresh")} · {t(`broker.catalog.${catalog.environment}`)}</p>{catalog.fetchedAt !== null && <p>{t("broker.catalog.checked")}: {date(new Date(catalog.fetchedAt), { dateStyle:"short", timeStyle:"short" })}</p>}<p>{t("detail.referenceNote")}</p></Disclosure>
     </Surface>
     <DetailSide><InvestmentTicket logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>} ticker={asset.ticker} name={asset.name} side={side} onSideChange={setSide} unit={unit} onUnitChange={setUnit} labels={{ side:t("detail.side"), buy:t("broker.buy"), sell:t("broker.sell"), denomination:t("detail.denomination"), usd:t("detail.usd"), units:t("detail.units"), percentage:t("detail.percentage"), max:t("detail.max"), unavailable:t("detail.tradingUnavailable"), balance:t("detail.availableBalance"), balanceUnavailable:t("detail.balanceUnavailable") }}/>
-    <Surface padding="md" className="detail-market"><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[
+    <Surface padding="md" className="detail-market" role="region" aria-label={t("detail.marketInfo")} tabIndex={0}><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[
       { label:t("detail.assetType"), value:asset.type ? t(`broker.type.${asset.type}`) : missing(t("detail.valueUnavailable")) }, { label:t("detail.underlyingSymbol"), value:value(asset.underlying, t("detail.valueUnavailable")) },
       { label:t("detail.exchange"), value:value(asset.exchange, t("detail.valueUnavailable")) }, { label:t("detail.issuer"), value:t("detail.xstocks") },
     ]}/></Surface></DetailSide><AssetActivity assetId={asset.id} mint={asset.verification === "verified" ? asset.mint : null}/>
