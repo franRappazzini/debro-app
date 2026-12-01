@@ -460,3 +460,21 @@
   .ds-button__spinner { animation: none; }
   .ds-skeleton { animation: none; }
 }
+
+.ds-tabs { display:flex; gap:4px; overflow-x:auto; scrollbar-width:thin; }
+.ds-tabs button { flex:none; height:32px; padding:0 12px; border:0; border-radius:9999px; background:transparent; color:var(--ds-color-text-muted); font-size:14px; font-weight:400; white-space:nowrap; }
+.ds-tabs button[aria-selected="true"] { background:var(--ds-color-surface-secondary); color:var(--ds-color-text); font-weight:600; }
+.ds-tabs button:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:-2px; }
+.ds-key-value { margin:0; }
+.ds-key-value > div { display:flex; justify-content:space-between; gap:16px; padding:6px 0; font-size:14px; }
+.ds-key-value dt { color:var(--ds-color-text-muted); }
+.ds-key-value dd { margin:0; text-align:right; min-width:0; overflow-wrap:anywhere; }
+.ds-ticket { display:flex; flex-direction:column; gap:12px; }
+.ds-ticket__identity { display:flex; align-items:center; gap:8px; }
+.ds-ticket__identity > span:last-child { display:flex; flex-direction:column; min-width:0; font-size:13px; color:var(--ds-color-text-muted); }
+.ds-ticket__identity strong { font-size:14px; font-weight:500; color:var(--ds-color-text); }
+.ds-ticket .ds-segmented { width:100%; height:40px; }
+.ds-ticket .ds-ticket__unit { height:36px; }
+.ds-ticket__amount { min-height:96px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--ds-color-text-muted); }
+.ds-ticket__amount .ds-financial { color:var(--ds-color-text-muted); font-size:48px; font-weight:500; line-height:1.1; }
+.ds-ticket__balance { display:flex; justify-content:space-between; gap:8px; margin:0; font-size:13px; color:var(--ds-color-text-muted); }

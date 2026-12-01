@@ -49,3 +49,10 @@ export { default as Disclosure } from "./Disclosure";
 export type { DisclosureProps } from "./Disclosure";
 
 export { cx } from "./cx";
+
+export { default as Tabs } from "./Tabs";
+export type { TabsProps, TabOption } from "./Tabs";
+export { default as KeyValueList } from "./KeyValueList";
+export type { KeyValueListProps, KeyValueItem } from "./KeyValueList";
+export { default as InvestmentTicket } from "./InvestmentTicket";
+export type { InvestmentTicketProps } from "./InvestmentTicket";

@@ -1,0 +1,106 @@
+{
+  "results": [
+    {
+      "width": 1440,
+      "noOverflow": true,
+      "order": [
+        {
+          "name": "ds-panel detail-research",
+          "top": 132.1484375
+        },
+        {
+          "name": "ds-panel ds-ticket",
+          "top": 132.1484375
+        },
+        {
+          "name": "ds-panel detail-market",
+          "top": 566.140625
+        },
+        {
+          "name": "ds-panel detail-activity",
+          "top": 1133.8359375
+        }
+      ]
+    },
+    {
+      "width": 1024,
+      "noOverflow": true,
+      "order": [
+        {
+          "name": "ds-panel detail-research",
+          "top": 124.1484375
+        },
+        {
+          "name": "ds-panel ds-ticket",
+          "top": 965.8359375
+        },
+        {
+          "name": "ds-panel detail-market",
+          "top": 1399.828125
+        },
+        {
+          "name": "ds-panel detail-activity",
+          "top": 1618.5078125
+        }
+      ]
+    },
+    {
+      "width": 390,
+      "noOverflow": true,
+      "order": [
+        {
+          "name": "ds-panel detail-research",
+          "top": 166.4453125
+        },
+        {
+          "name": "ds-panel ds-ticket",
+          "top": 1018.6796875
+        },
+        {
+          "name": "ds-panel detail-market",
+          "top": 1452.671875
+        },
+        {
+          "name": "ds-panel detail-activity",
+          "top": 1671.3515625
+        }
+      ]
+    },
+    {
+      "width": 320,
+      "noOverflow": true,
+      "order": [
+        {
+          "name": "ds-panel detail-research",
+          "top": 186.59375
+        },
+        {
+          "name": "ds-panel ds-ticket",
+          "top": 1038.828125
+        },
+        {
+          "name": "ds-panel detail-market",
+          "top": 1472.8203125
+        },
+        {
+          "name": "ds-panel detail-activity",
+          "top": 1691.5
+        }
+      ]
+    }
+  ],
+  "tabIdsUnique": true,
+  "keyboardEnd": true,
+  "pointerSelectedVisible": true,
+  "disabledExecution": true,
+  "chartUnmounted": true,
+  "sourceSwitch": true,
+  "scriptFailureAndRetry": true,
+  "positiveHoldingsFixture": true,
+  "staleHoldingsFixture": true,
+  "noWalletFixture": true,
+  "retrievalUnavailable": true,
+  "missingMapping": true,
+  "unverifiedPositionUnavailable": true,
+  "syntheticFixture": true
+}

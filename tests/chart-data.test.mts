@@ -37,7 +37,7 @@ test("only explicit reviewed chart mappings can enter the widget", () => {
     }
   }
 });
-test("Advanced Chart config keeps candlesticks and tools at every viewport", () => {
+test("Advanced Chart config keeps candlesticks and tools while hiding drawing tools only in compact layouts", () => {
   const config = chartOptions("KRAKEN:AAPLXUSD");
   assert.equal(config.theme, "light");
   assert.equal(config.style, "1");
@@ -46,4 +46,7 @@ test("Advanced Chart config keeps candlesticks and tools at every viewport", () 
   assert.equal(config.withdateranges, true);
   assert.equal(config.autosize, true);
   assert.equal(config.allow_symbol_change, false);
+  assert.equal(config.interval, "D");
+  assert.equal(chartOptions("KRAKEN:AAPLXUSD", "en", true).hide_side_toolbar, true);
+  assert.equal(chartOptions("KRAKEN:AAPLXUSD", "en", true).hide_top_toolbar, false);
 });

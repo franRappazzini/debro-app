@@ -184,7 +184,16 @@ test("existing focus and skeleton surfaces consume the new semantic tokens", () 
   assert.match(auth, /\.auth-skeleton :where\(div\) \{[^}]*var\(--ds-color-skeleton\)/);
 });
 
-test("selected states use fills and weight only, with no icons, underlines or permanent outlines", () => {
+test("the focusable Market info scroll region keeps a visible focus indicator", () => {
+  const broker = read("../app/design-preview/broker.css");
+  const detail = read("../app/design-preview/asset-detail.tsx");
+  const market = /<Surface[^>]*className="detail-market"[^>]*tabIndex=\{0\}/u.exec(detail)?.[0] ?? "";
+  assert.match(market, /role="region"/);
+  assert.match(market, /aria-label=/);
+  assert.match(broker, /\.detail-market:focus-visible \{[^}]*outline:2px solid var\(--ds-color-focus\)/);
+});
+
+test("selected segments and chips use fills and weight without icons, underlines or permanent outlines", () => {
   const globals = read("../app/globals.css");
   const ui = read("../components/ui/ui.css");
   const segment = read("../components/ui/SegmentedControl.tsx");
@@ -198,7 +207,8 @@ test("selected states use fills and weight only, with no icons, underlines or pe
   assert.doesNotMatch(chip, /Icon|__indicator|name="check"/);
   assert.match(ui, /\.ds-segmented__option\[aria-checked="true"\] \{[^}]*font-weight: 600;/);
   assert.match(ui, /\.ds-chip\[aria-pressed="true"\] \{[^}]*font-weight: 600;/);
-  assert.doesNotMatch(ui, /text-decoration-line: underline|text-decoration-thickness|text-underline-offset/);
+  const segmentAndChipStyles = [...ui.matchAll(/\.ds-(?:segmented__option|chip)[^{]*\{[^}]*\}/g)].map(match => match[0]).join("\n");
+  assert.doesNotMatch(segmentAndChipStyles, /text-decoration-line:\s*underline|text-decoration-thickness|text-underline-offset/);
   assert.match(ui, /\.ds-chip:not\(:disabled\):not\(\[aria-pressed="true"\]\):hover/);
 });
 

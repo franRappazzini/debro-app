@@ -10,10 +10,10 @@ export const instrumentDetails = detailFixtures as readonly InstrumentDetails[];
 export function chooseChart(details: Pick<InstrumentDetails, "tokenChart" | "underlyingChart">, preferUnderlying = false) {
   return preferUnderlying ? details.underlyingChart ?? details.tokenChart : details.tokenChart ?? details.underlyingChart;
 }
-export function chartOptions(symbol: string, locale = "en") {
+export function chartOptions(symbol: string, locale = "en", hideDrawingTools = false) {
   return {
     autosize: true, symbol, interval: "D", timezone: "Etc/UTC", theme: "light", style: "1", locale,
-    allow_symbol_change: false, hide_side_toolbar: false, hide_top_toolbar: false,
+    allow_symbol_change: false, hide_side_toolbar: hideDrawingTools, hide_top_toolbar: false,
     hide_legend: false, hide_volume: false, withdateranges: true, save_image: true,
     calendar: false, details: false, hotlist: false, backgroundColor: "#ffffff",
     gridColor: "rgba(46, 46, 46, 0.06)", support_host: "https://www.tradingview.com",

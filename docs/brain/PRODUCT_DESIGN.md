@@ -30,7 +30,7 @@ Single source of truth: `app/globals.css` (`--ds-*` custom properties), integrat
 | Sell active surface / foreground | `#F2DFE1` / `#9E454F` (approved `#A34B55` adjusted for AA) |
 | Subtle border | `#DDDFE4` |
 | Control boundary (input/outline) | `#767981` (approved `#C4C6CD` adjusted for non-text AA) |
-| Selected state | Soft filled surface + weight 600 only (no icon, underline or permanent outline) |
+| Selected state | Soft filled surface + weight 600, without underline, icon or permanent outline |
 | Focus indicator | `#315FBD` |
 | Allocation stock / ETF | `#64739A` / `#B8C5D6` (light and dark; dedicated categorical, never green/red, always paired with a labelled legend) |
 
@@ -53,7 +53,7 @@ Dark values exist only inside the development specimen (`.ds-specimen[data-theme
 | Sell active surface / foreground | `#553239` / `#F1AFB5` |
 | Subtle border | `#363940` |
 | Control boundary (input/outline) | `#9A9DA6` |
-| Selected state | Soft filled surface + weight 600 only (no icon, underline or permanent outline) |
+| Selected state | Soft filled surface + weight 600, without underline, icon or permanent outline |
 | Focus indicator | `#8AB4F8` (derived; approved palette has no dark focus) |
 
 Hover, active, focus, disabled, loading, positive, negative, warning, error and selected-state tokens are defined for both themes.
@@ -94,7 +94,11 @@ Light is the only active application theme. The dark foundation is scoped to the
 
 ## Progressive redesign
 
-The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), the Home overview and Discover are implemented. Later milestones apply the same tokens and components page by page: Asset Detail, Portfolio, Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Existing disabled Buy/Sell actions remain disabled until the dedicated Asset Detail and Trading Experience milestones.
+The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), the Home overview, Discover and Asset Detail are implemented. Later milestones apply the same tokens and components page by page: Portfolio, Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Trading remains disabled.
+
+### Asset Detail
+
+The authenticated asset page composes a research panel, a presentation-only investment ticket, market information and account activity. Its container-aware layout stacks these panels on narrow content widths; on wider layouts the right column sticks below the shell header when it fits, otherwise the ticket remains visible while Market info scrolls in the remaining space, and neither sticks if the ticket cannot fit. Research uses reviewed TradingView mappings and issuer catalog descriptions; holdings reuse the session-owned portfolio and indicative-price queries. The ticket's interactive selectors change presentation only, while amount entry, percentage controls and execution remain disabled. Orders and history are unavailable rather than simulated. Visible stale and verification states remain separate from the collapsed metadata disclosures.
 
 ### Home overview (implemented)
 
