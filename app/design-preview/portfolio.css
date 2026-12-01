@@ -5,6 +5,8 @@
  */
 
 .portfolio-page {
+  container-type: inline-size;
+  container-name: portfolio;
   display: grid;
   gap: var(--ds-space-3);
   min-width: 0;
@@ -63,11 +65,7 @@
   }
 }
 
-/* Need container on root? We'll set container on portfolio-page? Actually panels container. */
-.portfolio-page {
-  container-type: inline-size;
-  container-name: portfolio;
-}
+
 
 /* Panels ---------------------------------------------------------------- */
 

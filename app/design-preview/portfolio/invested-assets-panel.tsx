@@ -46,19 +46,18 @@ export default function InvestedAssetsPanel({ view }: { view: InvestedView }) {
       {view.kind === "partial" || view.kind === "stale" || view.kind === "unavailable" ? (
         <p className="portfolio-invested__unavailable" role="status">
           <span aria-hidden="true">—</span>
-          <span className="ds-visually-hidden">
-            {view.kind === "partial"
-              ? t("home.invested.partial")
-              : view.kind === "stale"
-                ? t("home.invested.stale")
-                : t("home.invested.unavailableNote")}
-          </span>
+          <span className="ds-visually-hidden">{t("home.invested.unavailable")}</span>
         </p>
       ) : null}
 
       {view.kind === "value" ? <p className="portfolio-panel__note">{t("broker.portfolio.estimated")}</p> : null}
       {view.kind === "partial" ? <p className="portfolio-panel__note">{t("home.invested.partial")}</p> : null}
       {view.kind === "unavailable" ? <p className="portfolio-panel__note">{t("home.invested.unavailableNote")}</p> : null}
+      {view.kind === "stale" ? (
+        <p className="portfolio-panel__note portfolio-panel__note--stale" role="status">
+          {t("home.invested.stale")}
+        </p>
+      ) : null}
       {checked ? <p className="portfolio-panel__note portfolio-panel__checked">{checked}</p> : null}
     </Surface>
   );
