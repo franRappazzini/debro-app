@@ -52,6 +52,12 @@ test("recovery destinations reject external URLs, traversal and callback/token p
 
 test("client configuration restricts login methods and wallet chain", () => {
   assert.deepEqual(privyConfig.loginMethods, ["email", "google", "wallet"]);
+  assert.equal(privyConfig.appearance.theme, "light");
+  assert.equal(privyConfig.appearance.accentColor, "#141B3D");
+  assert.deepEqual(privyConfig.appearance.walletList, [
+    "phantom", "solflare", "backpack", "jupiter", "haha_wallet",
+    "detected_solana_wallets", "wallet_connect",
+  ]);
   assert.equal(privyConfig.appearance.walletChainType, "solana-only");
   assert.ok(privyConfig.appearance.walletList.includes("detected_solana_wallets"));
   assert.ok(privyConfig.appearance.walletList.includes("wallet_connect"));
@@ -59,5 +65,6 @@ test("client configuration restricts login methods and wallet chain", () => {
     assert.ok(!(privyConfig.appearance.walletList as string[]).includes(ethereumEntry));
   }
   assert.equal(privyConfig.embeddedWallets.ethereum.createOnLogin, "off");
+  assert.equal(privyConfig.embeddedWallets.solana.createOnLogin, "users-without-wallets");
   assert.equal(privyConfig.externalWallets.solana.chain, "solana:devnet");
 });

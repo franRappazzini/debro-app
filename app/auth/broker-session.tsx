@@ -5,10 +5,12 @@ import { QueryClient, QueryClientProvider, QueryCache } from "@tanstack/react-qu
 import { catalogOptions, clearPrivateQueries, SessionRejected } from "@/lib/data/queries.mts";
 import { portfolioOptions } from "@/lib/data/portfolio.mts";
 import { usePrivy } from "@privy-io/react-auth";
+import Button from "@/components/ui/Button";
+import StateMessage from "@/components/ui/StateMessage";
 import { usePathname } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { loginDestination } from "@/lib/auth/navigation.mts";
-import AuthStatus from "./status";
+import AuthStatus, { AuthCard } from "./status";
 
 const AccountContext = createContext<{ logout: () => Promise<void>; busy: boolean; failed: boolean } | null>(null);
 
@@ -116,6 +118,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
     };
   }, [ready, mismatch, closing, revoked, getAccessToken, userId]);
 
+  const { t } = getI18n();
   const signOut = async () => {
     clearPrivateQueries(queryClient);
     setClosing(true); // Remove protected content immediately, even if logout fails.
@@ -126,8 +129,14 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
     } catch { setFailed(true); }
   };
 
-  if (failed) return <main id="main-content" className="auth-status"><p role="alert">{getI18n().t("auth.logoutError")}</p><button onClick={() => void signOut()}>{getI18n().t("auth.retry")}</button></main>;
+  if (failed) return <AuthCard heading={t("auth.sessionUnavailableTitle")}>
+    <StateMessage kind="error" title={t("auth.logoutError")} />
+    <Button size="lg" fullWidth onClick={() => void signOut()}>{t("auth.retry")}</Button>
+  </AuthCard>;
   if (mismatch || closing || revoked) return <AuthStatus />;
-  if (unavailable) return <main id="main-content" className="auth-status"><p role="alert">{getI18n().t("auth.error")}</p><a href={loginDestination(pathname)}>{getI18n().t("auth.retry")}</a></main>;
+  if (unavailable) return <AuthCard heading={t("auth.sessionUnavailableTitle")}>
+    <StateMessage kind="error" title={t("auth.error")} />
+    <Button size="lg" fullWidth onClick={() => window.location.assign(loginDestination(pathname))}>{t("auth.retry")}</Button>
+  </AuthCard>;
   return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></AccountContext>;
 }

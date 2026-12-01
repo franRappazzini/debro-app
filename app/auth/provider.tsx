@@ -20,9 +20,12 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     },
     appearance: {
       ...privyConfig.appearance,
-      // The approved white mark needs a navy surface. Privy owns image sizing.
-      // eslint-disable-next-line @next/next/no-img-element
-      logo: <img src="/brand/debro-logo.svg" alt={getI18n().t("brand.name")} className="auth-providerLogo" />,
+      logo: <svg
+        className="auth-providerLogo"
+        viewBox="0 0 2521.63 470.32"
+        role="img"
+        aria-label={getI18n().t("brand.name")}
+      />,
     },
   }}>
     {children}

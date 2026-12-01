@@ -7,7 +7,7 @@ import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 const page = process.argv[2];
 assert.ok(page, "Pass an Orca browser page ID");
 const origin = "http://127.0.0.1:3199";
-const directory = "docs/evidence/custom-404";
+const directory = "docs/evidence/auth-404-redesign";
 mkdirSync(directory, { recursive: true });
 function run(command, args = []) {
   const reply = JSON.parse(execFileSync(process.env.ORCA_CLI_COMMAND || "orca", [command, ...args, "--page", page, "--json"], { encoding: "utf8" }));
@@ -26,14 +26,15 @@ function inspect() {
       title: document.title, text: main.innerText,
       width: innerWidth, height: innerHeight,
       main: main.getBoundingClientRect().toJSON(), logo: logo.getBoundingClientRect().toJSON(),
+      pageHeight: document.documentElement.scrollHeight,
       number: getComputedStyle(number).fontSize, heading: getComputedStyle(document.querySelector('h1')).fontSize,
       link: { text: link.textContent, href: link.getAttribute('href'), decoration: getComputedStyle(link).textDecorationLine },
       controls: document.querySelectorAll('a,button,input,select,textarea,[tabindex]').length,
       navigation: document.querySelectorAll('header,nav,footer,.skip-link,.broker-shell').length,
       overflow: document.documentElement.scrollWidth > innerWidth,
-      background: getComputedStyle(document.body).backgroundColor,
+      background: getComputedStyle(document.querySelector('.not-found')).backgroundColor,
       colorScheme: getComputedStyle(document.documentElement).colorScheme,
-      focusRule: [...document.styleSheets].flatMap(s => [...s.cssRules]).some(r => r.selectorText === '.not-found a:focus-visible' && r.style.outlineStyle === 'solid')
+      focusRule: [...document.styleSheets].flatMap(s => [...s.cssRules]).some(r => r.selectorText === '.not-found a:focus-visible' && r.style.outline === '3px solid var(--ds-color-focus)')
     };
   })()`);
 }
@@ -44,12 +45,13 @@ function check(result, short = false) {
   assert.equal(result.navigation, 0);
   assert.equal(result.overflow, false);
   assert.ok(Math.abs(result.main.x + result.main.width / 2 - result.width / 2) < 1);
-  if (!short) assert.ok(Math.abs(result.main.y + result.main.height / 2 - result.height / 2) < 1);
+  assert.ok(Math.abs(result.main.y + result.main.height / 2 - result.logo.top / 2) < 1);
   assert.ok(result.main.bottom < result.logo.top);
+  if (short) assert.ok(result.pageHeight >= result.height, "short viewports may scroll but content and logo must not overlap");
   assert.ok(Math.abs(result.logo.x + result.logo.width / 2 - result.width / 2) < 1);
   const mobile = result.width < 640;
-  assert.equal(result.number, mobile ? "96px" : "128px");
-  assert.equal(result.heading, mobile ? "20px" : "24px");
+  assert.equal(result.number, mobile ? "96px" : "144px");
+  assert.equal(result.heading, "24px");
   assert.equal(result.logo.width, mobile ? 80 : 96);
   if (!short) assert.equal(result.height - result.logo.bottom, mobile ? 24 : 32);
   assert.deepEqual(result.link, { text: "homepage", href: "/design-preview", decoration: "underline" });
@@ -81,6 +83,7 @@ run("viewport", ["--width", "1440", "--height", "900"]);
 run("snapshot");
 run("keypress", ["--key", "Tab"]);
 assert.equal(evaluate("document.activeElement.textContent"), "homepage");
+assert.equal(evaluate("getComputedStyle(document.activeElement).outlineColor"), "rgb(49, 95, 189)");
 run("keypress", ["--key", "Enter"]);
 assert.equal(evaluate("location.pathname"), "/login");
 results.push({ keyboardHomeUnauthenticated: "pass: Tab + Enter reaches existing login route" });
@@ -95,6 +98,7 @@ for (const path of ["/missing-404-check", "/missing-404-check/nested", "/design-
 run("snapshot");
 run("keypress", ["--key", "Tab"]);
 assert.equal(evaluate("document.activeElement.textContent"), "homepage");
+assert.equal(evaluate("getComputedStyle(document.activeElement).outlineColor"), "rgb(49, 95, 189)");
 run("keypress", ["--key", "Enter"]);
 assert.equal(evaluate("location.pathname"), "/design-preview");
 results.push({ keyboardHomeAuthenticated: "pass: Tab + Enter reaches canonical home; live Privy readiness remains untested" });

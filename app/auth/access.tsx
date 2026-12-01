@@ -2,11 +2,16 @@
 
 import { useEffect, useState } from "react";
 import { useLogin, usePrivy } from "@privy-io/react-auth";
+import Button from "@/components/ui/Button";
+import StateMessage from "@/components/ui/StateMessage";
 import { getI18n } from "@/lib/i18n/index.mts";
-import AuthStatus from "./status";
+import AuthStatus, { AuthCard } from "./status";
 
 export default function Access({ destination }: { destination: string }) {
-  if (!process.env.NEXT_PUBLIC_PRIVY_APP_ID) return <AuthCard unavailable />;
+  const { t } = getI18n();
+  if (!process.env.NEXT_PUBLIC_PRIVY_APP_ID) {
+    return <AuthCard heading={t("auth.unavailableTitle")} description={t("auth.unavailable")} />;
+  }
   return <PrivyAccess destination={destination} />;
 }
 
@@ -40,31 +45,20 @@ function PrivyAccess({ destination }: { destination: string }) {
   }, [ready, authenticated, user, getAccessToken, destination, attempt]);
 
   if (!ready || (authenticated && !failed)) return <AuthStatus />;
-  return <AuthCard>
-    {failed && <p role="alert">{t(authenticated ? "auth.error" : "auth.loginError")}</p>}
+  return <AuthCard
+    heading={t(failed && authenticated ? "auth.sessionUnavailableTitle" : "auth.title")}
+    description={failed && authenticated ? undefined : t("auth.description")}
+  >
+    {failed && <StateMessage kind="error" title={t(authenticated ? "auth.error" : "auth.loginError")} />}
     {authenticated
-      ? <><button onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>{t("auth.retry")}</button>
-        <button className="auth-secondary" onClick={async () => {
+      ? <div className="auth-actions">
+        <Button size="lg" fullWidth onClick={() => { setFailed(false); setAttempt(value => value + 1); }}>{t("auth.retry")}</Button>
+        <Button variant="secondary" size="lg" fullWidth onClick={async () => {
           setFailed(false);
           try { await logout(); window.location.replace("/login"); }
           catch { setFailed(true); }
-        }}>{t("auth.logout")}</button></>
-      : <button onClick={() => { setFailed(false); login(); }}>{t("auth.continue")}</button>}
+        }}>{t("auth.logout")}</Button>
+      </div>
+      : <Button size="lg" fullWidth onClick={() => { setFailed(false); login(); }}>{t("auth.continue")}</Button>}
   </AuthCard>;
-}
-
-function AuthCard({ children, unavailable = false }: { children?: React.ReactNode; unavailable?: boolean }) {
-  const { t } = getI18n();
-  return <main id="main-content" tabIndex={-1} className="auth-page">
-    <section className="auth-card" aria-labelledby="auth-title">
-      {/* The original approved mark, without changing its geometry. */}
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img src="/brand/debro-logo.svg" alt={t("brand.name")} className="auth-brand" />
-      <p className="auth-eyebrow">{t("auth.eyebrow")}</p>
-      <h1 id="auth-title">{t("auth.title")}</h1>
-      <p className="auth-description">{t(unavailable ? "auth.unavailable" : "auth.description")}</p>
-      {children}
-      <p className="auth-note">{t("auth.demo")}</p>
-    </section>
-  </main>;
 }

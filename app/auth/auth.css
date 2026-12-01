@@ -1,16 +1,118 @@
-.auth-status { min-height: 100svh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; color: #556078; background: #f5f7fa; padding: 2rem; text-align: center; }
-.auth-page { min-height: 100svh; display: grid; place-items: center; padding: 2rem 1.25rem; background: #f5f7fa; color: #141b3d; }
-.auth-card { width: min(100%, 28rem); padding: 2.5rem; border: 1px solid #dfe4ec; border-radius: 1rem; background: white; box-shadow: 0 12px 40px #141b3d08; }
-.auth-brand { width: 10rem; height: 3rem; object-fit: contain; background: #141b3d; border-radius: 3px; padding: .65rem .85rem; margin-bottom: 2.5rem; }
-.auth-providerLogo { background: #141b3d; padding: .65rem .85rem; border-radius: 3px; }
-.auth-eyebrow { color: #62708a; text-transform: uppercase; letter-spacing: .12em; font-size: var(--type-auxiliary); font-weight: 600; margin-bottom: .6rem; }
-.auth-card h1 { font-size: 30px; font-weight: 600; line-height: 1.2; letter-spacing: -.025em; }
-.auth-description { margin: 1rem 0 1.75rem; color: #556078; font-size: var(--type-body); font-weight: 400; line-height: 1.55; }
-.auth-card button, .auth-status button { width: 100%; padding: .85rem 1.1rem; border-radius: .5rem; background: #141b3d; color: white; font-size: var(--type-control); font-weight: 600; line-height: 1.35; cursor: pointer; }
-.auth-card button:focus-visible, .auth-status button:focus-visible { outline: 3px solid #7697ce; outline-offset: 3px; }
-.auth-card button.auth-secondary { background: #eef1f6; color: #141b3d; margin-top: .75rem; }
-.auth-note { margin-top: 1.75rem; font-size: var(--type-auxiliary); color: #62708a; line-height: 1.5; }
-.auth-card [role="alert"] { margin-bottom: 1rem; font-size: var(--type-secondary); font-weight: 500; line-height: 1.5; color: #9d3434; }
+.auth-page {
+  box-sizing: border-box;
+  display: grid;
+  place-items: center;
+  min-height: 100svh;
+  padding: 24px 16px;
+  background: var(--ds-color-bg);
+  color: var(--ds-color-text);
+}
+
+.ds-panel.auth-card {
+  box-sizing: border-box;
+  width: min(100%, 400px);
+  padding: 32px;
+  border: 0;
+  box-shadow: none;
+  text-align: center;
+}
+
+.auth-brand {
+  display: block;
+  width: 136px;
+  max-width: 100%;
+  aspect-ratio: 2521.63 / 470.32;
+  margin: 0 auto 24px;
+  background-color: var(--ds-color-brand);
+  -webkit-mask: url("/brand/debro-logo.svg") center / contain no-repeat;
+  mask: url("/brand/debro-logo.svg") center / contain no-repeat;
+}
+
+.auth-providerLogo {
+  display: block;
+  width: 136px;
+  max-width: 100%;
+  aspect-ratio: 2521.63 / 470.32;
+  background-color: var(--ds-color-brand);
+  -webkit-mask: url("/brand/debro-logo.svg") center / contain no-repeat;
+  mask: url("/brand/debro-logo.svg") center / contain no-repeat;
+}
+
+.auth-card h1 {
+  margin: 0;
+  color: var(--ds-color-text);
+  font-family: var(--ds-font-sans);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.auth-description {
+  margin: 8px 0 0;
+  color: var(--ds-color-text-muted);
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.auth-content {
+  display: grid;
+  gap: 8px;
+  margin-top: 24px;
+}
+
+.auth-actions {
+  display: grid;
+  gap: 8px;
+}
+
+.auth-note {
+  margin: 24px 0 0;
+  color: var(--ds-color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.auth-status {
+  box-sizing: border-box;
+  min-height: 100svh;
+  padding: 0;
+  color: var(--ds-color-text-muted);
+  background: var(--ds-color-bg);
+}
+
+.auth-skeleton {
+  max-width: 1440px;
+  margin-inline: auto;
+  padding: 28px max(16px, 3.125vw);
+}
+
+.auth-skeleton :where(.ds-skeleton) {
+  background: var(--ds-color-skeleton);
+}
+
+.auth-skeletonBrand {
+  aspect-ratio: 2521.63 / 470.32;
+  margin-bottom: 72px;
+  border-radius: 0;
+  background: var(--ds-color-brand);
+  -webkit-mask: url("/brand/debro-logo.svg") center / contain no-repeat;
+  mask: url("/brand/debro-logo.svg") center / contain no-repeat;
+}
+
+.auth-skeletonHeading {
+  margin-bottom: 32px;
+}
+
+.auth-skeletonValue {
+  margin-bottom: 44px;
+}
+
+.auth-skeletonRow {
+  margin-block: 8px;
+}
+
 .broker-account { position: relative; }
 .broker-accountMenu { position: absolute; right: 0; top: calc(100% + 8px); z-index: 50; min-width: 200px; padding: var(--ds-space-2); background: var(--ds-color-surface); border: 1px solid var(--ds-color-border); border-radius: var(--ds-radius-panel); box-shadow: none; }
 .broker-accountMenu p { font-size: var(--type-auxiliary); color: var(--ds-color-text-muted); margin: 0; padding: var(--ds-space-2) var(--ds-space-3); }
@@ -18,10 +120,8 @@
 .broker-accountMenu button:hover { background: var(--ds-color-hover); }
 .broker-accountMenu button:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
 
-.auth-status:has(.auth-skeleton) { display: block; min-height: 100svh; padding: 0; background: #fff; }
-.auth-skeleton { max-width: 1440px; margin-inline: auto; padding: 28px max(16px, 3.125vw); }
-.auth-skeletonBrand { display: block; width: 112px; height: 22px; background: #141b3d; mask: url('/brand/debro-logo.svg') center / contain no-repeat; margin-bottom: 72px; }
-.auth-skeleton :where(div) { background: var(--ds-color-skeleton); border-radius: var(--ds-radius-small); }
-.auth-skeletonHeading { width: 140px; height: 30px; margin-bottom: 32px; }
-.auth-skeletonValue { width: 220px; max-width: 100%; height: 96px; margin-bottom: 44px; }
-.auth-skeletonRow { height: 52px; margin-block: 8px; }
+@media (max-width: 480px) {
+  .ds-panel.auth-card {
+    padding: 24px;
+  }
+}

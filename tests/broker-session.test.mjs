@@ -44,7 +44,7 @@ function harness() {
   const remove = (name, callback) => listeners.get(name)?.delete(callback);
   const document = { visibilityState: "visible", documentElement: { style: {} }, addEventListener: add, removeEventListener: remove };
   const window = {
-    location: { get pathname() { return path; }, replace: value => redirects.push(value), reload: () => reloads.push(true) },
+    location: { get pathname() { return path; }, replace: value => redirects.push(value), assign: value => assigns.push(value), reload: () => reloads.push(true) },
     addEventListener: add, removeEventListener: remove,
     setTimeout: (callback, delay) => { timers.set(++timerId, { callback, delay }); return timerId; },
     clearTimeout: id => timers.delete(id),
@@ -52,6 +52,10 @@ function harness() {
     clearInterval: id => timers.delete(id),
   };
   function AuthStatus() {}
+  function AuthCard() {}
+  function Button() {}
+  function StateMessage() {}
+  const assigns = [];
   const compiled = { exports: {} };
   vm.runInNewContext(source, {
     exports: compiled.exports, module: compiled, window, document, Date: { now: () => now },
@@ -66,7 +70,9 @@ function harness() {
       if (name === "next/navigation") return { usePathname: () => path };
       if (name.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
       if (name.includes("navigation.mts")) return { loginDestination: value => `/login?next=${encodeURIComponent(value)}` };
-      if (name === "./status") return { default: AuthStatus };
+      if (name === "@/components/ui/Button") return { default: Button };
+      if (name === "@/components/ui/StateMessage") return { default: StateMessage };
+      if (name === "./status") return { default: AuthStatus, AuthCard };
       throw new Error(`Unexpected import ${name}`);
     },
   });
@@ -77,7 +83,7 @@ function harness() {
     return result;
   };
   return {
-    sdk, render, document, redirects, reloads, timers,
+    sdk, render, document, redirects, assigns, reloads, timers, AuthCard, Button, StateMessage,
     queryClient: () => clients[0],
     private: () => render().props.children?.props?.children === "private-content",
     event: (name, event = {}) => { for (const callback of listeners.get(name) ?? []) callback(event); },
@@ -91,6 +97,15 @@ function harness() {
     async reject() { rejectRequest(new Error("offline")); await new Promise(resolve => setImmediate(resolve)); },
     async flush() { await new Promise(resolve => setImmediate(resolve)); },
   };
+}
+
+function findElements(node, type) {
+  if (Array.isArray(node)) return node.flatMap(child => findElements(child, type));
+  if (!node || typeof node !== "object") return [];
+  return [
+    ...(node.type === type ? [node] : []),
+    ...findElements(node.props?.children, type),
+  ];
 }
 
 test("focus/foreground and navigation keep the verified shell during a pending recheck", async () => {
@@ -183,4 +198,41 @@ test("SDK account changes dispose the previous account query data", async () => 
   h.sdk.user = { id: "user-b" };
   assert.equal(h.private(), false);
   assert.equal(h.queryClient().getQueryCache().getAll().length, 0);
+});
+
+test("logout failure keeps private content hidden and retry signs out to login", async () => {
+  const h = harness();
+  let fails = true;
+  h.sdk.logout = async () => { if (fails) throw new Error("offline"); };
+  const original = h.render();
+  await original.props.value.logout();
+
+  const screen = h.render();
+  assert.equal(screen.type, h.AuthCard);
+  assert.equal(findElements(screen, h.StateMessage)[0].props.kind, "error");
+  assert.equal(findElements(screen, h.StateMessage)[0].props.title, "auth.logoutError");
+  const retry = findElements(screen, h.Button)[0];
+  assert.equal(retry.props.children, "auth.retry");
+  assert.equal(retry.props.fullWidth, true);
+
+  fails = false;
+  retry.props.onClick();
+  await h.flush();
+  assert.deepEqual(h.redirects, ["/login"]);
+});
+
+test("session verification outage exposes the existing login recovery destination", async () => {
+  const h = harness();
+  h.render();
+  await h.flush();
+  await h.reject();
+
+  const screen = h.render();
+  assert.equal(screen.type, h.AuthCard);
+  assert.equal(findElements(screen, h.StateMessage)[0].props.kind, "error");
+  assert.equal(findElements(screen, h.StateMessage)[0].props.title, "auth.error");
+  assert.equal(findElements(screen, h.Button)[0].props.children, "auth.retry");
+  findElements(screen, h.Button)[0].props.onClick();
+  assert.deepEqual(h.assigns, ["/login?next=%2Fdesign-preview"]);
+  assert.equal(h.private(), false);
 });

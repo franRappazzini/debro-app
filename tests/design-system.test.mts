@@ -181,7 +181,9 @@ test("existing focus and skeleton surfaces consume the new semantic tokens", () 
   const auth = read("../app/auth/auth.css");
   assert.match(globals, /:focus-visible \{[^}]*var\(--ds-color-focus\)/);
   assert.equal((broker.match(/var\(--ds-color-skeleton\)/g) ?? []).length, 2);
-  assert.match(auth, /\.auth-skeleton :where\(div\) \{[^}]*var\(--ds-color-skeleton\)/);
+  assert.match(auth, /\.auth-skeleton :where\(\.ds-skeleton\) \{[^}]*var\(--ds-color-skeleton\)/);
+  assert.match(auth, /\.ds-panel\.auth-card \{[^}]*width: min\(100%, 400px\)/);
+  assert.match(auth, /\.auth-brand \{[\s\S]*?var\(--ds-color-brand\)[\s\S]*?mask: url\("\/brand\/debro-logo\.svg"\)/);
 });
 
 test("the focusable Market info scroll region keeps a visible focus indicator", () => {
