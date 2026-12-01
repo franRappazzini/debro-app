@@ -184,6 +184,15 @@ test("existing focus and skeleton surfaces consume the new semantic tokens", () 
   assert.match(auth, /\.auth-skeleton :where\(div\) \{[^}]*var\(--ds-color-skeleton\)/);
 });
 
+test("the focusable Market info scroll region keeps a visible focus indicator", () => {
+  const broker = read("../app/design-preview/broker.css");
+  const detail = read("../app/design-preview/asset-detail.tsx");
+  const market = /<Surface[^>]*className="detail-market"[^>]*tabIndex=\{0\}/u.exec(detail)?.[0] ?? "";
+  assert.match(market, /role="region"/);
+  assert.match(market, /aria-label=/);
+  assert.match(broker, /\.detail-market:focus-visible \{[^}]*outline:2px solid var\(--ds-color-focus\)/);
+});
+
 test("selected segments and chips use fills and weight without icons, underlines or permanent outlines", () => {
   const globals = read("../app/globals.css");
   const ui = read("../components/ui/ui.css");
