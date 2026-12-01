@@ -13,7 +13,7 @@ Foundation for the approved DeBro visual direction. Components are presentationa
 | `components/shell/` | Application Shell components and the single typed navigation config. |
 | `components/shell/shell.css` | Header, sidebar, mobile navigation and content gutters; consumes only semantic tokens. |
 | `app/design-system/` | Development-only interactive specimen (`/design-system`). |
-| `app/design-preview/home/` + `app/design-preview/home.css` | Home overview composition built from the tokens and shared components. |
+| `app/broker/home/` + `app/broker/home.css` | Home overview composition built from the tokens and shared components. |
 | `docs/evidence/design-system-foundation/` | Browser screenshots, contrast results and validation evidence. |
 | `docs/evidence/application-shell-redesign/` | Shell screenshots and responsive/accessibility checks. |
 | `docs/evidence/home-redesign/` | Home screenshots per data state plus machine-readable checks. |
@@ -35,7 +35,7 @@ Responsive contract: expanded at ≥1280px, compact at 901–1279px, mobile shel
 
 ## Home overview
 
-`app/design-preview/home/` composes the Home panels from the shared components: `home-layout`, `invested-assets-panel`, `allocation-bar`, `positions-panel`, `market-panel` and the shared `asset-row`. Data still comes from the existing session-owned queries via `home-overview.tsx`; the components receive typed props. `home-view.mts` holds the pure state mapping, allocation gating and deterministic market selection, so it is covered by `node --test`.
+`app/broker/home/` composes the Home panels from the shared components: `home-layout`, `invested-assets-panel`, `allocation-bar`, `positions-panel`, `market-panel` and the shared `asset-row`. Data still comes from the existing session-owned queries via `home-overview.tsx`; the components receive typed props. `home-view.mts` holds the pure state mapping, allocation gating and deterministic market selection, so it is covered by `node --test`.
 
 Layout is content-aware through a container query on the Home content width (`@container home (min-width: 880px)`): two columns ≈65/35 with a 12px gap and natural heights, otherwise one column in the order heading → invested → positions → market. The allocation bar uses dedicated desaturated categorical tokens (`--ds-color-category-stock`, `--ds-color-category-etf`) and always pairs colour with a labelled legend.
 
@@ -100,7 +100,7 @@ undocumented modal DOM/CSS. The modal's supported appearance retains the light
 theme and navy accent.
 
 The root `app/not-found.tsx` preserves localized copy and its existing
-`/design-preview` link. `app/not-found.css` uses semantic background/text tokens
+`/` link. `app/not-found.css` uses semantic background/text tokens
 and a normal-flow footer mark so the content and logo cannot overlap on short
 viewports. See [visual evidence](../evidence/auth-404-redesign/README.md).
 

@@ -18,7 +18,7 @@ const visible = "const one=s=>[...document.querySelectorAll(s)].find(e=>e.getCli
 const read = expression => evaluate(`(()=>{${visible}return (${expression})})()`);
 async function until(expression) { for (let i = 0; i < 150; i++) { if (read(expression)) return; await pause(100); } assert.fail(expression); }
 const requestCount = () => read("performance.getEntriesByType('resource').filter(entry=>new URL(entry.name).pathname==='/api/portfolio').length");
-const home = "/design-preview", portfolio = `${home}/portfolio`;
+const home = "/", portfolio = `${home}/portfolio`;
 const homeReady = `${visible}!!one('.home') && !one('.home-skeleton-list')`;
 async function navigate(path) {
   act(`${visible}one('.shell-nav a[href="${path}"]').click()`);
@@ -35,7 +35,7 @@ assert.ok(read("one('.home-invested').textContent.includes('Invested assets')"))
 // Confirmed absence shows $0.00 in Invested assets and the approved empty positions copy.
 assert.ok(read("one('.home-invested').textContent.includes('$0.00') && !!one('.home-empty') && !one('.home-row')"));
 assert.ok(read("one('.home-empty').textContent.includes('Start building your portfolio')"));
-assert.ok(read("!!one('.home-positions a[href=\"/design-preview/portfolio\"]')"));
+assert.ok(read("!!one('.home-positions a[href=\"/portfolio\"]')"));
 const initial = requestCount(); assert.equal(initial, 1);
 act(`${visible}window.__homeCheck={fetch:window.fetch,shell:one('.broker-shell'),initialEmpty:one('.home-empty')}`);
 const homeChecked = read("one('.home-panel__checked')?.textContent ?? ''");

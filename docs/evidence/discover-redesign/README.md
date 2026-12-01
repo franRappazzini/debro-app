@@ -11,20 +11,20 @@ Reference milestones: [Design System Foundation](../design-system-foundation/REA
 
 | Component | Responsibility |
 | --- | --- |
-| `app/design-preview/discover-explorer.tsx` | Binds the existing catalog and indicative-reference-price queries to the panel; owns URL-backed filtering, sorting and pagination updates. |
-| `app/design-preview/discover-panel.tsx` | Presentational toolbar, financial table, mobile list, pagination, states and the single market-data disclosure. |
-| `app/design-preview/discover-columns.tsx` | Discover column definitions (order, widths, alignment, sort labels), mobile meta/price helpers and sort options. |
-| `app/design-preview/discover-view.mts` | Pure state distinction (failure vs empty catalog vs filtered empty) and page-range math. |
-| `app/design-preview/discover-loading.tsx` | Skeleton rows matching the final table geometry. |
-| `app/design-preview/discover.css` | Token-only Discover layout and the content-aware 680px panel contract. |
+| `app/broker/discover-explorer.tsx` | Binds the existing catalog and indicative-reference-price queries to the panel; owns URL-backed filtering, sorting and pagination updates. |
+| `app/broker/discover-panel.tsx` | Presentational toolbar, financial table, mobile list, pagination, states and the single market-data disclosure. |
+| `app/broker/discover-columns.tsx` | Discover column definitions (order, widths, alignment, sort labels), mobile meta/price helpers and sort options. |
+| `app/broker/discover-view.mts` | Pure state distinction (failure vs empty catalog vs filtered empty) and page-range math. |
+| `app/broker/discover-loading.tsx` | Skeleton rows matching the final table geometry. |
+| `app/broker/discover.css` | Token-only Discover layout and the content-aware 680px panel contract. |
 | `components/ui/FinancialTable.tsx` | Typed presentational table: rows, column definitions, widths, alignment, sort state and callbacks via props. |
 | `components/ui/SortableColumnHeader.tsx` | Accessible sort button; the arrow is rendered only for the active column. |
 | `components/ui/Pagination.tsx` | Compact result summary plus circular previous/next controls and page indicator. |
 | `components/ui/Disclosure.tsx` | Native `<details>`/`<summary>` disclosure with the marker kept visible. |
-| `app/design-preview/table-data.mts` | Discover state restricted to Asset/Type/Market; legacy `price`/`change` values normalize to Asset ascending. |
+| `app/broker/table-data.mts` | Discover state restricted to Asset/Type/Market; legacy `price`/`change` values normalize to Asset ascending. |
 | `components/ui/Icon.tsx`, `ui.css`, `index.ts` | Added `refresh`, `chevron-left` and `chevron-right` icons and the shared table/pager/disclosure styles. |
 
-The legacy `app/design-preview/financial-table.tsx` remains in place and untouched for Portfolio, so Portfolio keeps its existing appearance and behavior until its own redesign. `CatalogStatus` remains in use by Asset Detail and global search; Discover uses only its existing `useSnapshotStatus` hook.
+The legacy `app/broker/financial-table.tsx` remains in place and untouched for Portfolio, so Portfolio keeps its existing appearance and behavior until its own redesign. `CatalogStatus` remains in use by Asset Detail and global search; Discover uses only its existing `useSnapshotStatus` hook.
 
 ## Design System usage
 

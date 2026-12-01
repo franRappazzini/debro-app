@@ -1,0 +1,30 @@
+import { Suspense } from "react";
+import BrokerSession from "@/app/auth/broker-session";
+import BrokerShell from "@/app/broker/broker-shell";
+import CatalogSearch, { SearchLoading } from "@/app/broker/catalog-search";
+import Account from "@/app/broker/account";
+import { requestIdentity } from "@/lib/auth/server";
+import AuthStatus from "@/app/auth/status";
+
+export default function BrokerLayout({ children }: { children: React.ReactNode }) {
+  return <Suspense fallback={<AuthStatus />}>
+    <BrokerEntry>{children}</BrokerEntry>
+  </Suspense>;
+}
+
+async function BrokerEntry({ children }: { children: React.ReactNode }) {
+  const identity = await requestIdentity();
+  if (!identity) {
+    return <BrokerShell search={null} account={null}>{children}</BrokerShell>;
+  }
+  return (
+    <BrokerSession key={identity.userId} userId={identity.userId} initialExpiresAt={identity.expiresAt}>
+      <BrokerShell
+        search={<Suspense fallback={<SearchLoading />}><CatalogSearch /></Suspense>}
+        account={<Account />}
+      >
+        {children}
+      </BrokerShell>
+    </BrokerSession>
+  );
+}

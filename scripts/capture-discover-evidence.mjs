@@ -213,23 +213,23 @@ function measureClearance() {
 
 const scenarios = {
   default: [
-    { name: "discover-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
-    { name: "discover-1024", width: 1024, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
-    { name: "discover-390", width: 390, height: 844, path: "/design-preview/discover", expect: "rows", priced: true, layout: "mobile", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
-    { name: "discover-320", width: 320, height: 844, path: "/design-preview/discover", expect: "rows", priced: true, layout: "mobile", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
-    { name: "discover-filtered-1440", width: 1440, height: 900, path: "/design-preview/discover?category=etf", expect: "rows", layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, sort: "asset:ascending", selectedCategory: "ETFs", firstHref: "/design-preview/assets/spyx" },
-    { name: "discover-search-1440", width: 1440, height: 900, path: "/design-preview/discover?q=aapl", expect: "rows", priced: true, layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, sort: "asset:ascending", firstHref: "/design-preview/assets/aaplx" },
-    { name: "discover-sorted-1440", width: 1440, height: 900, path: "/design-preview/discover?sort=market&direction=descending", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "market:descending", firstHref: "/design-preview/assets/spyx", prevDisabled: true, nextDisabled: false },
-    { name: "discover-page2-1440", width: 1440, height: 900, path: "/design-preview/discover?page=2", expect: "rows", layout: "desktop", rows: 5, pagination: "26–30 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: false, nextDisabled: true },
-    { name: "discover-empty-1440", width: 1440, height: 900, path: "/design-preview/discover?q=zzzz", expect: "filtered-empty", layout: "desktop", stateTitle: "No assets found", stateDescription: "Try a different search or reset your filters." },
-    { name: "discover-missing-1440", width: 1440, height: 900, path: "/design-preview/discover?q=TEST00", expect: "rows", layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, missing: true },
-    { name: "discover-stale-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, stale: true, waitMs: 66_000 },
+    { name: "discover-1440", width: 1440, height: 900, path: "/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
+    { name: "discover-1024", width: 1024, height: 900, path: "/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
+    { name: "discover-390", width: 390, height: 844, path: "/discover", expect: "rows", priced: true, layout: "mobile", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
+    { name: "discover-320", width: 320, height: 844, path: "/discover", expect: "rows", priced: true, layout: "mobile", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: true, nextDisabled: false },
+    { name: "discover-filtered-1440", width: 1440, height: 900, path: "/discover?category=etf", expect: "rows", layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, sort: "asset:ascending", selectedCategory: "ETFs", firstHref: "/assets/spyx" },
+    { name: "discover-search-1440", width: 1440, height: 900, path: "/discover?q=aapl", expect: "rows", priced: true, layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, sort: "asset:ascending", firstHref: "/assets/aaplx" },
+    { name: "discover-sorted-1440", width: 1440, height: 900, path: "/discover?sort=market&direction=descending", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, sort: "market:descending", firstHref: "/assets/spyx", prevDisabled: true, nextDisabled: false },
+    { name: "discover-page2-1440", width: 1440, height: 900, path: "/discover?page=2", expect: "rows", layout: "desktop", rows: 5, pagination: "26–30 of 30 assets", controlsVisible: true, sort: "asset:ascending", prevDisabled: false, nextDisabled: true },
+    { name: "discover-empty-1440", width: 1440, height: 900, path: "/discover?q=zzzz", expect: "filtered-empty", layout: "desktop", stateTitle: "No assets found", stateDescription: "Try a different search or reset your filters." },
+    { name: "discover-missing-1440", width: 1440, height: 900, path: "/discover?q=TEST00", expect: "rows", layout: "desktop", rows: 1, pagination: "1 asset", controlsVisible: false, missing: true },
+    { name: "discover-stale-1440", width: 1440, height: 900, path: "/discover", expect: "rows", priced: true, layout: "desktop", rows: 25, pagination: "1–25 of 30 assets", controlsVisible: true, stale: true, waitMs: 66_000 },
   ],
   "catalog-empty": [
-    { name: "discover-catalog-empty-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "catalog-empty", layout: "desktop", stateTitle: "No assets available" },
+    { name: "discover-catalog-empty-1440", width: 1440, height: 900, path: "/discover", expect: "catalog-empty", layout: "desktop", stateTitle: "No assets available" },
   ],
   unavailable: [
-    { name: "discover-unavailable-1440", width: 1440, height: 900, path: "/design-preview/discover", expect: "unavailable", layout: "desktop", stateTitle: "Market data unavailable", stateDescription: "Asset data could not be loaded." },
+    { name: "discover-unavailable-1440", width: 1440, height: 900, path: "/discover", expect: "unavailable", layout: "desktop", stateTitle: "Market data unavailable", stateDescription: "Asset data could not be loaded." },
   ],
 };
 

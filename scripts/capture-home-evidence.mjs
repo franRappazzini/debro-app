@@ -193,7 +193,7 @@ function stateMatches(state) {
 async function captureWidth(width, height) {
   for (let attempt = 1; attempt <= 4; attempt++) {
     viewport(width, height, width <= 900);
-    goto("/design-preview");
+    goto("/");
     // `goto` reloads the document and resets the emulated viewport, so re-apply
     // it and wait for innerWidth BEFORE settling.
     viewport(width, height, width <= 900);
@@ -260,7 +260,7 @@ for (const width of widths) {
 }
 
 // Expanded/collapsed sidebar integration at 1440: reflow without a remount.
-goto("/design-preview");
+goto("/");
 viewport(1440, 900);
 await settle("window.innerWidth === 1440");
 await settleHome();

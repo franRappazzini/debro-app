@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brokerAssets } from "../app/design-preview/broker-data.mts";
+import { brokerAssets } from "../app/broker/broker-data.mts";
 import {
   discoverQuery,
   pageSize,
   readDiscoverState,
   selectDiscoverPage,
-} from "../app/design-preview/table-data.mts";
-import { discoverRange, discoverViewState } from "../app/design-preview/discover-view.mts";
+} from "../app/broker/table-data.mts";
+import { discoverRange, discoverViewState } from "../app/broker/discover-view.mts";
 
 const initial = readDiscoverState(new URLSearchParams());
 

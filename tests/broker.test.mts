@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { activeNavigation, brokerNavigation, brokerAssets, demoHoldings, searchBrokerAssets, valueHoldings } from "../app/design-preview/broker-data.mts";
+import { activeNavigation, brokerNavigation, brokerAssets, demoHoldings, searchBrokerAssets, valueHoldings } from "../app/broker/broker-data.mts";
 test("navigation defaults to Home and never selects an item on asset detail", () => {
-  assert.equal(brokerNavigation[0].href, "/design-preview");
-  assert.equal(activeNavigation("/design-preview"), "home");
-  assert.equal(activeNavigation("/design-preview/discover"), "discover");
-  assert.equal(activeNavigation("/design-preview/portfolio"), "portfolio");
-  assert.equal(activeNavigation("/design-preview/assets/apple"), null);
+  assert.equal(brokerNavigation[0].href, "/");
+  assert.equal(activeNavigation("/"), "home");
+  assert.equal(activeNavigation("/discover"), "discover");
+  assert.equal(activeNavigation("/portfolio"), "portfolio");
+  assert.equal(activeNavigation("/assets/apple"), null);
   assert.equal(brokerNavigation.find(item => item.id === "watchlist")?.href, null);
 });
 test("global search starts empty and matches xStock ticker, name and underlying", () => {

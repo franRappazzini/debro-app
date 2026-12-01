@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import {
   activeNavigation,
@@ -13,9 +14,9 @@ import {
 test("one navigation config drives both surfaces and preserves existing destinations", () => {
   assert.deepEqual(shellNavigation.map((item) => item.id), ["home", "discover", "portfolio", "watchlist"]);
   assert.deepEqual(shellNavigation.map((item) => item.href), [
-    "/design-preview",
-    "/design-preview/discover",
-    "/design-preview/portfolio",
+    "/",
+    "/discover",
+    "/portfolio",
     null,
   ]);
   // Watchlist remains explicitly unavailable; no new route is invented.
@@ -24,13 +25,13 @@ test("one navigation config drives both surfaces and preserves existing destinat
 });
 
 test("active route indication is exact-path and never marks an asset detail", () => {
-  assert.equal(activeNavigation("/design-preview"), "home");
-  assert.equal(activeNavigation("/design-preview/discover"), "discover");
-  assert.equal(activeNavigation("/design-preview/portfolio"), "portfolio");
-  assert.equal(activeNavigation("/design-preview/assets/apple"), null);
-  assert.equal(activeNavigation("/design-preview/discover/extra"), null);
+  assert.equal(activeNavigation("/"), "home");
+  assert.equal(activeNavigation("/discover"), "discover");
+  assert.equal(activeNavigation("/portfolio"), "portfolio");
+  assert.equal(activeNavigation("/assets/apple"), null);
+  assert.equal(activeNavigation("/discover/extra"), null);
   assert.equal(activeNavigation("/login"), null);
-  assert.equal(activeNavigation("/"), null);
+  assert.equal(activeNavigation("/"), "home");
 });
 
 test("shell breakpoints match the approved responsive contract", () => {
@@ -80,4 +81,12 @@ test("localized entries resolve labels through the consumer translator", () => {
     "t:broker.nav.watchlist",
   ]);
   assert.equal(translated[3].href, null);
+});
+
+test("broker routes share one authenticated shell and session boundary", () => {
+  const layout = readFileSync(new URL("../app/(application)/(broker)/layout.tsx", import.meta.url), "utf8");
+  assert.match(layout, /<BrokerSession key=\{identity\.userId\} userId=/u);
+  assert.match(layout, /<BrokerShell/u);
+  assert.match(layout, /key=\{identity\.userId\}/u);
+  assert.doesNotMatch(layout, /redirect\(/u);
 });

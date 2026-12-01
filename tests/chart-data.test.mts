@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { brokerAssets } from "../app/design-preview/broker-data.mts";
-import { chartOptions, chooseChart, instrumentDetails } from "../app/design-preview/chart-data.mts";
+import { brokerAssets } from "../app/broker/broker-data.mts";
+import { chartOptions, chooseChart, instrumentDetails } from "../app/broker/chart-data.mts";
 test("every fixture has issuer-sourced identifiers and explicit Mainnet mint references", () => {
   assert.equal(instrumentDetails.length, brokerAssets.length);
   for (const asset of brokerAssets) {

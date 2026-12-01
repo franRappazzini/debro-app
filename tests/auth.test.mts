@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { generateKeyPairSync, sign } from "node:crypto";
 import test from "node:test";
 import { createIdentityVerifier } from "../lib/auth/identity.mts";
@@ -39,15 +40,54 @@ test("concurrent users and repeated requests do not share identity or session st
 });
 
 test("recovery destinations reject external URLs, traversal and callback/token propagation", () => {
-  for (const value of ["https://attacker.invalid", "//attacker.invalid", "/\\attacker.invalid", "/design-preview/../login", "/design-preview%2fportfolio", ["/design-preview/portfolio"], null]) {
-    assert.equal(brokerDestination(value), "/design-preview");
+  for (const value of ["https://attacker.invalid", "//attacker.invalid", "/\\attacker.invalid", "//../login", "/%2fportfolio", ["/portfolio"], null]) {
+    assert.equal(brokerDestination(value), "/");
   }
-  assert.equal(brokerDestination("/design-preview/portfolio"), "/design-preview/portfolio");
-  assert.equal(brokerDestination("/design-preview/assets/brk.bx"), "/design-preview/assets/brk.bx");
-  assert.equal(brokerDestination("/design-preview/assets/split_test"), "/design-preview/assets/split_test");
-  assert.equal(brokerDestination("/design-preview/assets/apple"), "/design-preview/assets/apple");
-  assert.equal(brokerDestination("/design-preview/discover?token=never-propagate"), "/design-preview/discover");
-  assert.equal(loginDestination("//attacker.invalid"), "/login?next=%2Fdesign-preview");
+  assert.equal(brokerDestination("/portfolio"), "/portfolio");
+  assert.equal(brokerDestination("/assets/brk.bx"), "/assets/brk.bx");
+  assert.equal(brokerDestination("/assets/split_test"), "/assets/split_test");
+  assert.equal(brokerDestination("/assets/apple"), "/assets/apple");
+  assert.equal(brokerDestination("/discover?token=never-propagate"), "/discover");
+  assert.equal(brokerDestination("/discover?q=aapl&category=stock&sort=type&direction=descending&page=2&token=never"), "/discover?q=aapl&category=stock&sort=type&direction=descending&page=2");
+  assert.equal(brokerDestination("/design-preview"), "/");
+  assert.equal(brokerDestination("/design-preview/discover"), "/discover");
+  assert.equal(brokerDestination("/design-preview/portfolio"), "/portfolio");
+  assert.equal(brokerDestination("/design-preview/assets/brk.bx"), "/assets/brk.bx");
+  assert.equal(loginDestination("//attacker.invalid"), "/login?next=%2F");
+});
+
+test("recovery preserves valid encoded Discover text while rejecting malformed query encoding", () => {
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc"), "/discover?q=AAPL+Inc");
+  assert.equal(brokerDestination("/discover?q=BRK%2FB"), "/discover?q=BRK%2FB");
+  assert.equal(brokerDestination("/discover?q=%25"), "/discover?q=%25");
+  assert.equal(brokerDestination("/discover?q=AAPL%ZZ"), "/");
+  assert.equal(brokerDestination("/discover?q=%2"), "/");
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc&callback=oauth"), "/");
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc&%6eext=%2Fportfolio"), "/");
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc&token=never"), "/discover?q=AAPL+Inc");
+  assert.equal(brokerDestination("/discover?q=value??%ZZ"), "/");
+  assert.equal(brokerDestination("/discover?q=%00"), "/discover");
+});
+
+test("proxy and recovery share one Discover sanitizer and reject traversal before normalization", () => {
+  const proxy = readFileSync(new URL("../proxy.ts", import.meta.url), "utf8");
+  assert.match(proxy, /sanitizeDiscoverQuery/u);
+  assert.doesNotMatch(proxy, /if \(key === "q"/u);
+
+  for (const value of [
+    "/../portfolio",
+    "/./discover",
+    "/assets/../portfolio",
+    "/%2e%2e/portfolio",
+    "/%2E%2E%2Fportfolio",
+    "/%252e%252e%252fportfolio",
+    "/discover/../portfolio",
+    "/discover//portfolio",
+  ]) {
+    assert.equal(brokerDestination(value), "/", value);
+  }
+  assert.equal(brokerDestination("/discover?q=AAPL%20Inc"), "/discover?q=AAPL+Inc");
+  assert.equal(brokerDestination("/assets/brk.bx"), "/assets/brk.bx");
 });
 
 test("client configuration restricts login methods and wallet chain", () => {

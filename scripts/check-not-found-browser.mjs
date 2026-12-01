@@ -54,12 +54,12 @@ function check(result, short = false) {
   assert.equal(result.heading, "24px");
   assert.equal(result.logo.width, mobile ? 80 : 96);
   if (!short) assert.equal(result.height - result.logo.bottom, mobile ? 24 : 32);
-  assert.deepEqual(result.link, { text: "homepage", href: "/design-preview", decoration: "underline" });
+  assert.deepEqual(result.link, { text: "homepage", href: "/", decoration: "underline" });
   assert.ok(result.focusRule);
 }
 const results = [];
 run("cookie", ["delete", "--name", "privy-token", "--url", origin]);
-for (const path of ["/missing-404-check", "/missing-404-check/nested", "/design-preview/missing-404-check", "/design-preview/assets/missing-404-check"]) {
+for (const path of ["/missing-404-check", "/missing-404-check/nested", "//missing-404-check", "/assets/missing-404-check"]) {
   goto(path);
   const result = inspect();
   check(result);
@@ -90,7 +90,7 @@ results.push({ keyboardHomeUnauthenticated: "pass: Tab + Enter reaches existing 
 // These are generated local-only fixtures verified by the official SDK, never live user cookies.
 const cookie = readFileSync("/tmp/debro-xstocks-browser-cookie.txt", "utf8").split(";")[0].slice("privy-token=".length);
 run("cookie", ["set", "--name", "privy-token", "--value", cookie, "--domain", "127.0.0.1", "--path", "/"]);
-for (const path of ["/missing-404-check", "/missing-404-check/nested", "/design-preview/assets/missing-404-check"]) {
+for (const path of ["/missing-404-check", "/missing-404-check/nested", "/assets/missing-404-check"]) {
   goto(path);
   const result = inspect(); check(result);
   results.push({ path, authentication: "synthetic server-verified session", ...result });
@@ -100,7 +100,7 @@ run("keypress", ["--key", "Tab"]);
 assert.equal(evaluate("document.activeElement.textContent"), "homepage");
 assert.equal(evaluate("getComputedStyle(document.activeElement).outlineColor"), "rgb(49, 95, 189)");
 run("keypress", ["--key", "Enter"]);
-assert.equal(evaluate("location.pathname"), "/design-preview");
+assert.equal(evaluate("location.pathname"), "/");
 results.push({ keyboardHomeAuthenticated: "pass: Tab + Enter reaches canonical home; live Privy readiness remains untested" });
 run("cookie", ["delete", "--name", "privy-token", "--url", origin]);
 goto("/missing-404-check");

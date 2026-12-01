@@ -11,7 +11,7 @@ const visible="const one=s=>[...document.querySelectorAll(s)].find(e=>e.getClien
 const read=expression=>evaluate(`(()=>{${visible}return (${expression})})()`);
 async function until(expression){for(let i=0;i<100;i++){if(read(expression))return;await pause(100);}assert.fail(expression);}
 const evidence=[];
-run('goto',['--url','https://dev.debro.finance/design-preview/discover']);
+run('goto',['--url','https://dev.debro.finance/discover']);
 await until("!!one('tbody tr') && !one('.broker-skeleton')");
 assert.equal(read("performance.getEntriesByType('resource').filter(r=>new URL(r.name).pathname==='/api/assets/catalog').length"),1);
 evidence.push({initialCatalogRequests:1});

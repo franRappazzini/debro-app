@@ -5,7 +5,7 @@ import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { clearPrivateQueries, SessionRejected } from "../lib/data/queries.mts";
 import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
 import type { Portfolio, Position } from "../lib/portfolio/holdings.mts";
-import { sortFinancialRows } from "../app/design-preview/table-data.mts";
+import { sortFinancialRows } from "../app/broker/table-data.mts";
 const empty: Portfolio = { status: "fresh", cluster: "devnet", fetchedAt: 1_000, walletCount: 1, positions: [] };
 test("no wallet, empty, loading, unavailable and stale are distinct", () => {
   assert.equal(portfolioState(undefined, false, 1_000), "loading");

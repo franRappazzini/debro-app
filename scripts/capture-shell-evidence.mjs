@@ -64,10 +64,10 @@ const SHELL = `(${VISIBLE_SHELLS}[0])`;
 
 const results = [];
 const routes = [
-  ["home", "/design-preview"],
-  ["discover", "/design-preview/discover"],
-  ["portfolio", "/design-preview/portfolio"],
-  ["asset-detail", "/design-preview/assets/aaplx"],
+  ["home", "/"],
+  ["discover", "/discover"],
+  ["portfolio", "/portfolio"],
+  ["asset-detail", "/assets/aaplx"],
 ];
 const widths = [1920, 1440, 1024, 768, 390, 320];
 
@@ -211,7 +211,7 @@ for (const [label, path] of routes) {
 }
 
 // Explicit expanded + collapsed sidebar states at 1440.
-goto("/design-preview");
+goto("/");
 await settle("!!document.querySelector('main h1')");
 viewport(1440, 900);
 // Let the resize event propagate to the shell before measuring.
@@ -280,8 +280,8 @@ results.push({ label: "sidebar-expanded", ...expanded }, { label: "sidebar-colla
 // Collapse must survive client-side navigation (App Router link clicks) without
 // remounting content or resetting page state. A full document reload legitimately
 // starts a new in-memory session, so this uses real in-app link clicks.
-click(`${SHELL}.querySelector('.shell-nav a[href="/design-preview/discover"]')`);
-await settle("location.pathname === '/design-preview/discover' && document.querySelector('main h1')?.textContent === 'Discover'");
+click(`${SHELL}.querySelector('.shell-nav a[href="/discover"]')`);
+await settle("location.pathname === '/discover' && document.querySelector('main h1')?.textContent === 'Discover'");
 await new Promise((r) => setTimeout(r, 250));
 const persist = evaluate(`(() => {
   const s = ${SHELL};
@@ -292,13 +292,13 @@ const persist = evaluate(`(() => {
     fullReload: performance.getEntriesByType('navigation').length > 1,
   };
 })()`);
-if (persist.url !== "/design-preview/discover") throw new Error("client-side navigation did not occur");
+if (persist.url !== "/discover") throw new Error("client-side navigation did not occur");
 if (persist.width !== 64) throw new Error(`collapse state not kept across navigation (rail ${persist.width}px)`);
 if (persist.active !== "Discover") throw new Error("active nav not updated after navigation");
 results.push({ label: "collapse-persists-across-navigation", ...persist });
 
 // Search dialog restyle + behavior.
-goto("/design-preview");
+goto("/");
 await settle("!!document.querySelector('.broker-searchTrigger')");
 viewport(1440, 900);
 await new Promise((r) => setTimeout(r, 250));
@@ -355,7 +355,7 @@ if (!accountClosed) throw new Error("account menu did not close on Escape");
 results.push({ label: "account-menu", ...account, closedOnEscape: accountClosed });
 
 // Mobile shell: search collapses to an icon, bottom navigation present.
-goto("/design-preview/portfolio");
+goto("/portfolio");
 await settle("!!document.querySelector('main h1')");
 viewport(390, 844, true);
 await new Promise((r) => setTimeout(r, 350));
@@ -387,7 +387,7 @@ results.push({ label: "mobile-shell-390", ...mobile });
 
 // Mobile at the narrow 320px floor: the horizontal logo and icon-only search
 // must still fit without horizontal overflow or a clipped header.
-goto("/design-preview");
+goto("/");
 await settle("!!document.querySelector('main h1')");
 viewport(320, 844, true);
 await new Promise((r) => setTimeout(r, 350));
@@ -420,14 +420,14 @@ shot("mobile-home-390");
 
 // Keyboard: collapsed nav items keep 40px height and a visible focus outline.
 // `:focus-visible` requires real keyboard interaction, so drive focus by key.
-goto("/design-preview");
+goto("/");
 await settle("!!document.querySelector('main h1')");
 viewport(1440, 900);
 await new Promise((r) => setTimeout(r, 250));
 run("eval", ["--expression", "document.activeElement.blur()"]);
 const focus = evaluate(`(() => {
   const s = ${SHELL};
-  const link = s.querySelector('.shell-nav a[href="/design-preview/discover"]');
+  const link = s.querySelector('.shell-nav a[href="/discover"]');
   link.focus();
   // The automated tab is not OS-focused, so :focus-visible cannot match live.
   // Verify the rule ships with a visible focus treatment and the item is focusable.
@@ -459,7 +459,7 @@ results.push({ label: "keyboard-focus", ...focus });
 // collapsing at 1440, crossing to compact and returning must re-open by default
 // rather than resurrecting the stale override.
 viewport(1440, 900);
-goto("/design-preview");
+goto("/");
 await settle("!!document.querySelector('main h1')");
 viewport(1440, 900);
 await settle("window.innerWidth === 1440", 40);

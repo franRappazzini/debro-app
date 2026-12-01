@@ -14,7 +14,7 @@ async function until(expression) {
   for (let attempt = 0; attempt < 80; attempt++) { if (evaluate(expression)) return; await setTimeout(100); }
   assert.fail(`Timed out: ${expression}`);
 }
-function goto(id) { run("goto", ["--url", `http://localhost:3001/design-preview/assets/${id}`]); }
+function goto(id) { run("goto", ["--url", `http://localhost:3001/assets/${id}`]); }
 const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR || "docs/evidence/phase-2b-3"; mkdirSync(directory, { recursive: true });
 function capture(name, full = false) { copyFileSync(run(full ? "full-screenshot" : "screenshot").path, `${directory}/${name}.png`); }
 goto("apple");
@@ -68,6 +68,6 @@ goto("3m");
 await until("document.querySelector('.broker-chartScope')?.textContent.includes('Underlying chart — not the xStock token')");
 assert.ok(evaluate("document.querySelector('.broker-chartScope').textContent.includes('NYSE:MMM')"));
 act("document.querySelector('.broker-back').click()");
-await until("location.pathname==='/design-preview'");
+await until("location.pathname==='/'");
 writeFileSync(`${directory}/browser-checks.json`, JSON.stringify(results,null,2)+"\n");
 console.log("Pass: verified token/underlying charts, real script failure/Retry, technical details, disabled controls, mobile order and direct-entry Back.");

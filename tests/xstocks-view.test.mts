@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { parseAsset, type Catalog } from "../lib/xstocks/catalog.mts";
 import { searchCatalog, snapshotStatus } from "../lib/xstocks/view.mts";
-import { catalogCharts, findCatalogAsset } from "../app/design-preview/catalog-presentation.mts";
+import { catalogCharts, findCatalogAsset } from "../app/broker/catalog-presentation.mts";
 import { fixtures } from "../scripts/xstocks-fixtures/offline-catalog.mjs";
-import { selectDiscoverPage, readDiscoverState } from "../app/design-preview/table-data.mts";
+import { selectDiscoverPage, readDiscoverState } from "../app/broker/table-data.mts";
 const assets = fixtures.map(parseAsset);
 const snapshot: Catalog = { status: "fresh", assets, fetchedAt: 1_000, environment: "development", cluster: "devnet" };
 

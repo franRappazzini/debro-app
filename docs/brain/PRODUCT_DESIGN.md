@@ -94,6 +94,12 @@ Light is the only active application theme. The dark foundation is scoped to the
 
 ## Progressive redesign
 
+Canonical broker routes are `/` (Home), `/discover`, `/portfolio`,
+`/assets/[id]` and `/login`. The internal presentation module is `app/broker/`;
+route files remain in `app/(application)/`. The four legacy `/design-preview`
+patterns may redirect temporarily, but no internal navigation or browser script
+uses them.
+
 The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), Home, Discover, Asset Detail, Portfolio, Login and 404 are implemented. Each keeps its existing content, data, order and behavior; redesigns add no routes, features or financial content. Trading remains disabled.
 
 ### Login and 404 (implemented)
@@ -101,7 +107,7 @@ The Design System foundation (tokens and shared components), the Application She
 - Login uses a centered, borderless 400px maximum-width `Surface` on `--ds-color-bg`, with the original horizontal DeBro SVG masked in brand navy, 26px heading, centered 14px description, full-width primary pill and a compact 12px development/trading disclosure. The development notice says `Development environment. Trading is unavailable.` The flow, callbacks and authentication-state recovery remain owned by the existing Privy integration.
 - Privy's installed `appearance` configuration officially supports the light theme, navy accent and an image/SVG React logo. Its public configuration does not expose a font-family or pill-radius option; retain Privy's defaults for those properties rather than styling SDK internals.
 - Authentication loading keeps the full-page skeleton and uses shared `Skeleton`, `Surface`, `Button` and `StateMessage` components. Recovery screens hide private content and preserve their existing retry, logout and redirect actions.
-- The root 404 keeps its localized message and `/design-preview` link, uses the semantic application background, a 144px/96px responsive number and a 96px/80px navy SVG mark. Its natural document flow keeps the bottom mark separate from content on short viewports and allows scrolling.
+- The root 404 keeps its localized message and `/` link, uses the semantic application background, a 144px/96px responsive number and a 96px/80px navy SVG mark. Its natural document flow keeps the bottom mark separate from content on short viewports and allows scrolling.
 - Browser evidence and focused measurements are recorded in [auth/404 redesign evidence](../evidence/auth-404-redesign/README.md).
 
 ### Asset Detail
@@ -110,7 +116,7 @@ The authenticated asset page composes a research panel, a presentation-only inve
 
 ### Home overview (implemented)
 
-Authenticated Home (`/design-preview`) is a compact `Home` heading plus three panels composed from the existing portfolio, catalog and indicative-reference-price queries. No new financial logic is introduced.
+Authenticated Home (`/`) is a compact `Home` heading plus three panels composed from the existing portfolio, catalog and indicative-reference-price queries. No new financial logic is introduced.
 
 - **Invested assets**: muted label, USD value (headline 40px/32px, weight 500, tabular), checked timestamp and an optional thin 8px segmented allocation bar with a labelled legend (stocks/ETFs) shown only when every holding has a compatible indicative value and a known classification. Confirmed absence shows `$0.00`; partial, unavailable or stale valuations show an unavailable state and withhold the total instead of a partial subtotal.
 - **Your positions**: `Your positions` + `View portfolio`, up to five real positions (logo/fallback, symbol, name, exact quantity, USD value, asset-detail links). An unpriced position renders an em dash (muted, right-aligned) announced as `Value unavailable`, never a zero. The empty state uses the approved copy (`Start building your portfolio`) and an `Explore assets` pill to Discover. Retrieval failures show `Your positions are unavailable.` with `Open Portfolio to retry.`, never an empty portfolio.
@@ -121,7 +127,7 @@ Authenticated Home (`/design-preview`) is a compact `Home` heading plus three pa
 
 ### Discover (implemented)
 
-The authenticated Discover page (`/design-preview/discover`) is one primary panel using the existing catalog, indicative-reference-price and session-authorization behavior. No new financial logic is introduced.
+The authenticated Discover page (`/discover`) is one primary panel using the existing catalog, indicative-reference-price and session-authorization behavior. No new financial logic is introduced.
 
 - Panel: shared `Surface` with a 12px radius and 16px padding, 12px section spacing and semantic light tokens. There is no additional page-wide maximum width.
 - Toolbar: compact `CompactControlGroup` pills (`All assets`, `Stocks`, `ETFs`), a filled 260x40 search input with a search icon and a visually hidden accessible label, and a 40px circular `Refresh market data` icon button. At panel widths of 680px or more the filters and controls share one row; below 680px the filters take the first row and the full-width search plus refresh take the second.

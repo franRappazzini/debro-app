@@ -7,8 +7,8 @@ import * as React from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
-import * as tableData from "../app/design-preview/table-data.mts";
-import * as discoverView from "../app/design-preview/discover-view.mts";
+import * as tableData from "../app/broker/table-data.mts";
+import * as discoverView from "../app/broker/discover-view.mts";
 
 const modules = new Map();
 
@@ -99,9 +99,9 @@ const files = {
   FinancialTable: "../components/ui/FinancialTable.tsx",
   Pagination: "../components/ui/Pagination.tsx",
   Disclosure: "../components/ui/Disclosure.tsx",
-  "asset-identity": "../app/design-preview/asset-identity.tsx",
-  "discover-columns": "../app/design-preview/discover-columns.tsx",
-  "discover-panel": "../app/design-preview/discover-panel.tsx",
+  "asset-identity": "../app/broker/asset-identity.tsx",
+  "discover-columns": "../app/broker/discover-columns.tsx",
+  "discover-panel": "../app/broker/discover-panel.tsx",
 };
 
 function load(name) {
@@ -281,8 +281,8 @@ test("Pagination hides the control group for single-page results", () => {
 
 test("table rows keep identity, muted metadata, tabular price and asset navigation", () => {
   const html = panel();
-  assert.match(html, /href="\/design-preview\/assets\/aaplx"/);
-  assert.match(html, /href="\/design-preview\/assets\/spyx"/);
+  assert.match(html, /href="\/assets\/aaplx"/);
+  assert.match(html, /href="\/assets\/spyx"/);
   assert.match(html, /<span class="discover-muted">Stock<\/span>/);
   assert.match(html, /<span class="discover-muted">NASDAQ<\/span>/);
   assert.match(html, /<span class="discover-price">\$353\.09<\/span>/);
@@ -352,7 +352,7 @@ test("filtered empty, empty catalog and unavailable states are distinct", () => 
 test("stale catalog shows a compact visible warning and keeps the rows", () => {
   const stale = panel({ status: "stale" });
   assert.match(stale, /Showing older market data\./);
-  assert.match(stale, /href="\/design-preview\/assets\/aaplx"/);
+  assert.match(stale, /href="\/assets\/aaplx"/);
   assert.match(stale, /role="status"/);
 });
 
@@ -388,7 +388,7 @@ test("shared FinancialTable stays domain-free and Discover CSS is token-only and
   ]) {
     assert.doesNotMatch(shared, forbidden);
   }
-  const css = readFileSync(new URL("../app/design-preview/discover.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/broker/discover.css", import.meta.url), "utf8");
   assert.match(css, /\.discover-panel \{[\s\S]*container-type: inline-size/u);
   assert.match(css, /container-name: discover/u);
   assert.match(css, /@container discover \(max-width: 679px\)/u);

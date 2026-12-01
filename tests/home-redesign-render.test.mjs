@@ -8,7 +8,7 @@ import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
 import { exactQuantity } from "../lib/portfolio/view.mts";
-import * as sorting from "../app/design-preview/sorting.mts";
+import * as sorting from "../app/broker/sorting.mts";
 
 const modules = new Map();
 
@@ -64,13 +64,13 @@ function AssetLogo({ name }) {
 }
 
 const files = {
-  "home-layout": "../app/design-preview/home/home-layout.tsx",
-  "allocation-bar": "../app/design-preview/home/allocation-bar.tsx",
-  "asset-row": "../app/design-preview/home/asset-row.tsx",
-  "invested-assets-panel": "../app/design-preview/home/invested-assets-panel.tsx",
-  "positions-panel": "../app/design-preview/home/positions-panel.tsx",
-  "market-panel": "../app/design-preview/home/market-panel.tsx",
-  "asset-identity": "../app/design-preview/asset-identity.tsx",
+  "home-layout": "../app/broker/home/home-layout.tsx",
+  "allocation-bar": "../app/broker/home/allocation-bar.tsx",
+  "asset-row": "../app/broker/home/asset-row.tsx",
+  "invested-assets-panel": "../app/broker/home/invested-assets-panel.tsx",
+  "positions-panel": "../app/broker/home/positions-panel.tsx",
+  "market-panel": "../app/broker/home/market-panel.tsx",
+  "asset-identity": "../app/broker/asset-identity.tsx",
 };
 
 function load(name) {
@@ -206,14 +206,14 @@ test("Invested assets omits allocation when it is not reliable and never shows a
 test("Positions empty state uses the approved copy, CTA and existing Portfolio link", () => {
   const html = render("positions-panel", {
     view: { kind: "empty" },
-    portfolioHref: "/design-preview/portfolio",
-    discoverHref: "/design-preview/discover",
+    portfolioHref: "/portfolio",
+    discoverHref: "/discover",
   });
   assert.match(html, /Your positions/u);
-  assert.match(html, /href="\/design-preview\/portfolio" class="home-panel__link">View portfolio</u);
+  assert.match(html, /href="\/portfolio" class="home-panel__link">View portfolio</u);
   assert.match(html, /Start building your portfolio/u);
   assert.match(html, /Explore stocks and ETFs to discover your next investment\./u);
-  assert.match(html, /href="\/design-preview\/discover" class="ds-button ds-button--primary ds-button--md home-empty__action">Explore assets</u);
+  assert.match(html, /href="\/discover" class="ds-button ds-button--primary ds-button--md home-empty__action">Explore assets</u);
   assert.doesNotMatch(html, /home-row/u);
 });
 
@@ -224,15 +224,15 @@ test("Positions rows preserve identity, quantity, value and asset detail navigat
   ];
   const html = render("positions-panel", {
     view: { kind: "rows", rows },
-    portfolioHref: "/design-preview/portfolio",
-    discoverHref: "/design-preview/discover",
+    portfolioHref: "/portfolio",
+    discoverHref: "/discover",
   });
-  assert.match(html, /href="\/design-preview\/assets\/aaplx"/u);
+  assert.match(html, /href="\/assets\/aaplx"/u);
   assert.match(html, /AAPLx/u);
   assert.match(html, /Apple xStock/u);
   assert.match(html, /12\.5/u);
   assert.match(html, /\$262\.50/u);
-  assert.match(html, /href="\/design-preview\/assets\/spyx"/u);
+  assert.match(html, /href="\/assets\/spyx"/u);
   assert.match(html, /data-state="unavailable"/u);
   assert.match(html, /—/u);
   // The value is never replaced with zero; the accessible description is present.
@@ -243,8 +243,8 @@ test("Positions rows preserve identity, quantity, value and asset detail navigat
 test("Positions no-wallet state keeps the existing guidance and is distinct from empty", () => {
   const html = render("positions-panel", {
     view: { kind: "noWallet" },
-    portfolioHref: "/design-preview/portfolio",
-    discoverHref: "/design-preview/discover",
+    portfolioHref: "/portfolio",
+    discoverHref: "/discover",
   });
   assert.match(html, /No Solana wallet associated/u);
   assert.match(html, /Your authenticated account has no associated Solana wallet to read\./u);
@@ -255,8 +255,8 @@ test("Positions no-wallet state keeps the existing guidance and is distinct from
 test("Positions unavailable and loading states never masquerade as empty", () => {
   const unavailable = render("positions-panel", {
     view: { kind: "unavailable" },
-    portfolioHref: "/design-preview/portfolio",
-    discoverHref: "/design-preview/discover",
+    portfolioHref: "/portfolio",
+    discoverHref: "/discover",
   });
   assert.match(unavailable, /Your positions are unavailable/u);
   assert.match(unavailable, /Wallet lookup or Devnet RPC could not complete/u);
@@ -278,17 +278,17 @@ test("Market panel renders deterministic rows, links, footer and the reference-p
     status: "fresh",
     onRefresh: () => {},
     refreshing: false,
-    discoverHref: "/design-preview/discover",
+    discoverHref: "/discover",
   });
   assert.match(html, /Explore the market/u);
   assert.doesNotMatch(html, /Stocks and ETFs/u);
   assert.doesNotMatch(html, /home-panel__subtitle/u);
-  assert.match(html, /href="\/design-preview\/assets\/aaplx"/u);
-  assert.match(html, /href="\/design-preview\/assets\/spyx"/u);
+  assert.match(html, /href="\/assets\/aaplx"/u);
+  assert.match(html, /href="\/assets\/spyx"/u);
   assert.match(html, /\$353\.09/u);
   assert.match(html, /data-state="unavailable"/u);
   assert.match(html, /<span class="ds-visually-hidden">Price unavailable<\/span>/u);
-  assert.match(html, /href="\/design-preview\/discover" class="home-panel__link home-panel__discover">Discover all assets/u);
+  assert.match(html, /href="\/discover" class="home-panel__link home-panel__discover">Discover all assets/u);
   assert.match(html, /<summary class="home-disclosure__summary">Indicative USD prices<\/summary>/u);
   assert.match(html, /Reference prices only, not executable quotes\. Source timestamps are not provided\./u);
   assert.doesNotMatch(html, /Charts are informational/u);
@@ -301,7 +301,7 @@ test("Market panel preserves unavailable, empty and stale states without fabrica
     status: "error",
     onRefresh: () => {},
     refreshing: false,
-    discoverHref: "/design-preview/discover",
+    discoverHref: "/discover",
   });
   assert.match(error, /Market data unavailable/u);
   assert.match(error, /Refresh/u);
@@ -325,7 +325,7 @@ test("Market panel preserves unavailable, empty and stale states without fabrica
 });
 
 test("Home CSS is a token-only content-aware two-column contract with natural heights", () => {
-  const css = readFileSync(new URL("../app/design-preview/home.css", import.meta.url), "utf8");
+  const css = readFileSync(new URL("../app/broker/home.css", import.meta.url), "utf8");
   assert.match(css, /\.home \{[\s\S]*container-type: inline-size/u);
   assert.match(css, /@container home \(min-width: 880px\)/u);
   assert.match(css, /grid-template-columns: minmax\(0, 65fr\) minmax\(0, 35fr\)/u);

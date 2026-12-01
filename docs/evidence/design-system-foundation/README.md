@@ -79,7 +79,7 @@ Machine-readable checks: [browser-checks.json](browser-checks.json) — 21 check
 
 ## Existing application regression
 
-[regression-checks.json](regression-checks.json) — 28 checks, 0 failures across `/design-preview` (Home), `/design-preview/discover`, `/design-preview/portfolio`, `/design-preview/assets/apple`, a 404 route and `/login` at 1440, 1024, 768, 390 and 320px. Each route renders its expected marker and heading, keeps its URL, and has no document-level horizontal overflow.
+[regression-checks.json](regression-checks.json) — 28 checks, 0 failures across `/` (Home), `/discover`, `/portfolio`, `/assets/apple`, a 404 route and `/login` at 1440, 1024, 768, 390 and 320px. Each route renders its expected marker and heading, keeps its URL, and has no document-level horizontal overflow.
 
 Before/after captures of Home, Discover, Portfolio, Asset Detail and 404 at 1440/390/320 are under [before/](before/) and [regression/](regression/). The 404 captures are pixel-identical. The others differ only by the live "Checked" timestamp text and third-party TradingView widget rendering; no design-system pixels changed. The 1024 and 768 widths were checked programmatically (marker, heading, URL and no horizontal overflow) but were not screenshotted. Login has no base capture: the login layout is untouched by the diff (`auth.css` changes only the skeleton token values) and was inspected on the unconfigured local dev server.
 

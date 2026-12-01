@@ -9,7 +9,7 @@ import {
   positionsView,
   selectMarketAssets,
   type PositionRow,
-} from "../app/design-preview/home/home-view.mts";
+} from "../app/broker/home/home-view.mts";
 
 function asset(overrides: Partial<Asset> = {}): Asset {
   return {
@@ -142,18 +142,18 @@ test("market selection is deterministic, verified-only and limited", () => {
 });
 
 test("Home keeps server authorization and stays free of demo fixtures and provider SDKs", () => {
-  const page = readFileSync(new URL("../app/(application)/design-preview/(broker)/page.tsx", import.meta.url), "utf8");
-  assert.match(page, /requireIdentity\("\/design-preview"\)/u);
+  const page = readFileSync(new URL("../app/(application)/(broker)/page.tsx", import.meta.url), "utf8");
+  assert.match(page, /requireIdentity\("\/"\)/u);
   assert.doesNotMatch(page, /demoHoldings|valueHoldings|brokerAssets|demo-assets/u);
   const sources = [
-    "../app/design-preview/home-overview.tsx",
-    "../app/design-preview/home/home-layout.tsx",
-    "../app/design-preview/home/invested-assets-panel.tsx",
-    "../app/design-preview/home/positions-panel.tsx",
-    "../app/design-preview/home/market-panel.tsx",
-    "../app/design-preview/home/asset-row.tsx",
-    "../app/design-preview/home/allocation-bar.tsx",
-    "../app/design-preview/home/home-view.mts",
+    "../app/broker/home-overview.tsx",
+    "../app/broker/home/home-layout.tsx",
+    "../app/broker/home/invested-assets-panel.tsx",
+    "../app/broker/home/positions-panel.tsx",
+    "../app/broker/home/market-panel.tsx",
+    "../app/broker/home/asset-row.tsx",
+    "../app/broker/home/allocation-bar.tsx",
+    "../app/broker/home/home-view.mts",
   ].map((path) => readFileSync(new URL(path, import.meta.url), "utf8"));
   const combined = sources.join("\n");
   for (const forbidden of [/demoHoldings|valueHoldings|brokerAssets/u, /@privy-io/u, /@solana\/kit/u, /\/api\/(?:assets|portfolio)/u, /\bfetch\(/u]) {

@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { demoAssets, selectDemoAssets } from "../app/design-preview/demo-assets.mts";
+import { demoAssets, selectDemoAssets } from "../app/broker/demo-assets.mts";
 
 test("demo search matches names and symbols without case or edge whitespace sensitivity", () => {
   assert.deepEqual(selectDemoAssets("  nStX  ", "all", "ascending").map((asset) => asset.id), ["northstar"]);

@@ -4,7 +4,7 @@ Status: awaiting Human Owner visual approval. The implementation PR must remain 
 
 ## Review the prototype
 
-Run `npm run build` and `npm run start`, then open `/design-preview`. The existing `/` development placeholder is preserved. The preview contains only six explicitly fictional assets and local interactions; it makes no market, identity, wallet or trading requests. It is publicly accessible synthetic content with `noindex, nofollow`, not an authentication boundary. The future broker remains login-first.
+Run `npm run build` and `npm run start`, then open `/`. The existing `/` development placeholder is preserved. The preview contains only six explicitly fictional assets and local interactions; it makes no market, identity, wallet or trading requests. It is publicly accessible synthetic content with `noindex, nofollow`, not an authentication boundary. The future broker remains login-first.
 
 Full-page browser captures from the production build (CSS viewport sizes; captures use the browser's native pixel density):
 

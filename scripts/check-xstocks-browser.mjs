@@ -26,7 +26,7 @@ function fillSearch(name, value) {
   assert.ok(entry, name); run("fill", ["--element", `@${entry[0]}`, "--value", value]);
 }
 const evidence = [];
-goto("/design-preview/discover");
+goto("/discover");
 run("viewport", ["--width", "1440", "--height", "1000"]);
 await until("selectAll('tbody tr').length===25");
 await until("select('tbody').textContent.includes('$353.09')");
@@ -70,14 +70,14 @@ act("Date.now=()=>window.__xstocksNow()+301000");
 await until("!select('.broker-detailIdentity') && select('main').textContent.includes('xStocks asset data is unavailable')");
 act("Date.now=window.__xstocksNow;delete window.__xstocksNow");
 evidence.push({ freshness: "open-tab stale state and five-minute expiry passed" });
-goto("/design-preview/assets/test27p");
+goto("/assets/test27p");
 await until("select('main').textContent.includes('Unavailable — mint not verified')");
-goto("/design-preview/assets/not-an-asset");
+goto("/assets/not-an-asset");
 await until("select('h1')?.textContent==='Asset unavailable'");
-goto("/design-preview");
+goto("/");
 await until("!!select('.home')");
 assert.ok(evaluate("select('.home-invested').textContent.includes('$0.00')"));
-goto("/design-preview/portfolio");
+goto("/portfolio");
 await until("!!select('tbody')");
 assert.ok(evaluate("select('tbody').textContent.includes('$')"));
 evidence.push({ unavailableAndHoldings: "unverified/missing asset states and Home/Portfolio states passed" });

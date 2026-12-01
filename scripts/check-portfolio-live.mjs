@@ -17,7 +17,7 @@ async function until(expression) { for (let i = 0; i < 150; i++) { if (read(expr
 const directory = process.env.DEBRO_PORTFOLIO_EVIDENCE_DIR || "/tmp/debro-portfolio-live";
 mkdirSync(directory, { recursive: true });
 const evidence = [];
-run("goto", ["--url", "https://dev.debro.finance/design-preview/portfolio"]);
+run("goto", ["--url", "https://dev.debro.finance/portfolio"]);
 await until("!!one('.broker-portfolioEmpty')");
 const api = evaluate("(async()=>{const response=await fetch('/api/portfolio',{cache:'no-store'});const data=await response.json();return {status:response.status,cluster:data.cluster,walletCount:data.walletCount,positionCount:data.positions?.length,cacheControl:response.headers.get('cache-control')}})()");
 assert.equal(api.status, 200); assert.equal(api.cluster, "devnet"); assert.ok(api.walletCount > 0); assert.equal(api.positionCount, 0);
@@ -35,7 +35,7 @@ assert.ok(read("one('.broker-portfolioEmpty')===window.__portfolioCheck.empty &&
 await until("!one('.broker-refresh').disabled");
 act("window.fetch=window.__portfolioCheck.fetch");
 evidence.push({ backgroundRefreshRetainsEmptyAndShell: true });
-for (const path of ["/design-preview", "/design-preview/discover", "/design-preview/portfolio", "/design-preview/discover", "/design-preview/portfolio"]) {
+for (const path of ["/", "/discover", "/portfolio", "/discover", "/portfolio"]) {
   act(`(()=>{${visible}window.__portfolioCheck.busyFrames=0;window.__portfolioCheck.sampling=true;const sample=()=>{if(!window.__portfolioCheck.sampling)return;if(one('.broker-skeleton')||one('main [aria-busy=true]'))window.__portfolioCheck.busyFrames++;requestAnimationFrame(sample)};requestAnimationFrame(sample)})()`);
   act(`(()=>{${visible}one('.broker-nav a[href="${path}"]').click()})()`);
   await until(`location.pathname===${JSON.stringify(path)} && !!one('main') && !one('main [aria-busy=true]') && !one('.broker-skeleton')`);
