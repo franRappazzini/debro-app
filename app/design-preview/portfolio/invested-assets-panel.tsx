@@ -52,7 +52,6 @@ export default function InvestedAssetsPanel({ view }: { view: InvestedView }) {
 
       {view.kind === "value" ? <p className="portfolio-panel__note">{t("broker.portfolio.estimated")}</p> : null}
       {view.kind === "partial" ? <p className="portfolio-panel__note">{t("home.invested.partial")}</p> : null}
-      {view.kind === "unavailable" ? <p className="portfolio-panel__note">{t("home.invested.unavailableNote")}</p> : null}
       {view.kind === "stale" ? (
         <p className="portfolio-panel__note portfolio-panel__note--stale" role="status">
           {t("home.invested.stale")}

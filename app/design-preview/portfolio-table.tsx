@@ -84,8 +84,10 @@ export default function PortfolioTable() {
               <h2 id="portfolio-holdings-title" className="portfolio-panel__title">
                 {t("portfolio.holdings.title")}
               </h2>
-              {state !== "empty" && state !== "unavailable" && state !== "noWallet" ? (
-                <span className="portfolio-holdings__count">{plural("broker.table.results", sortedRows.length)}</span>
+              {state === "holdings" ? (
+                sortedRows.length > 0 ? (
+                  <span className="portfolio-holdings__count">{plural("broker.table.results", sortedRows.length)}</span>
+                ) : null
               ) : null}
             </div>
 

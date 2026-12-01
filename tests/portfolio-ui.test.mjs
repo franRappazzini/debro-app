@@ -1,0 +1,107 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import { getI18n } from "../lib/i18n/index.mts";
+import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
+import { portfolioOptions } from "../lib/data/portfolio.mts";
+import { sortFinancialRows } from "../app/design-preview/table-data.mts";
+import { investedView, allocationSegments } from "../app/design-preview/home/home-view.mts";
+
+function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, limit = 5 } = {}) {
+  const tables = [], refreshes = [];
+  function load(component) {
+    const path = component === "home/home-view" ? "../app/design-preview/home/home-view.mts" : `../app/design-preview/${component}.tsx`;
+    const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;
+    const compiled = { exports: {} };
+    vm.runInNewContext(source, {
+      exports: compiled.exports, module: compiled,
+      require: name => {
+        if (name === "react") return { useState: value => [value === 0 ? now : value, () => {}], useEffect: () => {} };
+        if (name === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+        if (name === "@tanstack/react-query") return { useQuery: options => { assert.equal(options, portfolioOptions); return { refetch: () => refreshes.push(true), ...query }; } };
+        if (name.includes("i18n")) return { getI18n };
+        if (name.includes("data/portfolio")) return { portfolioOptions };
+        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, portfolioState };
+        if (name === "./portfolio-query" || name === "../app/design-preview/portfolio-query") return load("portfolio-query");
+        if (name === "./home/home-view" || name === "../app/design-preview/home/home-view" || name.includes("home-view")) return { investedView, allocationSegments: () => null };
+        if (name === "./portfolio/invested-assets-panel") return { default: ({ view }) => {
+          const { currency } = getI18n();
+          if (view.kind === "loading") return jsx("div", { children: "loading" });
+          if (view.kind === "empty") return jsx("div", { children: currency(0) });
+          if (view.kind === "value") return jsx("div", { children: currency(view.total) });
+          return jsx("div", { children: "—" });
+        } };
+        if (name === "./portfolio/allocation-panel") return { default: () => jsx("div", { children: "Allocation" }) };
+        if (name === "./portfolio-columns") return { createPortfolioColumns: () => [], portfolioMobileMeta: () => null, portfolioSortOptions: [], portfolioSortValue: s => `${s.key}:${s.direction}`, parsePortfolioSort: v => ({ key: "value", direction: "descending" }), portfolioAssetHref: id => `/design-preview/assets/${id}`, PortfolioUnavailable: ({ description }) => jsx("span", { children: description }) };
+        if (name === "next/link") return { default: props => jsx("a", props) };
+        if (name === "./asset-identity") return { default: ({ asset }) => jsx("span", { children: asset.ticker }) };
+        if (name === "./table-data.mts") return { sortFinancialRows, toggleSort: (s, k) => ({ key: k, direction: s.key === k && s.direction === "ascending" ? "descending" : "ascending" }) };
+        if (name === "./reference-prices") return { useReferencePrices: () => quotes };
+        if (name === "@/components/ui/FinancialTable") return { default: props => { tables.push(props); return jsx("table", { children: (props.rows || []).map(row => jsx("tr", { children: jsx("td", { children: row.quantity }) }, row.asset.id)) }); } };
+        if (name === "@/components/ui/Surface") return { default: ({ children, ...rest }) => jsx("div", { ...rest, children }) };
+        if (name === "@/components/ui/Button") return { default: ({ children, ...rest }) => jsx("button", { ...rest, children }) };
+        if (name === "@/components/ui/IconButton") return { default: props => jsx("button", { "aria-label": props.label, children: null }) };
+        if (name === "@/components/ui/StateMessage") return { default: ({ title, description }) => jsx("div", { children: [jsx("p", { children: title }), description ? jsx("p", { children: description }) : null] }) };
+        if (name === "@/components/ui/Skeleton") return { default: () => jsx("span", { children: null }) };
+        if (name === "@/components/ui/Disclosure") return { default: ({ children }) => jsx("details", { children }) };
+        if (name === "./icons") return { default: () => null };
+        throw Error(name);
+      },
+    });
+    return compiled.exports;
+  }
+  return { html: renderToStaticMarkup(jsx(load(screen).default, {})), tables };
+}
+
+const empty = { walletCount: 1, positions: [], fetchedAt: Date.now(), cluster: "devnet", status: "fresh" };
+test("real Portfolio renders empty and no-wallet states without illustrative rows or totals", () => {
+  const result = render({ data: empty });
+  assert.match(result.html, /No investments yet/u); assert.doesNotMatch(result.html, /<table|AAPL|NVDA|TSLA/u);
+  assert.match(render({ data: { ...empty, walletCount: 0 } }).html, /Wallet unavailable/u);
+  assert.match(render({}).html, /Portfolio/u);
+  assert.match(render({ isError: true }).html, /Holdings unavailable/u);
+});
+test("Portfolio retains authorized content during refresh and shows stale/valuation behavior", () => {
+  const asset = { id: "fixture", issuerId: "fixture", ticker: "FIX", name: "Fixture", underlying: "FIX", exchange: null, type: "stock", priceUsd: null, change: null };
+  const position = { asset, rawAmount: "123456789", baseAmount: "1.23456789", uiAmount: "1.23456789", scaled: false };
+  const data = { ...empty, fetchedAt: 1_000, positions: [position] }, prices = new Map([[asset.id, 10]]);
+  const fresh = render({ data, isFetching: true }, prices).html;
+  assert.match(fresh, /\$12\.35/u); assert.match(fresh, /1\.23456789/u);
+  assert.doesNotMatch(fresh, /Reading your Devnet portfolio|skeleton|Demo/u);
+  for (const failed of [false, true]) {
+    const stale = render({ data, isError: failed }, prices, "portfolio-table", { now: failed ? 1_000 : 61_000 }).html;
+    assert.match(stale, /Showing older holdings/u); assert.match(stale, /1\.23456789/u); assert.match(stale, /Value unavailable/u);
+    assert.doesNotMatch(stale, /\$12\.35/u);
+  }
+  const scaled = render({ data: { ...data, positions: [{ ...position, scaled: true, uiAmount: "2.46913578" }] } }, prices).html;
+  assert.match(scaled, /2\.46913578/u); assert.match(scaled, /Value unavailable/u); assert.doesNotMatch(scaled, /\$12\.35|\$24\.69/u);
+});
+test("Portfolio values every position and withholds an incomplete subtotal", () => {
+  const positions = Array.from({ length: 6 }, (_, i) => ({ asset: { id: `fixture${i}`, ticker: `FIX${i}`, name: "Fixture", underlying: "FIX", exchange: null, type: "stock", priceUsd: null, change: null }, rawAmount: "100000000", baseAmount: "1", uiAmount: "1", scaled: false }));
+  const data = { ...empty, positions }, prices = new Map(positions.map(position => [position.asset.id, 10]));
+  assert.match(render({ data }, prices).html, /\$60\.00/u);
+  prices.delete("fixture5");
+  const incomplete = render({ data }, prices).html;
+  assert.match(incomplete, /Value unavailable/u); assert.doesNotMatch(incomplete, /\$50\.00|\$60\.00/u);
+});
+test("background refresh keeps the real empty state; failed refresh labels retained data stale", () => {
+  const loading = render({ data: empty, isFetching: true }).html;
+  assert.match(loading, /No investments yet/u); assert.doesNotMatch(loading, /Reading your Devnet portfolio|skeleton/u);
+  const stale = render({ data: empty, isError: true }).html;
+  assert.match(stale, /Showing older holdings/u);
+});
+test("fixture positive and scaled quantities reach the table exactly; incompatible estimates remain unavailable", () => {
+  const asset = { id: "fixture", issuerId: "fixture", ticker: "FIX", name: "Fixture", underlying: "FIX", exchange: null, type: "stock", priceUsd: null, change: null };
+  const position = { asset, rawAmount: "123456789", baseAmount: "1.23456789", uiAmount: "2.46913578", scaled: true };
+  const result = render({ data: { ...empty, positions: [position] } }, new Map([[asset.id, 10]]));
+  assert.equal(result.tables[0].rows[0].quantity, "2.46913578"); assert.equal(result.tables[0].rows[0].value, null);
+  assert.match(result.html, /Value unavailable/u); assert.doesNotMatch(result.html, /\$24\.69/u);
+  const compatible = render({ data: { ...empty, positions: [{ ...position, scaled: false, uiAmount: position.baseAmount }] } }, new Map([[asset.id, 10]]));
+  assert.match(compatible.html, /\$12\.35/u);
+  const stale = render({ data: { ...empty, positions: [position] }, isError: true }, new Map([[asset.id, 10]]));
+  assert.equal(stale.tables[0].rows[0].value, null);
+});
