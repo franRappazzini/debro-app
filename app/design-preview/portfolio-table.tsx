@@ -26,7 +26,7 @@ import {
 } from "./portfolio-columns";
 
 export default function PortfolioTable() {
-  const { t, currency, date, plural } = getI18n();
+  const { t, currency, plural } = getI18n();
   const { query, state, rows: portfolioRows, total } = usePortfolio();
   const [sort, setSort] = useState<SortState>({ key: "value", direction: "descending" });
   const checkedAt = query.data?.fetchedAt ?? null;

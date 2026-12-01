@@ -42,7 +42,6 @@ export function parsePortfolioSort(value: string): SortState {
 }
 
 export function PortfolioUnavailable({ description }: { description: string }) {
-  const { t } = getI18n();
   return (
     <span className="portfolio-muted">
       <span aria-hidden="true">—</span>
