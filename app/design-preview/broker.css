@@ -225,3 +225,42 @@
 .broker-portfolioEmpty > svg { width: 36px; height: 36px; color: #141b3d; }
 .broker-portfolioEmpty h2 { font-size: var(--type-heading-2); font-weight: 600; line-height: 1.3; letter-spacing: -.015em; }
 .broker-portfolioEmpty p { max-width: 540px; line-height: 1.55; }
+.detail-container { container: detail / inline-size; min-width:0; }
+.detail-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
+.detail-layout > * { min-width:0; }
+.detail-side-column { display:contents; }
+.detail-research { display:flex; flex-direction:column; gap:12px; }
+.detail-research > .broker-backLink { align-self:flex-start; min-width:44px; justify-content:flex-start; }
+.detail-identity { display:flex; gap:12px; align-items:center; min-width:0; }
+.detail-identity > div { flex:1; min-width:0; }
+.detail-identity h1 { margin:0; color:var(--ds-color-text); font-size:24px; font-weight:500; line-height:1.2; }
+.detail-identity p { margin:0; font-size:16px; color:var(--ds-color-text-muted); }
+.detail-identity p.detail-muted { font-size:13px; }
+.detail-muted { color:var(--ds-color-text-muted); font-size:13px; }
+.detail-price { display:flex; flex-direction:column; }
+.detail-price strong { font-size:40px; font-weight:500; font-variant-numeric:tabular-nums; line-height:1.2; }
+.detail-price strong .detail-muted { font-size:inherit; }
+.detail-chart { min-width:0; padding-top:12px; }
+.detail-chart .ds-segmented { width:max-content; max-width:100%; height:32px; }
+.detail-chart .broker-chartFrame { height:360px; }
+.detail-chart .broker-chartLink { display:inline-block; }
+.detail-about { padding-top:12px; }
+.detail-about h2, .detail-market h2 { margin:0 0 12px; font-size:18px; font-weight:600; }
+.detail-about p { white-space:pre-wrap; overflow-wrap:anywhere; }
+.detail-about a, .detail-link { font-size:13px; }
+.detail-activity .ds-tabs { margin-bottom:12px; }
+.detail-holdings-mobile { display:none; }
+@container detail (min-width:960px) {
+  .detail-layout { grid-template-columns:minmax(0,1fr) 340px; }
+  .detail-side-column { display:flex; flex-direction:column; gap:12px; min-width:0; grid-column:2; grid-row:1 / span 2; }
+  .detail-research { grid-column:1; grid-row:1; }
+  .detail-activity { grid-column:1; grid-row:2; }
+  .detail-chart .broker-chartFrame { height:520px; }
+}
+@container detail (max-width:600px) {
+  .detail-price strong { font-size:32px; }
+  .detail-holdings-table { display:none; }
+  .detail-holdings-mobile { display:block; }
+  .detail-holdings-mobile > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--ds-color-border); }
+  .detail-holdings-mobile > div > span:last-child { display:flex; flex-direction:column; align-items:end; font-variant-numeric:tabular-nums; font-size:14px; }
+}

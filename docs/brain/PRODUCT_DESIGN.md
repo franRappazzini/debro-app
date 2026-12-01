@@ -94,7 +94,11 @@ Light is the only active application theme. The dark foundation is scoped to the
 
 ## Progressive redesign
 
-The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), the Home overview and Discover are implemented. Later milestones apply the same tokens and components page by page: Asset Detail, Portfolio, Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Existing disabled Buy/Sell actions remain disabled until the dedicated Asset Detail and Trading Experience milestones.
+The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), the Home overview, Discover and Asset Detail are implemented. Later milestones apply the same tokens and components page by page: Portfolio, Login and 404 layouts are not yet redesigned. The shell preserves each page's existing content, data, order and behavior; it adds no new routes, features or financial content. Trading remains disabled.
+
+### Asset Detail
+
+The authenticated asset page composes a research panel, a presentation-only investment ticket, market information and account activity. Its container-aware layout stacks these panels on narrow content widths. Research uses reviewed TradingView mappings and issuer catalog descriptions; holdings reuse the session-owned portfolio and indicative-price queries. The ticket's interactive selectors change presentation only, while amount entry, percentage controls and execution remain disabled. Orders and history are unavailable rather than simulated. Visible stale and verification states remain separate from the collapsed metadata disclosures.
 
 ### Home overview (implemented)
 

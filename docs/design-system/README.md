@@ -54,6 +54,11 @@ Layout is content-aware through a container query on the Home content width (`@c
 | `Skeleton` | `width`, `height`, `radius`, `label` | Decorative by default; pulse disabled under reduced motion. |
 | `StateMessage` | `kind`, `title`, `description`, `action` | Loading, empty, unavailable, error, stale and info; errors use `role="alert"`. |
 | `Icon` | `name`, `size`, `className` | Inline stroke SVGs, always `aria-hidden`. |
+| `Tabs<T>` | `label`, `options`, `value`, `onChange` | Controlled tablist with associated panels, unique IDs, roving focus and arrow/Home/End navigation. |
+| `KeyValueList` | `items` | Semantic description list with wrapping values. |
+| `InvestmentTicket` | identity, side, denomination, callbacks and localized labels | Presentational disabled ticket; it performs no conversion, quotes or execution. |
+
+Tabs retain the pill geometry and weight distinction but use a stronger neutral selected fill on primary surfaces. The selected fill is 3.07:1 against the light primary surface and 4.97:1 against the dark primary surface; selected text is 5.03:1 against the fill. Selection is also exposed through `aria-selected`, and focus has a separate visible indicator. The pre-existing selected-state contrast limitation for other segmented controls and chips remains unchanged. The tab contrast is verified against primary surfaces; use on other surfaces requires separate verification.
 
 Selected segments and chips use the approved soft selected surface plus font-weight 600; labels stay perfectly centered with no icon, underline, reserved space or permanent outline. Keyboard focus remains a separate visible outline. The selected fill alone is below 3:1 against adjacent surfaces, so it is recorded as a known selected-state contrast limitation. Outlined inputs and outline actions use `--ds-color-border-strong`; the filled input keeps a minimal bottom boundary because its surface fill alone is insufficient non-text contrast. Full-width chips use the centralized `--ds-color-control-*` tokens. Panel borders remain subtle and decorative.
 

@@ -1,17 +1,60 @@
 "use client";
-import { useEffect } from "react";
-import AssetLogo from "./asset-logo";
-import { getI18n } from "@/lib/i18n/index.mts";
-import { endpoints } from "@/lib/xstocks/catalog.mts";
-import { findCatalogAsset, catalogCharts } from "./catalog-presentation.mts";
-import { CatalogContent } from "./catalog-status";
-import { catalogSnapshot } from "@/lib/xstocks/view.mts";
-import ReferencePrice from "./reference-prices";
-import BackButton from "./back-button";
-import ChartPanel from "./chart-panel";
+import { useEffect, useState } from "react";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { notFound } from "next/navigation";
+import { Disclosure, IconButton, InvestmentTicket, KeyValueList, StateMessage, Surface, Tabs, type TradeSide } from "@/components/ui";
+import { catalogOptions } from "@/lib/data/queries.mts";
+import { getI18n } from "@/lib/i18n/index.mts";
+import { endpoints, type Asset, type Catalog } from "@/lib/xstocks/catalog.mts";
+import { catalogSnapshot } from "@/lib/xstocks/view.mts";
+import AssetLogo from "./asset-logo";
+import BackButton from "./back-button";
+import { findCatalogAsset, catalogCharts } from "./catalog-presentation.mts";
+import { CatalogContent, useSnapshotStatus } from "./catalog-status";
+import { useReferencePrices } from "./reference-prices";
+import ChartPanel from "./chart-panel";
+import AssetActivity from "./asset-activity";
 import { useCatalog, unavailableCatalog } from "./catalog-query";
 import PageSkeleton from "./page-skeleton";
+
+function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
+  const { t, date, number, currency } = getI18n();
+  const [research, setResearch] = useState<"chart" | "about">("chart");
+  const [source, setSource] = useState<"token" | "underlying">("token");
+  const [side, setSide] = useState<TradeSide>("buy");
+  const [unit, setUnit] = useState<"usd" | "units">("usd");
+  const status = useSnapshotStatus(catalogSnapshot(catalog));
+  const client = useQueryClient();
+  const pending = useIsFetching({ queryKey: catalogOptions.queryKey }) > 0;
+  const price = useReferencePrices([asset]).get(asset.id);
+  if (status === "error") return <main id="main-content" tabIndex={-1} className="broker-main broker-detail"><CatalogContent back={<BackButton />} snapshot={catalogSnapshot(catalog)}>{null}</CatalogContent></main>;
+  const missing = (label: string) => <span className="detail-muted" aria-label={label}>—</span>;
+  const value = (value: string | null, label: string) => value || missing(label);
+  const issuerUrl = `${endpoints[catalog.environment]}/public/assets/${encodeURIComponent(asset.ticker)}`;
+  const about = <div className="detail-about"><h2>{t("detail.about")} {asset.name}</h2><p>{asset.description || t("detail.descriptionUnavailable")}</p><KeyValueList items={[
+    { label: t("detail.network"), value: t("broker.catalog.network") }, { label: t("detail.workspace"), value: t(`broker.catalog.${catalog.environment}`) },
+    { label: t("detail.verification"), value: t(`broker.catalog.${asset.verification}`) }, { label: t("detail.issuerStatus"), value: t(asset.halted ? "broker.catalog.halted" : "broker.catalog.notHalted") },
+  ]}/><Disclosure label={t("detail.technical")}><KeyValueList items={[
+    { label: t("broker.detail.tokenIsin"), value: value(asset.tokenIsin, t("detail.valueUnavailable")) }, { label: t("broker.detail.underlyingIsin"), value: value(asset.underlyingIsin, t("detail.valueUnavailable")) },
+    { label: t("broker.detail.mint"), value: value(asset.mint, t("detail.valueUnavailable")) }, { label: t("broker.catalog.decimals"), value: asset.decimals === null ? missing(t("detail.valueUnavailable")) : number(asset.decimals) },
+    { label: t("broker.catalog.program"), value: value(asset.tokenProgram, t("detail.valueUnavailable")) },
+  ]}/><p className="detail-muted">{t("broker.catalog.mintNote")}</p></Disclosure><a href={issuerUrl} target="_blank" rel="noopener noreferrer">{t("broker.detail.source")} ↗</a></div>;
+  return <main id="main-content" tabIndex={-1} className="broker-main detail-container"><div className="detail-layout">
+    <Surface padding="md" className="detail-research"><BackButton compact /><div className="detail-identity"><AssetLogo src={asset.logo} name={asset.name} size={40}/><div><h1>{asset.name}</h1><p>{asset.ticker}</p><p className="detail-muted">{[asset.exchange, asset.type && t(`broker.type.${asset.type}`)].filter(Boolean).join(" · ")}</p></div><IconButton label={t("broker.catalog.refresh")} icon="refresh" disabled={pending} aria-busy={pending} onClick={() => { void client.invalidateQueries({ queryKey: catalogOptions.queryKey }); }}/></div>
+      {status !== "fresh" && <StateMessage kind={status === "stale" ? "stale" : "unavailable"} title={t(`broker.catalog.${status}`)} />}
+      {asset.verification !== "verified" && <StateMessage kind="unavailable" title={t("broker.catalog.unavailable")} />}
+      {asset.halted && <StateMessage kind="unavailable" title={t("broker.catalog.halted")} />}
+      <div className="detail-price"><span className="detail-muted">{t("detail.indicativePrice")}</span><strong>{price == null ? missing(t("detail.priceUnavailable")) : currency(price)}</strong></div>
+      <Tabs label={t("detail.research")} value={research} onChange={setResearch} options={[{ value:"chart", label:t("detail.chart"), content:<ChartPanel details={catalogCharts(asset)} source={source} onSourceChange={setSource}/> }, { value:"about", label:t("detail.about"), content:about }]}/>
+      <Disclosure label={t("detail.marketData")}><p>{t("broker.catalog.fresh")} · {t(`broker.catalog.${catalog.environment}`)}</p>{catalog.fetchedAt !== null && <p>{t("broker.catalog.checked")}: {date(new Date(catalog.fetchedAt), { dateStyle:"short", timeStyle:"short" })}</p>}<p>{t("detail.referenceNote")}</p></Disclosure>
+    </Surface>
+    <div className="detail-side-column"><InvestmentTicket logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>} ticker={asset.ticker} name={asset.name} side={side} onSideChange={setSide} unit={unit} onUnitChange={setUnit} labels={{ side:t("detail.side"), buy:t("broker.buy"), sell:t("broker.sell"), denomination:t("detail.denomination"), usd:t("detail.usd"), units:t("detail.units"), percentage:t("detail.percentage"), max:t("detail.max"), unavailable:t("detail.tradingUnavailable"), balance:t("detail.availableBalance"), balanceUnavailable:t("detail.balanceUnavailable") }}/>
+    <Surface padding="md" className="detail-market"><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[
+      { label:t("detail.assetType"), value:asset.type ? t(`broker.type.${asset.type}`) : missing(t("detail.valueUnavailable")) }, { label:t("detail.underlyingSymbol"), value:value(asset.underlying, t("detail.valueUnavailable")) },
+      { label:t("detail.exchange"), value:value(asset.exchange, t("detail.valueUnavailable")) }, { label:t("detail.issuer"), value:t("detail.xstocks") },
+    ]}/></Surface></div><AssetActivity assetId={asset.id} mint={asset.verification === "verified" ? asset.mint : null}/>
+  </div></main>;
+}
 export default function AssetContent({ id }: { id: string }) {
   const { data, isPending } = useCatalog();
   const name = data ? findCatalogAsset(id, data.assets)?.name : undefined;
@@ -23,37 +66,5 @@ export default function AssetContent({ id }: { id: string }) {
     if (catalog.status === "fresh") notFound();
     return <main id="main-content" tabIndex={-1} className="broker-main broker-detail"><CatalogContent back={<BackButton />} snapshot={catalogSnapshot(catalog)}>{null}</CatalogContent></main>;
   }
-  const details = catalogCharts(asset);
-  const issuerUrl = `${endpoints[catalog.environment]}/public/assets/${encodeURIComponent(asset.ticker)}`;
-  const { t, number } = getI18n();
-  const unknown = t("broker.detail.unknown");
-  return <main id="main-content" tabIndex={-1} className="broker-main broker-detail">
-    <CatalogContent back={<BackButton />} snapshot={catalogSnapshot(catalog)}>
-    <header className="broker-detailIdentity"><div className="broker-detailCompany"><AssetLogo src={asset.logo} name={asset.name} size={44} /><div><p>{asset.ticker}</p><h1>{asset.name}</h1></div></div><div className="broker-detailQuote"><p>{t("broker.catalog.referencePrice")}</p><ReferencePrice asset={{ id: asset.id, issuerId: asset.issuerId, ticker: asset.ticker, mint: asset.mint }} /><span className="broker-secondary">{asset.change === null ? t("broker.detail.change") : number(asset.change, { style: "percent", signDisplay: "always", maximumFractionDigits: 2 })}</span><span className="broker-secondary">{t("broker.catalog.priceNote")}</span></div></header>
-    <div className="broker-detailGrid">
-      <ChartPanel details={details} />
-      <aside className="broker-operations" aria-labelledby="instrument-information">
-        <div className="broker-tradeActions"><button disabled title={t("broker.tradeDisabled")}>{t("broker.buy")}</button><button disabled title={t("broker.tradeDisabled")}>{t("broker.sell")}</button></div>
-        <p className="broker-secondary broker-executionNote">{t("broker.detail.execution")}</p>
-        <section><h2 id="instrument-information">{t("broker.detail.essential")}</h2><dl className="broker-instrumentData">
-          <div><dt>{t("broker.detail.type")}</dt><dd>{asset.type ? t(`broker.type.${asset.type}`) : unknown}</dd></div>
-          <div><dt>{t("broker.detail.underlying")}</dt><dd>{asset.underlying || unknown}</dd></div>
-          <div><dt>{t("broker.detail.exchange")}</dt><dd>{asset.exchange ?? unknown}</dd></div>
-          <div><dt>{t("broker.detail.network")}</dt><dd>{t("broker.catalog.network")}</dd></div>
-          <div><dt>{t("broker.detail.workspace")}</dt><dd>{t(`broker.catalog.${catalog.environment}`)}</dd></div>
-          <div><dt>{t("broker.catalog.verification")}</dt><dd>{t(`broker.catalog.${asset.verification}`)}</dd></div>
-          <div><dt>{t("broker.catalog.issuerStatus")}</dt><dd>{t(asset.halted ? "broker.catalog.halted" : "broker.catalog.notHalted")}</dd></div>
-        </dl></section>
-        <details className="broker-technical"><summary>{t("broker.detail.technical")}</summary><dl className="broker-instrumentData">
-          <div><dt>{t("broker.detail.tokenIsin")}</dt><dd>{asset.tokenIsin || unknown}</dd></div>
-          <div><dt>{t("broker.detail.underlyingIsin")}</dt><dd>{asset.underlyingIsin || unknown}</dd></div>
-          <div className="broker-mint"><dt>{t("broker.detail.mint")}</dt><dd>{asset.mint ?? unknown}</dd></div>
-          <div><dt>{t("broker.catalog.decimals")}</dt><dd>{asset.decimals === null ? unknown : number(asset.decimals)}</dd></div>
-          <div className="broker-mint"><dt>{t("broker.catalog.program")}</dt><dd>{asset.tokenProgram ?? unknown}</dd></div>
-        </dl><p className="broker-secondary">{t("broker.catalog.mintNote")}</p></details>
-        <div className="broker-metadataSource"><a href={issuerUrl} target="_blank" rel="noopener noreferrer">{t("broker.detail.source")} <span aria-hidden="true">↗</span></a></div>
-      </aside>
-    </div>
-    </CatalogContent>
-  </main>;
+  return <Detail key={asset.id} asset={asset} catalog={catalog}/>;
 }

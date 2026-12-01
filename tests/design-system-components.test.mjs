@@ -61,6 +61,23 @@ function renderNamed(name, exportName, props) {
   return renderToStaticMarkup(jsx(Component, props));
 }
 
+test("Tabs expose distinct tab and panel associations across instances", () => {
+  const Tabs = load("Tabs").default;
+  const options = [{ value: "chart", label: "Chart", content: "Chart content" }, { value: "about", label: "About", content: "About content" }];
+  const html = renderToStaticMarkup(jsxs("div", { children: [jsx(Tabs, { label: "Research", value: "chart", onChange() {}, options }), jsx(Tabs, { label: "Other", value: "about", onChange() {}, options })] }));
+  assert.equal((html.match(/role="tablist"/g) || []).length, 2);
+  assert.equal((html.match(/aria-selected="true"/g) || []).length, 2);
+  const ids = [...html.matchAll(/ id="([^"]+)"/g)].map(match => match[1]);
+  assert.equal(new Set(ids).size, ids.length);
+  for (const [, panel] of html.matchAll(/aria-controls="([^"]+)"/g)) assert.ok(ids.includes(panel));
+  assert.match(html, /role="tabpanel"/);
+});
+
+test("KeyValueList renders semantic descriptions and escapes text", () => {
+  const html = render("KeyValueList", { items: [{ label: "Mint", value: "<unsafe>" }] });
+  assert.match(html, /<dl/); assert.match(html, /<dt>Mint<\/dt><dd>&lt;unsafe&gt;<\/dd>/);
+});
+
 test("Button renders native semantics and disables itself while loading", () => {
   const plain = render("Button", { children: "Continue" });
   assert.match(plain, /^<button type="button" class="ds-button ds-button--primary ds-button--md"/);
