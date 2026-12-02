@@ -1,0 +1,169 @@
+import assert from "node:assert/strict";
+import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { test } from "node:test";
+import { address, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
+import type { ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
+import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
+import { inspectV0Transaction, validateWalletSignature, type WireExpectations } from "../lib/transactions/wire.mts";
+
+// Deterministic, public test-only seeds and addresses. No RPC or real wallet is involved.
+function fixtureKey(byte: number) {
+  const key = createPrivateKey({ key: Buffer.concat([
+    Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, byte),
+  ]), type: "pkcs8", format: "der" });
+  const publicKey = createPublicKey(key).export({ type: "spki", format: "der" }).subarray(-32);
+  return { key, address: address(getBase58Decoder().decode(publicKey)) };
+}
+
+const payer = fixtureKey(1);
+const extraSigner = fixtureKey(2);
+const program = fixtureKey(3).address;
+const tableAddress = fixtureKey(4).address;
+const writable = fixtureKey(5).address;
+const readonly = fixtureKey(6).address;
+const blockhash = fixtureKey(7).address;
+const message = {
+  version: 0 as const,
+  header: { numSignerAccounts: 2, numReadonlySignerAccounts: 1, numReadonlyNonSignerAccounts: 1 },
+  staticAccounts: [payer.address, extraSigner.address, program],
+  lifetimeToken: blockhash,
+  addressTableLookups: [{ lookupTableAddress: tableAddress, writableIndexes: [1], readonlyIndexes: [0] }],
+  instructions: [{ programAddressIndex: 2, accountIndices: [0, 3, 4], data: Uint8Array.of(42) }],
+};
+const table = {
+  owner: "AddressLookupTab1e1111111111111111111111111",
+  active: true,
+  activeAddressCount: 2,
+  addresses: [readonly, writable],
+};
+const expected: WireExpectations = {
+  feePayer: payer.address, signers: [payer.address, extraSigner.address], recentBlockhash: blockhash,
+  lookupTables: new Map([[tableAddress, table]]),
+};
+const encoder = getCompiledTransactionMessageEncoder();
+const messageBytes = Buffer.from(encoder.encode(message));
+const original = Buffer.concat([Buffer.from([2]), Buffer.alloc(128), messageBytes]);
+const encodedTransaction = original.toString("base64");
+
+function withSignature(transaction: Uint8Array, signer: typeof payer, slot = 0) {
+  const wire = Buffer.from(transaction);
+  sign(null, wire.subarray(129), signer.key).copy(wire, 1 + 64 * slot);
+  return wire;
+}
+
+test("inspects exact V0 bytes, partial slots, account roles and runtime lookup ordering", async () => {
+  const signed = withSignature(original, payer);
+  const result = await inspectV0Transaction(signed.toString("base64"), expected);
+  assert.deepEqual(Buffer.from(result.messageBytes), messageBytes);
+  assert.equal(result.messageCommitment, createHash("sha256").update(messageBytes).digest("hex"));
+  assert.equal(result.eligibleForExecution, false);
+  assert.equal(result.feePayer, payer.address);
+  assert.equal(result.recentBlockhash, blockhash);
+  assert.deepEqual(result.occupiedSignatureSlots, [true, false]);
+  assert.deepEqual(result.accounts.map(account => [account.address, account.signer, account.writable]), [
+    [payer.address, true, true], [extraSigner.address, true, false], [program, false, false],
+    [writable, false, true], [readonly, false, false],
+  ]);
+  assert.equal(result.instructions[0].program, program);
+  assert.deepEqual(result.instructions[0].accounts.map(account => account.address), [payer.address, writable, readonly]);
+});
+
+test("rejects malformed base64, packet size, wire versions and malformed messages", async () => {
+  const legacy = Buffer.concat([original.subarray(0, 129), Buffer.from(encoder.encode({
+    ...message, version: "legacy", instructions: [],
+  }))]);
+  const v1 = Buffer.from(original);
+  v1[129] = 0x81;
+  for (const encoded of [
+    "", encodedTransaction + "\n", encodedTransaction.slice(0, -1),
+    "####", "YR==", Buffer.alloc(1233).toString("base64"),
+    original.subarray(0, -1).toString("base64"),
+    Buffer.concat([original, Buffer.of(0)]).toString("base64"),
+  ]) await assert.rejects(inspectV0Transaction(encoded, expected));
+  for (const wire of [legacy, v1]) {
+    await assert.rejects(inspectV0Transaction(wire.toString("base64"), expected), /unsupported-transaction-version/);
+  }
+  const wrongSlots = Buffer.concat([Buffer.of(1), original.subarray(65)]);
+  await assert.rejects(inspectV0Transaction(wrongSlots.toString("base64"), expected), /invalid-transaction-message/);
+});
+
+test("rejects unresolved or invalid ALTs, invalid indexes and mismatched expectations", async () => {
+  for (const badTable of [
+    { ...table, owner: program }, { ...table, active: false }, { ...table, activeAddressCount: 1 },
+    { ...table, addresses: [readonly, "invalid"] }, { ...table, addresses: [readonly, payer.address] },
+  ]) await assert.rejects(inspectV0Transaction(encodedTransaction, {
+    ...expected, lookupTables: new Map([[tableAddress, badTable]]),
+  }));
+  await assert.rejects(inspectV0Transaction(encodedTransaction, { ...expected, lookupTables: undefined }), /invalid-lookup-table/);
+  for (const instruction of [
+    { programAddressIndex: 3, accountIndices: [0] }, { programAddressIndex: 2, accountIndices: [5] },
+  ]) {
+    const wire = Buffer.concat([original.subarray(0, 129), Buffer.from(encoder.encode({ ...message, instructions: [instruction] }))]);
+    await assert.rejects(inspectV0Transaction(wire.toString("base64"), expected), /invalid-instruction-index/);
+  }
+  await assert.rejects(inspectV0Transaction(encodedTransaction, { ...expected, feePayer: extraSigner.address }), /unexpected-signers/);
+  await assert.rejects(inspectV0Transaction(encodedTransaction, { ...expected, signers: [payer.address] }), /unexpected-signers/);
+  await assert.rejects(inspectV0Transaction(encodedTransaction, { ...expected, recentBlockhash: program }), /unexpected-blockhash/);
+});
+
+test("verifies the selected signature and preserves messages and all other signature slots", async () => {
+  const partial = withSignature(original, payer);
+  await validateWalletSignature(original, partial, payer.address);
+  const presigned = withSignature(original, extraSigner, 1);
+  await validateWalletSignature(presigned, withSignature(presigned, payer), payer.address);
+  await assert.rejects(validateWalletSignature(original, withSignature(presigned, payer), payer.address), /changed-signature-slot/);
+  await assert.rejects(validateWalletSignature(presigned, partial, payer.address), /changed-signature-slot/);
+  await assert.rejects(validateWalletSignature(original, partial, program), /unexpected-wallet-signer/);
+  const changedMessage = encoder.encode({ ...message, lifetimeToken: program });
+  const tampered = Buffer.concat([partial.subarray(0, 129), Buffer.from(changedMessage)]);
+  await assert.rejects(validateWalletSignature(original, tampered, payer.address), /changed-transaction-message/);
+  const badSignature = withSignature(original, extraSigner);
+  await assert.rejects(validateWalletSignature(original, badSignature, payer.address), /invalid-transaction-signature/);
+  await assert.rejects(inspectV0Transaction(badSignature.toString("base64"), expected), /invalid-transaction-signature/);
+});
+
+test("Privy adapter signs only an approved message for an explicitly selected, verified V0 wallet", async () => {
+  const chain = "solana:devnet" as const;
+  const feature = "solana:signTransaction" as const;
+  type StandardWallet = ConnectedStandardSolanaWallet["standardWallet"];
+  const standardWallet: StandardWallet = {
+    version: "1.0.0", name: "Offline fixture", icon: "data:image/svg+xml;base64,AA==",
+    chains: [chain],
+    accounts: [{ address: payer.address, publicKey: new Uint8Array(32), chains: [chain], features: [feature] }],
+    features: { [feature]: { version: "1.0.0", supportedTransactionVersions: [0], signTransaction: async () => [] } },
+  };
+  let calls = 0;
+  const mockSign = async (input: { transaction: Uint8Array; chain?: string } | undefined,
+    ...rest: { transaction: Uint8Array; chain?: string }[]) => {
+    calls++;
+    assert.ok(input);
+    assert.deepEqual(Buffer.from(input.transaction), original);
+    assert.equal(input.chain, chain);
+    assert.deepEqual(rest, []);
+    return { signedTransaction: withSignature(input.transaction, payer) };
+  };
+  const wallet = { address: payer.address, standardWallet, signTransaction: mockSign };
+  const approval = { userId: "user", chain, wallet: payer.address,
+    messageCommitment: createHash("sha256").update(messageBytes).digest("hex") };
+  const input = { authenticatedUserId: "user", verifiedAssociatedAddresses: [payer.address],
+    selectedAddress: payer.address, chain, wallet, encodedTransaction, expected, approval };
+  for (const rejected of [
+    { ...input, authenticatedUserId: "other" }, { ...input, verifiedAssociatedAddresses: [] },
+    { ...input, selectedAddress: null }, { ...input, selectedAddress: extraSigner.address },
+    { ...input, chain: "solana:mainnet" as const }, { ...input, approval: null },
+    { ...input, approval: { ...approval, messageCommitment: "changed" } },
+    { ...input, wallet: { ...wallet, standardWallet: { ...standardWallet, features: {} } } },
+  ]) await assert.rejects(signApprovedPrivyTransaction(rejected));
+  const legacyOnly = {
+    ...standardWallet,
+    features: { [feature]: { ...standardWallet.features[feature]!, supportedTransactionVersions: ["legacy" as const] } },
+  };
+  await assert.rejects(signApprovedPrivyTransaction({ ...input, wallet: { ...wallet, standardWallet: legacyOnly } }),
+    /wallet-v0-unsupported/);
+  assert.equal(calls, 0);
+  assert.deepEqual(Buffer.from(await signApprovedPrivyTransaction(input)), withSignature(original, payer));
+  assert.equal(calls, 1);
+  const badSigner = async () => ({ signedTransaction: withSignature(original, extraSigner) });
+  await assert.rejects(signApprovedPrivyTransaction({ ...input, wallet: { ...wallet, signTransaction: badSigner } }),
+    /invalid-transaction-signature/);
+});

@@ -25,6 +25,87 @@ The authenticated application embeds TradingView's Advanced Chart iframe and als
 
 No direct second liquidity/execution provider, xChange/Jito/escrow, gas sponsorship, or generic provider router for the MVP. Internal routers returned by Jupiter are permitted *only when each concrete transaction passes review*.
 
+### Offline transaction core
+
+The offline transaction core validates canonical Solana V0 wire bytes, ordered
+signers, the fee payer and the expected blockhash. It resolves lookup addresses
+from independently verified snapshots and commits to the exact message bytes
+with SHA-256. The unwired Privy sign-only adapter binds explicit approval to the
+authenticated user, selected wallet, chain and message commitment. It checks the
+wallet signature and preserves other slots, including empty slots. Offline tests
+use synthetic V0 packets and mocked wallets. Jupiter's [Documentation MCP](https://developers.jup.ag/docs/mcp)
+and its Swap V2 OpenAPI schema were consulted alongside [Order & Execute](https://developers.jup.ag/docs/swap/order-and-execute).
+The `maxSupportedTransactionVersion=0` order parameter is a ceiling; independently
+inspect the returned wire message. A null transaction is a quote without a taker,
+and an empty transaction means a quote could not be built. JupiterZ may need a
+market-maker signature and Jupiter can automatically sponsor gas. Neither is
+authorized by this foundation. No router, program, CPI, fee, or economic effect
+has yet been validated for execution. The existing TradingView bootstrap script
+must be isolated or reviewed before live trading.
+
+### Offline Jupiter Swap V2 contracts and economics
+
+The Node-only adapter uses injected fixtures for Meta-Aggregator order and execute.
+The [Jupiter Documentation MCP](https://developers.jup.ag/docs/mcp) Swap V2
+OpenAPI schema defines the parameters and response fields. The adapter recognizes
+Metis, JupiterZ, Dflow and OKX, requests V0 and checks the actual wire version.
+Automatic slippage estimation is the default. An explicit customization is
+optional and must stay within the independently enforced maximum. See Jupiter's
+[order mode documentation](https://developers.jup.ag/docs/swap/order-and-execute#order-mode).
+Quote-only and unavailable transactions are separate from malformed orders and
+provider errors. Execute responses are reports, not finality evidence. Timeouts,
+rate limits, and ambiguous responses never trigger a retry or replacement order.
+
+Only the synthetic fixture program can pass the offline economic and execute
+checks. The simulation evidence is bound to the message and Mainnet fixture
+network. It is checked against an independently reviewed instruction trace,
+mint and wallet token account identities, classic SPL transfer CPIs, and every
+resolved account's SOL and token changes. Native SOL swaps, account creation,
+rent, Token-2022 extensions, sponsorship and extra signers are outside this
+fixture profile. JupiterZ can parse with a market-maker slot but fails economic
+validation under the current policy. None of the four production routers has
+an independently verified program and CPI profile.
+
+USD limits use the larger of independently valued input and output bounds plus
+fees, rounding each valuation up to a microdollar. Rates are explicit rational
+upper bounds per raw atom and expire within the fixture freshness window. There
+is no USDC peg assumption.
+
+### Offline transaction journal and reconciliation
+
+Migration `db/migrations/0001_transaction_journal.sql` creates the PostgreSQL
+journal. The repository serializes reservations per user across wallets, validates
+exposure under that lock, and creates the intent and reservation atomically.
+Identical retries return the existing intent. A conflicting payload, provider
+request ID, or transaction message cannot create a second reservation. All
+user-scoped transitions require the original user and wallet.
+
+Before fixture dispatch a compare-and-set commits the pending attempt and exact
+signature. The claim requires the persisted approval, held reservation, signed
+message and fresh economic evidence. A worker that restarts after claiming only
+reconciles. A provider receipt cannot settle a transaction. Confirmed,
+unavailable, missing and ambiguous observations keep the reservation held, even
+across midnight. Finalized evidence must independently match the signed packet,
+network, account identities and reviewed effects. Finalized failures may only
+charge the reviewed network fee. The full reserved amount counts toward the cap
+on the reservation day and the day finality is observed. Expired unclaimed
+intents release their holds. A claimed intent can release an expired hold only
+with independently supplied proof that the complete finalized landing window
+was searched after the last valid block height. A mismatch preserves the journal.
+
+Run `bash scripts/check-transaction-postgres.sh` to apply the migration and
+exercise the pipeline and concurrency on a fresh PostgreSQL cluster. The runner
+uses a private local Unix socket, disables TCP and removes the cluster afterward.
+
+Real execution still requires all of the following:
+
+- Token-2022 and xStocks account, instruction and economic-effect validation.
+- Verified Jupiter router programs and CPI behavior.
+- Authorization for JupiterZ additional signers and external fee payers.
+- Independently verified live valuation evidence.
+- TradingView bootstrap isolation from the authenticated application document.
+- An isolated Mainnet environment and explicit Human Owner authorization.
+
 ### Wallet amount review in progress
 
 Portfolio reads remain Devnet-only and aggregate associated wallets; association is not selection or signing authority. No Mainnet wallet functionality is active. CoinGecko prices remain ineligible for portfolio valuation. The reader returns finalized SOL and native USDC balances as exact integer strings, per wallet and in aggregate. Frozen USDC is included only in total holdings; initialized accounts contribute to a potentially available amount that does not guarantee transaction execution. Catalog and xStock mint failures do not suppress cash balances; affected positions are unavailable. Mainnet configuration is fixed identity metadata and is inactive for user wallet reads.
