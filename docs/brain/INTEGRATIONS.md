@@ -49,6 +49,9 @@ The Node-only adapter uses injected fixtures for Meta-Aggregator order and execu
 The [Jupiter Documentation MCP](https://developers.jup.ag/docs/mcp) Swap V2
 OpenAPI schema defines the parameters and response fields. The adapter recognizes
 Metis, JupiterZ, Dflow and OKX, requests V0 and checks the actual wire version.
+Automatic slippage estimation is the default. An explicit customization is
+optional and must stay within the independently enforced maximum. See Jupiter's
+[order mode documentation](https://developers.jup.ag/docs/swap/order-and-execute#order-mode).
 Quote-only and unavailable transactions are separate from malformed orders and
 provider errors. Execute responses are reports, not finality evidence. Timeouts,
 rate limits, and ambiguous responses never trigger a retry or replacement order.
@@ -66,8 +69,42 @@ an independently verified program and CPI profile.
 USD limits use the larger of independently valued input and output bounds plus
 fees, rounding each valuation up to a microdollar. Rates are explicit rational
 upper bounds per raw atom and expire within the fixture freshness window. There
-is no USDC peg assumption. Daily usage is an independent UTC-day input. Atomic
-reservations and reconciliation belong to Block C.
+is no USDC peg assumption.
+
+### Offline transaction journal and reconciliation
+
+Migration `db/migrations/0001_transaction_journal.sql` creates the PostgreSQL
+journal. The repository serializes reservations per user across wallets, validates
+exposure under that lock, and creates the intent and reservation atomically.
+Identical retries return the existing intent. A conflicting payload, provider
+request ID, or transaction message cannot create a second reservation. All
+user-scoped transitions require the original user and wallet.
+
+Before fixture dispatch a compare-and-set commits the pending attempt and exact
+signature. The claim requires the persisted approval, held reservation, signed
+message and fresh economic evidence. A worker that restarts after claiming only
+reconciles. A provider receipt cannot settle a transaction. Confirmed,
+unavailable, missing and ambiguous observations keep the reservation held, even
+across midnight. Finalized evidence must independently match the signed packet,
+network, account identities and reviewed effects. Finalized failures may only
+charge the reviewed network fee. The full reserved amount counts toward the cap
+on the reservation day and the day finality is observed. Expired unclaimed
+intents release their holds. A claimed intent can release an expired hold only
+with independently supplied proof that the complete finalized landing window
+was searched after the last valid block height. A mismatch preserves the journal.
+
+Run `bash scripts/check-transaction-postgres.sh` to apply the migration and
+exercise the pipeline and concurrency on a fresh PostgreSQL cluster. The runner
+uses a private local Unix socket, disables TCP and removes the cluster afterward.
+
+Real execution still requires all of the following:
+
+- Token-2022 and xStocks account, instruction and economic-effect validation.
+- Verified Jupiter router programs and CPI behavior.
+- Authorization for JupiterZ additional signers and external fee payers.
+- Independently verified live valuation evidence.
+- TradingView bootstrap isolation from the authenticated application document.
+- An isolated Mainnet environment and explicit Human Owner authorization.
 
 ### Wallet amount review in progress
 

@@ -1,8 +1,9 @@
 import { env } from "node:process";
 import { address, getBase58Decoder, signature } from "@solana/kit";
 import { integer, u64 } from "./amounts.mts";
-import { normalizeJupiterOrder, OFFLINE_SWAP_FIXTURE_PROGRAM, type JupiterOrder } from "./jupiter-contract.mts";
-import { decodeTransactionBase64, inspectV0Transaction, validateWalletSignature, type WireExpectations } from "./wire.mts";
+import { normalizeJupiterOrder, type JupiterOrder } from "./jupiter-contract.mts";
+import { decodeTransactionBase64, inspectV0Transaction, type WireExpectations } from "./wire.mts";
+import { TransactionRepository, type FixtureApproval, type OfflinePreparation, type TransactionOwner } from "./repository.mts";
 
 export interface OrderRequest {
   readonly inputMint: string;
@@ -10,6 +11,7 @@ export interface OrderRequest {
   readonly inputAtoms: string;
   readonly taker: string | null;
   readonly maxSlippageBps: number;
+  readonly customSlippageBps?: number;
   readonly maxPriceImpactBps: number;
 }
 
@@ -126,7 +128,7 @@ function readOrder(raw: Record<string, unknown>, request: OrderRequest, now: num
   if ((raw.transaction === null) !== (taker === null) || (raw.transaction !== "" && raw.errorCode !== undefined)) {
     throw new Error("unexpected-transaction-availability");
   }
-  const slippageBps = integer(raw.slippageBps, 0, request.maxSlippageBps);
+  const slippageBps = integer(raw.slippageBps, 0, request.customSlippageBps ?? request.maxSlippageBps);
   const output = u64(order.outputAtoms);
   const minimum = u64(order.minimumOutputAtoms);
   if (!minimum || minimum < output * BigInt(10_000 - slippageBps) / BigInt(10_000)) throw new Error("invalid-slippage-threshold");
@@ -182,7 +184,10 @@ export function createOfflineJupiterAdapter(transport: OfflineJupiterTransport, 
       integer(maxPriceImpactBps, 0, 10_000);
       if (publicKey(inputMint) === publicKey(outputMint) || !u64(inputAtoms)) throw new Error("invalid-order-request");
       const query = new URLSearchParams({ inputMint, outputMint, amount: inputAtoms, swapMode: "ExactIn",
-        slippageBps: String(maxSlippageBps), maxSupportedTransactionVersion: "0" });
+        maxSupportedTransactionVersion: "0" });
+      if (request.customSlippageBps !== undefined) {
+        query.set("slippageBps", String(integer(request.customSlippageBps, 0, maxSlippageBps)));
+      }
       if (taker !== null) query.set("taker", publicKey(taker));
       const requestHeaders = headers();
       let response;
@@ -210,41 +215,40 @@ export function createOfflineJupiterAdapter(transport: OfflineJupiterTransport, 
       }
     },
 
-    async executeFixture(prepared: {
-      readonly order: AvailableOrder;
+    async executeFixture(input: {
+      readonly repository: TransactionRepository;
+      readonly owner: TransactionOwner;
+      readonly intentId: string;
+      readonly approval: FixtureApproval;
+      readonly preparation: OfflinePreparation;
       readonly signedTransaction: string;
-      readonly expectedWire: WireExpectations;
-      readonly now: number;
-      readonly expiresAt: number;
-      readonly blockHeight: string;
     }): Promise<ExecuteResult> {
-      const { order, signedTransaction, expectedWire, now, expiresAt, blockHeight } = prepared;
-      integer(now, 0);
-      if (integer(expiresAt, 0) <= now || (order.expiresAt !== null && order.expiresAt <= now) ||
-          (order.lastValidBlockHeight !== null && u64(blockHeight) > u64(order.lastValidBlockHeight))) {
-        throw new Error("expired-order");
-      }
-      if (order.fees.sponsored || expectedWire.feePayer !== order.taker || expectedWire.signers.length !== 1) {
-        throw new Error("unsupported-execute-fixture");
-      }
-      const wire = await inspectV0Transaction(order.transaction, expectedWire);
-      if (!wire.signers.every(signer => signer === order.taker) || !wire.instructions.length ||
-          !wire.instructions.every(instruction => instruction.program === OFFLINE_SWAP_FIXTURE_PROGRAM)) {
-        throw new Error("unsupported-execute-fixture");
-      }
-      await validateWalletSignature(decodeTransactionBase64(order.transaction), decodeTransactionBase64(signedTransaction), order.taker);
-      const requestHeaders = { ...headers(), "content-type": "application/json" };
+      const { repository, intentId, signedTransaction } = input;
+      const { owner, approval, preparation } = structuredClone({
+        owner: input.owner, approval: input.approval, preparation: input.preparation,
+      });
+      if (!(repository instanceof TransactionRepository)) throw new Error("missing-transaction-repository");
+      const { order } = preparation.result;
       const id = requestId(order.requestId);
-      let response;
+      const requestHeaders = { ...headers(), "content-type": "application/json" };
+      const body = JSON.stringify({ signedTransaction, requestId: id,
+        ...(order.lastValidBlockHeight === null ? {} : { lastValidBlockHeight: order.lastValidBlockHeight }) });
+
+      // Claim validates fresh economic evidence, the persisted approval and the
+      // exact signed packet. The pending row and signature commit before dispatch.
+      const claim = await repository.claimSubmission(owner, intentId, approval, preparation, signedTransaction);
+      if (!claim.attemptId) throw new Error("missing-submission-attempt");
+      if (repository.now() >= claim.intent.expiresAt) throw new Error("expired-transaction-evidence");
+      let outcome: ExecuteResult;
       try {
-        response = await exchange({ method: "POST", path: "/swap/v2/execute", headers: requestHeaders,
-          body: JSON.stringify({ signedTransaction, requestId: id,
-            ...(order.lastValidBlockHeight === null ? {} : { lastValidBlockHeight: order.lastValidBlockHeight }) }) });
+        const response = await exchange({ method: "POST", path: "/swap/v2/execute", headers: requestHeaders, body });
+        outcome = response.status === 429 ? { kind: "ambiguous", reason: "rate-limited" }
+          : readExecute(response, signedTransaction, order);
       } catch (error) {
-        return { kind: "ambiguous", reason: timeout(error) ? "timeout" : "transport" };
+        outcome = { kind: "ambiguous", reason: timeout(error) ? "timeout" : "transport" };
       }
-      if (response.status === 429) return { kind: "ambiguous", reason: "rate-limited" };
-      return readExecute(response, signedTransaction, order);
+      await repository.recordProviderOutcome(owner, intentId, claim.attemptId, outcome);
+      return outcome;
     },
   };
 }

@@ -178,7 +178,7 @@ export async function prepareOfflineJupiterIntent(input: {
   readonly result: Extract<OrderResult, { kind: "transaction" }>;
   readonly evidence: FixtureEconomics;
   readonly now: number;
-}): Promise<{ readonly intent: TransactionIntent; readonly exposureMicrodollars: string; readonly eligibleForExecution: false }> {
+}): Promise<{ readonly intent: TransactionIntent; readonly exposureMicrodollars: string; readonly maximumOutputAtoms: string; readonly eligibleForExecution: false }> {
   const { evidence, result, wallet, userId, id, now, request } = input;
   const { order } = result;
   const { plan, simulation, lifetime } = evidence;
@@ -270,5 +270,5 @@ export async function prepareOfflineJupiterIntent(input: {
     blockhash: inspection.recentBlockhash, lastValidBlockHeight: lifetime.lastValidBlockHeight,
     expiresAt: validUntil, status: "prepared", createdAt: now, updatedAt: now,
   };
-  return { intent, exposureMicrodollars, eligibleForExecution: false };
+  return { intent, exposureMicrodollars, maximumOutputAtoms: plan.maximumOutputAtoms, eligibleForExecution: false };
 }
