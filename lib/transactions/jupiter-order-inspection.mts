@@ -9,6 +9,7 @@ import { object, tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
 import { jupiterExpiry, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { simulateInspectedRfq, type SimulationRpc } from "./jupiter-simulation.mts";
 import { readReferencedLookupTables } from "./lookup-tables.mts";
 import { decodeV0Transaction, resolveV0Transaction, type ResolvedTransaction } from "./wire.mts";
 
@@ -176,6 +177,7 @@ function describeInstruction(ix: Instruction) {
     return { ...summary, atoms: String(amount) };
   }
   if (kind === "jupiter-rfq-fill") return { ...summary, ...decodeRfqFill(bytes) };
+  if (kind === "token-authority-change") return { ...summary, opcode: bytes[0] };
   if (kind === "sol-transfer") return { ...summary, lamports: String(getTransferSolInstructionDataDecoder().decode(bytes).amount) };
   return summary;
 }
@@ -332,15 +334,18 @@ function inspectMintAtSlot(value: unknown, mint: TradeMint, clock: ReturnType<ty
     activeTransferHook: states.get("transferHook")?.programId != null,
   };
   if (mintFlags.paused || mintFlags.defaultFrozen || mintFlags.activeTransferHook) throw new InspectionRejection("unsupported-mint-transfer-state");
-  return { evidence, mintFlags };
+  return { evidence, mintFlags, accountExtensions: [
+    ...(states.has("transferHook") ? [15] : []),
+    ...(states.has("pausableConfig") ? [27] : []),
+  ] };
 }
 
 export async function inspectJupiterDiagnosticOrder({
-  rpc, raw, request, taker, input, output, observedAt, now = Date.now,
+  rpc, raw, request, taker, input, output, observedAt, now = Date.now, simulationRpc,
 }: {
   rpc: Pick<ReturnType<typeof createSolanaRpc>, "getGenesisHash" | "getMultipleAccounts" | "isBlockhashValid" | "getEpochInfo">;
   raw: Record<string, unknown>; request: JupiterQuoteRequest; taker: string; input: TradeMint; output: TradeMint;
-  observedAt: number; now?: () => number;
+  observedAt: number; now?: () => number; simulationRpc?: SimulationRpc;
 }) {
   if (raw.transaction == null || raw.transaction === "") return { status: "missing-transaction", eligibleForExecution: false } as const;
   let phase = "wire-decoding";
@@ -406,8 +411,25 @@ export async function inspectJupiterDiagnosticOrder({
       validateOrderLifetime(order, observedAt, checkedAt, validity.value, epoch.blockHeight);
       const mintEvidenceValidUntil = Math.min(...mintEvidence.map(mint => mint.evidence.validUntil));
       if (checkedAt >= mintEvidenceValidUntil) throw new InspectionRejection("stale-mint-evidence");
+      const simulationAllowed = order.router === "jupiterz" && signers.sponsorship === "market-maker" &&
+        input.mint === network.usdcMint && output.tokenProgram === tokenPrograms[1] && details.unsupported.length === 0 &&
+        details.findings.length === 1 && details.findings[0] === "unverified-rfq-cpi-and-economic-effects" &&
+        !!order.maker && !!order.rentPayer && order.signatureFee !== null &&
+        order.priorityFee !== null && !wire.occupiedSignatureSlots.some(Boolean) &&
+        details.instructions.filter(ix => ix.kind === "jupiter-rfq-fill").length === 1 &&
+        details.instructions.filter(ix => ix.kind === "create-ata").length === 1 &&
+        details.instructions.every(ix => ["compute-price", "compute-limit", "create-ata", "jupiter-rfq-fill"].includes(ix.kind));
+      const simulation = simulationRpc && (simulationAllowed && inputLeg.makerAta && outputLeg.makerAta
+        ? await simulateInspectedRfq(simulationRpc, {
+          encoded: raw.transaction, wire, taker, maker: order.maker!, rentPayer: order.rentPayer!,
+          input: { ...inputLeg, makerAta: inputLeg.makerAta }, output: { ...outputLeg, makerAta: outputLeg.makerAta },
+          inputAtoms: order.inputAtoms, outputAtoms: order.outputAtoms, minimumOutputAtoms: order.minimumOutputAtoms,
+          feeLamports: BigInt(order.signatureFee!) + BigInt(order.priorityFee!), rentLamports: order.rent,
+          minContextSlot: validity.context.slot, expiresAt: Math.min(observedAt + 30_000, order.providerExpiresAt!, mintEvidenceValidUntil),
+          outputMintEvidence: mintEvidence[1].evidence, outputAccountExtensions: mintEvidence[1].accountExtensions, now,
+        }) : { status: "not-attempted", reason: "unreviewed-simulation-profile", eligibleForExecution: false });
       return { status: details.unsupported.length ? "unsupported" : "inconclusive", ...wireSummary, ...signers, ...details,
-        tokenAccountSlot: String(accounts.context.slot), mintEvidenceValidUntil,
+        ...(simulationRpc ? { simulation } : {}), tokenAccountSlot: String(accounts.context.slot), mintEvidenceValidUntil,
         mints: mintEvidence.map(mint => mint.mintFlags), blockhashSlot: String(validity.context.slot),
         blockHeight: String(epoch.blockHeight), providerExpiresAt: order.providerExpiresAt,
         providerLastValidBlockHeight: order.providerLastValidBlockHeight?.toString() ?? null, eligibleForExecution: false } as const;

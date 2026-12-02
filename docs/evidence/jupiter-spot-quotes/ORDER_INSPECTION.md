@@ -1,5 +1,7 @@
 # Block B2 Mainnet order inspection
 
+For later funded findings, see [Block B3 funded Mainnet simulation](FUNDED_SIMULATION.md).
+
 On 2026-12-02 the isolated diagnostic used Solana's public Mainnet RPC and Jupiter Swap V2 order GET. Its only taker was the Owner-authorized public wallet. All orders used ExactIn and `maxSupportedTransactionVersion=0` with default router eligibility. The [sanitized observations](ORDER_OBSERVATIONS.ndjson) contain retrieval times, exact mint strings and raw amounts, slots, reported fee and payer fields, sanitized error classifications, and available wire findings. The diagnostic outputs message digests and public role addresses. Order IDs, packet bytes, signatures, RPC error bodies and credentials are excluded.
 
 ```sh

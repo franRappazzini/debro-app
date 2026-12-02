@@ -123,7 +123,7 @@ export async function resolveV0Transaction(
   return { version: Number(message.version), messageBytes, messageCommitment, accounts, instructions, signers,
     feePayer: signers[0], recentBlockhash: message.lifetimeToken,
     occupiedSignatureSlots: slots.map(slot => slot.some(Boolean)),
-    lookupTableAddresses: [...seenTables],
+    lookupTableAddresses: [...seenTables], loadedAddresses: { writable: writableLoaded, readonly: readonlyLoaded },
     eligibleForExecution: false as const };
 }
 

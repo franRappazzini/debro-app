@@ -1,17 +1,18 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  address, createSolanaRpc, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder,
+  address, createSolanaRpc, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder, type Slot,
 } from "@solana/kit";
 import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
-import { clockAddress } from "../lib/xstocks/mint-amounts.mts";
+import { clockAddress, readMintAmountEvidence, readMintClock } from "../lib/xstocks/mint-amounts.mts";
 import { tokenPrograms } from "../lib/xstocks/catalog.mts";
 import { createJupiterDiagnosticOrderGet } from "../lib/transactions/jupiter-quote-transport.mts";
 import {
   diagnosticOrderExpiry, inspectJupiterDiagnosticOrder, inspectOrderInstructions, inspectOrderSigners,
   readOrderTokenAccount, takerTokenAddress, validateOrderLifetime,
 } from "../lib/transactions/jupiter-order-inspection.mts";
+import { simulateInspectedRfq, type RfqSimulation, type SimulationRpc } from "../lib/transactions/jupiter-simulation.mts";
 import { readLookupTable, readReferencedLookupTables } from "../lib/transactions/lookup-tables.mts";
 import { decodeV0Transaction, LOOKUP_TABLE_PROGRAM, resolveV0Transaction } from "../lib/transactions/wire.mts";
 
@@ -269,7 +270,9 @@ test("diagnostic HTTP GET is pinned to the order route, the supplied taker and e
   } });
   await get(request, true);
   await get(request, false);
-  assert.equal(calls.length, 2);
+  await get(request, true, "metis");
+  assert.equal(calls.length, 3);
+  assert.equal(calls[2].url.searchParams.get("excludeRouters"), "jupiterz,dflow,okx");
   for (const [{ url, method }, useTaker] of [[calls[0], true], [calls[1], false]] as const) {
     assert.equal(method, "GET");
     assert.equal(url.origin + url.pathname, "https://api.jup.ag/swap/v2/order");
@@ -277,4 +280,180 @@ test("diagnostic HTTP GET is pinned to the order route, the supplied taker and e
     assert.equal(url.searchParams.get("maxSupportedTransactionVersion"), "0");
     assert.equal(url.searchParams.size, useTaker ? 6 : 5);
   }
+});
+
+const simulationClock = readMintClock({
+  owner: "Sysvar1111111111111111111111111111111111111", executable: false,
+  data: { parsed: { type: "clock", info: { slot, unixTimestamp: Math.floor(now / 1000) } } },
+}, slot, now);
+const outputEvidence = readMintAmountEvidence({
+  owner: tokenPrograms[1], executable: false, data: { program: "spl-token-2022", space: 82,
+    parsed: { type: "mint", info: { decimals: 8, isInitialized: true } } },
+}, { ...outputMint, cluster: "mainnet" }, simulationClock);
+const rfqSimulation: RfqSimulation = {
+  encoded: rfqPacket(), wire, taker, maker, rentPayer: gas, input, output, inputAtoms: amountIn, outputAtoms: amountOut,
+  minimumOutputAtoms: amountOut, feeLamports: BigInt(15927), rentLamports: 1_488_440, minContextSlot: slot as Slot,
+  expiresAt: expiry, outputMintEvidence: outputEvidence, outputAccountExtensions: [15, 27], now: () => now,
+};
+
+function fundedSimulationFixture() {
+  const addresses = wire.accounts.filter(account => account.writable).map(account => String(account.address));
+  const rent = 1_559_560;
+  const fee = 15927;
+  const snapshot = (owner: string, lamports: number, data = Buffer.alloc(0)) =>
+    ({ executable: false, owner, lamports: BigInt(lamports), data: [data.toString("base64"), "base64"] });
+  const token = (leg: typeof input | typeof output, owner: string, atoms: string, delegate = false) => {
+    const extended = leg.tokenProgram === tokenPrograms[1];
+    const bytes = Buffer.alloc(extended ? 179 : 165);
+    bytes.set(getAddressEncoder().encode(address(leg.mint)));
+    bytes.set(getAddressEncoder().encode(address(owner)), 32);
+    bytes.writeBigUInt64LE(BigInt(atoms), 64);
+    if (delegate) bytes.writeUInt32LE(1, 72);
+    bytes[108] = 1;
+    if (extended) {
+      bytes[165] = 2;
+      bytes.writeUInt16LE(7, 166);
+      bytes.writeUInt16LE(27, 170);
+      bytes.writeUInt16LE(15, 174);
+      bytes.writeUInt16LE(1, 176);
+    }
+    return snapshot(leg.tokenProgram, extended ? rent : 1_488_440, bytes);
+  };
+  const native = (key: string, leg: typeof input | typeof output, owner: string, atoms: string) => ({
+    accountIndex: BigInt(wire.accounts.findIndex(account => account.address === key)), mint: leg.mint, programId: leg.tokenProgram,
+    owner, uiTokenAmount: { amount: atoms, decimals: BigInt(leg.decimals) },
+  });
+  const marketSol = 2_000_000;
+  const gasSol = 4_000_000;
+  const pre = [
+    snapshot(system, marketSol), snapshot(system, gasSol), null, token(input, taker, amountIn),
+    token(input, maker, "20000000"), null, token(output, maker, "5000000"),
+  ];
+  const post = [
+    snapshot(system, marketSol - fee), snapshot(system, gasSol - rent), snapshot(system, 0), token(input, taker, "0"),
+    token(input, maker, "30000000"), token(output, taker, amountOut), token(output, maker, "2200000"),
+  ];
+  const parsed = (programId: string, type: string, info: Record<string, unknown>) => ({
+    programId, stackHeight: 2, parsed: { type, info },
+  });
+  const value = {
+    err: null as unknown,
+    unitsConsumed: BigInt(40_000), fee: BigInt(fee), accounts: post,
+    preBalances: wire.accounts.map((_key, i) => pre[i]?.lamports ?? BigInt(0)),
+    postBalances: wire.accounts.map((_key, i) => post[i]?.lamports ?? BigInt(0)),
+    preTokenBalances: [native(input.ata, input, taker, amountIn), native(input.makerAta, input, maker, "20000000"),
+      native(output.makerAta, output, maker, "5000000")],
+    postTokenBalances: [native(input.ata, input, taker, "0"), native(input.makerAta, input, maker, "30000000"),
+      native(output.ata, output, taker, amountOut), native(output.makerAta, output, maker, "2200000")],
+    innerInstructions: [
+      { index: 2, instructions: [
+        parsed(output.tokenProgram, "getAccountDataSize", { mint: output.mint }),
+        parsed(system, "createAccount", { source: gas, newAccount: output.ata, owner: output.tokenProgram, space: 179, lamports: rent }),
+        parsed(output.tokenProgram, "initializeImmutableOwner", { account: output.ata }),
+        parsed(output.tokenProgram, "initializeAccount3", { account: output.ata, mint: output.mint, owner: taker }),
+      ] },
+      { index: 3, instructions: [
+        parsed(input.tokenProgram, "transfer", { source: input.ata, destination: input.makerAta, authority: taker, amount: amountIn }),
+        parsed(output.tokenProgram, "transferChecked", { source: output.makerAta, destination: output.ata, authority: maker,
+          mint: output.mint, tokenAmount: { amount: amountOut, decimals: 8 } }),
+      ] },
+    ],
+    loadedAddresses: { readonly: [], writable: [] },
+  };
+  const simulationContext = { slot: slot + BigInt(1) };
+  const calls: string[] = [];
+  const rpc = new Proxy({} as SimulationRpc, { get(_target, method) {
+    return (...args: unknown[]) => ({ send: async () => {
+      calls.push(String(method));
+      if (method === "getMultipleAccounts") {
+        assert.deepEqual(args[0], addresses);
+        return { context: { slot }, value: pre };
+      }
+      if (method === "simulateTransaction") {
+        assert.equal(args[0], rfqSimulation.encoded);
+        assert.deepEqual(args[1], { encoding: "base64", commitment: "confirmed", sigVerify: false, replaceRecentBlockhash: false,
+          innerInstructions: true, minContextSlot: slot, accounts: { addresses, encoding: "base64" } });
+        return { context: simulationContext, value };
+      }
+      if (method === "getMinimumBalanceForRentExemption") {
+        assert.equal(args[0], BigInt(179));
+        return BigInt(rent);
+      }
+      throw new Error("Unexpected RPC method");
+    } });
+  } });
+  return { rpc, value, token, calls, simulationContext };
+}
+
+test("unsigned funded simulation reconciles same-bank deltas, CPI, exact original packet, fees and ATA rent", async () => {
+  const { rpc, calls } = fundedSimulationFixture();
+  const result = await simulateInspectedRfq(rpc, rfqSimulation);
+  assert.equal(result.status, "verified");
+  assert.equal(result.eligibleForExecution, false);
+  assert.equal(result.missingProviderSignatures, true);
+  assert.equal(result.preSlot, "200");
+  assert.equal(result.slot, "201");
+  assert.equal(result.effects?.usdcDebitAtoms, amountIn);
+  assert.equal(result.effects?.xstockCreditAtoms, amountOut);
+  assert.equal(result.effects?.feeLamports, "15927");
+  assert.equal(result.effects?.ata.actualSize, 179);
+  assert.equal(result.effects?.ata.reportedDifferenceLamports, "71120");
+  assert.deepEqual(calls, ["getMultipleAccounts", "simulateTransaction", "getMinimumBalanceForRentExemption"]);
+  assert.ok(!JSON.stringify(result).includes(rfqSimulation.encoded));
+});
+
+test("simulation errors are sanitized and never reported as verified effects", async () => {
+  const { rpc, value } = fundedSimulationFixture();
+  value.err = { InstructionError: [2, { Custom: 1 }], raw: "private upstream text" };
+  const result = await simulateInspectedRfq(rpc, rfqSimulation);
+  assert.equal(result.status, "simulation-error");
+  assert.deepEqual(result.error, { instructionIndex: "2", customCode: "1" });
+  assert.ok(!JSON.stringify(result).includes("private"));
+  assert.equal(result.eligibleForExecution, false);
+});
+
+test("rejects missing or malformed native balances, excess debit and inadequate output", async () => {
+  for (const [change, reason] of [
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.value.preBalances.length = 0; }, "invalid-native-lamport-balances"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.value.preTokenBalances.splice(0, 1); }, "token-pre-snapshot-mismatch"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => {
+      f.value.accounts[3] = f.token(input, taker, "1");
+      f.value.postTokenBalances[0].uiTokenAmount.amount = "1";
+    }, "unexpected-usdc-debit"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => {
+      f.value.accounts[5] = f.token(output, taker, "1");
+      f.value.postTokenBalances[2].uiTokenAmount.amount = "1";
+    }, "insufficient-xstock-output"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.value.preBalances[2] = BigInt(1); }, "unexpected-taker-sol-change"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.value.postBalances[8] = BigInt(1); }, "unexpected-lamport-effects"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.value.accounts[3] = f.token(input, maker, "0"); }, "unexpected-token-owner-or-mint"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.value.accounts[3] = f.token(input, taker, "0", true); }, "unexpected-token-authority-or-state"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.value.innerInstructions[0].instructions[1].parsed.info.space = 165; }, "unexpected-ata-creation-cpi"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.value.innerInstructions[1].instructions[1].parsed.type = "approve"; }, "unsupported-cpi-instruction"],
+    [(f: ReturnType<typeof fundedSimulationFixture>) => { f.simulationContext.slot = slot - BigInt(1); }, "stale-or-replaced-simulation"],
+  ] as const) {
+    const fixture = fundedSimulationFixture();
+    change(fixture);
+    const result = await simulateInspectedRfq(fixture.rpc, rfqSimulation);
+    assert.equal(result.status, "inconclusive");
+    assert.equal(result.reason, reason);
+    assert.equal(result.eligibleForExecution, false);
+  }
+});
+
+test("stale, signed or modified packets cannot reach unsigned simulation", async () => {
+  const { rpc, calls } = fundedSimulationFixture();
+  const signed = Buffer.from(rfqSimulation.encoded, "base64");
+  signed[1] = 6;
+  const wrong = packet(baseMessage);
+  for (const invalid of [
+    { ...rfqSimulation, now: () => expiry },
+    { ...rfqSimulation, encoded: signed.toString("base64") },
+    { ...rfqSimulation, encoded: wrong },
+  ]) {
+    const result = await simulateInspectedRfq(rpc, invalid);
+    assert.equal(result.status, "inconclusive");
+    assert.equal(result.eligibleForExecution, false);
+  }
+  assert.deepEqual(calls, []);
 });

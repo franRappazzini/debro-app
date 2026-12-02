@@ -59,7 +59,7 @@ function sanitizedObservation(raw: Record<string, unknown>) {
 }
 
 async function run(taker: string, followUp: string | undefined) {
-  if (taker !== authorizedTaker || (followUp !== undefined && !["--follow-up", "--wire-recheck"].includes(followUp)) || process.argv.length > 4) throw new Error("invalid-diagnostic-wallet");
+  if (taker !== authorizedTaker || (followUp !== undefined && !["--follow-up", "--wire-recheck", "--funded"].includes(followUp)) || process.argv.length > 4) throw new Error("invalid-diagnostic-wallet");
   if (!env.JUPITER_API_KEY?.trim()) throw new Error("missing-diagnostic-credentials");
 
   const owner = address(taker);
@@ -99,6 +99,81 @@ async function run(taker: string, followUp: string | undefined) {
     atas: mints.map((mint, index) => ({ mint: mint.mint, program: mint.tokenProgram, present: ataResults.value[index] !== null })) });
 
   const get = createJupiterDiagnosticOrderGet(owner);
+  if (followUp === "--funded") {
+    const snapshot = async () => {
+      const abortSignal = AbortSignal.timeout(8_000);
+      const result = await rpc.getMultipleAccounts([owner, ...atas], opts).send({ abortSignal });
+      if (result.value.length !== 1 + atas.length) throw new Error("incomplete-funded-wallet");
+      const [wallet, nativeUsdc, ...stocks] = result.value;
+      const account = readOrderTokenAccount(nativeUsdc);
+      if (!account || account.mint !== usdc.mint || account.owner !== taker || account.program !== usdc.tokenProgram ||
+          account.decimals !== usdc.decimals || !account.initialized || account.delegated || account.unsupportedExtensions) {
+        throw new Error("invalid-funded-usdc-ata");
+      }
+      const sol = wallet?.lamports ?? BigInt(0);
+      const stockAtoms = stocks.map((item, index) => {
+        const stock = readOrderTokenAccount(item);
+        if (stock && (stock.mint !== assets[index].mint || stock.owner !== taker ||
+            stock.program !== assets[index].tokenProgram || stock.decimals !== assets[index].decimals || !stock.initialized)) {
+          throw new Error("invalid-funded-xstock-ata");
+        }
+        return stock?.atoms ?? BigInt(0);
+      });
+      return { slot: result.context.slot, sol: String(sol), usdcAtoms: String(account.atoms),
+        usdcAta: atas[0], usdcMint: account.mint, usdcProgram: account.program, usdcOwner: account.owner,
+        usdcState: "initialized", stockAtoms: stockAtoms.map(String) };
+    };
+    const before = await snapshot();
+    print({ category: "funded-before", observedAt: new Date().toISOString(), ...before });
+    if (before.sol !== "0" || before.usdcAtoms !== buyInputs[1] ||
+        before.stockAtoms.some(atoms => atoms !== "0") || accounts[1].count !== 0) throw new Error("unexpected-funded-wallet-balance");
+    try {
+      let rfqObserved = false;
+      const experiments = [
+        { asset: assets[0], only: undefined },
+        { asset: assets[0], only: "metis" as const },
+        { asset: assets[0], only: "jupiterz" as const },
+        { asset: assets[3], only: "jupiterz" as const },
+      ];
+      for (const [index, { asset, only }] of experiments.entries()) {
+        if (index === 2 && rfqObserved) continue;
+        await delay(1_200);
+        const request = { inputMint: usdc.mint, outputMint: asset.mint, inputAtoms: buyInputs[1] };
+        const response = await get(request, true, only);
+        const observedAt = Date.now();
+        const entry = { category: "funded-order", asset: asset.symbol, requestedRouter: only ?? "default", ...request,
+          observedAt: new Date(observedAt).toISOString(), status: "status" in response ? response.status : null };
+        if (response.kind !== "response" || !response.body || typeof response.body !== "object" || Array.isArray(response.body)) {
+          print({ ...entry, outcome: response.kind });
+          if (response.kind === "rate-limited") break;
+          continue;
+        }
+        const raw = response.body as Record<string, unknown>;
+        const reported = sanitizedObservation(raw);
+        const inspection = reported.transaction === "packet" ? await inspectJupiterDiagnosticOrder({
+          rpc, simulationRpc: rpc, raw, request, taker, input: usdc, output: asset, observedAt,
+        }) : null;
+        if (index === 0 && reported.router === "jupiterz" && inspection && "simulation" in inspection &&
+            inspection.simulation?.status === "verified") rfqObserved = true;
+        print({ ...entry, reported, inspection });
+      }
+    } finally {
+      const after = await snapshot();
+      const { slot: beforeSlot, ...beforeBalances } = before;
+      const { slot: afterSlot, ...afterBalances } = after;
+      const afterToken2022 = await rpc.getTokenAccountsByOwner(owner, { programId: address(tokenPrograms[1]) }, {
+        ...opts, minContextSlot: afterSlot,
+      }).send({ abortSignal: AbortSignal.timeout(8_000) });
+      const unchanged = JSON.stringify(beforeBalances) === JSON.stringify(afterBalances) && afterToken2022.value.length === 0;
+      print({ category: "funded-after", observedAt: new Date().toISOString(), slot: afterSlot, comparedBeforeSlot: beforeSlot,
+        ...afterBalances, token2022Slot: String(afterToken2022.context.slot), token2022Accounts: afterToken2022.value.length, unchanged });
+      if (!unchanged) throw new Error("funded-wallet-changed");
+    }
+    return;
+  }
+  if (balance.value !== BigInt(0) || accounts.some(program => program.entries.some(item => item.atoms !== BigInt(0)))) {
+    throw new Error("use-funded-diagnostic-for-funded-wallet");
+  }
   // Twenty fixed requests, in paired order. One complete buy-side ladder, one
   // cross-asset buy size, and two representative sell directions.
   const samples = [

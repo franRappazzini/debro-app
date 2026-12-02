@@ -1,0 +1,272 @@
+import { address, getAddressDecoder, type Base64EncodedWireTransaction, type createSolanaRpc, type Slot } from "@solana/kit";
+import { rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
+import { object, tokenPrograms } from "../xstocks/catalog.mts";
+import { u64 } from "./amounts.mts";
+import { decodeV0Transaction, type ResolvedTransaction } from "./wire.mts";
+
+export type SimulationRpc = Pick<ReturnType<typeof createSolanaRpc>,
+  "getMultipleAccounts" | "simulateTransaction" | "getMinimumBalanceForRentExemption">;
+type Leg = { mint: string; tokenProgram: string; decimals: number; ata: string; makerAta: string };
+export type RfqSimulation = {
+  encoded: string; wire: ResolvedTransaction; taker: string; maker: string; rentPayer: string;
+  input: Leg; output: Leg; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
+  feeLamports: bigint; rentLamports: number | null; minContextSlot: Slot;
+  expiresAt: number; outputMintEvidence: MintAmountEvidence; outputAccountExtensions: readonly number[]; now: () => number;
+};
+
+const system = "11111111111111111111111111111111";
+const ataProgram = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+const rfqProgram = "61DFfeTKM7trxYcPQCM78bJ794ddZprZpAwAnLiwTpYH";
+const safe = { eligibleForExecution: false as const };
+const configuration = { encoding: "base64", commitment: "confirmed", sigVerify: false,
+  replaceRecentBlockhash: false, innerInstructions: true } as const;
+const zero = BigInt(0);
+const extensionSizes = new Map([[7, 0], [15, 1], [27, 0]]); // ImmutableOwner, TransferHookAccount, PausableAccount
+
+class EvidenceFailure extends Error {}
+function requireEvidence(value: unknown, reason: string): asserts value {
+  if (!value) throw new EvidenceFailure(reason);
+}
+
+function rpcInteger(value: unknown): bigint {
+  requireEvidence(typeof value === "bigint" || typeof value === "number" && Number.isSafeInteger(value), "invalid-rpc-integer");
+  return u64(String(value));
+}
+
+function snapshot(value: unknown) {
+  if (value === null) return null;
+  const row = object(value);
+  requireEvidence(row.executable === false && typeof row.owner === "string" && Array.isArray(row.data) &&
+    row.data.length === 2 && row.data[1] === "base64" && typeof row.data[0] === "string" && row.data[0].length <= 512,
+  "invalid-account-snapshot");
+  const bytes = Buffer.from(row.data[0], "base64");
+  requireEvidence(bytes.toString("base64") === row.data[0], "invalid-account-snapshot");
+  return { program: row.owner, lamports: rpcInteger(row.lamports), bytes };
+}
+
+type Snapshot = ReturnType<typeof snapshot>;
+function tokenSnapshot(row: Snapshot, leg: Leg, owner: string) {
+  requireEvidence(row?.program === leg.tokenProgram, "unexpected-token-program");
+  const b = row.bytes;
+  const decoder = getAddressDecoder();
+  requireEvidence(b.length >= 165 && decoder.decode(b, 0) === leg.mint && decoder.decode(b, 32) === owner,
+    "unexpected-token-owner-or-mint");
+  requireEvidence(b[108] === 1 && b.readUInt32LE(72) === 0 && b.readUInt32LE(109) === 0 &&
+    b.readBigUInt64LE(121) === zero && b.readUInt32LE(129) === 0, "unexpected-token-authority-or-state");
+  const extensions: number[] = [];
+  if (b.length !== 165) {
+    requireEvidence(leg.tokenProgram === tokenPrograms[1] && b[165] === 2, "unexpected-token-layout");
+    for (let i = 166; i < b.length;) {
+      requireEvidence(i + 4 <= b.length, "invalid-token-extension");
+      const type = b.readUInt16LE(i);
+      const length = b.readUInt16LE(i + 2);
+      requireEvidence(extensionSizes.get(type) === length && i + 4 + length <= b.length &&
+        !extensions.includes(type) && (type !== 15 || b[i + 4] === 0), "unsupported-token-extension");
+      extensions.push(type);
+      i += 4 + length;
+    }
+  }
+  return { atoms: b.readBigUInt64LE(64), extensions, bytes: b, size: b.length };
+}
+
+function tokenRows(rows: unknown, count: number) {
+  requireEvidence(Array.isArray(rows) && rows.length <= count, "missing-native-token-balances");
+  const entries = new Map<number, { mint: unknown; program: unknown; owner: unknown; atoms: bigint; decimals: bigint }>();
+  for (const value of rows) {
+    const row = object(value);
+    const index = Number(rpcInteger(row.accountIndex));
+    const quantities = object(row.uiTokenAmount);
+    requireEvidence(index < count && !entries.has(index), "invalid-native-token-balances");
+    entries.set(index, { mint: row.mint, program: row.programId, owner: row.owner, atoms: u64(quantities.amount),
+      decimals: rpcInteger(quantities.decimals) });
+  }
+  return entries;
+}
+
+function checkedCpi(groups: unknown, e: RfqSimulation, rent: bigint, size: number, credit: bigint) {
+  requireEvidence(Array.isArray(groups) && groups.length === 2, "unsupported-cpi-groups");
+  const ataIndex = e.wire.instructions.findIndex(ix => ix.program === ataProgram);
+  const fillIndex = e.wire.instructions.findIndex(ix => ix.program === rfqProgram);
+  const [ata, fill] = groups.map(object);
+  requireEvidence(rpcInteger(ata.index) === BigInt(ataIndex) && rpcInteger(fill.index) === BigInt(fillIndex) &&
+    Array.isArray(ata.instructions) && ata.instructions.length === 4 && Array.isArray(fill.instructions) &&
+    fill.instructions.length === 2, "unsupported-cpi-groups");
+  function read(value: unknown, program: string, type: string) {
+    const ix = object(value);
+    const parsed = object(ix.parsed);
+    requireEvidence(ix.programId === program && parsed.type === type && rpcInteger(ix.stackHeight) === BigInt(2),
+      "unsupported-cpi-instruction");
+    return object(parsed.info);
+  }
+  const sizing = read(ata.instructions[0], e.output.tokenProgram, "getAccountDataSize");
+  const create = read(ata.instructions[1], system, "createAccount");
+  const immutable = read(ata.instructions[2], e.output.tokenProgram, "initializeImmutableOwner");
+  const initialize = read(ata.instructions[3], e.output.tokenProgram, "initializeAccount3");
+  requireEvidence(sizing.mint === e.output.mint && create.source === e.rentPayer && create.newAccount === e.output.ata &&
+    create.owner === e.output.tokenProgram && rpcInteger(create.space) === BigInt(size) &&
+    rpcInteger(create.lamports) === rent && immutable.account === e.output.ata && initialize.account === e.output.ata &&
+    initialize.mint === e.output.mint && initialize.owner === e.taker, "unexpected-ata-creation-cpi");
+  const input = read(fill.instructions[0], e.input.tokenProgram, "transfer");
+  const output = read(fill.instructions[1], e.output.tokenProgram, "transferChecked");
+  const amount = object(output.tokenAmount);
+  requireEvidence(input.source === e.input.ata && input.destination === e.input.makerAta && input.authority === e.taker &&
+    u64(input.amount) === u64(e.inputAtoms) && output.source === e.output.makerAta && output.destination === e.output.ata &&
+    output.authority === e.maker && output.mint === e.output.mint && u64(amount.amount) === credit &&
+    rpcInteger(amount.decimals) === BigInt(e.output.decimals), "unexpected-rfq-transfer-cpi");
+  return {
+    ata: ["getAccountDataSize", "system:createAccount", "initializeImmutableOwner", "initializeAccount3"],
+    rfqFill: ["spl-token:transfer", "token-2022:transferChecked"],
+  };
+}
+
+function reportError(value: unknown) {
+  if (typeof value === "string" && ["BlockhashNotFound", "AccountNotFound", "InsufficientFundsForFee"].includes(value)) return value;
+  try {
+    const error = object(value).InstructionError;
+    if (Array.isArray(error) && error.length === 2) {
+      const index = String(rpcInteger(error[0]));
+      const cause = error[1];
+      if (cause === "InsufficientFunds" || cause === "InvalidArgument") return { instructionIndex: index, cause };
+      const custom = object(cause).Custom;
+      return { instructionIndex: index, customCode: String(rpcInteger(custom)) };
+    }
+  } catch { /* An unrecognized shape never leaves the diagnostic. */ }
+  return "runtime-error";
+}
+
+async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<string, unknown>,
+  keys: readonly string[], preValues: readonly unknown[], abortSignal: AbortSignal) {
+  const all = e.wire.accounts.map(account => account.address);
+  requireEvidence(Array.isArray(v.accounts) && v.accounts.length === keys.length && preValues.length === keys.length,
+    "missing-account-snapshots");
+  const post = new Map(keys.map((key, i) => [key, snapshot((v.accounts as unknown[])[i])]));
+  const pre = new Map(keys.map((key, i) => [key, snapshot(preValues[i])]));
+  const legs = [
+    { key: e.input.ata, leg: e.input, owner: e.taker }, { key: e.input.makerAta, leg: e.input, owner: e.maker },
+    { key: e.output.ata, leg: e.output, owner: e.taker }, { key: e.output.makerAta, leg: e.output, owner: e.maker },
+  ];
+  requireEvidence(Array.isArray(v.preBalances) && Array.isArray(v.postBalances), "missing-native-lamport-balances");
+  requireEvidence(v.preBalances.length === all.length && v.postBalances.length === all.length, "invalid-native-lamport-balances");
+  const lamportsBefore = v.preBalances.map(rpcInteger);
+  const lamportsAfter = v.postBalances.map(rpcInteger);
+  const tokenBefore = tokenRows(v.preTokenBalances, all.length);
+  const tokenAfter = tokenRows(v.postTokenBalances, all.length);
+  const atoms: bigint[] = [];
+  const output = tokenSnapshot(post.get(e.output.ata) ?? null, e.output, e.taker);
+  for (const { key, leg, owner } of legs) {
+    const idx = all.indexOf(key);
+    const after = tokenSnapshot(post.get(key) ?? null, leg, owner);
+    const afterNative = tokenAfter.get(idx);
+    const beforeNative = tokenBefore.get(idx);
+    requireEvidence(afterNative?.owner === owner && afterNative.mint === leg.mint && afterNative.program === leg.tokenProgram &&
+      afterNative.decimals === BigInt(leg.decimals) && afterNative.atoms === after.atoms, "token-post-snapshot-mismatch");
+    if (key === e.output.ata) {
+      requireEvidence(!pre.get(key) && !beforeNative && lamportsBefore[idx] === zero, "unexpected-existing-output-ata");
+      atoms.push(after.atoms);
+    } else {
+      const before = tokenSnapshot(pre.get(key) ?? null, leg, owner);
+      requireEvidence(beforeNative?.owner === owner && beforeNative.mint === leg.mint && beforeNative.program === leg.tokenProgram &&
+        beforeNative.decimals === BigInt(leg.decimals) && beforeNative.atoms === before.atoms, "token-pre-snapshot-mismatch");
+      requireEvidence(before.bytes.subarray(0, 64).equals(after.bytes.subarray(0, 64)) &&
+        before.bytes.subarray(72).equals(after.bytes.subarray(72)), "unexpected-token-state-change");
+      atoms.push(after.atoms - before.atoms);
+    }
+    tokenBefore.delete(idx);
+    tokenAfter.delete(idx);
+  }
+  requireEvidence(tokenBefore.size === 0 && tokenAfter.size === 0, "unexpected-token-balance-accounts");
+  const [input, makerInput, credit, makerOutput] = atoms;
+  const inputBefore = tokenSnapshot(pre.get(e.input.ata) ?? null, e.input, e.taker).atoms;
+  requireEvidence(inputBefore === u64(e.inputAtoms), "unexpected-taker-input-balance");
+  requireEvidence(input === -u64(e.inputAtoms) && makerInput === -input, "unexpected-usdc-debit");
+  requireEvidence(credit >= u64(e.minimumOutputAtoms), "insufficient-xstock-output");
+  requireEvidence(credit === u64(e.outputAtoms) && makerOutput === -credit, "unexpected-xstock-credit");
+  const idxOut = all.indexOf(e.output.ata);
+  const rent = lamportsAfter[idxOut];
+  const fee = rpcInteger(v.fee);
+  requireEvidence(fee === e.feeLamports && e.taker !== e.wire.feePayer, "unexpected-network-fee");
+  const takerIndex = all.indexOf(e.taker);
+  requireEvidence(lamportsBefore[takerIndex] === zero && lamportsAfter[takerIndex] === zero, "unexpected-taker-sol-change");
+  const changes = all.map((key, i) => {
+    let expected = zero;
+    if (key === e.wire.feePayer) expected -= fee;
+    if (key === e.rentPayer) expected -= rent;
+    if (key === e.output.ata) expected += rent;
+    const difference = lamportsAfter[i] - lamportsBefore[i];
+    requireEvidence(difference === expected, "unexpected-lamport-effects");
+    if (post.has(key)) {
+      requireEvidence((pre.get(key)?.lamports ?? zero) === lamportsBefore[i] &&
+        (post.get(key)?.lamports ?? zero) === lamportsAfter[i], "lamport-snapshot-mismatch");
+      if (key === e.taker || key === e.maker || key === e.rentPayer) {
+        for (const row of [pre.get(key), post.get(key)]) {
+          requireEvidence(!row || row.program === system && row.bytes.length === 0, "unexpected-signer-account-state");
+        }
+      }
+    }
+    return { key, difference };
+  });
+  const extensions = [7, ...e.outputAccountExtensions].toSorted((a, b) => a - b);
+  const expectedSize = extensions.reduce((size, id) => size + 4 + (extensionSizes.get(id) ?? 0), 166);
+  requireEvidence(output.size === expectedSize && output.extensions.toSorted((a,b) => a-b).join(",") === extensions.join(","),
+    "unexpected-ata-allocation");
+  const cpi = checkedCpi(v.innerInstructions, e, rent, output.size, credit);
+  const minRent = await rpc.getMinimumBalanceForRentExemption(BigInt(expectedSize), { commitment: "confirmed" }).send({ abortSignal });
+  requireEvidence(minRent === rent, "unexpected-ata-rent");
+  return {
+    usdcAtomsBefore: String(inputBefore), usdcAtomsAfter: String(inputBefore + input), usdcDebitAtoms: String(-input),
+    xstockAtomsBefore: "0", xstockCreditAtoms: String(credit), xstockScaled: rawAtomsToScaledUi(String(credit), e.outputMintEvidence, e.now()),
+    takerSolLamportsBefore: "0", takerSolLamportsAfter: "0", feeLamports: String(fee),
+    lamportChanges: changes.filter(item => item.difference !== zero).map(({key, difference}) => ({
+      role: key === e.output.ata ? "output-ata" : key === e.wire.feePayer ? "market-maker" : "rent-payer", delta: String(difference),
+    })),
+    ata: { address: e.output.ata, expectedSize, actualSize: output.size, extensionIds: output.extensions,
+      rentLamports: String(rent), rentExemptionLamports: String(minRent), payer: e.rentPayer, reportedRentLamports: e.rentLamports,
+      reportedDifferenceLamports: e.rentLamports === null ? null : String(rent - BigInt(e.rentLamports)) },
+    cpi,
+  };
+}
+
+function checkLoadedAddresses(value: unknown, wire: ResolvedTransaction) {
+  if (value == null && wire.lookupTableAddresses.length === 0) return;
+  const loaded = object(value);
+  for (const kind of ["writable", "readonly"] as const) {
+    const list = loaded[kind];
+    requireEvidence(Array.isArray(list) && list.length === wire.loadedAddresses[kind].length &&
+      list.every((key, i) => key === wire.loadedAddresses[kind][i]), "simulation-loaded-address-mismatch");
+  }
+}
+
+export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation) {
+  let observation = null;
+  try {
+    const { encoded, wire, now, expiresAt, minContextSlot } = e;
+    const parsed = decodeV0Transaction(encoded);
+    requireEvidence(!parsed.slots.some(slot => slot.some(Boolean)) && Buffer.from(parsed.messageBytes).equals(wire.messageBytes),
+      "packet-changed-or-signed");
+    requireEvidence(now() < expiresAt, "stale-order-evidence");
+    const allowed = new Set([e.taker, e.maker, e.rentPayer, e.input.ata, e.input.makerAta, e.output.ata, e.output.makerAta]);
+    const keys = wire.accounts.filter(account => account.writable).map(account => address(account.address));
+    requireEvidence(keys.length === allowed.size && keys.every(key => allowed.has(key)), "unexpected-writable-accounts");
+    const abortSignal = AbortSignal.timeout(8_000);
+    const pre = await rpc.getMultipleAccounts(keys, { encoding: "base64", commitment: "confirmed", minContextSlot }).send({ abortSignal });
+    requireEvidence(pre.context.slot >= minContextSlot && now() < expiresAt, "stale-before-simulation");
+    const sim = await rpc.simulateTransaction(encoded as Base64EncodedWireTransaction, {
+      ...configuration, minContextSlot: pre.context.slot, accounts: { addresses: keys, encoding: "base64" },
+    }).send({ abortSignal });
+    const v = sim.value as Record<string, unknown>;
+    observation = { configuration, preSlot: String(pre.context.slot), slot: String(sim.context.slot),
+      units: v.unitsConsumed == null ? null : String(rpcInteger(v.unitsConsumed)), missingProviderSignatures: true };
+    requireEvidence(sim.context.slot >= pre.context.slot && now() < expiresAt && v.replacementBlockhash == null, "stale-or-replaced-simulation");
+    requireEvidence(v.err === null || typeof v.err === "string" || typeof v.err === "object", "missing-simulation-outcome");
+    if (v.err !== null) return { ...safe, ...observation, status: "simulation-error" as const, error: reportError(v.err),
+      insufficientLamports: sim.value.logs?.some(line => /^Transfer: insufficient lamports\b/u.test(line.replace(/^Program log: /u, ""))) ?? false };
+    requireEvidence(rpcInteger(v.unitsConsumed) > zero, "missing-simulation-compute-evidence");
+    checkLoadedAddresses(v.loadedAddresses, wire);
+    const effects = await validateEffects(rpc, e, v, keys, pre.value, abortSignal);
+    requireEvidence(now() < expiresAt, "stale-simulation-evidence");
+    return { ...safe, ...observation, status: "verified" as const, effects };
+  } catch (error) {
+    return { ...safe, ...observation, status: "inconclusive" as const,
+      reason: error instanceof EvidenceFailure ? error.message : "rpc-or-evidence-unavailable" };
+  }
+}

@@ -32,13 +32,14 @@ function createOrderGet({
   apiKey = () => env.JUPITER_API_KEY,
 }: { fetcher?: typeof fetch; apiKey?: () => string | undefined } = {}) {
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
-  return async (request: JupiterQuoteRequest, taker?: string) => {
+  return async (request: JupiterQuoteRequest, taker?: string, only?: "metis" | "jupiterz") => {
     const key = apiKey()?.trim();
     if (!key) return { kind: "missing-credentials" } as const;
 
     const url = new URL(orderUrl);
     const params = exactInOrderParams(request);
     if (taker !== undefined) params.set("taker", taker);
+    if (only) params.set("excludeRouters", ["metis", "jupiterz", "dflow", "okx"].filter(router => router !== only).join(","));
     url.search = params.toString();
     const signal = AbortSignal.timeout(deadlineMs);
     try {
@@ -74,5 +75,5 @@ export function createJupiterQuoteTransport(options?: Parameters<typeof createOr
 export function createJupiterDiagnosticOrderGet(taker: string, options?: Parameters<typeof createOrderGet>[0]) {
   const wallet = address(taker);
   const get = createOrderGet(options);
-  return (request: JupiterQuoteRequest, withTaker: boolean) => get(request, withTaker ? wallet : undefined);
+  return (request: JupiterQuoteRequest, withTaker: boolean, only?: "metis" | "jupiterz") => get(request, withTaker ? wallet : undefined, only);
 }

@@ -222,6 +222,24 @@ conversion can enforce the independently observed raw balance as a hard upper
 bound. Future Sell Max requires the raw balance directly. B2 does not use
 scaled display quantities for execution or valuation.
 
+### Funded unsigned Jupiter simulation
+
+[Block B3 evidence](../evidence/jupiter-spot-quotes/FUNDED_SIMULATION.md) verifies
+exact-message AAPLx and SPYx JupiterZ simulations with 10 native USDC and zero SOL.
+A market maker funded signature and priority fees. A separate Jupiter wallet
+funded 1,559,560 lamports for each 179-byte Token-2022 ATA, 71,120 lamports above
+Jupiter's rent estimates. Native same-bank simulation balances and reviewed
+CPI reconcile the raw input, net output and payer changes. An AAPLx discovery
+packet instead assigned ATA rent to the taker despite reporting gasless.
+
+Metis automatic sponsorship and its referenced ALT resolution were observed in
+funded v0 orders. Its CPI and economic profile remains unsupported for
+simulation. JupiterZ simulation verifies only the sampled packet effects and
+does not verify provider signatures, successful managed execution or finality.
+No simulation or inspection result is eligible for execution. Track DeBro
+operation ID, provider request ID, original message commitment, taker signature,
+provider signatures and finalized first signature independently.
+
 ### Offline transaction journal and reconciliation
 
 Migration `db/migrations/0001_transaction_journal.sql` creates the PostgreSQL
