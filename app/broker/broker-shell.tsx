@@ -1,5 +1,4 @@
 "use client";
-import { MarketDataRefresh } from "./market-query";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { ApplicationShell } from "@/components/shell";
 import { PreviewHistory } from "./navigation-history";
@@ -23,7 +22,7 @@ export default function BrokerShell({ children, search, account }: { children: R
         </div>
       }
     >
-      <MarketDataRefresh/><PreviewHistory>{children}</PreviewHistory>
+      <PreviewHistory>{children}</PreviewHistory>
     </ApplicationShell>
   );
 }

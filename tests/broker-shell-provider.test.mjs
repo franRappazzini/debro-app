@@ -1,0 +1,60 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import test from "node:test";
+import vm from "node:vm";
+import ts from "typescript";
+import * as React from "react";
+import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
+import { useQuery } from "@tanstack/react-query";
+
+// Render the actual shell without a QueryClient: the unauthenticated layout
+// deliberately uses it while request-time auth and redirect handling run.
+test("unauthenticated broker shell renders without a query provider", () => {
+  const file = new URL("../app/broker/broker-shell.tsx", import.meta.url);
+  const source = ts.transpileModule(readFileSync(file, "utf8"), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const compiled = { exports: {} };
+  vm.runInNewContext(source, {
+    exports: compiled.exports, module: compiled,
+    require(id) {
+      if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+      if (id === "./market-query") return { MarketDataRefresh: () => { useQuery({ queryKey: ["market"], queryFn: async () => null }); return null; } };
+      if (id === "@/lib/i18n/index.mts") return { getI18n: () => ({ t: (key) => key }) };
+      if (id === "@/components/shell") return { ApplicationShell: ({ children }) => jsx("div", { children }) };
+      if (id === "./navigation-history") return { PreviewHistory: ({ children }) => jsx(React.Fragment, { children }) };
+      if (id === "./active-navigation") return { useActiveNavigation: () => "home" };
+      throw new Error(`Unexpected shell dependency: ${id}`);
+    },
+  });
+  const html = renderToStaticMarkup(jsx(compiled.exports.default, { search: null, account: null, children: "recovery" }));
+  assert.match(html, /recovery/);
+});
+
+test("market refresh is mounted only within the authenticated session boundary", () => {
+  const layout = readFileSync(new URL("../app/(application)/(broker)/layout.tsx", import.meta.url), "utf8");
+  const unauthenticated = layout.slice(layout.indexOf("if (!identity)"), layout.indexOf("return (", layout.indexOf("if (!identity)")));
+  assert.doesNotMatch(unauthenticated, /MarketDataRefresh/);
+  assert.match(layout, /<BrokerSession\b[^>]*>\s*<MarketDataRefresh\s*\/>/u);
+});
+
+test("market refresh renders within the session query provider", async () => {
+  const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
+  const { marketDataOptions } = await import("../lib/data/queries.mts");
+  const source = ts.transpileModule(readFileSync(new URL("../app/broker/market-query.ts", import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const compiled = { exports: {} };
+  vm.runInNewContext(source, {
+    exports: compiled.exports, module: compiled,
+    require(id) {
+      if (id === "@tanstack/react-query") return { useQuery };
+      if (id === "@/lib/data/queries.mts") return { marketDataOptions };
+      throw new Error(`Unexpected market query dependency: ${id}`);
+    },
+  });
+  const client = new QueryClient();
+  assert.doesNotThrow(() => renderToStaticMarkup(jsx(QueryClientProvider, { client, children: jsx(compiled.exports.MarketDataRefresh, {}) })));
+  client.clear();
+});
