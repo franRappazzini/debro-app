@@ -1,3 +1,4 @@
+import { address } from "@solana/kit";
 import { env } from "node:process";
 import { exactInOrderParams, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 
@@ -26,17 +27,19 @@ async function readJson(response: Response): Promise<unknown> {
   }
 }
 
-export function createJupiterQuoteTransport({
+function createOrderGet({
   fetcher = fetch,
   apiKey = () => env.JUPITER_API_KEY,
 }: { fetcher?: typeof fetch; apiKey?: () => string | undefined } = {}) {
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
-  return async (request: JupiterQuoteRequest) => {
+  return async (request: JupiterQuoteRequest, taker?: string) => {
     const key = apiKey()?.trim();
     if (!key) return { kind: "missing-credentials" } as const;
 
     const url = new URL(orderUrl);
-    url.search = exactInOrderParams(request).toString();
+    const params = exactInOrderParams(request);
+    if (taker !== undefined) params.set("taker", taker);
+    url.search = params.toString();
     const signal = AbortSignal.timeout(deadlineMs);
     try {
       const response = await fetcher(url, {
@@ -59,4 +62,17 @@ export function createJupiterQuoteTransport({
       return { kind: signal.aborted ? "timeout" : "provider-failure" } as const;
     }
   };
+}
+
+export function createJupiterQuoteTransport(options?: Parameters<typeof createOrderGet>[0]) {
+  const get = createOrderGet(options);
+  // Extra caller properties or arguments cannot turn a public quote into an order.
+  return (request: JupiterQuoteRequest) => get(request);
+}
+
+// Only the explicitly invoked development diagnostic supplies this wallet.
+export function createJupiterDiagnosticOrderGet(taker: string, options?: Parameters<typeof createOrderGet>[0]) {
+  const wallet = address(taker);
+  const get = createOrderGet(options);
+  return (request: JupiterQuoteRequest, withTaker: boolean) => get(request, withTaker ? wallet : undefined);
 }

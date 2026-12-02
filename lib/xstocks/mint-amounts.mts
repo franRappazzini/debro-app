@@ -166,10 +166,9 @@ export function rawAtomsToScaledUi(atoms: string, evidence: MintAmountEvidence, 
   return formatScaled(scaled / decimalFactor(decimals), decimals);
 }
 
-export function scaledUiToRawAtoms(ui: string, evidence: MintAmountEvidence, now: number): string {
-  assertFresh(evidence, now);
+function scaledUiAtoms(ui: string, evidence: MintAmountEvidence): bigint {
   const decimals = integer(evidence.decimals, 0, 255);
-  if (!evidence.scaled) return String(exactDecimalAtoms(ui, decimals));
+  if (!evidence.scaled) return exactDecimalAtoms(ui, decimals);
   decimalParts(ui);
   const divisor = multiplier(evidence.multiplier) / decimalFactor(decimals);
   if (!Number.isFinite(divisor) || divisor <= 0) throw new Error("Unrepresentable multiplier");
@@ -177,7 +176,16 @@ export function scaledUiToRawAtoms(ui: string, evidence: MintAmountEvidence, now
   // Reject the range where f64 cannot distinguish adjacent atoms, including
   // the on-chain saturating cast at 2^64. Use exact atoms directly there.
   if (!Number.isFinite(raw) || raw >= Number.MAX_SAFE_INTEGER + 1) throw new Error("Unrepresentable raw amount");
-  return String(u64(String(Math.trunc(raw))));
+  return u64(String(Math.trunc(raw)));
+}
+
+// An optional, independently established raw balance bounds a sell conversion.
+// A future Sell Max action should use that balance directly.
+export function scaledUiToRawAtoms(ui: string, evidence: MintAmountEvidence, now: number, maximumAtoms?: string): string {
+  assertFresh(evidence, now);
+  const raw = scaledUiAtoms(ui, evidence);
+  if (maximumAtoms !== undefined && raw > u64(maximumAtoms)) throw new Error("Amount exceeds raw balance");
+  return String(raw);
 }
 
 export function nativeUsdcToRawAtoms(ui: string, evidence: MintAmountEvidence, now: number): string {

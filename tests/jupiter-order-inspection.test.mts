@@ -1,0 +1,280 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  address, createSolanaRpc, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder,
+} from "@solana/kit";
+import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { walletNetworks } from "../lib/portfolio/networks.mts";
+import { clockAddress } from "../lib/xstocks/mint-amounts.mts";
+import { tokenPrograms } from "../lib/xstocks/catalog.mts";
+import { createJupiterDiagnosticOrderGet } from "../lib/transactions/jupiter-quote-transport.mts";
+import {
+  diagnosticOrderExpiry, inspectJupiterDiagnosticOrder, inspectOrderInstructions, inspectOrderSigners,
+  readOrderTokenAccount, takerTokenAddress, validateOrderLifetime,
+} from "../lib/transactions/jupiter-order-inspection.mts";
+import { readLookupTable, readReferencedLookupTables } from "../lib/transactions/lookup-tables.mts";
+import { decodeV0Transaction, LOOKUP_TABLE_PROGRAM, resolveV0Transaction } from "../lib/transactions/wire.mts";
+
+const key = (byte: number) => address(getBase58Decoder().decode(new Uint8Array(32).fill(byte)));
+const taker = key(2);
+const maker = key(3);
+const gas = address("gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB");
+const blockhash = key(6);
+const compute = address("ComputeBudget111111111111111111111111111111");
+const rfq = address("61DFfeTKM7trxYcPQCM78bJ794ddZprZpAwAnLiwTpYH");
+const system = address("11111111111111111111111111111111");
+const inputMint = { mint: key(4), tokenProgram: tokenPrograms[0], decimals: 6 };
+const outputMint = { mint: key(5), tokenProgram: tokenPrograms[1], decimals: 8 };
+const input = { ...inputMint, ata: await takerTokenAddress(taker, inputMint), makerAta: await takerTokenAddress(maker, inputMint) };
+const output = { ...outputMint, ata: await takerTokenAddress(taker, outputMint), makerAta: await takerTokenAddress(maker, outputMint) };
+const now = Date.parse("2026-12-02T19:37:00Z");
+const expiry = now + 30_000;
+const slot = BigInt(200);
+const amountIn = "10000000";
+const amountOut = "2800000";
+const request = { inputMint: input.mint, outputMint: output.mint, inputAtoms: amountIn };
+const encoder = getCompiledTransactionMessageEncoder();
+
+function packet(message: Parameters<typeof encoder.encode>[0]) {
+  return Buffer.concat([Buffer.from([message.header.numSignerAccounts]), Buffer.alloc(64 * message.header.numSignerAccounts),
+    Buffer.from(encoder.encode(message))]).toString("base64");
+}
+
+function altAccount(keys: readonly ReturnType<typeof key>[], extended = BigInt(198), start = 0, deactivated?: bigint) {
+  const bytes = Buffer.alloc(56 + keys.length * 32);
+  bytes.writeUInt32LE(1, 0);
+  bytes.writeBigUInt64LE(deactivated ?? BigInt("18446744073709551615"), 4);
+  bytes.writeBigUInt64LE(extended, 12);
+  bytes[20] = start;
+  bytes[21] = 1;
+  bytes.set(getAddressEncoder().encode(maker), 22);
+  keys.forEach((address, index) => bytes.set(getAddressEncoder().encode(address), 56 + index * 32));
+  return { executable: false, owner: LOOKUP_TABLE_PROGRAM, data: [bytes.toString("base64"), "base64"] };
+}
+
+const baseMessage = { version: 0 as const, header: { numSignerAccounts: 1, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 1 },
+  staticAccounts: [taker, compute], lifetimeToken: blockhash, instructions: [] };
+
+test("only referenced ALTs are read and loaded writables precede all loaded read-only accounts", async () => {
+  const keys = [key(10), key(11)];
+  const addrs = [key(20), key(21), key(22), key(23)];
+  const alt = [altAccount(addrs.slice(0, 2)), altAccount(addrs.slice(2))];
+  const messages: unknown[][] = [];
+  const rpc = new Proxy(createSolanaRpc(walletNetworks.mainnet.rpcUrl), {
+    get(_target, method) { return (...args: unknown[]) => ({ send: async () => {
+      assert.equal(method, "getMultipleAccounts");
+      messages.push(args);
+      return { value: alt, context: { slot } };
+    } }); },
+  });
+  const decoded = decodeV0Transaction(packet(baseMessage));
+  const signal = AbortSignal.timeout(1_000);
+  const empty = await readReferencedLookupTables(rpc, decoded, signal);
+  assert.equal(empty.tables.size, 0);
+  assert.equal(messages.length, 0);
+  const withAlt = decodeV0Transaction(packet({ ...baseMessage, addressTableLookups: keys.map(lookupTableAddress => ({
+    lookupTableAddress, writableIndexes: [1], readonlyIndexes: [0],
+  })), instructions: [{ programAddressIndex: 1, accountIndices: [0, 2, 3, 4, 5] }] }));
+  const loaded = await readReferencedLookupTables(rpc, withAlt, signal);
+  assert.deepEqual(messages, [[keys, { commitment: "confirmed", encoding: "base64" }]]);
+  const wire = await resolveV0Transaction(withAlt, loaded.tables);
+  assert.equal(wire.version, 0);
+  assert.deepEqual(wire.lookupTableAddresses, keys);
+  assert.deepEqual(wire.accounts.map(item => [item.address, item.writable]),
+    [[taker, true], [compute, false], [addrs[1], true], [addrs[3], true], [addrs[0], false], [addrs[2], false]]);
+  await assert.rejects(resolveV0Transaction(withAlt, new Map()), /invalid-lookup-table/u);
+  await assert.rejects(resolveV0Transaction(withAlt, new Map([[keys[0], readLookupTable(altAccount([addrs[0]], slot), slot)]])), /unresolved-lookup-index/u);
+});
+
+test("ALT runtime metadata rejects missing, malformed, wrong-owner and deactivating tables", () => {
+  const good = altAccount([key(10), key(11)], slot, 1);
+  assert.equal(readLookupTable(good, slot).activeAddressCount, 1);
+  assert.equal(readLookupTable(good, slot + BigInt(1)).activeAddressCount, 2);
+  for (const table of [
+    null, { ...good, executable: true }, { ...good, owner: compute }, { ...good, data: ["AA==", "base64"] },
+    altAccount([key(10)], slot + BigInt(1)), altAccount([key(10)], slot, 2), altAccount([key(10)], slot, 0, slot),
+    { ...good, data: [Buffer.alloc(56).toString("base64"), "base64"] },
+  ]) assert.throws(() => readLookupTable(table, slot));
+});
+
+const raw = {
+  ...request, inputMint: input.mint, outputMint: output.mint, swapMode: "ExactIn", inAmount: amountIn, outAmount: amountOut,
+  otherAmountThreshold: amountOut, slippageBps: 0, transactionVersion: 0, router: "jupiterz" as const, taker, maker,
+  gasless: true, feeMint: input.mint, feeBps: 119, signatureFeeLamports: 15_000, prioritizationFeeLamports: 927,
+  rentFeeLamports: 1_488_440, signatureFeePayer: maker, prioritizationFeePayer: maker, rentFeePayer: gas,
+  expireAt: String(expiry / 1000), transaction: "",
+};
+const order: Parameters<typeof inspectOrderSigners>[1] = {
+  ...request, outputAtoms: amountOut, minimumOutputAtoms: amountOut, router: "jupiterz", taker, maker,
+  gasless: true, feeBps: 119, signaturePayer: maker, priorityPayer: maker, rentPayer: gas, signatureFee: 15_000,
+  priorityFee: 927, rent: 1_488_440, providerExpiresAt: expiry, providerLastValidBlockHeight: null,
+};
+
+function rfqPacket() {
+  const data = Buffer.alloc(37);
+  data.set([168, 96, 183, 163, 92, 10, 40, 160]);
+  data.writeBigUInt64LE(BigInt(amountIn), 8);
+  data.writeBigUInt64LE(BigInt(amountOut), 16);
+  data.writeBigInt64LE(BigInt(expiry / 1000), 24);
+  data.writeUInt16LE(119, 32);
+  const keys = [maker, gas, taker, input.ata, input.makerAta, output.ata, output.makerAta, input.mint, input.tokenProgram,
+    output.mint, output.tokenProgram, system, compute, ASSOCIATED_TOKEN_PROGRAM_ADDRESS, rfq].map(address);
+  const price = Buffer.alloc(9);
+  price[0] = 3;
+  price.writeBigUInt64LE(BigInt(4632), 1);
+  return packet({
+    ...baseMessage,
+    header: { numSignerAccounts: 3, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 8 },
+    staticAccounts: keys,
+    instructions: [
+      { programAddressIndex: 12, data: price },
+      { programAddressIndex: 12, data: Uint8Array.of(2, 64, 13, 3, 0) },
+      { programAddressIndex: 13, accountIndices: [1, 5, 2, 9, 11, 10], data: Uint8Array.of(1) },
+      { programAddressIndex: 14, accountIndices: [2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11], data },
+    ],
+  });
+}
+
+const wire = await resolveV0Transaction(decodeV0Transaction(rfqPacket()));
+function tokenRpc(mint: typeof inputMint | typeof outputMint, owner: string, atoms: string) {
+  return { executable: false, owner: mint.tokenProgram, data: { program: mint.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022",
+    parsed: { type: "account", info: { mint: mint.mint, owner, state: "initialized", tokenAmount: { amount: atoms, decimals: mint.decimals } } } } };
+}
+const source = tokenRpc(input, taker, amountIn);
+const makerSource = tokenRpc(input, maker, "100000000");
+const makerDestination = tokenRpc(output, maker, "20000000");
+const tokenAccounts = new Map<string, NonNullable<ReturnType<typeof readOrderTokenAccount>> | null>([
+  [input.ata, readOrderTokenAccount(source)], [output.ata, null],
+  [input.makerAta, readOrderTokenAccount(makerSource)], [output.makerAta, readOrderTokenAccount(makerDestination)],
+]);
+
+test("separates the third-position taker, market maker, rent signer and empty signature slots", async () => {
+  assert.deepEqual(inspectOrderSigners(wire, order).signers.map(({ role, present }) => [role, present]),
+    [["market-maker", false], ["jupiter-gas", false], ["taker", false]]);
+  assert.equal(inspectOrderSigners(wire, order).takerIndex, 2);
+  for (const bad of [
+    { ...order, taker: key(9) }, { ...order, signaturePayer: taker }, { ...order, maker: taker },
+    { ...order, gasless: false }, { ...order, rentPayer: key(9) }, { ...order, priorityPayer: taker },
+  ]) assert.throws(() => inspectOrderSigners(wire, bad));
+  const signedTaker = { ...wire, occupiedSignatureSlots: [false, false, true] };
+  assert.throws(() => inspectOrderSigners(signedTaker, order), /unexpected-existing-taker-signature/u);
+  assert.equal(inspectOrderSigners({ ...wire, occupiedSignatureSlots: [true, false, false] }, order).signers[0].present, true);
+  const takerWire = await resolveV0Transaction(decodeV0Transaction(packet(baseMessage)));
+  assert.equal(inspectOrderSigners(takerWire, { ...order, router: "metis", maker: null, gasless: false,
+    signaturePayer: taker, priorityPayer: taker, rentPayer: taker }).sponsorship, "taker");
+  const automaticWire = await resolveV0Transaction(decodeV0Transaction(packet({ ...baseMessage,
+    staticAccounts: [gas, taker, compute], header: { ...baseMessage.header, numSignerAccounts: 2 },
+  })));
+  assert.equal(inspectOrderSigners(automaticWire, { ...order, router: "metis", maker: null,
+    signaturePayer: gas, priorityPayer: gas }).sponsorship, "jupiter-automatic");
+  assert.throws(() => inspectOrderSigners(automaticWire, { ...order, router: "okx", maker: null,
+    signaturePayer: gas, priorityPayer: gas }), /unsupported-sponsorship/u);
+});
+
+test("checks JupiterZ fill intent, Token-2022 ATA creation and priority fee without claiming CPI effects", () => {
+  const detail = inspectOrderInstructions(wire, order, input, output, tokenAccounts);
+  assert.deepEqual(detail.findings, ["unverified-rfq-cpi-and-economic-effects"]);
+  assert.equal(detail.unsupported.length, 0);
+  assert.deepEqual(detail.instructions.map(item => item.kind), ["compute-price", "compute-limit", "create-ata", "jupiter-rfq-fill"]);
+  assert.throws(() => inspectOrderInstructions(wire, { ...order, outputAtoms: "1" }, input, output, tokenAccounts), /rfq-fill-terms/u);
+  assert.throws(() => inspectOrderInstructions(wire, { ...order, priorityFee: 928 }, input, output, tokenAccounts), /compute-price/u);
+  assert.throws(() => inspectOrderInstructions(wire, { ...order, rentPayer: taker }, input, output, tokenAccounts), /unexpected-ata-create/u);
+  assert.throws(() => inspectOrderInstructions(wire, order, input, output, new Map()), /missing-token-account-evidence/u);
+  for (const changed of [
+    { ...tokenAccounts.get(input.ata)!, owner: maker },
+    { ...tokenAccounts.get(input.ata)!, mint: output.mint },
+    { ...tokenAccounts.get(input.ata)!, delegated: true },
+    { ...tokenAccounts.get(input.ata)!, initialized: false },
+  ]) {
+    const evidence = new Map(tokenAccounts);
+    evidence.set(input.ata, changed);
+    assert.throws(() => inspectOrderInstructions(wire, order, input, output, evidence), /unexpected-taker-token-account/u);
+  }
+});
+
+test("unsupported programs stay unsupported and unexpected SOL, token transfers and authorities are rejected", () => {
+  const change = (instruction: typeof wire.instructions[number]) => ({ ...wire, instructions: [...wire.instructions, instruction] });
+  const foreign = change({ program: key(50), accounts: [], data: Uint8Array.of(0) });
+  assert.deepEqual(inspectOrderInstructions(foreign, order, input, output, tokenAccounts).unsupported, ["unsupported-program-or-instruction"]);
+  const forbidden = [
+    { program: system, accounts: [], data: Uint8Array.of(2, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0) },
+    { program: address(tokenPrograms[1]), accounts: [], data: Uint8Array.of(6) },
+    { program: address(tokenPrograms[0]), accounts: [wire.accounts[0], wire.accounts[1], wire.accounts[2]],
+      data: Uint8Array.of(3, 1, 0, 0, 0, 0, 0, 0, 0) },
+  ];
+  for (const instruction of forbidden) {
+    assert.throws(() => inspectOrderInstructions(change(instruction), order, input, output, tokenAccounts), /unexpected-/u);
+  }
+});
+
+test("holds independent provider, blockheight and observation lifetime checks", () => {
+  assert.equal(diagnosticOrderExpiry(raw.expireAt, raw.router), expiry);
+  assert.throws(() => diagnosticOrderExpiry(raw.expireAt, "metis"));
+  assert.throws(() => diagnosticOrderExpiry(Number(raw.expireAt), raw.router));
+  assert.doesNotThrow(() => validateOrderLifetime(order, now, now + 1, true, slot));
+  assert.throws(() => validateOrderLifetime(order, now, now + 1, false, slot), /blockhash/u);
+  assert.throws(() => validateOrderLifetime({ ...order, providerLastValidBlockHeight: slot - BigInt(1) }, now, now + 1, true, slot), /blockhash/u);
+  assert.throws(() => validateOrderLifetime({ ...order, providerExpiresAt: now + 1 }, now, now + 1, true, slot), /provider/u);
+  assert.throws(() => validateOrderLifetime({ ...order, providerExpiresAt: now + 60_000 }, now, now + 30_000, true, slot), /stale/u);
+});
+
+test("diagnostic pipeline requests only explicit RPC reads and cannot make an order eligible", async () => {
+  const used: string[] = [];
+  const rpc = new Proxy(createSolanaRpc(walletNetworks.mainnet.rpcUrl), {
+    get(_target, method) { return (...args: unknown[]) => ({ send: async () => {
+      used.push(String(method));
+      if (method === "getGenesisHash") return walletNetworks.mainnet.genesis;
+      if (method === "getMultipleAccounts") {
+        assert.deepEqual(args[0], [input.ata, output.ata, input.makerAta, output.makerAta, input.mint, output.mint, clockAddress]);
+        const mint = (trade: typeof input | typeof output) => ({ executable: false, owner: trade.tokenProgram, data: {
+          program: trade.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 82,
+          parsed: { type: "mint", info: { isInitialized: true, decimals: trade.decimals } },
+        } });
+        const clock = { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: {
+          parsed: { type: "clock", info: { slot, unixTimestamp: Math.floor(now / 1000) } },
+        } };
+        return { value: [null, null, makerSource, makerDestination, mint(input), mint(output), clock], context: { slot } };
+      }
+      if (method === "isBlockhashValid") return { context: { slot }, value: true };
+      if (method === "getEpochInfo") return { blockHeight: slot };
+      throw new Error("Unexpected RPC call");
+    } }); },
+  });
+  const base = { rpc, raw, request, taker, input, output, observedAt: now, now: () => now };
+  assert.equal((await inspectJupiterDiagnosticOrder(base)).status, "missing-transaction");
+  assert.deepEqual(used, []);
+  const result = await inspectJupiterDiagnosticOrder({ ...base, raw: { ...raw, transaction: rfqPacket() } });
+  assert.equal(result.status, "inconclusive");
+  assert.equal(result.eligibleForExecution, false);
+  assert.ok(!JSON.stringify(result).includes(rfqPacket()));
+  assert.deepEqual(used, ["getGenesisHash", "getMultipleAccounts", "isBlockhashValid", "getEpochInfo"]);
+  assert.equal((await inspectJupiterDiagnosticOrder({ ...base, raw: { ...raw, taker: maker, transaction: rfqPacket() } })).status, "rejected");
+  const badRpc = new Proxy(rpc, { get(_target, method) {
+    return () => ({ send: async () => {
+      assert.equal(method, "getGenesisHash");
+      throw new Error("invalid-opaque-upstream-detail");
+    } });
+  } });
+  const rejected = await inspectJupiterDiagnosticOrder({ ...base, rpc: badRpc, raw: { ...raw, transaction: rfqPacket() } });
+  assert.deepEqual(rejected, { status: "inconclusive", phase: "mainnet-genesis", reason: "inspection-evidence-unavailable", eligibleForExecution: false });
+});
+
+test("diagnostic HTTP GET is pinned to the order route, the supplied taker and exact v0 query", async () => {
+  const calls: Array<{ url: URL; method: string | undefined }> = [];
+  const get = createJupiterDiagnosticOrderGet(taker, { apiKey: () => "fixture-key", fetcher: async (url, init) => {
+    calls.push({ url: new URL(String(url)), method: init?.method });
+    assert.equal(init?.body, undefined);
+    assert.equal(init?.redirect, "error");
+    return Response.json({});
+  } });
+  await get(request, true);
+  await get(request, false);
+  assert.equal(calls.length, 2);
+  for (const [{ url, method }, useTaker] of [[calls[0], true], [calls[1], false]] as const) {
+    assert.equal(method, "GET");
+    assert.equal(url.origin + url.pathname, "https://api.jup.ag/swap/v2/order");
+    assert.equal(url.searchParams.get("taker"), useTaker ? taker : null);
+    assert.equal(url.searchParams.get("maxSupportedTransactionVersion"), "0");
+    assert.equal(url.searchParams.size, useTaker ? 6 : 5);
+  }
+});

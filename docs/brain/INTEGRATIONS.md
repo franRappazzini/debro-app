@@ -2,7 +2,7 @@
 
 | Provider | MVP use | Boundary |
 | --- | --- | --- |
-| Jupiter Swap API V2 | Only approved direct swap execution provider | Mainnet-only. Owner-authorized quote-only reads on `gecko`; offline transaction contracts in development and restricted manual Mainnet staging canaries before production |
+| Jupiter Swap API V2 | Only approved direct swap execution provider | Mainnet-only. Owner-authorized quotes on `gecko` and isolated unsigned-order diagnostics; offline transaction contracts in development and restricted manual Mainnet staging canaries before production |
 | xStocks Public Assets API | Issuer identity, asset status, deployments | Development/Stage APIs are Devnet; Production API is Mainnet; reconcile exact mint, network, Token Program and decimals |
 | Privy | Exclusive authentication/session/wallet provider | Official React and Node SDKs through concrete adapters; [temporary development exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) manually merged in PR #30; email/Google/Solana-only wallet login, server checks and official recovery are covered in [authentication evidence](../evidence/privy-auth/README.md); transaction signing remains excluded; the Owner approves wallet-ownership sign-in messages interactively |
 | Solana RPC | Token and balance reads, transaction inspection/simulation/finality | RPC cluster and genesis checks; no Devnet/Mainnet mixing |
@@ -182,16 +182,45 @@ effects. A lost or ambiguous response must keep reservations pending until
 landing or complete-window absence is established. Nothing in Block B1
 changes authorization, signing, submission or reconciliation.
 
-Inspecting real unsigned orders requires separate Owner authorization for
-taker-bearing reads with an isolated Mainnet identity and bounded test scope.
-For each sample, independently inspect the V0 packet and ALT state, exact
-mints, raw limits and lifetimes, signer slots and payer roles, router programs
-and instruction/CPI account paths. Review Token-2022 transfer form and
-per-account extension state, delegate and freeze status, pause and hook
-configuration, ATA creation, rent, fees and authority changes. Before any
-financial execution, separately establish fresh economic and valuation
-evidence, policy for additional signers and fee payers, and finalized
-reconciliation. A live quote establishes none of those order properties.
+### Read-only Jupiter order inspection
+
+The isolated Block B2 diagnostic uses the Owner's explicitly supplied test
+wallet and default Meta-Aggregator routing. The application quote route remains
+taker-free. See [live evidence and router matrix](../evidence/jupiter-spot-quotes/ORDER_INSPECTION.md).
+The inspected JupiterZ packets were v0 and lacked ALTs. They contained three
+empty signature slots, with maker fee payer first, Jupiter rent payer second and
+taker third. The fill terms and sampled ATA creation accounts matched the order.
+The unfunded wallet prevented conclusion about runtime effects, and the
+Token-2022 output rent estimate does not match Jupiter's reported amount.
+
+Wire decoding and v0 account resolution preserve the original bytes, digest,
+account ordering, signatures and metadata. General validation consumes that
+resolved representation. Offline signing and reconciliation retain their
+single-signer restrictions. No new live policy accepts any inspected order for
+execution. Referenced lookup tables are fetched from Mainnet RPC only when the
+packet names them. Owner, binary layout, slot and index checks reject malformed,
+inactive, unresolved and newly extended-but-not-active entries. DeBro does not
+manage tables or recompile provider transactions.
+
+`@solana/kit` is pinned to 5.5.1, `@solana-program/token` to 0.9.0, and
+`@solana-program/system` and `@solana-program/memo` to 0.10.0. Installed Privy
+versions are Node 0.42.0 and React Auth 3.52.1. Jupiter's
+[transaction version contract](https://developers.jup.ag/docs/swap/advanced/transaction-versions)
+specifies `maxSupportedTransactionVersion=0` as a ceiling on order GET,
+while v1 at ceiling 1 is limited to eligible non-gasless Metis orders. Future
+v1 requires separately approved SDK and wallet capability changes, version-specific
+wire and fee validation, RPC version negotiation and refreshed router and
+gasless evidence. Current routes and diagnostic validators reject v1.
+
+The quote service reuses same-bank public mint evidence in an in-memory cache
+scoped to the Mainnet genesis, exact xStock mint, token program and decimals.
+It holds at most 32 entries and coalesces at most 16 concurrent misses.
+Provider quote display freshness, mint/Clock freshness, provider order expiry
+and checked blockhash validity remain distinct. Scheduled activation invalidates
+cached evidence, and a refresh failure does not return stale scales. A sell
+conversion can enforce the independently observed raw balance as a hard upper
+bound. Future Sell Max requires the raw balance directly. B2 does not use
+scaled display quantities for execution or valuation.
 
 ### Offline transaction journal and reconciliation
 

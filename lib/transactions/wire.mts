@@ -5,7 +5,7 @@ import {
 
 const MAX_PACKET_BYTES = 1232;
 const SIGNATURE_BYTES = 64;
-const LOOKUP_TABLE_PROGRAM = "AddressLookupTab1e1111111111111111111111111";
+export const LOOKUP_TABLE_PROGRAM = "AddressLookupTab1e1111111111111111111111111";
 
 export interface LookupTableSnapshot {
   readonly owner: string;
@@ -61,27 +61,29 @@ function parseV0(bytes: Uint8Array) {
   return { messageBytes, message, slots, signers: message.staticAccounts.slice(0, count) };
 }
 
+export function decodeV0Transaction(encoded: string) {
+  return parseV0(decodeTransactionBase64(encoded));
+}
+
 async function verifySlot(signer: string, bytes: Uint8Array, message: Uint8Array) {
   if (!await verifySignature(await getPublicKeyFromAddress(address(signer)), signatureBytes(bytes), message)) {
     throw new Error("invalid-transaction-signature");
   }
 }
 
-/** Structural inspection only. The blockhash and ALT data must come from independent evidence. */
-export async function inspectV0Transaction(encoded: string, expected: WireExpectations) {
-  const parsed = parseV0(decodeTransactionBase64(encoded));
+/** Resolve v0 accounts without changing the original wire message or signatures. */
+export async function resolveV0Transaction(
+  parsed: ReturnType<typeof decodeV0Transaction>,
+  lookupTables?: ReadonlyMap<string, LookupTableSnapshot>,
+) {
   const { message, messageBytes, signers, slots } = parsed;
-  if (signers[0] !== expected.feePayer || signers.length !== expected.signers.length ||
-      signers.some((signer, index) => signer !== expected.signers[index])) throw new Error("unexpected-signers");
-  if (message.lifetimeToken !== expected.recentBlockhash || message.lifetimeToken === "11111111111111111111111111111111") {
-    throw new Error("unexpected-blockhash");
-  }
+  if (message.lifetimeToken === "11111111111111111111111111111111") throw new Error("unexpected-blockhash");
 
   const writableLoaded: string[] = [];
   const readonlyLoaded: string[] = [];
   const seenTables = new Set<string>();
   for (const lookup of message.addressTableLookups ?? []) {
-    const table = expected.lookupTables?.get(lookup.lookupTableAddress);
+    const table = lookupTables?.get(lookup.lookupTableAddress);
     if (!table || table.owner !== LOOKUP_TABLE_PROGRAM || !table.active || seenTables.has(lookup.lookupTableAddress) ||
         !Number.isInteger(table.activeAddressCount) || table.activeAddressCount < 0 ||
         table.activeAddressCount > table.addresses.length || table.addresses.length > 256 ||
@@ -118,10 +120,26 @@ export async function inspectV0Transaction(encoded: string, expected: WireExpect
   }
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", messageBytes));
   const messageCommitment = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
-  return { messageBytes, messageCommitment, accounts, instructions, signers,
+  return { version: Number(message.version), messageBytes, messageCommitment, accounts, instructions, signers,
     feePayer: signers[0], recentBlockhash: message.lifetimeToken,
     occupiedSignatureSlots: slots.map(slot => slot.some(Boolean)),
+    lookupTableAddresses: [...seenTables],
     eligibleForExecution: false as const };
+}
+
+export type ResolvedTransaction = Awaited<ReturnType<typeof resolveV0Transaction>>;
+
+export function validateWireExpectations(wire: ResolvedTransaction, expected: WireExpectations) {
+  if (wire.feePayer !== expected.feePayer || wire.signers.length !== expected.signers.length ||
+      wire.signers.some((signer, index) => signer !== expected.signers[index])) throw new Error("unexpected-signers");
+  if (wire.recentBlockhash !== expected.recentBlockhash) throw new Error("unexpected-blockhash");
+}
+
+// Offline execution callers retain their original explicit signer and lifetime policy.
+export async function inspectV0Transaction(encoded: string, expected: WireExpectations) {
+  const wire = await resolveV0Transaction(decodeV0Transaction(encoded), expected.lookupTables);
+  validateWireExpectations(wire, expected);
+  return wire;
 }
 
 export async function validateWalletSignature(original: Uint8Array, signed: Uint8Array, wallet: string) {

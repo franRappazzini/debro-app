@@ -135,3 +135,54 @@ test("quote mint reader checks Mainnet genesis, registry metadata and same-bank 
   await assert.rejects(createQuoteMintReader(fixture(walletNetworks.mainnet.genesis, mintAccount(7, tokenPrograms[1])), () => now)(apple), /Mint mismatch/u);
   assert.equal(activeWalletNetwork.cluster, "devnet");
 });
+
+test("fractional scaling cannot increase a sell conversion beyond independently read raw atoms", () => {
+  const evidence = scaledMint("1.5");
+  assert.equal(rawAtomsToScaledUi("1", scaledMint("0.5"), now), "0");
+  assert.equal(scaledUiToRawAtoms("0.045", evidence, now, "3"), "3");
+  assert.throws(() => scaledUiToRawAtoms("0.045", evidence, now, "2"), /raw balance/u);
+  assert.throws(() => scaledUiToRawAtoms("0.045", evidence, now, "02"), /invalid-amount/u);
+  assert.equal(rawAtomsToScaledUi(maxU64, scaledMint("1", 0), now), "18446744073709551616");
+  assert.throws(() => scaledUiToRawAtoms("18446744073709551616", scaledMint("1", 0), now, maxU64));
+  const mint = readMintAmountEvidence(mintAccount(6, tokenPrograms[0]), usdc, clock);
+  assert.equal(nativeUsdcToRawAtoms(rawAtomsToScaledUi(maxU64, mint, now), mint, now), maxU64);
+});
+
+test("quote mint cache coalesces requests by exact identity and never outlives multiplier activation", async () => {
+  let time = now;
+  let genesisReads = 0;
+  let bankReads = 0;
+  let fail = false;
+  const scheduled = mintAccount(8, tokenPrograms[1], [config("0.99", "1.5", unix + 1)]);
+  const rpc = new Proxy(createSolanaRpc(walletNetworks.mainnet.rpcUrl), {
+    get(_target, name) { return () => ({ send: async () => {
+      if (name === "getGenesisHash") {
+        genesisReads++;
+        return walletNetworks.mainnet.genesis;
+      }
+      assert.equal(name, "getMultipleAccounts");
+      bankReads++;
+      if (fail) throw new Error("unavailable");
+      return { context: { slot }, value: [mintAccount(6, tokenPrograms[0]), scheduled, clockAccount(Math.floor(time / 1000))] };
+    } }); },
+  });
+  const read = createQuoteMintReader(rpc, () => time);
+  const [first, second] = await Promise.all([read(apple), read(apple)]);
+  assert.equal(first, second);
+  assert.equal(await read(apple), first);
+  assert.equal(first.xstock.multiplier, 0.99);
+  assert.deepEqual([genesisReads, bankReads], [1, 1]);
+
+  const nvidia = verifiedAssets.find(asset => asset.assetId === "nvdax")!;
+  assert.equal((await read(nvidia)).xstock.mint, nvidia.mint);
+  assert.deepEqual([genesisReads, bankReads], [2, 2]);
+
+  time = (unix + 1) * 1000;
+  const refreshed = await read(apple);
+  assert.equal(refreshed.xstock.multiplier, 1.5);
+  assert.deepEqual([genesisReads, bankReads], [3, 3]);
+  time = refreshed.xstock.validUntil;
+  fail = true;
+  await assert.rejects(read(apple), /unavailable/u);
+  assert.deepEqual([genesisReads, bankReads], [4, 4]);
+});
