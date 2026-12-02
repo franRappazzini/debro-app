@@ -25,10 +25,15 @@ The authenticated application embeds TradingView's Advanced Chart iframe and als
 
 No direct second liquidity/execution provider, xChange/Jito/escrow, gas sponsorship, or generic provider router for the MVP. Internal routers returned by Jupiter are permitted *only when each concrete transaction passes review*.
 
-### Transaction foundation work in progress
+### Offline transaction core
 
-The unconnected offline primitives in this branch are incomplete and confer no
-signing or execution authority. Jupiter's [Documentation MCP](https://developers.jup.ag/docs/mcp)
+The offline transaction core validates canonical Solana V0 wire bytes, ordered
+signers, the fee payer and the expected blockhash. It resolves lookup addresses
+from independently verified snapshots and commits to the exact message bytes
+with SHA-256. The unwired Privy sign-only adapter binds explicit approval to the
+authenticated user, selected wallet, chain and message commitment. It checks the
+wallet signature and preserves other slots, including empty slots. Offline tests
+use synthetic V0 packets and mocked wallets. Jupiter's [Documentation MCP](https://developers.jup.ag/docs/mcp)
 and its Swap V2 OpenAPI schema were consulted alongside [Order & Execute](https://developers.jup.ag/docs/swap/order-and-execute).
 The `maxSupportedTransactionVersion=0` order parameter is a ceiling; independently
 inspect the returned wire message. A null transaction is a quote without a taker,

@@ -1,0 +1,139 @@
+import {
+  address, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder,
+  getPublicKeyFromAddress, signatureBytes, verifySignature,
+} from "@solana/kit";
+
+const MAX_PACKET_BYTES = 1232;
+const SIGNATURE_BYTES = 64;
+const LOOKUP_TABLE_PROGRAM = "AddressLookupTab1e1111111111111111111111111";
+
+export interface LookupTableSnapshot {
+  readonly owner: string;
+  readonly addresses: readonly string[];
+  /** Number of entries usable at the independently verified snapshot slot. */
+  readonly activeAddressCount: number;
+  readonly active: boolean;
+}
+
+export interface WireExpectations {
+  readonly feePayer: string;
+  readonly signers: readonly string[];
+  readonly recentBlockhash: string;
+  readonly lookupTables?: ReadonlyMap<string, LookupTableSnapshot>;
+}
+
+function equal(a: ArrayLike<number>, b: ArrayLike<number>): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (a[i] !== b[i]) return false;
+  }
+  return true;
+}
+
+export function decodeTransactionBase64(encoded: string): Uint8Array {
+  if (typeof encoded !== "string" || !encoded.length || encoded.length > 1644 || encoded.length % 4 !== 0) {
+    throw new Error("invalid-transaction-encoding");
+  }
+  const binary = atob(encoded);
+  if (binary.length > MAX_PACKET_BYTES || btoa(binary) !== encoded) throw new Error("invalid-transaction-encoding");
+  return Uint8Array.from(binary, character => character.charCodeAt(0));
+}
+
+function parseV0(bytes: Uint8Array) {
+  if (!bytes.length || bytes.length > MAX_PACKET_BYTES) throw new Error("invalid-transaction-size");
+  // A valid packet can only hold a one-byte compact signature count.
+  const count = bytes[0];
+  const messageOffset = 1 + count * SIGNATURE_BYTES;
+  if (!count || messageOffset >= bytes.length) throw new Error("invalid-signature-slots");
+  const messageBytes = Uint8Array.from(bytes.subarray(messageOffset));
+  if (messageBytes[0] !== 0x80) throw new Error("unsupported-transaction-version");
+  const message = getCompiledTransactionMessageDecoder().decode(messageBytes);
+  const { numSignerAccounts, numReadonlySignerAccounts, numReadonlyNonSignerAccounts } = message.header;
+  if (message.version !== 0 || !equal(messageBytes, getCompiledTransactionMessageEncoder().encode(message)) ||
+      count !== numSignerAccounts || numReadonlySignerAccounts >= count ||
+      count + numReadonlyNonSignerAccounts > message.staticAccounts.length) {
+    throw new Error("invalid-transaction-message");
+  }
+  const slots = Array.from({ length: count }, (_, index) => {
+    const offset = 1 + index * SIGNATURE_BYTES;
+    return Uint8Array.from(bytes.subarray(offset, offset + SIGNATURE_BYTES));
+  });
+  return { messageBytes, message, slots, signers: message.staticAccounts.slice(0, count) };
+}
+
+async function verifySlot(signer: string, bytes: Uint8Array, message: Uint8Array) {
+  if (!await verifySignature(await getPublicKeyFromAddress(address(signer)), signatureBytes(bytes), message)) {
+    throw new Error("invalid-transaction-signature");
+  }
+}
+
+/** Structural inspection only. The blockhash and ALT data must come from independent evidence. */
+export async function inspectV0Transaction(encoded: string, expected: WireExpectations) {
+  const parsed = parseV0(decodeTransactionBase64(encoded));
+  const { message, messageBytes, signers, slots } = parsed;
+  if (signers[0] !== expected.feePayer || signers.length !== expected.signers.length ||
+      signers.some((signer, index) => signer !== expected.signers[index])) throw new Error("unexpected-signers");
+  if (message.lifetimeToken !== expected.recentBlockhash || message.lifetimeToken === "11111111111111111111111111111111") {
+    throw new Error("unexpected-blockhash");
+  }
+
+  const writableLoaded: string[] = [];
+  const readonlyLoaded: string[] = [];
+  const seenTables = new Set<string>();
+  for (const lookup of message.addressTableLookups ?? []) {
+    const table = expected.lookupTables?.get(lookup.lookupTableAddress);
+    if (!table || table.owner !== LOOKUP_TABLE_PROGRAM || !table.active || seenTables.has(lookup.lookupTableAddress) ||
+        !Number.isInteger(table.activeAddressCount) || table.activeAddressCount < 0 ||
+        table.activeAddressCount > table.addresses.length || table.addresses.length > 256 ||
+        !lookup.writableIndexes.length && !lookup.readonlyIndexes.length) throw new Error("invalid-lookup-table");
+    seenTables.add(lookup.lookupTableAddress);
+    const resolve = (index: number) => {
+      if (index >= table.activeAddressCount) throw new Error("unresolved-lookup-index");
+      return address(table.addresses[index]);
+    };
+    writableLoaded.push(...lookup.writableIndexes.map(resolve));
+    readonlyLoaded.push(...lookup.readonlyIndexes.map(resolve));
+  }
+
+  const keys = [...message.staticAccounts, ...writableLoaded, ...readonlyLoaded];
+  if (keys.length > 256 || new Set(keys).size !== keys.length) throw new Error("invalid-transaction-accounts");
+  const { numReadonlySignerAccounts, numReadonlyNonSignerAccounts } = message.header;
+  const accounts = keys.map((key, index) => ({
+    address: key,
+    signer: index < signers.length,
+    writable: index < signers.length
+      ? index < signers.length - numReadonlySignerAccounts
+      : index < message.staticAccounts.length - numReadonlyNonSignerAccounts ||
+        index >= message.staticAccounts.length && index < message.staticAccounts.length + writableLoaded.length,
+  }));
+  const instructions = message.instructions.map(instruction => {
+    const { programAddressIndex, accountIndices = [], data } = instruction;
+    if (programAddressIndex === 0 || programAddressIndex >= message.staticAccounts.length ||
+        accountIndices.some(index => index >= accounts.length)) throw new Error("invalid-instruction-index");
+    return { program: keys[programAddressIndex], accounts: accountIndices.map(index => accounts[index]), data };
+  });
+
+  for (const [index, slot] of slots.entries()) {
+    if (slot.some(Boolean)) await verifySlot(signers[index], slot, messageBytes);
+  }
+  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", messageBytes));
+  const messageCommitment = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
+  return { messageBytes, messageCommitment, accounts, instructions, signers,
+    feePayer: signers[0], recentBlockhash: message.lifetimeToken,
+    occupiedSignatureSlots: slots.map(slot => slot.some(Boolean)),
+    eligibleForExecution: false as const };
+}
+
+export async function validateWalletSignature(original: Uint8Array, signed: Uint8Array, wallet: string) {
+  const before = parseV0(original);
+  const after = parseV0(signed);
+  if (!equal(before.messageBytes, after.messageBytes)) throw new Error("changed-transaction-message");
+  const walletIndex = before.signers.findIndex(signer => signer === wallet);
+  if (walletIndex < 0 || before.signers.lastIndexOf(address(wallet)) !== walletIndex) throw new Error("unexpected-wallet-signer");
+  for (const [index, slot] of after.slots.entries()) {
+    if ((index !== walletIndex || before.slots[index].some(Boolean)) && !equal(before.slots[index], slot)) {
+      throw new Error("changed-signature-slot");
+    }
+    if (index === walletIndex || slot.some(Boolean)) await verifySlot(after.signers[index], slot, after.messageBytes);
+  }
+}
