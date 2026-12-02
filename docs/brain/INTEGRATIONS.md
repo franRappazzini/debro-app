@@ -99,6 +99,100 @@ JupiterZ produced quotes. All sampled quotes reported zero slippage and
 network fees, with no platform fee atom amount or expiry. Live fees, router
 behavior and expiry for future orders with a taker require separate validation.
 
+### xStocks mint units and indicative freshness
+
+Mainnet quote display and Devnet portfolio holdings share the mint parser and
+conversion rules. The quote endpoint reads the configured public Mainnet RPC
+with a three-second deadline. It verifies genesis and fetches native USDC,
+the exact registry xStock, and the Clock at the same finalized bank. The
+wallet reader still uses Devnet. [Block B1 mint evidence](../evidence/jupiter-spot-quotes/MINT_COMPATIBILITY.md)
+records five representative xStocks with distinct mint addresses and current
+authority and extension data.
+
+Raw atoms stay exact unsigned 64-bit strings. The response adds
+`displayAmounts.input`, `output` and `minimumOutput`. Each leg gives exact
+unscaled decimals and a unit of `native-usdc` or `xstock`. Scaled xStock values
+are optional. `displayAmounts.scaledUiEvidence` identifies the observed Clock
+and slot and when the evidence expires. The fixed registry decimals support
+unscaled display when live evidence is unavailable. Unknown or unreadable
+extensions, mismatched mints or clusters, stale Clock or RPC failure leave
+scaled amounts null. The UI-scale parser recognizes the eight sampled
+extensions for display. Transfer support depends on each extension's behavior
+and its actual state at the time of an order.
+
+Select the new multiplier when Clock reaches the scheduled timestamp, including
+the exact boundary. Evidence lasts at most 30 seconds from observation and
+60 seconds from the chain timestamp. A Clock over five seconds ahead is rejected.
+Old evidence expires at a known scheduled activation even if the finalized
+Clock is still behind. A consumer displaying scaled values applies the earlier
+of the quote and evidence deadlines.
+
+The earlier Rust/JS discrepancy was version-specific. The
+[July 2026 Rust change](https://github.com/solana-program/token-2022/commit/81f842bf8d944d087691fe94bd174cc7dd7d11cb)
+removed forward truncation and was
+[reverted](https://github.com/solana-program/token-2022/commit/1836d3e50b3cf1f001d2980652c96e6ea983a1f5).
+The [current upstream interface](https://github.com/solana-program/token-2022/blob/1836d3e50b3cf1f001d2980652c96e6ea983a1f5/interface/src/extension/scaled_ui_amount/mod.rs)
+and [Solana integration guide](https://solana.com/developers/docs/tokens/extensions/scaled-ui-amount/integration-guide)
+support the chosen rounding policy. Forward conversion multiplies in binary64,
+truncates scaled atoms toward zero, then formats to mint decimals with
+Rust's ties-to-even fixed formatting. With a two-decimal mint, 101 atoms at
+0.99 display as 0.99. Inverse conversion divides by the multiplier adjusted
+for decimals, and truncates toward zero. Binary64 boundaries can lose a
+fraction of an atom or make a forward/inverse round-trip non-identical. The
+inverse rejects raw results at or above 2^53 rather than applying the program's
+saturating u64 cast. Use exact raw atoms at those magnitudes. Native USDC
+decimal conversion uses integer arithmetic through u64 max and rejects
+fractional atoms. These conversions provide no USD valuation. This block
+compared official source and real mint configuration without an on-chain
+conversion or simulation.
+
+The API preserves Jupiter's `expiresAt`, fee values, gasless flag and slippage.
+A missing fee amount stays null. Zero fees or slippage in a taker-free quote
+are point-in-time observations. `displayFreshUntil` uses the provider expiry
+when supplied. Otherwise it is retrieval time plus the server-side
+`JUPITER_QUOTE_DISPLAY_TTL_MS` setting, default 15000 ms. The accepted range is
+5000–60000 ms and invalid settings fall back to the default. This timestamp
+only controls indicative display. Every quote remains ineligible for execution.
+
+### JupiterZ and external fee payer review
+
+The Jupiter Documentation MCP's [Order & Execute](https://developers.jup.ag/docs/swap/order-and-execute),
+[Gasless Swaps](https://developers.jup.ag/docs/swap/advanced/gasless) and
+[Execute schema](https://developers.jup.ag/docs/api-reference/swap/execute)
+describe an RFQ order carrying the taker and a market-maker signer. JupiterZ
+pays signature and priority fees through the market maker, and Jupiter can
+cover output ATA rent. Jupiter forwards the taker-signed packet and original
+request ID so the market maker can co-sign during managed execution. Automatic
+Jupiter sponsorship is a distinct path that may add Jupiter's gas wallet as a
+signer and recover cost through the swap fee. Compare the fee payer fields with
+the taker and the actual message. The integrator `payer` option is a third
+path funded by the integrator. It signs and pays network fees and rent on
+Metis, and it signs SPL-output JupiterZ orders to support rent while the
+market maker pays network fees. DeBro supplies no integrator payer or referral.
+
+The existing fixture path persists the first signed slot as the transaction ID
+before dispatch. Its validation and reconciliation expect the taker as the
+only signer and fee payer. An RFQ with an empty market-maker slot at index zero
+has no usable transaction ID at the taker-signing boundary. The taker
+signature cannot substitute for the first finalized signature. A future
+authorized design needs a durable attempt bound to the provider request ID,
+approved message commitment, blockhash and expiry, then independent evidence
+of the finalized first signature, the full ordered signer set and all economic
+effects. A lost or ambiguous response must keep reservations pending until
+landing or complete-window absence is established. Nothing in Block B1
+changes authorization, signing, submission or reconciliation.
+
+Inspecting real unsigned orders requires separate Owner authorization for
+taker-bearing reads with an isolated Mainnet identity and bounded test scope.
+For each sample, independently inspect the V0 packet and ALT state, exact
+mints, raw limits and lifetimes, signer slots and payer roles, router programs
+and instruction/CPI account paths. Review Token-2022 transfer form and
+per-account extension state, delegate and freeze status, pause and hook
+configuration, ATA creation, rent, fees and authority changes. Before any
+financial execution, separately establish fresh economic and valuation
+evidence, policy for additional signers and fee payers, and finalized
+reconciliation. A live quote establishes none of those order properties.
+
 ### Offline transaction journal and reconciliation
 
 Migration `db/migrations/0001_transaction_journal.sql` creates the PostgreSQL
@@ -136,10 +230,11 @@ Real execution still requires all of the following:
 
 ### Wallet amount review in progress
 
-Portfolio reads remain Devnet-only and aggregate associated wallets; association is not selection or signing authority. No Mainnet wallet functionality is active. CoinGecko prices remain ineligible for portfolio valuation. The reader returns finalized SOL and native USDC balances as exact integer strings, per wallet and in aggregate. Frozen USDC is included only in total holdings; initialized accounts contribute to a potentially available amount that does not guarantee transaction execution. Catalog and xStock mint failures do not suppress cash balances; affected positions are unavailable. Mainnet configuration is fixed identity metadata and is inactive for user wallet reads.
+Portfolio reads remain Devnet-only and aggregate associated wallets; association is not selection or signing authority. No Mainnet wallet functionality is active. CoinGecko prices remain ineligible for portfolio valuation. The reader returns finalized SOL and native USDC balances as exact integer strings, per wallet and in aggregate. Frozen USDC is included only in total holdings; initialized accounts contribute to a potentially available amount that does not guarantee transaction execution. Catalog and xStock mint failures do not suppress cash balances; affected positions are unavailable. Mainnet’s public mint reader is separate from the Devnet user wallet reader.
 
-A review of the official Token-2022 sources found a discrepancy needing resolution before Scaled UI Amount handling can be considered verified: the [on-chain interface](https://github.com/solana-program/token-2022/blob/HEAD/interface/src/extension/scaled_ui_amount/mod.rs) formats the scaled f64 to the mint's decimals, while the [JavaScript helper](https://github.com/solana-program/token-2022/blob/HEAD/clients/js/src/amountToUiAmount.ts) truncates the scaled atoms before formatting. The existing reader follows the latter; fractional-atom cases can differ. Raw and base quantities remain exact, and scaled positions remain ineligible for valuation. This is not evidence that the existing scaled display is protocol-equivalent.
-
+The wallet reader shares the fresh Clock and conversion checks documented above.
+Raw and unscaled amounts remain exact. Scaled portfolio values remain
+ineligible for valuation.
 
 ### Devnet wallet selection and deposits
 

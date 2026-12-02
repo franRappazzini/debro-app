@@ -1,51 +1,10 @@
 import { address, createSolanaRpc, isAddress } from "@solana/kit";
 import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../xstocks/catalog.mts";
-import { activeWalletNetwork, type WalletNetworkConfig } from "./networks.mts";
+import { clockAddress, decimalAmount, rawAtomsToScaledUi, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
+import { activeWalletNetwork, assertRpcNetwork, type WalletNetworkConfig } from "./networks.mts";
 
 export type Position = { asset: Asset; rawAmount: string; decimals: number; baseAmount: string; uiAmount: string; multiplier: number; scaled: boolean; accounts: number };
 export type Portfolio = { cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; fundsStatus?: "fresh" | "unavailable"; associatedWallets?: string[]; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
-const clockAddress = "SysvarC1ock11111111111111111111111111111111";
-export function decimalAmount(raw: bigint, decimals: number): string {
-  const digits = raw.toString().padStart(decimals + 1, "0");
-  return decimals ? `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`.replace(/\.?0+$/u, "") : digits;
-}
-// Display-only convention matching the official JavaScript helper: f64 conversion
-// and truncation. The Rust on-chain formatting path can differ. Raw/base amounts
-// remain exact strings even above Number.MAX_SAFE_INTEGER. Never use UI for transfers.
-export function scaledAmount(raw: bigint, decimals: number, multiplier: number): string {
-  const amount = Math.trunc(Number(raw) * multiplier) / 10 ** decimals;
-  if (!Number.isFinite(amount) || amount < 0) throw new Error("Invalid scaled amount");
-  // toFixed supports at most 100 decimals; preserve scientific notation otherwise
-  // by expanding its decimal representation (no loss beyond protocol f64 semantics).
-  if (decimals <= 100 && amount < 1e21) return amount.toFixed(decimals).replace(/(\.\d*?)0+$/u, "$1").replace(/\.$/u, "");
-  const [coefficient, exponent = "0"] = amount.toString().split("e");
-  const [whole, fraction = ""] = coefficient.split(".");
-  const digits = whole + fraction, point = whole.length + Number(exponent);
-  return point <= 0 ? `0.${"0".repeat(-point)}${digits}` : point >= digits.length ? digits + "0".repeat(point - digits.length) : `${digits.slice(0, point)}.${digits.slice(point)}`;
-}
-export function mintMultiplier(value: unknown, chainTime: bigint) {
-  if (!parseMint(value)) throw new Error("Invalid mint");
-  const info = object(object(object(object(value).data).parsed).info);
-  if (info.extensions === undefined) return { multiplier: 1, scaled: false };
-  if (!Array.isArray(info.extensions) || info.extensions.length > 100) throw new Error("Invalid extensions");
-  const extensions = info.extensions.map(object);
-  if (extensions.some(e => e.extension === "interestBearingConfig")) throw new Error("Unsupported balance unit");
-  const configs = extensions.filter(e => e.extension === "scaledUiAmountConfig");
-  if (!configs.length) return { multiplier: 1, scaled: false };
-  if (configs.length !== 1 || object(value).owner !== tokenPrograms[1]) throw new Error("Invalid scaling");
-  const state = object(configs[0].state);
-  const timestamp = state.newMultiplierEffectiveTimestamp;
-  if (!((typeof timestamp === "string" && /^-?\d{1,20}$/u.test(timestamp)) || typeof timestamp === "bigint" || typeof timestamp === "number" && Number.isSafeInteger(timestamp))) throw new Error("Invalid multiplier timestamp");
-  const multipliers = [state.multiplier, state.newMultiplier].map(value => {
-    // Solana jsonParsed serializes PodF64 multipliers as strings.
-    if (!(typeof value === "number" || typeof value === "string" && value.length <= 32 && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(value))) throw new Error("Invalid multiplier");
-    const number = Number(value);
-    if (!Number.isFinite(number) || number < 2.2250738585072014e-308) throw new Error("Invalid multiplier");
-    return number;
-  });
-  return { multiplier: multipliers[chainTime >= BigInt(timestamp) ? 1 : 0], scaled: true };
-}
-
 export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
   return async (wallets: readonly string[], catalog: Catalog | null): Promise<Portfolio> => {
     const unique = [...new Set(wallets)];
@@ -53,7 +12,7 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
     if (unique.length === 0) return { cluster: network.cluster, walletCount: 0, positions: [], walletBalances: [], fetchedAt: Date.now(), status: "fresh" };
     let catalogAvailable = catalog?.status === "fresh" && String(catalog.cluster) === network.cluster;
     const abortSignal = AbortSignal.timeout(20_000);
-    if (await rpc.getGenesisHash().send({ abortSignal }) !== network.genesis) throw new Error("Wrong cluster");
+    await assertRpcNetwork(rpc, network, abortSignal);
     let solLamports = BigInt(0);
     const walletBalances = new Map(unique.map(address => [address, { address, solLamports: "0", usdcTotalAtoms: "0", usdcAvailableAtoms: "0" }]));
     for (const wallet of unique) {
@@ -119,17 +78,18 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
       // Mint config and Clock are read from the same bank, including scheduled multiplier changes.
       const response = await rpc.getMultipleAccounts([...batch.map(([mint]) => address(mint)), address(clockAddress)], { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal });
       if (response.value.length !== batch.length + 1) throw new Error("Incomplete mints");
-      const clock = object(response.value[batch.length]);
-      const parsed = object(object(clock.data).parsed);
-      if (clock.owner !== "Sysvar1111111111111111111111111111111111111" || clock.executable !== false || parsed.type !== "clock") throw new Error("Invalid clock");
-      const time = object(parsed.info).unixTimestamp;
-      if (!(typeof time === "bigint" || typeof time === "number" && Number.isSafeInteger(time))) throw new Error("Invalid clock time");
+      const observedAt = Date.now();
+      const clock = readMintClock(response.value[batch.length], response.context.slot, observedAt);
       for (let index = 0; index < batch.length; index++) {
-        const [mint, amount] = batch[index], asset = assets.get(mint)!, value = response.value[index], metadata = parseMint(value);
-        if (!metadata || metadata.decimals !== asset.decimals || metadata.tokenProgram !== asset.tokenProgram) throw new Error("Mint mismatch");
-        const scale = mintMultiplier(value, BigInt(time));
-        const baseAmount = decimalAmount(amount.raw, metadata.decimals);
-        positions.push({ asset, rawAmount: amount.raw.toString(), decimals: metadata.decimals, baseAmount, uiAmount: scale.scaled ? scaledAmount(amount.raw, metadata.decimals, scale.multiplier) : baseAmount, ...scale, accounts: amount.accounts });
+        const [mint, amount] = batch[index], asset = assets.get(mint)!;
+        if (asset.decimals === null || asset.tokenProgram === null) throw new Error("Mint mismatch");
+        const evidence = readMintAmountEvidence(response.value[index], {
+          cluster: network.cluster, mint, decimals: asset.decimals, tokenProgram: asset.tokenProgram,
+        }, clock);
+        const rawAmount = amount.raw.toString();
+        positions.push({ asset, rawAmount, decimals: evidence.decimals, baseAmount: decimalAmount(amount.raw, evidence.decimals),
+          uiAmount: rawAtomsToScaledUi(rawAmount, evidence, Date.now()), multiplier: evidence.multiplier,
+          scaled: evidence.scaled, accounts: amount.accounts });
       }
     }
     } catch { catalogAvailable = false; }

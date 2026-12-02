@@ -101,11 +101,11 @@ export function catalogResponse(url, options) {
     const value = params[0].map((account) => {
       if (portfolioMode() && account === clockAddress) {
         return { owner: "Sysvar1111111111111111111111111111111111111", executable: false, lamports: 1, rentEpoch: 0,
-          data: { parsed: { type: "clock", info: { unixTimestamp: 1_700_000_000 } } } };
+          data: { parsed: { type: "clock", info: { slot: 123, unixTimestamp: Math.floor(Date.now() / 1000) } } } };
       }
       if (account !== fixtureMint && !(portfolioMode() && mints.includes(account))) throw new Error("Unexpected mint account");
       return { owner: tokenProgram2022, executable: false, lamports: 1, rentEpoch: 0,
-        data: { program: "spl-token-2022", space: 686, parsed: { type: "mint", info: { decimals: 8, isInitialized: true, supply: "0", mintAuthority: null, freezeAuthority: null } } } };
+        data: { program: "spl-token-2022", space: 82, parsed: { type: "mint", info: { decimals: 8, isInitialized: true, supply: "0", mintAuthority: null, freezeAuthority: null } } } };
     });
     return Response.json({ jsonrpc: "2.0", id, result: { context: { slot: 123 }, value } });
   }

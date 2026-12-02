@@ -4,7 +4,9 @@ import { setTimeout as delay } from "node:timers/promises";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { createJupiterQuoteLoader } from "../lib/transactions/jupiter-quote.mts";
 import { createJupiterQuoteTransport } from "../lib/transactions/jupiter-quote-transport.mts";
-import { createXStockQuoteHandler, parseXStockQuoteRequest } from "../lib/transactions/xstocks-quote.mts";
+import { tokenPrograms } from "../lib/xstocks/catalog.mts";
+import type { MintAmountEvidence } from "../lib/xstocks/mint-amounts.mts";
+import { createXStockQuoteHandler, indicativeQuoteDisplayAge, parseXStockQuoteRequest } from "../lib/transactions/xstocks-quote.mts";
 
 const now = Date.parse("2026-12-02T17:43:24.483Z");
 const usdc = walletNetworks.mainnet.usdcMint;
@@ -254,3 +256,74 @@ test("handler returns a controlled private 503 when the key is missing and skips
   assert.deepEqual(await response.json(), { error: "quote_service_unavailable" });
   assert.equal(called, false);
 });
+
+test("quote handler presents native USDC and scaled xStock units without changing raw or fee fields", async () => {
+  const buyHandler = createXStockQuoteHandler({
+    verify, load: loader(async () => Response.json(metis)), now: () => now, displayAgeMs: indicativeQuoteDisplayAge(""), readMints: async () => quoteMintEvidence(),
+  });
+  const response = await buyHandler(request(), "valid");
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.inputAtoms, "10000000");
+  assert.equal(body.outputAtoms, "2829663");
+  assert.equal(body.minimumOutputAtoms, "2829663");
+  assert.deepEqual(body.displayAmounts.input, { unit: "native-usdc", unscaled: "10", scaledUi: null });
+  assert.deepEqual(body.displayAmounts.output, { unit: "xstock", unscaled: "0.02829663", scaledUi: "0.02840422" });
+  assert.deepEqual(body.displayAmounts.minimumOutput, body.displayAmounts.output);
+  assert.equal(body.fees.platformFee.atoms, null);
+  assert.equal(body.fees.signatureLamports, "0");
+  assert.equal(body.fees.gasless, false);
+  assert.equal(body.slippageBps, 0);
+  assert.equal(body.expiresAt, null);
+  assert.equal(body.displayFreshUntil, new Date(now + 15_000).toISOString());
+  assert.equal(body.eligibleForExecution, false);
+
+  const providerExpiry = new Date(now + 40_000).toISOString();
+  const sellHandler = createXStockQuoteHandler({ verify, now: () => now, readMints: async () => quoteMintEvidence(),
+    load: loader(async () => Response.json({ ...rfq, expireAt: providerExpiry, signatureFeeLamports: undefined })) });
+  const sold = await (await sellHandler(request("assetId=aaplx&direction=sell&inputAtoms=1000000"), "valid")).json();
+  assert.deepEqual(sold.displayAmounts.input, { unit: "xstock", unscaled: "0.01", scaledUi: "0.01003802" });
+  assert.deepEqual(sold.displayAmounts.output, { unit: "native-usdc", unscaled: "3.525582", scaledUi: null });
+  assert.equal(sold.fees.signatureLamports, null);
+  assert.equal(sold.fees.gasless, true);
+  assert.equal(sold.expiresAt, providerExpiry);
+  assert.equal(sold.displayFreshUntil, providerExpiry);
+});
+
+test("missing, stale or mismatched mint evidence withholds scaled display and retains raw quote", async () => {
+  for (const readMints of [
+    async () => { throw new Error("RPC unavailable"); },
+    async () => quoteMintEvidence({ validUntil: now }),
+    async () => quoteMintEvidence({ cluster: "devnet" }),
+    async () => quoteMintEvidence({ mint: walletNetworks.devnet.usdcMint }),
+  ] satisfies Array<() => Promise<ReturnType<typeof quoteMintEvidence>>>) {
+    const handle = createXStockQuoteHandler({ verify, load: loader(async () => Response.json(metis)), now: () => now, readMints });
+    const response = await handle(request(), "valid");
+    assert.equal(response.status, 200);
+    const body = await response.json();
+    assert.equal(body.outputAtoms, "2829663");
+    assert.equal(body.displayAmounts.output.unscaled, "0.02829663");
+    assert.equal(body.displayAmounts.output.scaledUi, null);
+    assert.equal(body.displayAmounts.scaledUiEvidence, null);
+  }
+});
+
+test("indicative quote age can be configured and expired display windows are withheld", async () => {
+  for (const raw of ["0", "4999", "60001", "1e4", "120000", "bad"]) assert.equal(indicativeQuoteDisplayAge(raw), 15_000);
+  assert.equal(indicativeQuoteDisplayAge("5000"), 5_000);
+  assert.equal(indicativeQuoteDisplayAge("60000"), 60_000);
+  const handle = createXStockQuoteHandler({
+    verify, load: loader(async () => Response.json(metis)), now: () => now + 5_000, displayAgeMs: 5_000,
+  });
+  assert.equal((await handle(request(), "valid")).status, 422);
+});
+
+function quoteMintEvidence(overrides: Partial<MintAmountEvidence> = {}) {
+  const clock = { observedAt: now, unixTimestamp: BigInt(Math.floor(now / 1000)), slot: BigInt(476661293), validUntil: now + 30_000 };
+  const identity = { cluster: "mainnet", clock, validUntil: clock.validUntil } as const;
+  return {
+    usdc: { ...identity, mint: usdc, decimals: 6, tokenProgram: walletNetworks.mainnet.usdcProgram, scaled: false, multiplier: 1 },
+    xstock: { ...identity, mint: apple, decimals: 8, tokenProgram: tokenPrograms[1], scaled: true,
+      multiplier: 1.0038023030588032, ...overrides },
+  };
+}

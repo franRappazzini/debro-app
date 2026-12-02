@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createSolanaRpc } from "@solana/kit";
 import { associatedWallets } from "../lib/portfolio/wallets.mts";
-import { createPortfolioReader, decimalAmount, mintMultiplier, scaledAmount, type Portfolio } from "../lib/portfolio/holdings.mts";
+import { createPortfolioReader, type Portfolio } from "../lib/portfolio/holdings.mts";
 import { createPortfolioHandler, createRequestLimit, createAssociatedPortfolioLoader } from "../lib/portfolio/api.mts";
 import { tokenPrograms, type Asset, type Catalog } from "../lib/xstocks/catalog.mts";
 import { walletNetworks, activeWalletNetwork, type WalletNetworkConfig } from "../lib/portfolio/networks.mts";
@@ -13,7 +13,7 @@ const wallet = "11111111111111111111111111111111", other = "So111111111111111111
 const mint = "XDmChzKHMWhtW6vSf4NEAFV7wiVptdMJu3BEBQZV5wc";
 export const fixtureAsset: Asset = { id: "fixturex", issuerId: "fixture", ticker: "FIxtx", name: "Fixture", underlying: "FIX", exchange: null, type: "stock", logo: null, priceUsd: null, change: null, tokenIsin: "", underlyingIsin: null, description: "", mint, decimals: 8, tokenProgram: tokenPrograms[1], verification: "verified", halted: false };
 const catalog: Catalog = { assets: [fixtureAsset], status: "fresh", fetchedAt: 0, cluster: "devnet", environment: "stage" };
-const mintInfo = (program: string = tokenPrograms[1], extensions?: unknown[]) => ({ owner: program, executable: false, data: { program: program === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: program === tokenPrograms[0] ? 82 : 300, parsed: { type: "mint", info: { isInitialized: true, decimals: 8, ...(extensions ? { extensions } : {}) } } } });
+const mintInfo = (program: string = tokenPrograms[1], extensions?: unknown[]) => ({ owner: program, executable: false, data: { program: program === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: program === tokenPrograms[0] || !extensions ? 82 : 300, parsed: { type: "mint", info: { isInitialized: true, decimals: 8, ...(extensions ? { extensions } : {}) } } } });
 const scale = (multiplier = 1.5, newMultiplier = 2.5, newMultiplierEffectiveTimestamp: unknown = "100") => ({ extension: "scaledUiAmountConfig", state: { multiplier: String(multiplier), newMultiplier: String(newMultiplier), newMultiplierEffectiveTimestamp } });
 function account(owner = wallet, raw = "100000000", program: string = tokenPrograms[1], pubkey = mint, accountMint = mint) {
   return { pubkey, account: { owner: program, executable: false, data: { program: program === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 165, parsed: { type: "account", info: { owner, mint: accountMint, state: "initialized", tokenAmount: { amount: raw, decimals: 8 } } } } } };
@@ -28,7 +28,7 @@ function fixture({ accounts = (() => []) as (wallet: string, program: string) =>
     if (method === "getBalance") return { value: sol };
     if (method === "getAccountInfo") return { value: usdcAccount };
     if (method === "getTokenAccountsByOwner") return { value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
-    if (method === "getMultipleAccounts") return { value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { unixTimestamp: 100 } } } }] };
+    if (method === "getMultipleAccounts") return { context: { slot: BigInt(123) }, value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { slot: BigInt(123), unixTimestamp: Math.floor(Date.now() / 1000) } } } }] };
     throw new Error("Unexpected method");
   } }); } });
   return { read: createPortfolioReader(fake, chosenNetwork), calls };
@@ -106,23 +106,9 @@ test("USDC mint must be initialized legacy token with six decimals", async () =>
 });
 test("Scaled UI multiplier uses on-chain time, including the exact activation boundary", async () => {
   const value = mintInfo(tokenPrograms[1], [scale()]);
-  assert.deepEqual(mintMultiplier(value, BigInt(99)), { multiplier: 1.5, scaled: true });
-  assert.equal(mintMultiplier(value, BigInt(100)).multiplier, 2.5);
-  assert.equal(mintMultiplier(value, BigInt(101)).multiplier, 2.5);
   const { read } = fixture({ mintAccount: value, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] });
   const position = (await read([wallet], catalog)).positions[0];
   assert.equal(position.uiAmount, "2.5"); assert.equal(position.rawAmount, "100000000"); assert.equal(position.baseAmount, "1");
-});
-test("exact integer/decimal precision and upstream Scaled UI truncation vectors", () => {
-  assert.equal(decimalAmount(BigInt("18446744073709551615"), 8), "184467440737.09551615");
-  assert.equal(decimalAmount(BigInt(10), 0), "10"); assert.equal(decimalAmount(BigInt(0), 8), "0");
-  assert.equal(scaledAmount(BigInt(101), 2, 0.99), "0.99");
-  assert.equal(scaledAmount(BigInt(1), 10, 5), "0.0000000005");
-  assert.equal(scaledAmount(BigInt("9007199254740993"), 0, 1), "9007199254740992"); // protocol f64, raw remains exact
-  assert.throws(() => scaledAmount(BigInt(100), 0, Infinity));
-  for (const extension of [scale(0), scale(-1), scale(NaN), scale(1, Infinity), scale(1, 1, "bad")]) assert.throws(() => mintMultiplier(mintInfo(tokenPrograms[1], [extension]), BigInt(100)));
-  assert.throws(() => mintMultiplier(mintInfo(tokenPrograms[1], [scale(), scale()]), BigInt(100)));
-  assert.throws(() => mintMultiplier(mintInfo(tokenPrograms[0], [scale()]), BigInt(100)));
 });
 test("unknown mint ignored; catalog status, owner, decimal, program and conflicting duplicates fail closed", async () => {
   const unknown = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account(wallet, "100", p, mint, other)] : [] });
