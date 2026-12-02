@@ -16,6 +16,7 @@ const env = {
   PRIVY_APP_SECRET: "synthetic-not-a-secret",
   XSTOCKS_ENVIRONMENT: "stage",
   COINGECKO_API_KEY: "",
+  JUPITER_API_KEY: "",
   DEBRO_OFFLINE_PUBLIC_JWK: JSON.stringify(publicJwk),
   NEXT_TELEMETRY_DISABLED: "1",
 };
@@ -137,6 +138,21 @@ try {
   const market = await request("/api/assets/market-data", a);
   assert.equal(market.status, 200); assert.match(market.headers.get("cache-control"), /private.*no-store/u);
   assert.ok((await market.json()).assets.every(asset => asset.network === "solana-mainnet" && asset.indicativePriceUsd === null)); passed++;
+
+  const quotePath = "/api/trading/quote?assetId=aaplx&direction=buy&inputAtoms=10000000";
+  for (const value of bad) {
+    const response = await request(quotePath, value);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
+  assert.equal((await request(quotePath, a, { Authorization: "Bearer malformed" })).status, 401); passed++;
+  assert.equal((await request(quotePath + "&network=devnet", a)).status, 400); passed++;
+  const missingJupiter = await request(quotePath, undefined, { Authorization: `Bearer ${b}` });
+  assert.equal(missingJupiter.status, 503);
+  assert.match(missingJupiter.headers.get("cache-control"), /private.*no-store/u);
+  assert.deepEqual(await missingJupiter.json(), { error: "quote_service_unavailable" });
+  passed++;
 
   for (const value of bad) {
     const response = await request("/api/portfolio", value);

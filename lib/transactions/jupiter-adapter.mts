@@ -1,14 +1,11 @@
 import { env } from "node:process";
 import { address, getBase58Decoder, signature } from "@solana/kit";
 import { integer, u64 } from "./amounts.mts";
-import { normalizeJupiterOrder, type JupiterOrder } from "./jupiter-contract.mts";
+import { exactInOrderParams, jupiterExpiry, normalizeJupiterOrder, type JupiterOrder, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 import { decodeTransactionBase64, inspectV0Transaction, type WireExpectations } from "./wire.mts";
 import { TransactionRepository, type FixtureApproval, type OfflinePreparation, type TransactionOwner } from "./repository.mts";
 
-export interface OrderRequest {
-  readonly inputMint: string;
-  readonly outputMint: string;
-  readonly inputAtoms: string;
+export interface OrderRequest extends JupiterQuoteRequest {
   readonly taker: string | null;
   readonly maxSlippageBps: number;
   readonly customSlippageBps?: number;
@@ -77,15 +74,6 @@ function requestId(value: string) {
   return value;
 }
 
-function timestamp(value: unknown): number {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) {
-    throw new Error("invalid-expiry");
-  }
-  const date = value.slice(0, 10);
-  if (new Date(date + "T00:00:00Z").toISOString().slice(0, 10) !== date) throw new Error("invalid-expiry");
-  return integer(Date.parse(value), 0);
-}
-
 function readFees(raw: Record<string, unknown>, order: JupiterOrder, taker: string | null): OrderFees {
   if (raw.referralAccount != null) throw new Error("referral-not-supported");
   const mint = publicKey(raw.feeMint);
@@ -116,7 +104,7 @@ function readFees(raw: Record<string, unknown>, order: JupiterOrder, taker: stri
 }
 
 function readOrder(raw: Record<string, unknown>, request: OrderRequest, now: number): Quote {
-  const expiresAt = raw.expireAt === undefined ? null : timestamp(raw.expireAt);
+  const expiresAt = raw.expireAt === undefined ? null : jupiterExpiry(raw.expireAt);
   if (expiresAt !== null && expiresAt <= now) throw new Error("expired-order");
   const order = normalizeJupiterOrder(raw, now);
   requestId(order.requestId);
@@ -183,8 +171,7 @@ export function createOfflineJupiterAdapter(transport: OfflineJupiterTransport, 
       integer(maxSlippageBps, 0, 10_000);
       integer(maxPriceImpactBps, 0, 10_000);
       if (publicKey(inputMint) === publicKey(outputMint) || !u64(inputAtoms)) throw new Error("invalid-order-request");
-      const query = new URLSearchParams({ inputMint, outputMint, amount: inputAtoms, swapMode: "ExactIn",
-        maxSupportedTransactionVersion: "0" });
+      const query = exactInOrderParams(request);
       if (request.customSlippageBps !== undefined) {
         query.set("slippageBps", String(integer(request.customSlippageBps, 0, maxSlippageBps)));
       }

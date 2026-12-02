@@ -2,7 +2,7 @@
 
 | Provider | MVP use | Boundary |
 | --- | --- | --- |
-| Jupiter Swap API V2 | Only approved direct swap execution provider | Mainnet-only. Offline mocked contract tests in development; restricted manual Mainnet staging canaries before production |
+| Jupiter Swap API V2 | Only approved direct swap execution provider | Mainnet-only. Owner-authorized quote-only reads on `gecko`; offline transaction contracts in development and restricted manual Mainnet staging canaries before production |
 | xStocks Public Assets API | Issuer identity, asset status, deployments | Development/Stage APIs are Devnet; Production API is Mainnet; reconcile exact mint, network, Token Program and decimals |
 | Privy | Exclusive authentication/session/wallet provider | Official React and Node SDKs through concrete adapters; [temporary development exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) manually merged in PR #30; email/Google/Solana-only wallet login, server checks and official recovery are covered in [authentication evidence](../evidence/privy-auth/README.md); transaction signing remains excluded; the Owner approves wallet-ownership sign-in messages interactively |
 | Solana RPC | Token and balance reads, transaction inspection/simulation/finality | RPC cluster and genesis checks; no Devnet/Mainnet mixing |
@@ -70,6 +70,34 @@ USD limits use the larger of independently valued input and output bounds plus
 fees, rounding each valuation up to a microdollar. Rates are explicit rational
 upper bounds per raw atom and expire within the fixture freshness window. There
 is no USDC peg assumption.
+
+### Live indicative Jupiter quotes on `gecko`
+
+`GET /api/trading/quote?assetId=aaplx&direction=buy&inputAtoms=10000000` requires
+a verified Privy session through the bearer header or session cookie, and uses
+private, uncached responses. The per-instance quota is 12 requests per verified
+user per minute. `buy` means native Mainnet USDC → a verified Mainnet xStock and
+`sell` reverses that pair. The server resolves both mints from its network config
+and verified registry. The client sends the registry asset ID and a positive,
+canonical u64 string in raw input atoms.
+
+The server transport uses `JUPITER_API_KEY` to call only Jupiter's
+[GET Swap V2 order](https://developers.jup.ag/docs/api-reference/swap/order),
+with a 5-second deadline, a 128 KiB decoded body cap and redirects disabled. It
+omits the taker, slippage override, referral, payer and router exclusions. It
+requests ExactIn and a V0 ceiling. Missing credentials affect only the quote
+endpoint. The API returns normalized raw atoms, router, minimum output,
+slippage, signed price impact in percentage points, available fee estimates
+and timestamps. Missing fees and expiry remain null. This quote path accepts
+only null transactions and returns `eligibleForExecution: false` on every quote.
+Raw xStock quantities have no scaled-share meaning, and the endpoint performs
+no USDC-to-USD valuation.
+
+[Live evidence](../evidence/jupiter-spot-quotes/README.md) covers 20 authorized
+requests for AAPLx, NVDAx, TSLAx, SPYx and QQQx in both directions. Metis and
+JupiterZ produced quotes. All sampled quotes reported zero slippage and
+network fees, with no platform fee atom amount or expiry. Live fees, router
+behavior and expiry for future orders with a taker require separate validation.
 
 ### Offline transaction journal and reconciliation
 
