@@ -11,6 +11,7 @@ import { usePathname } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { loginDestination } from "@/lib/auth/navigation.mts";
 import AuthStatus, { AuthCard } from "./status";
+import { WalletSession } from "@/app/broker/wallet-session";
 
 const AccountContext = createContext<{ logout: () => Promise<void>; busy: boolean; failed: boolean } | null>(null);
 
@@ -138,5 +139,5 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
     <StateMessage kind="error" title={t("auth.error")} />
     <Button size="lg" fullWidth onClick={() => window.location.assign(loginDestination(pathname))}>{t("auth.retry")}</Button>
   </AuthCard>;
-  return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></AccountContext>;
+  return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}><WalletSession key={userId} sessionValid={ready && authenticated && user?.id === userId} expiresAt={expiresAt}>{children}</WalletSession></QueryClientProvider></AccountContext>;
 }

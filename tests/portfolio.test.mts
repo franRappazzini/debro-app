@@ -3,8 +3,9 @@ import test from "node:test";
 import { createSolanaRpc } from "@solana/kit";
 import { associatedWallets } from "../lib/portfolio/wallets.mts";
 import { createPortfolioReader, decimalAmount, mintMultiplier, scaledAmount, type Portfolio } from "../lib/portfolio/holdings.mts";
-import { createPortfolioHandler, createRequestLimit } from "../lib/portfolio/api.mts";
+import { createPortfolioHandler, createRequestLimit, createAssociatedPortfolioLoader } from "../lib/portfolio/api.mts";
 import { tokenPrograms, type Asset, type Catalog } from "../lib/xstocks/catalog.mts";
+import { walletNetworks, activeWalletNetwork, type WalletNetworkConfig } from "../lib/portfolio/networks.mts";
 import { devnetGenesis } from "../lib/xstocks/devnet.mts";
 
 // Entirely synthetic RPC fixtures: never submitted to any cluster.
@@ -17,19 +18,31 @@ const scale = (multiplier = 1.5, newMultiplier = 2.5, newMultiplierEffectiveTime
 function account(owner = wallet, raw = "100000000", program: string = tokenPrograms[1], pubkey = mint, accountMint = mint) {
   return { pubkey, account: { owner: program, executable: false, data: { program: program === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 165, parsed: { type: "account", info: { owner, mint: accountMint, state: "initialized", tokenAmount: { amount: raw, decimals: 8 } } } } } };
 }
-function fixture({ accounts = (() => []) as (wallet: string, program: string) => unknown[], genesis = devnetGenesis, mintAccount = mintInfo(), fail = "" } = {}) {
+function fixture({ accounts = (() => []) as (wallet: string, program: string) => unknown[], genesis = devnetGenesis, mintAccount = mintInfo(), chosenNetwork = activeWalletNetwork as WalletNetworkConfig, usdcAccount = { owner: tokenPrograms[0], executable: false, data: { program: "spl-token", space: 82, parsed: { type: "mint", info: { decimals: 6, isInitialized: true } } } }, fail = "", sol = BigInt("9007199254740993") } = {}) {
   const calls: { method: string; params: unknown[] }[] = [];
   const rpc = createSolanaRpc("https://api.devnet.solana.com");
   const fake = new Proxy(rpc, { get(_target, method) { return (...params: unknown[]) => ({ send: async () => {
     calls.push({ method: String(method), params });
     if (fail === method) throw new Error("private upstream failure");
     if (method === "getGenesisHash") return genesis;
+    if (method === "getBalance") return { value: sol };
+    if (method === "getAccountInfo") return { value: usdcAccount };
     if (method === "getTokenAccountsByOwner") return { value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
     if (method === "getMultipleAccounts") return { value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { unixTimestamp: 100 } } } }] };
     throw new Error("Unexpected method");
   } }); } });
-  return { read: createPortfolioReader(fake), calls };
+  return { read: createPortfolioReader(fake, chosenNetwork), calls };
 }
+test("injected Mainnet metadata stays isolated from the active Devnet reader", async () => {
+  const mainnet = fixture({ chosenNetwork: walletNetworks.mainnet, genesis: walletNetworks.mainnet.genesis });
+  const result = await mainnet.read([wallet], catalog);
+  assert.equal(result.cluster, "mainnet");
+  assert.equal(result.positionsStatus, "unavailable");
+  const mismatch = fixture({ chosenNetwork: walletNetworks.mainnet });
+  await assert.rejects(mismatch.read([wallet], catalog), /Wrong cluster/u);
+  assert.equal(mismatch.calls.length, 1);
+  assert.equal(activeWalletNetwork.cluster, "devnet");
+});
 test("Privy server user association supports embedded/external Solana wallets and deduplicates", () => {
   const embedded = { type: "wallet", chain_type: "solana", address: wallet, wallet_client: "privy" };
   const external = { ...embedded, address: other, wallet_client: "unknown" };
@@ -54,6 +67,43 @@ for (const program of tokenPrograms) test(`positive exact balances, accounts/wal
   assert.equal(result.positions[0].baseAmount, "90071992.54740996"); assert.equal(result.positions[0].accounts, 3);
   assert.equal(calls.filter(c => c.method === "getTokenAccountsByOwner").length, 4);
 });
+test("native SOL is finalized and aggregated exactly across distinct wallets", async () => {
+  const { read, calls } = fixture();
+  const result = await read([wallet, other, wallet], catalog);
+  assert.equal(result.solLamports, "18014398509481986");
+  const balances = calls.filter(call => call.method === "getBalance");
+  assert.equal(balances.length, 2);
+  assert.deepEqual(balances[0].params[1], { commitment: "finalized" });
+  assert.ok(calls.findIndex(call => call.method === "getGenesisHash") < calls.findIndex(call => call.method === "getBalance"));
+});
+test("SOL zero requires a successful read; malformed balances fail closed", async () => {
+  assert.equal((await fixture({ sol: BigInt(0) }).read([wallet], catalog)).solLamports, "0");
+  await assert.rejects(fixture({ sol: BigInt(-1) }).read([wallet], catalog));
+});
+test("USDC aggregates exact total and unfrozen balances separately per owned wallet", async () => {
+  const usdc = "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU";
+  function entry(owner: string, raw: string, key: string, state: string) {
+    const item = account(owner, raw, tokenPrograms[0], key, usdc);
+    item.account.data.parsed.info.state = state;
+    item.account.data.parsed.info.tokenAmount.decimals = 6;
+    return item;
+  }
+  const open = entry(wallet, "9007199254740993", mint, "initialized");
+  const frozen = entry(wallet, "10", other, "frozen");
+  const linked = entry(other, "2", wallet, "initialized");
+  const { read } = fixture({ accounts: (w, p) => p !== tokenPrograms[0] ? [] : w === wallet ? [open, open, frozen] : [linked] });
+  const result = await read([wallet, other], catalog);
+  assert.equal(result.usdcTotalAtoms, "9007199254741005");
+  assert.equal(result.usdcAvailableAtoms, "9007199254740995");
+  assert.equal(result.walletBalances?.[0].usdcTotalAtoms, "9007199254741003");
+  assert.equal(result.walletBalances?.[0].usdcAvailableAtoms, "9007199254740993");
+  assert.equal(result.walletBalances?.[1].usdcAvailableAtoms, "2");
+});
+test("USDC mint must be initialized legacy token with six decimals", async () => {
+  for (const usdcAccount of [null, mintInfo(tokenPrograms[0]), mintInfo(tokenPrograms[1])]) {
+    await assert.rejects(fixture({ usdcAccount: usdcAccount as never }).read([wallet], catalog), /Invalid USDC mint/u);
+  }
+});
 test("Scaled UI multiplier uses on-chain time, including the exact activation boundary", async () => {
   const value = mintInfo(tokenPrograms[1], [scale()]);
   assert.deepEqual(mintMultiplier(value, BigInt(99)), { multiplier: 1.5, scaled: true });
@@ -77,15 +127,30 @@ test("exact integer/decimal precision and upstream Scaled UI truncation vectors"
 test("unknown mint ignored; catalog status, owner, decimal, program and conflicting duplicates fail closed", async () => {
   const unknown = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account(wallet, "100", p, mint, other)] : [] });
   assert.deepEqual((await unknown.read([wallet], catalog)).positions, []);
-  await assert.rejects(fixture().read([wallet], { ...catalog, status: "stale" }));
+  const unavailableCatalog = await fixture().read([wallet], { ...catalog, status: "stale" });
+  assert.equal((await fixture().read([wallet], null)).positionsStatus, "unavailable");
+  assert.equal(unavailableCatalog.positionsStatus, "unavailable");
+  assert.equal(unavailableCatalog.solLamports, "9007199254740993");
   for (const entries of [[account(other)], [account(), account(wallet, "2")], [{ ...account(), account: { ...account().account, owner: tokenPrograms[0] } }], [account(wallet, "18446744073709551616")]]) {
-    await assert.rejects(fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? entries : [] }).read([wallet], catalog));
+    const result = await fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? entries : [] }).read([wallet], catalog);
+    assert.equal(result.positionsStatus, "unavailable");
+    assert.equal(result.positions.length, 0);
   }
   await assert.rejects(fixture({ accounts: () => [account()], mintAccount: mintInfo(tokenPrograms[0]) }).read([wallet], catalog));
-  await assert.rejects(fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], { ...catalog, assets: [{ ...fixtureAsset, decimals: 9 }] }));
+  assert.equal((await fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], { ...catalog, assets: [{ ...fixtureAsset, decimals: 9 }] })).positionsStatus, "unavailable");
+});
+test("duplicate token accounts with conflicting frozen state fail closed", async () => {
+  const initialized = account();
+  const frozen = structuredClone(initialized);
+  frozen.account.data.parsed.info.state = "frozen";
+  const { read } = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [initialized, frozen] : [] });
+  assert.equal((await read([wallet], catalog)).positionsStatus, "unavailable");
 });
 test("RPC errors and wrong cluster never return partial positions", async () => {
-  for (const fail of ["getGenesisHash", "getTokenAccountsByOwner", "getMultipleAccounts"]) await assert.rejects(fixture({ fail, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], catalog));
+  for (const fail of ["getGenesisHash", "getBalance", "getAccountInfo", "getTokenAccountsByOwner"]) await assert.rejects(fixture({ fail, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], catalog));
+  const failedMint = await fixture({ fail: "getMultipleAccounts", accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], catalog);
+  assert.equal(failedMint.positionsStatus, "unavailable");
+  assert.equal(failedMint.solLamports, "9007199254740993");
   const wrong = fixture({ genesis: "mainnet-is-forbidden" });
   await assert.rejects(wrong.read([wallet], catalog)); assert.equal(wrong.calls.length, 1);
 });
@@ -114,4 +179,14 @@ test("bounded request windows and expiry during refresh", async () => {
   time = 60_000; assert.equal(limit("user"), true);
   const response = await createPortfolioHandler({ now: () => time, verify: async () => ({ userId: "user", sessionId: "s", expiresAt: 61 }), load: async () => { time = 61_000; return {} as Portfolio; } })(new Request("https://app.test/api/portfolio"));
   assert.equal(response.status, 401);
+});
+
+test("fresh verified association survives balance failure without fabricating funds", async () => {
+  const load = createAssociatedPortfolioLoader({ resolve: async userId => { assert.equal(userId, "verified"); return [wallet, other]; }, catalog: async () => catalog, read: async () => { throw Error("RPC secret"); }, now: () => 123 });
+  const result = await load("verified");
+  assert.deepEqual(result.associatedWallets, [wallet, other]);
+  assert.equal(result.fundsStatus, "unavailable"); assert.equal(result.positionsStatus, "unavailable");
+  assert.equal(result.walletBalances, undefined); assert.equal(result.solLamports, undefined);
+  assert.equal(result.fetchedAt, 123);
+  await assert.rejects(createAssociatedPortfolioLoader({ resolve: async () => { throw Error("association unavailable"); }, catalog: async () => catalog, read: async () => result })("verified"));
 });

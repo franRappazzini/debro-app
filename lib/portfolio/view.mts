@@ -3,6 +3,7 @@ export const portfolioFreshMs = 60_000;
 export function portfolioState(data: Portfolio | undefined, failed: boolean, now: number) {
   if (!data) return failed ? "unavailable" : "loading";
   if (failed || now - data.fetchedAt >= portfolioFreshMs) return "stale";
+  if (data.positionsStatus === "unavailable" || data.fundsStatus === "unavailable") return "unavailable";
   if (!data.walletCount) return "noWallet";
   return data.positions.length ? "holdings" : "empty";
 }
