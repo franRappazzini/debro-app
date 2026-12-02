@@ -6,7 +6,7 @@ const fixtureAssets=verifiedAssets.filter(a=>["aaplx","abbvx","spyx"].includes(a
 const createCoinGeckoAdapter=(options: Parameters<typeof createAdapter>[0]={})=>createAdapter({assets:fixtureAssets,...options});
 const old=process.env.COINGECKO_API_KEY;afterEach(()=>{if(old===undefined)delete process.env.COINGECKO_API_KEY;else process.env.COINGECKO_API_KEY=old});
 function response(url:string){
- if(url.includes("coins/markets"))return Response.json(fixtureAssets.map(a=>({id:a.coinGeckoId,name:a.name,image:"https://coin-images.coingecko.com/test.png",current_price:a.assetId==="abbvx"?null:"12.34",price_change_percentage_24h:a.assetId==="abbvx"?99:"-1.2",last_updated:"2026-12-01T00:00:00Z"})));
+ if(url.includes("coins/markets")){const includeChanges=new URL(url).searchParams.get("price_change_percentage")==="24h";return Response.json(fixtureAssets.map(a=>({id:a.coinGeckoId,name:a.name,image:"https://coin-images.coingecko.com/test.png",current_price:a.assetId==="abbvx"?null:"12.34",price_change_percentage_24h:includeChanges?(a.assetId==="abbvx"?99:"-1.2"):null,last_updated:"2026-12-01T00:00:00Z"})))}
  if(url.includes("rwas/markets")){const type=new URL(url).searchParams.get("asset_type");return Response.json(fixtureAssets.filter(a=>a.classification===type).map(a=>({id:a.rwaId,asset_type:type,tokenized_market_data:{current_price:a.assetId==="abbvx"?284.58:777,price_change_percentage_24h:a.assetId==="abbvx"?-2.64718:2,last_updated:"2026-12-01T01:00:00Z"}})))}
  return Response.json({data:fixtureAssets.map(a=>({attributes:{address:a.mint,coingecko_coin_id:a.coinGeckoId,decimals:a.decimals,market_cap_usd:"0",fdv_usd:null,total_reserve_in_usd:"0",volume_usd:{h24:"0"}}}))});
 }
@@ -18,11 +18,17 @@ test("primary and AbbVie fallback keep price, change, scope and provider timesta
  process.env.COINGECKO_API_KEY="fixture-secret";let calls=0;const paths:string[]=[];
  const adapter=createCoinGeckoAdapter({fetcher:async input=>{calls++;paths.push(String(input));return response(String(input))},now:()=>1000});const result=await adapter.getMarketData();
  const a=result.assets.find(x=>x.assetId==="aaplx")!,abb=result.assets.find(x=>x.assetId==="abbvx")!;
- assert.equal(calls,4);assert.ok(paths.every(p=>!p.includes("token_price")));assert.equal(a.indicativePriceUsd,"12.34");assert.equal(a.change24hPercent,"-1.2");assert.equal(a.priceScope,"individual_xstock");assert.equal(a.providerTimestamp,"2026-12-01T00:00:00Z");
+ assert.equal(calls,4);assert.ok(paths.every(p=>!p.includes("token_price")));const marketRequest=new URL(paths.find(p=>p.includes("coins/markets"))!);assert.equal(marketRequest.searchParams.get("price_change_percentage"),"24h");assert.equal(a.indicativePriceUsd,"12.34");assert.equal(a.change24hPercent,"-1.2");assert.equal(a.priceScope,"individual_xstock");assert.equal(a.providerTimestamp,"2026-12-01T00:00:00Z");
  assert.equal(abb.indicativePriceUsd,"284.58");assert.equal(abb.change24hPercent,"-2.64718");assert.equal(abb.priceScope,"aggregated_rwa");assert.equal(abb.providerTimestamp,"2026-12-01T01:00:00Z");assert.equal(abb.volume24hUsd,"0");assert.equal(abb.eligibleForValuation,false);assert.equal(abb.priceUnitCompatibility,"unverified");await adapter.getMarketData();assert.equal(calls,4);
 });
-test("never fills a missing primary percentage from the fallback source",async()=>{
- process.env.COINGECKO_API_KEY="fixture-secret";const adapter=createCoinGeckoAdapter({fetcher:async input=>{const url=String(input);if(url.includes("coins/markets"))return Response.json(fixtureAssets.map(a=>({id:a.coinGeckoId,name:a.name,current_price:"4",price_change_percentage_24h:null})));return response(url)}});
+test("uses the complete verified RWA pair when the individual change is missing",async()=>{
+ process.env.COINGECKO_API_KEY="fixture-secret";const adapter=createCoinGeckoAdapter({fetcher:async input=>{const url=String(input);if(url.includes("coins/markets"))return Response.json(fixtureAssets.map(a=>({id:a.coinGeckoId,name:a.name,current_price:a.assetId==="abbvx"?"280":"4",price_change_percentage_24h:a.assetId==="abbvx"?null:"0"})));return response(url)}});
+ const result=await adapter.getMarketData(),abb=result.assets.find(a=>a.assetId==="abbvx")!,primary=result.assets.find(a=>a.assetId==="aaplx")!;
+ assert.equal(abb.indicativePriceUsd,"284.58");assert.equal(abb.change24hPercent,"-2.64718");assert.equal(abb.priceScope,"aggregated_rwa");assert.equal(abb.providerTimestamp,"2026-12-01T01:00:00Z");
+ assert.equal(primary.indicativePriceUsd,"4");assert.equal(primary.change24hPercent,"0");assert.equal(primary.priceScope,"individual_xstock");
+});
+test("keeps the available individual price when neither source has a complete change pair",async()=>{
+ process.env.COINGECKO_API_KEY="fixture-secret";const adapter=createCoinGeckoAdapter({fetcher:async input=>{const url=String(input);if(url.includes("coins/markets"))return Response.json(fixtureAssets.map(a=>({id:a.coinGeckoId,name:a.name,current_price:"4",price_change_percentage_24h:null})));if(url.includes("rwas/markets")){const type=new URL(url).searchParams.get("asset_type");return Response.json(fixtureAssets.filter(a=>a.classification===type).map(a=>({id:a.rwaId,asset_type:type,tokenized_market_data:{current_price:"5",price_change_percentage_24h:null}})))}return response(url)}});
  const a=(await adapter.getMarketData()).assets[0];assert.equal(a.indicativePriceUsd,"4");assert.equal(a.change24hPercent,null);assert.equal(a.priceScope,"individual_xstock");
 });
 test("invalid numbers and absent values remain unavailable",()=>{for(const x of [-1,"NaN","", " ", " 1", "0x10", "1x", ".1", "1.", "-1e-999",Infinity])assert.equal(money(x),null);assert.equal(money("0"),"0");assert.equal(money("0.000000000000000000001"),"0.000000000000000000001")});

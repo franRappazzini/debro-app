@@ -32,7 +32,7 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
  const getMarketData: MarketDataProvider["getMarketData"] = async function (){
   const batches=Array.from({length:Math.ceil(assets.length/20)},(_,i)=>assets.slice(i*20,i*20+20));
   // Category prices and metadata share one request; no aggregated price is a mint quote.
-  const catalogPromise=dataset("catalog",60_000,"/coins/markets?vs_currency=usd&category=xstocks-ecosystem&order=market_cap_desc&per_page=250&page=1&sparkline=false");
+  const catalogPromise=dataset("catalog",60_000,"/coins/markets?vs_currency=usd&category=xstocks-ecosystem&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h");
   const rwaPromises=(["stock","etf"] as const).map(type=>dataset(`rwa:${type}`,60_000,`/rwas/markets?asset_type=${type}&issuer=xstocks-ecosystem&per_page=250&page=1`));
   const statsPromises=batches.map(async batch=>{
    const addresses=batch.map(a=>a.mint).join(",");
@@ -55,10 +55,13 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
    const rwaDataset=rwaIndex>=0?rwas[rwaIndex]:null;
    const r=rwaIndex>=0&&asset.rwaId?obj(rwaMaps[rwaIndex].get(asset.rwaId)):{};
    const tokenized=obj(r.tokenized_market_data);
-   const primary=money(c.current_price),fallback=money(tokenized.current_price);
-   const scope=primary!==null?"individual_xstock":fallback!==null?"aggregated_rwa":null;
+   const primary=money(c.current_price),primaryChange=percent(c.price_change_percentage_24h);
+   const fallback=money(tokenized.current_price),fallbackChange=percent(tokenized.price_change_percentage_24h);
+   // Prefer a complete primary pair, then a complete verified RWA pair. Never
+   // combine a price from one dataset with a percentage from the other.
+   const scope=primary!==null&&primaryChange!==null?"individual_xstock":fallback!==null&&fallbackChange!==null?"aggregated_rwa":primary!==null?"individual_xstock":fallback!==null?"aggregated_rwa":null;
    const price=scope==="individual_xstock"?primary:scope==="aggregated_rwa"?fallback:null;
-   const change=scope==="individual_xstock"?percent(c.price_change_percentage_24h):scope==="aggregated_rwa"?percent(tokenized.price_change_percentage_24h):null;
+   const change=scope==="individual_xstock"?(primaryChange??null):scope==="aggregated_rwa"?(fallbackChange??null):null;
    const priceData=scope==="individual_xstock"?catalog:scope==="aggregated_rwa"?rwaDataset:null;
    const timestamp=scope==="individual_xstock"?c.last_updated:scope==="aggregated_rwa"?tokenized.last_updated:null;
    const validTimestamp=typeof timestamp==="string"&&!Number.isNaN(Date.parse(timestamp))?timestamp:null;
