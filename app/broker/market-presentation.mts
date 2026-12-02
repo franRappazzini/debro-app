@@ -1,0 +1,24 @@
+import type { MarketAsset } from "../../lib/market-data/contract.mts";
+import type { DemoAsset } from "./broker-data.mts";
+export const researchHref = (id: string) => `/assets/${encodeURIComponent(id)}?network=mainnet`;
+export function numeric(value: string | null): number | null {
+  if (value === null) return null;
+  const n = Number(value);
+  return Number.isFinite(n) ? n : null;
+}
+export function marketView(asset: MarketAsset): DemoAsset {
+  return { id: asset.assetId, ticker: asset.symbol, name: asset.name, underlying: "", exchange: null,
+    type: asset.classification === "stock" || asset.classification === "etf" ? asset.classification : null,
+    logo: asset.imageUrl, priceUsd: numeric(asset.indicativePriceUsd), change: numeric(asset.change24hPercent) };
+}
+export function marketPrice(value: string | null): string {
+  const n = numeric(value); if (n === null || n < 0) return "—";
+  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.01 ? 20 : 2 }).format(n);
+}
+export function marketPercent(value: string | null): string {
+  const n = numeric(value); if(n === null) return "—";
+  return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+}
+export function marketCompact(value: string | null): string {
+  const n=numeric(value); return n === null || n < 0 ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",notation:"compact",maximumFractionDigits:2}).format(n);
+}

@@ -15,4 +15,5 @@ export type MarketAsset = {
   providerTimestampSource: "metadata_last_updated" | null;
   priceUnitCompatibility: PriceUnitCompatibility; eligibleForValuation: false;
 };
-export type MarketDataProvider = { getMarketData(): Promise<{ assets: MarketAsset[]; retrievedAt: number }> };
+export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number };
+export type MarketDataProvider = { getMarketData(): Promise<MarketDataResult> };

@@ -3,7 +3,7 @@ import { sortFinancialRows, type SortState } from "./sorting.mts";
 export { sortFinancialRows, toggleSort } from "./sorting.mts";
 export type { SortKey, SortState } from "./sorting.mts";
 export type FinancialRow = { asset: DemoAsset; quantity?: number | string; value?: number | null };
-export type DiscoverSortKey = "asset" | "type" | "market";
+export type DiscoverSortKey = "asset" | "type" | "market" | "price";
 export type DiscoverState = {
   query: string;
   category: "all" | "stock" | "etf";
@@ -18,7 +18,7 @@ export function readDiscoverState(params: Pick<URLSearchParams, "get">): Discove
   // Price sorting is temporarily disabled: reference prices are fetched for the
   // visible page, not the complete catalog. Legacy price/change (and any
   // unknown) values resolve to a deterministic ticker A–Z order.
-  const key: DiscoverSortKey = requested === "type" || requested === "market" ? requested : "asset";
+  const key: DiscoverSortKey = requested === "type" || requested === "market" || requested === "price" ? requested : "asset";
   const legacy = requested !== null && requested !== key;
   return {
     query: params.get("q") ?? "",

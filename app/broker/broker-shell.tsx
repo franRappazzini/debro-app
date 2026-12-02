@@ -1,4 +1,5 @@
 "use client";
+import { MarketDataRefresh } from "./market-query";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { ApplicationShell } from "@/components/shell";
 import { PreviewHistory } from "./navigation-history";
@@ -18,11 +19,11 @@ export default function BrokerShell({ children, search, account }: { children: R
       notice={
         <div className="broker-demo">
           <span>{t(workspace ? "broker.portfolio.workspace" : "broker.demo")}</span>
-          <p>{t(workspace ? "broker.portfolio.description" : "broker.demo.description")}</p>
+          <p>{t(workspace ? "broker.portfolio.description" : "broker.demo.description")} {active !== "portfolio" && t("market.context")}</p>
         </div>
       }
     >
-      <PreviewHistory>{children}</PreviewHistory>
+      <MarketDataRefresh/><PreviewHistory>{children}</PreviewHistory>
     </ApplicationShell>
   );
 }

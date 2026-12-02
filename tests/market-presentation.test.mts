@@ -1,0 +1,20 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { QueryClient } from "@tanstack/react-query";
+import { marketDataOptions } from "../lib/data/queries.mts";
+import { marketPrice, marketPercent, marketCompact, researchHref } from "../app/broker/market-presentation.mts";
+import { sortFinancialRows } from "../app/broker/sorting.mts";
+test("market formatting retains legitimate zero, signs, precision and missing values",()=>{
+ assert.equal(marketPercent("0"),"0.00%");assert.equal(marketPercent("1.2"),"+1.20%");assert.equal(marketPercent("-1.2"),"-1.20%");
+ assert.equal(marketPrice(null),"—");assert.equal(marketPrice("0.000123"),"$0.000123");assert.equal(marketCompact(null),"—");
+ assert.equal(researchHref("aaplx"),"/assets/aaplx?network=mainnet");
+});
+test("one market query deduplicates consumers and uses the authenticated endpoint",async()=>{
+ const old=globalThis.fetch;let calls=0;globalThis.fetch=async (input,init)=>{calls++;assert.equal(input,"/api/assets/market-data");assert.equal(init?.credentials,"same-origin");return Response.json({assets:[],retrievedAt:0})};
+ try{const client=new QueryClient();await Promise.all([client.fetchQuery(marketDataOptions),client.fetchQuery(marketDataOptions)]);assert.equal(calls,1);assert.equal(marketDataOptions.staleTime,60_000);client.clear()}finally{globalThis.fetch=old}
+});
+test("numeric sorting keeps missing prices last in both directions",()=>{
+ const rows=[{asset:{ticker:"A",type:null,exchange:null,priceUsd:null,change:null}},{asset:{ticker:"B",type:null,exchange:null,priceUsd:2,change:null}},{asset:{ticker:"C",type:null,exchange:null,priceUsd:1,change:null}}];
+ assert.deepEqual(sortFinancialRows(rows,{key:"price",direction:"ascending"}).map(r=>r.asset.ticker),["C","B","A"]);
+ assert.deepEqual(sortFinancialRows(rows,{key:"price",direction:"descending"}).map(r=>r.asset.ticker),["B","C","A"]);
+});

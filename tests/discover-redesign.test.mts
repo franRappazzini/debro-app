@@ -28,10 +28,11 @@ test("Discover keeps the 25-row, ticker A–Z default and clamps out-of-range pa
   assert.equal(selectDiscoverPage({ ...initial, page: 999 }).rows.length, 5);
 });
 
-test("retired price/change sort values normalize to Asset ascending", () => {
-  for (const url of ["sort=price", "sort=change", "sort=price&direction=descending", "sort=unknown&direction=descending"]) {
+test("unsupported sorts normalize while price sorting is available", () => {
+  for (const url of ["sort=change", "sort=unknown&direction=descending"]) {
     assert.deepEqual(readDiscoverState(new URLSearchParams(url)).sort, { key: "asset", direction: "ascending" }, url);
   }
+  assert.deepEqual(readDiscoverState(new URLSearchParams("sort=price&direction=descending")).sort, { key: "price", direction: "descending" });
   // Supported keys still honor the direction flag.
   assert.deepEqual(readDiscoverState(new URLSearchParams("sort=type&direction=descending")).sort, { key: "type", direction: "descending" });
   assert.deepEqual(readDiscoverState(new URLSearchParams("sort=market")).sort, { key: "market", direction: "ascending" });

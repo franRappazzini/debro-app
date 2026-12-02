@@ -7,12 +7,14 @@ export interface AssetRowProps {
   asset: AssetIdentityValue;
   value: number | null;
   quantity?: string;
+  valueText?: string;
+  changeText?: string;
   /** Accessible description announced when the value is unavailable. */
   unavailableDescription: string;
 }
 
 /** Compact, navigable asset row shared by positions and market exploration. */
-export default function AssetRow({ href, asset, value, quantity, unavailableDescription }: AssetRowProps) {
+export default function AssetRow({ href, asset, value, quantity, valueText, changeText, unavailableDescription }: AssetRowProps) {
   const { t, currency } = getI18n();
   return (
     <Link className="home-row" href={href}>
@@ -24,8 +26,9 @@ export default function AssetRow({ href, asset, value, quantity, unavailableDesc
             <span className="ds-visually-hidden">{unavailableDescription}</span>
           </span>
         ) : (
-          <span className="home-row__value">{currency(value)}</span>
+          <span className="home-row__value">{valueText ?? currency(value)}</span>
         )}
+        {changeText ? <span className="home-row__quantity">{changeText}</span> : null}
         {quantity ? (
           <span className="home-row__quantity">
             <span className="ds-visually-hidden">{t("broker.table.quantity")}: </span>

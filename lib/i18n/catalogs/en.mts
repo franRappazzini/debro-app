@@ -1,4 +1,9 @@
 export const en = {
+  "market.priceAsc": "Price: low to high", "market.priceDesc": "Price: high to low",
+  "market.context": "Solana Mainnet research · Wallets and holdings use Devnet. Trading is unavailable.",
+  "market.source": "Market data by CoinGecko", "market.note": "Indicative research prices only. Price units are unverified; not for valuation or execution.",
+  "market.stale": "Some market data may be stale.", "market.change": "24-hour change", "market.volume": "24-hour volume", "market.cap": "Token market capitalization", "market.liquidity": "Token liquidity", "market.fdv": "Token fully diluted valuation", "market.statsNote": "Statistics describe the tokenized asset, not the underlying company's total equity.",
+
   "detail.research": "Asset research", "detail.chart": "Chart", "detail.about": "About",
   "detail.chartSource": "Chart source", "detail.xstock": "xStock", "detail.underlying": "Underlying",
   "detail.chartUnavailable": "Chart unavailable.", "detail.chartNote": "TradingView data is informational and independent of the indicative price.",

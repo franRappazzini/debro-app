@@ -20,3 +20,12 @@ export function clearPrivateQueries(client: QueryClient) {
   void client.cancelQueries();
   client.clear();
 }
+
+/** One session-scoped research query, shared by every market surface. */
+export const marketDataOptions = queryOptions({
+  queryKey: ["private", "market-data"],
+  queryFn: async ({ signal }): Promise<import("../market-data/contract.mts").MarketDataResult> => privateJson("/api/assets/market-data", signal),
+  staleTime: 60_000,
+  gcTime: 30 * 60_000,
+  retry: false,
+});

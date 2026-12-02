@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import * as React from "react";
+import * as marketPresentation from "../app/broker/market-presentation.mts";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
@@ -116,6 +117,7 @@ function load(name) {
     exports: compiled.exports,
     module: compiled,
     require: (id) => {
+      if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
       if (id === "react") return React;
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "next/link") return { __esModule: true, default: Link };
@@ -218,10 +220,9 @@ test("Discover renders the compact toolbar, four-column table and remaining cont
   const headerOrder = ["Asset", "Type", "Market", "Price"].map((name) => html.indexOf(`>${name}</span>`));
   assert.ok(headerOrder.every((position) => position > -1));
   assert.deepEqual([...headerOrder].sort((a, b) => a - b), headerOrder);
-  // Asset/Type/Market sort; Price is a non-interactive label.
+  // Price is sortable now that all market prices share one query.
   assert.match(html, /<button type="button" class="ds-sortable-header"/);
-  assert.match(html, /<span class="ds-financial-table__label">Price<\/span>/);
-  assert.doesNotMatch(html, /Sort by Price/);
+  assert.match(html, /aria-label="Sort by Price, ascending"/);
   // Only the active column shows an arrow.
   assert.equal((html.match(/ds-sortable-header__arrow/gu) ?? []).length, 1);
   assert.match(html, /aria-sort="ascending"/);
@@ -281,8 +282,8 @@ test("Pagination hides the control group for single-page results", () => {
 
 test("table rows keep identity, muted metadata, tabular price and asset navigation", () => {
   const html = panel();
-  assert.match(html, /href="\/assets\/aaplx"/);
-  assert.match(html, /href="\/assets\/spyx"/);
+  assert.match(html, /href="\/assets\/aaplx\?network=mainnet"/);
+  assert.match(html, /href="\/assets\/spyx\?network=mainnet"/);
   assert.match(html, /<span class="discover-muted">Stock<\/span>/);
   assert.match(html, /<span class="discover-muted">NASDAQ<\/span>/);
   assert.match(html, /<span class="discover-price">\$353\.09<\/span>/);
@@ -352,7 +353,7 @@ test("filtered empty, empty catalog and unavailable states are distinct", () => 
 test("stale catalog shows a compact visible warning and keeps the rows", () => {
   const stale = panel({ status: "stale" });
   assert.match(stale, /Showing older market data\./);
-  assert.match(stale, /href="\/assets\/aaplx"/);
+  assert.match(stale, /href="\/assets\/aaplx\?network=mainnet"/);
   assert.match(stale, /role="status"/);
 });
 
@@ -366,13 +367,10 @@ test("market-data disclosure is collapsed, native and explains the source", () =
   const html = panel();
   assert.match(html, /<details class="ds-disclosure discover-disclosure">/);
   assert.match(html, /<summary class="ds-disclosure__summary">Market data information<\/summary>/);
-  assert.match(html, /Official xStocks asset data · Stage API · Devnet/);
-  assert.match(html, /Catalog checked:/);
-  assert.match(html, /Catalog check time, not a price timestamp\./);
-  assert.match(html, /Reference prices only, not executable quotes\. Source timestamps are not provided\./);
-  assert.match(html, /Market identifies the underlying exchange\./);
-  // No duplicated long metadata line or repeated price paragraph elsewhere.
-  assert.equal((html.match(/Reference prices only/gu) ?? []).length, 1);
+  assert.match(html, /Solana Mainnet research/);
+  assert.match(html, /Wallets and holdings use Devnet/);
+  assert.match(html, /Price units are unverified/);
+  assert.match(html, /Market data by CoinGecko/);
 });
 
 test("shared FinancialTable stays domain-free and Discover CSS is token-only and content-aware", () => {
