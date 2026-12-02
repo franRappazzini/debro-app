@@ -6,7 +6,7 @@ import { marketPrice, marketPercent, marketCompact, researchHref, searchMarket }
 import { sortFinancialRows } from "../app/broker/sorting.mts";
 test("market formatting retains legitimate zero, signs, precision and missing values",()=>{
  assert.equal(marketPercent("0"),"0.00%");assert.equal(marketPercent("1.2"),"+1.20%");assert.equal(marketPercent("-1.2"),"-1.20%");
- assert.equal(marketPrice(null),"—");assert.equal(marketPrice("0.000123"),"$0.000123");assert.equal(marketCompact(null),"—");
+ assert.equal(marketPrice(null),"—");assert.equal(marketPrice("1e-999"),"—");assert.equal(marketPrice("0.000123"),"$0.000123");assert.equal(marketPrice("1e-25"),"$0.0000000000000000000000001");assert.equal(marketCompact(null),"—");
  assert.equal(researchHref("aaplx"),"/assets/aaplx?network=mainnet");
 });
 test("one market query deduplicates consumers and uses the authenticated endpoint",async()=>{

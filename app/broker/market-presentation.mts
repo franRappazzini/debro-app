@@ -4,7 +4,8 @@ export const researchHref = (id: string) => `/assets/${encodeURIComponent(id)}?n
 export function numeric(value: string | null): number | null {
   if (value === null) return null;
   const n = Number(value);
-  return Number.isFinite(n) ? n : null;
+  if (!Number.isFinite(n) || (n === 0 && /[1-9]/u.test(value.split(/[eE]/u)[0]))) return null;
+  return n;
 }
 export function marketView(asset: MarketAsset): DemoAsset {
   return { id: asset.assetId, ticker: asset.symbol, name: asset.name, underlying: "", exchange: null,
@@ -13,7 +14,9 @@ export function marketView(asset: MarketAsset): DemoAsset {
 }
 export function marketPrice(value: string | null): string {
   const n = numeric(value); if (n === null || n < 0) return "—";
-  return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: n > 0 && n < 0.01 ? 20 : 2 }).format(n);
+  return new Intl.NumberFormat("en-US", n > 0 && n < 0.01
+    ? { style: "currency", currency: "USD", maximumSignificantDigits: 6 }
+    : { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(n);
 }
 export function marketPercent(value: string | null): string {
   const n = numeric(value); if(n === null) return "—";
