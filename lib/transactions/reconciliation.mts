@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto";
 import { getBase58Decoder } from "@solana/kit";
+import { tokenPrograms } from "../xstocks/catalog.mts";
+import { verifyInvestmentTokenSnapshot } from "./jupiter-simulation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { SOL_FEE_MINT, type FixtureEconomics } from "./jupiter-economics.mts";
 import type { TransactionIntent } from "./intent.mts";
-import { decodeTransactionBase64, inspectV0Transaction, type WireExpectations } from "./wire.mts";
+import { decodeV0Transaction, inspectV0Transaction, type WireExpectations } from "./wire.mts";
 
 type Simulation = FixtureEconomics["simulation"];
 type AccountState = Simulation["before"][number];
@@ -16,7 +18,7 @@ export function digest(value: unknown): string {
 function identity(account: AccountState) {
   if (!/^[a-f0-9]{64}$/u.test(account.nonBalanceDataHash)) throw new Error("invalid-account-evidence");
   return [account.address, account.programOwner, account.nonBalanceDataHash,
-    account.token?.mint ?? null, account.token?.authority ?? null];
+    account.token?.mint ?? null, account.token?.authority ?? null, ...(account.absent ? [true] : [])];
 }
 
 function changes(effects: Effects) {
@@ -24,9 +26,12 @@ function changes(effects: Effects) {
   return effects.before.map((before, i) => {
     const after = effects.after[i];
     const key = identity(before);
-    if (JSON.stringify(key) !== JSON.stringify(identity(after))) throw new Error("changed-finalized-account");
+    const postKey = identity(after);
+    if (JSON.stringify(key) !== JSON.stringify(postKey) &&
+        !(before.absent && !after.absent && before.address === after.address)) throw new Error("changed-finalized-account");
     return {
       key,
+      ...(before.absent && !after.absent ? { created: postKey } : {}),
       sol: String(u64(after.lamports) - u64(before.lamports)),
       token: String(u64(after.token?.atoms ?? "0") - u64(before.token?.atoms ?? "0")),
     };
@@ -55,14 +60,18 @@ export type ReconciliationEvidence =
 
 export interface ReconciliationTarget {
   readonly intent: TransactionIntent;
-  readonly signature: string;
+  readonly signature: string | null;
+  readonly submittedSlots?: readonly (string | null)[];
+  readonly approvedSigners?: readonly string[];
+  readonly failureFeeCap?: string;
+  readonly investmentMint?: { readonly address: string; readonly decimals: number; readonly accountExtensions: readonly number[] };
   readonly submissionAtMs: number;
   readonly effectCommitment: string;
   readonly accountCommitment: string;
 }
 
 export type ReconciliationSource = (target: Readonly<{
-  network: "mainnet"; signature: string; messageCommitment: string; blockhash: string; lastValidBlockHeight: string | null;
+  network: "mainnet"; signature: string | null; providerRequestId: string; providerSignature: string | null; messageCommitment: string; blockhash: string; lastValidBlockHeight: string | null;
 }>) => Promise<ReconciliationEvidence>;
 
 export type NormalizedReconciliation =
@@ -74,24 +83,31 @@ export type NormalizedReconciliation =
 
 export async function verifyReconciliation(target: ReconciliationTarget, evidence: ReconciliationEvidence,
   now: number): Promise<NormalizedReconciliation> {
-  const { intent, signature } = target;
+  const { intent } = target;
   if (evidence.kind === "unavailable" || evidence.kind === "missing" || evidence.kind === "ambiguous") {
     return { kind: evidence.kind, observedAt: now };
   }
-  if (!("network" in evidence) || evidence.network !== intent.network || evidence.signature !== signature) {
+  if (!("network" in evidence) || evidence.network !== intent.network || (target.signature !== null && evidence.signature !== target.signature)) {
     throw new Error("reconciliation-identity-mismatch");
   }
   if (evidence.kind === "proven-absent") {
-    if (evidence.completeFinalizedHistory !== true || evidence.messageCommitment !== intent.messageCommitment ||
+    if (target.submittedSlots || !target.signature || evidence.completeFinalizedHistory !== true || evidence.messageCommitment !== intent.messageCommitment ||
         evidence.blockhash !== intent.blockhash || now < intent.expiresAt || intent.lastValidBlockHeight === null ||
         u64(evidence.finalizedBlockHeight) <= u64(intent.lastValidBlockHeight)) throw new Error("incomplete-absence-proof");
     return { kind: "proven-absent", finalizedBlockHeight: evidence.finalizedBlockHeight, observedAt: now };
   }
   const wire = await inspectV0Transaction(evidence.signedTransaction, evidence.wire);
-  const packet = decodeTransactionBase64(evidence.signedTransaction);
-  if (wire.signers.length !== 1 || wire.feePayer !== intent.wallet || !wire.occupiedSignatureSlots[0] ||
+  const packet = decodeV0Transaction(evidence.signedTransaction);
+  const signature = getBase58Decoder().decode(packet.slots[0]);
+  const expectedSigners = target.approvedSigners ?? [intent.wallet];
+  if (wire.signers.length !== expectedSigners.length ||
+      wire.signers.some((signer, index) => signer !== expectedSigners[index]) ||
+      wire.occupiedSignatureSlots.some(occupied => !occupied) ||
       wire.recentBlockhash !== intent.blockhash || wire.messageCommitment !== intent.messageCommitment ||
-      getBase58Decoder().decode(packet.subarray(1, 65)) !== signature) throw new Error("reconciliation-message-mismatch");
+      signature !== evidence.signature ||
+      target.submittedSlots?.some((slot, index) => slot !== null && slot !== getBase58Decoder().decode(packet.slots[index]))) {
+    throw new Error("reconciliation-message-mismatch");
+  }
 
   if (evidence.finality !== "confirmed" && evidence.finality !== "finalized") throw new Error("invalid-finality");
   const slot = String(u64(evidence.slot));
@@ -102,6 +118,19 @@ export async function verifyReconciliation(target: ReconciliationTarget, evidenc
   if (blockTimeMs < target.submissionAtMs - 60_000) throw new Error("unexpected-settlement-time");
   const { outcome } = evidence;
   if (accountCommitment(outcome.effects.before) !== target.accountCommitment) throw new Error("reconciliation-account-mismatch");
+  if (target.investmentMint) {
+    for (const state of [...outcome.effects.before, ...outcome.effects.after]) {
+      if (!state.token) continue;
+      const stock = state.token.mint === target.investmentMint.address;
+      const program = tokenPrograms[stock ? 1 : 0];
+      const leg = { mint: state.token.mint, tokenProgram: program, decimals: stock ? target.investmentMint.decimals : 6 };
+      if (state.programOwner !== program || !state.tokenData ||
+          verifyInvestmentTokenSnapshot(state.tokenData, leg, state.token.authority, state.token.atoms,
+            stock ? target.investmentMint.accountExtensions : []) !== state.nonBalanceDataHash) {
+        throw new Error("reconciliation-token-state-mismatch");
+      }
+    }
+  }
   const commitment = effectCommitment(outcome.effects);
   if (outcome.kind === "success") {
     // The fixture permits only the exact previously reviewed economic effects,
@@ -109,11 +138,11 @@ export async function verifyReconciliation(target: ReconciliationTarget, evidenc
     if (commitment !== target.effectCommitment) throw new Error("reconciliation-effects-mismatch");
   } else if (outcome.kind === "failure") {
     const fee = u64(outcome.effects.signatureFeeLamports) + u64(outcome.effects.priorityFeeLamports);
-    const cap = intent.fees.find(bound => bound.mint === SOL_FEE_MINT);
+    const cap = target.failureFeeCap ?? intent.fees.find(bound => bound.mint === SOL_FEE_MINT)?.maximumAtoms;
     const delta = changes(outcome.effects);
-    if (!cap || fee > u64(cap.maximumAtoms) || wire.accounts.length !== delta.length ||
-        !delta.every(({ key, sol, token }, i) =>
-          key[0] === wire.accounts[i].address && token === "0" && BigInt(sol) === (i === 0 ? -fee : BigInt(0)))) {
+    if (!cap || fee > u64(cap) || wire.accounts.length !== delta.length ||
+        !delta.every(({ key, created, sol, token }, i) =>
+          !created && key[0] === wire.accounts[i].address && token === "0" && BigInt(sol) === (i === 0 ? -fee : BigInt(0)))) {
       throw new Error("reconciliation-failed-effects-mismatch");
     }
   } else {

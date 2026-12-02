@@ -8,7 +8,7 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { object, tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
-import { jupiterExpiry, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { jupiterExpiry, jupiterNetworkCosts, jupiterPayer, jupiterRequestId, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 import { simulateInspectedRfq, type SimulationRpc } from "./jupiter-simulation.mts";
 import { readReferencedLookupTables } from "./lookup-tables.mts";
 import { decodeV0Transaction, resolveV0Transaction, type ResolvedTransaction } from "./wire.mts";
@@ -25,7 +25,7 @@ class InspectionRejection extends Error {}
 // These exact identifiers come from the shared wire, amount and ALT parsers.
 const parserFailures = new Set([
   "deactivating-lookup-table", "expired-order", "incomplete-lookup-tables", "invalid-amount",
-  "invalid-expiry", "invalid-instruction-index", "invalid-integer", "invalid-lookup-account",
+  "invalid-expiry", "invalid-payer-metadata", "invalid-gasless", "invalid-request-id", "invalid-instruction-index", "invalid-integer", "invalid-lookup-account",
   "invalid-lookup-data", "invalid-lookup-meta", "invalid-lookup-references", "invalid-lookup-table",
   "invalid-signature-slots", "invalid-transaction-accounts", "invalid-transaction-encoding",
   "invalid-transaction-message", "invalid-transaction-signature", "invalid-transaction-size",
@@ -63,16 +63,11 @@ export function readOrderTokenAccount(value: unknown): TokenAccount | null {
     unsupportedExtensions: extensions.some(extension => !supported.has(String(object(extension).extension))) };
 }
 
-export function diagnosticOrderExpiry(value: unknown, router: unknown): number {
-  // Observed on live JupiterZ orders. Other routes retain the ISO contract.
-  if (router === "jupiterz" && typeof value === "string" && /^[1-9][0-9]{9}$/u.test(value)) {
-    return integer(Number(value) * 1000, 0);
-  }
-  return jupiterExpiry(value);
-}
+export { jupiterExpiry as diagnosticOrderExpiry };
 
 function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRequest, taker: string) {
   const amounts = normalizeJupiterAmounts(raw);
+  if (raw.requestId != null) jupiterRequestId(raw.requestId);
   if (raw.taker !== taker || raw.swapMode !== "ExactIn" || amounts.inputMint !== request.inputMint ||
       amounts.outputMint !== request.outputMint || amounts.inputAtoms !== request.inputAtoms ||
       !u64(amounts.minimumOutputAtoms) || raw.errorCode != null || raw.error != null || raw.errorMessage != null) {
@@ -84,14 +79,9 @@ function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRe
   if (u64(amounts.minimumOutputAtoms) < u64(amounts.outputAtoms) * BigInt(10_000 - slippageBps) / BigInt(10_000)) {
     throw new InspectionRejection("order-threshold-mismatch");
   }
-  const optionalAddress = (value: unknown) => {
-    if (value == null) return null;
-    if (typeof value !== "string") throw new InspectionRejection("invalid-payer-metadata");
-    return address(value);
-  };
-  const optionalFee = (value: unknown) => value == null ? null : integer(value, 0);
-  if (typeof raw.gasless !== "boolean") throw new InspectionRejection("missing-gasless-metadata");
-  const feeMint = optionalAddress(raw.feeMint);
+  const costs = jupiterNetworkCosts(raw);
+  if (costs.gasless === null) throw new InspectionRejection("missing-gasless-metadata");
+  const feeMint = jupiterPayer(raw.feeMint);
   if (feeMint !== request.inputMint && feeMint !== request.outputMint) throw new InspectionRejection("order-fee-mint-mismatch");
   const feeBps = integer(raw.feeBps, 0, 10_000);
   if (raw.platformFee != null) {
@@ -101,12 +91,12 @@ function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRe
     if (platform.amount != null) u64(platform.amount);
   }
   return {
-    ...amounts, taker, feeBps, gasless: raw.gasless, maker: optionalAddress(raw.maker),
-    signaturePayer: optionalAddress(raw.signatureFeePayer), priorityPayer: optionalAddress(raw.prioritizationFeePayer),
-    rentPayer: optionalAddress(raw.rentFeePayer),
-    signatureFee: optionalFee(raw.signatureFeeLamports), priorityFee: optionalFee(raw.prioritizationFeeLamports),
-    rent: optionalFee(raw.rentFeeLamports),
-    providerExpiresAt: raw.expireAt == null ? null : diagnosticOrderExpiry(raw.expireAt, raw.router),
+    ...amounts, taker, feeBps, gasless: costs.gasless, maker: jupiterPayer(raw.maker),
+    signaturePayer: costs.signature.payer, priorityPayer: costs.priority.payer,
+    rentPayer: costs.rent.payer,
+    signatureFee: costs.signature.lamports, priorityFee: costs.priority.lamports,
+    rent: costs.rent.lamports,
+    providerExpiresAt: raw.expireAt == null ? null : jupiterExpiry(raw.expireAt, raw.router),
     providerLastValidBlockHeight: raw.lastValidBlockHeight == null ? null : u64(raw.lastValidBlockHeight),
   };
 }

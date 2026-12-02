@@ -1,5 +1,5 @@
 import { integer, u64 } from "./amounts.mts";
-import { jupiterExpiry, jupiterResponseObject, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { jupiterExpiry, jupiterNetworkCosts, jupiterRequestId, jupiterResponseObject, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 import { createJupiterQuoteTransport } from "./jupiter-quote-transport.mts";
 
 const noRoute = /^(?:NO_ROUTES_FOUND|no routes? found|no routes? available|could not find any route|no quote available)\.?$/iu;
@@ -11,7 +11,8 @@ function readQuoteFees(raw: Record<string, unknown>, request: JupiterQuoteReques
     return value;
   };
   const bps = (value: unknown) => value == null ? null : integer(value, 0, 10_000);
-  const lamports = (value: unknown) => value == null ? null : String(integer(value, 0));
+  const costs = jupiterNetworkCosts(raw);
+  const lamports = (value: number | null) => value === null ? null : String(value);
   if (raw.referralAccount != null || (raw.gasless != null && typeof raw.gasless !== "boolean")) {
     throw new Error("unexpected-quote-fee");
   }
@@ -29,10 +30,10 @@ function readQuoteFees(raw: Record<string, unknown>, request: JupiterQuoteReques
     mint: feeMint,
     bps: feeBps,
     platformFee,
-    signatureLamports: lamports(raw.signatureFeeLamports),
-    prioritizationLamports: lamports(raw.prioritizationFeeLamports),
-    rentLamports: lamports(raw.rentFeeLamports),
-    gasless: raw.gasless ?? null,
+    signatureLamports: lamports(costs.signature.lamports),
+    prioritizationLamports: lamports(costs.priority.lamports),
+    rentLamports: lamports(costs.rent.lamports),
+    gasless: costs.gasless,
   };
 }
 
@@ -41,6 +42,7 @@ function normalizeQuote(raw: Record<string, unknown>, request: JupiterQuoteReque
       raw.errorCode != null || raw.errorMessage != null || raw.swapMode !== "ExactIn" ||
       (raw.transactionVersion != null && raw.transactionVersion !== 0)) throw new Error("unexpected-quote-shape");
   const amounts = normalizeJupiterAmounts(raw);
+  if (raw.requestId != null) jupiterRequestId(raw.requestId);
   if (amounts.inputMint !== request.inputMint || amounts.outputMint !== request.outputMint ||
       amounts.inputAtoms !== request.inputAtoms || amounts.outputAtoms === "0") throw new Error("quote-mismatch");
 
@@ -49,7 +51,7 @@ function normalizeQuote(raw: Record<string, unknown>, request: JupiterQuoteReque
     throw new Error("invalid-quote-threshold");
   }
   if (typeof raw.priceImpact !== "number" || !Number.isFinite(raw.priceImpact)) throw new Error("invalid-price-impact");
-  const expiry = raw.expireAt == null ? null : jupiterExpiry(raw.expireAt);
+  const expiry = raw.expireAt == null ? null : jupiterExpiry(raw.expireAt, amounts.router);
   if (expiry !== null && expiry <= retrievedAt) return { kind: "expired" } as const;
   return {
     kind: "quote",

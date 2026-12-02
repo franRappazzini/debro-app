@@ -22,7 +22,10 @@ type Props = {
 
 export default function InvestmentOrder(props: Props) {
   const selectedWallet = useWalletSession()?.selected?.address ?? null;
-  return <Order key={JSON.stringify([props.asset.assetId, props.asset.mint, "mainnet", selectedWallet])}
+  const balance = props.balanceEvidence;
+  return <Order key={JSON.stringify([props.asset.assetId, props.asset.mint, props.asset.tokenProgram, props.asset.decimals,
+    selectedWallet, balance?.cluster, balance?.wallet, balance?.mint, balance?.availableAtoms,
+    balance?.mintEvidence?.multiplier, balance?.mintEvidence?.scaled])}
     {...props} wallet={selectedWallet} />;
 }
 
@@ -70,9 +73,9 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
     function tick() {
       const time = currentTime();
       setNow(time);
-      const deadline = Math.min(displayed?.quoteUntil ?? Infinity, displayed?.mintUntil ?? Infinity,
-        balanceEvidence?.validUntil ?? Infinity, balanceEvidence?.mintEvidence?.validUntil ?? Infinity);
-      if (time < deadline) timeout = setTimeout(tick, Math.min(1_000, deadline - time));
+      const deadlines = [displayed?.quoteUntil, displayed?.mintUntil, balanceEvidence?.validUntil,
+        balanceEvidence?.mintEvidence?.validUntil].filter((deadline): deadline is number => deadline !== undefined && deadline > time);
+      if (deadlines.length) timeout = setTimeout(tick, Math.min(1_000, Math.min(...deadlines) - time));
     }
     // The request and balance check also revalidate synchronously on action.
     timeout = setTimeout(tick, 0);
@@ -96,7 +99,7 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
     return { asset, direction, input: input.input };
   }
 
-  async function requestPrice(request: PreviewRequest, previous?: InvestmentQuote) {
+  async function requestPrice(request: PreviewRequest, previous?: InvestmentQuote, requiresBalance = Boolean(shortcut)) {
     if (document.hidden) return;
     setPending(true);
     setIssue(undefined);
@@ -107,6 +110,11 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
     setNow(time);
     if ("issue" in result) {
       setIssue(result.issue);
+      if (result.issue === "sessionExpired") {
+        setReview(undefined);
+        setPreview(undefined);
+        setUpdated(false);
+      }
       return;
     }
     const { quote } = result;
@@ -114,9 +122,13 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
       setIssue("expired");
       return;
     }
-    const funds = investmentBalance(asset, side, wallet, balanceEvidence, time);
+    const funds = investmentBalance(asset, request.direction, wallet, balanceEvidence, time);
+    if (requiresBalance && !funds) {
+      setIssue("balanceExpired");
+      return;
+    }
     if (funds && BigInt(quote.inputAtoms) > funds.available) {
-      setIssue(buying ? "insufficientFunds" : "insufficientQuantity");
+      setIssue(request.direction === "buy" ? "insufficientFunds" : "insufficientQuantity");
       return;
     }
     if (!previous) {
@@ -124,6 +136,7 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
       return;
     }
     if (!review) focusNext.current = "review";
+    setPreview(quote);
     setReview(quote);
     setUpdated(investmentTermsChanged(previous, quote));
   }
@@ -142,12 +155,16 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
     const request = buildRequest(text, direction, portion?.atoms);
     if (request && !document.hidden) {
       setPending(true);
-      timer.current = setTimeout(() => { void requestPrice(request); }, debounceMs);
+      timer.current = setTimeout(() => { void requestPrice(request, undefined, Boolean(portion)); }, debounceMs);
     }
   }
 
   function refresh() {
     if (review) {
+      if (shortcut && !buildRequest(amount, side, shortcut)) {
+        setIssue("balanceExpired");
+        return;
+      }
       void requestPrice({ asset, direction: side, input: { inputAtoms: review.inputAtoms } }, review);
       return;
     }
@@ -175,10 +192,12 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
     focusNext.current = "input";
   }
 
-  const live = displayed && freshInvestmentQuote(displayed, now);
-  const statusIssue = issue ?? (displayed && !live ? "expired" : undefined);
+  const balanceInvalid = Boolean(shortcut && (!balance || BigInt(shortcut) > balance.available));
+  const live = displayed && !balanceInvalid && freshInvestmentQuote(displayed, now);
+  const statusIssue = issue ??
+    (balanceInvalid ? "balanceExpired" : displayed && !live ? "expired" : undefined);
   const retry = statusIssue !== "sessionExpired" && statusIssue !== "invalidAmount" &&
-    statusIssue !== "insufficientFunds" && statusIssue !== "insufficientQuantity";
+    statusIssue !== "insufficientFunds" && statusIssue !== "insufficientQuantity" && statusIssue !== "balanceExpired";
   const formatAmount = (value: string, cash: boolean) => decimal(value, {
     minimumFractionDigits: cash ? 2 : 0, maximumFractionDigits: 20,
   });
@@ -194,16 +213,19 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
     ? <FinancialText>{value}</FinancialText>
     : <span aria-label={t("investment.estimateUnavailable")}>—</span>;
   const estimatedRows = [
-    { label: t("investment.estimatedPrice"), value: financial((review || live) && moneyPrice) },
+    { label: t(review ? "investment.orderPrice" : "investment.estimatedPrice"), value: financial((review || live) && moneyPrice) },
     { label: outputLabel, value: financial((review || live) && displayed ? format(displayed.output, !buying) : undefined) },
   ];
 
   if (review) {
     const seconds = Math.max(1, Math.ceil((Math.min(review.quoteUntil, review.mintUntil) - now) / 1000));
     const fees = t("investment.feesUnconfirmed");
+    const requested = !buying && !shortcut && parsed.kind === "valid" && "inputQuantity" in parsed.input &&
+      parsed.input.inputQuantity !== review.input ? parsed.input.inputQuantity : undefined;
     return <InvestmentTicket {...shared} kind="review" title={t("investment.review")} headingId={headingId}
       back={{ label: t("investment.back"), run: back }} sideLabel={buyingLabel} primaryLabel={amountLabel}
       primary={formatAmount(review.input, buying)} denomination={denomination(buying)} rows={[
+        ...(requested ? [{ label: t("investment.requestedQuantity"), value: financial(format(requested, false)) }] : []),
         ...estimatedRows,
         ...(review.minimum === "0" ? [] : [{ label: t(buying ? "investment.minimumShares" : "investment.minimumProceeds"),
           value: financial(format(review.minimum, !buying)) }]),
@@ -211,14 +233,12 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
           <FinancialText>{decimal(review.tradingRate, { style: "percent", maximumFractionDigits: 2 })}</FinancialText>
           <span className="ds-ticket__qualifier">{t("investment.indicativeFeeRate")}</span>
         </> : fees },
-        { label: t("investment.networkFees"), value: fees },
-        { label: t(buying ? "investment.totalBuy" : "investment.totalSell"),
-          value: <>{financial(format(buying ? review.input : review.output, true))}
-            <span className="ds-ticket__qualifier">{t("investment.additionalFees")}</span></> },
+        { label: t("investment.additionalFees"), value: fees },
+        { label: t(buying ? "investment.totalBuy" : "investment.totalSell"), value: t("investment.totalUnconfirmed") },
       ]}
       validity={<>
-        {live && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}
-        {updated && live && <p className="ds-ticket__message" role="status">{t("investment.updated")}</p>}
+        {live && !statusIssue && !pending && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}
+        {updated && live && !statusIssue && !pending && <p className="ds-ticket__message" role="status">{t("investment.updated")}</p>}
         {pending && <p className="ds-ticket__message" role="status">{t("investment.loading")}</p>}
         {statusIssue && <StateMessage kind={statusIssue === "expired" ? "stale" : "unavailable"}
           title={t(`investment.${statusIssue}`)}
@@ -230,7 +250,7 @@ function Order({ asset, logo, wallet, balanceEvidence }: Props & { wallet: strin
 
   const insufficient = Boolean(balance && parsed.kind === "valid" && parsed.input.inputAtoms !== undefined &&
     BigInt(parsed.input.inputAtoms) > balance.available);
-  const needsPrice = !live && parsed.kind === "valid" && !insufficient && retry;
+  const needsPrice = !live && (Boolean(shortcut) || parsed.kind === "valid") && !insufficient && retry;
   const message = pending ? t("investment.loading") : statusIssue ? t(`investment.${statusIssue}`)
     : live ? t("investment.available")
     : parsed.kind !== "valid" ? t(buying ? "investment.enterAmount" : "investment.enterQuantity") : undefined;

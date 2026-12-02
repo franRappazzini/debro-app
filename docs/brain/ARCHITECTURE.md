@@ -19,6 +19,16 @@ Validate trusted Solana RPC cluster/genesis identity, exact token mint, decimals
 
 Development may test Solana-native modules and deterministic Jupiter response/transaction fixtures; **it cannot establish Jupiter real execution compatibility**. Live route coverage, signing and settlement must be approved and demonstrated separately on Mainnet staging with limited funds, monitoring and reconciliation.
 
+## Offline investment lifecycle
+
+The transaction journal owns binding review commitments, durable approval,
+spend-account holds, submission claims and finalized reconciliation. The
+application's indicative screens have no entry point to those operations.
+Independent wallet, network, price and security evidence must be verified
+server-side before future activation. The [C2 lifecycle record](../evidence/jupiter-spot-quotes/C2_TRANSACTION_LIFECYCLE.md)
+covers concurrent reservations and managed transactions whose first signature
+arrives after the taker signs.
+
 ## Approved identity direction — login-first broker
 
 Privy is mandatory and exclusive for authentication, sessions and wallets. Use

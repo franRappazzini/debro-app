@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { address, getAddressDecoder, type Base64EncodedWireTransaction, type createSolanaRpc, type Slot } from "@solana/kit";
 import { rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
 import { object, tokenPrograms } from "../xstocks/catalog.mts";
@@ -45,7 +46,7 @@ function snapshot(value: unknown) {
 }
 
 type Snapshot = ReturnType<typeof snapshot>;
-function tokenSnapshot(row: Snapshot, leg: Leg, owner: string) {
+function tokenSnapshot(row: Snapshot, leg: Pick<Leg, "mint" | "tokenProgram">, owner: string) {
   requireEvidence(row?.program === leg.tokenProgram, "unexpected-token-program");
   const b = row.bytes;
   const decoder = getAddressDecoder();
@@ -67,6 +68,17 @@ function tokenSnapshot(row: Snapshot, leg: Leg, owner: string) {
     }
   }
   return { atoms: b.readBigUInt64LE(64), extensions, bytes: b, size: b.length };
+}
+
+/** Decode account state with the same binary checks used for funded diagnostics. */
+export function verifyInvestmentTokenSnapshot(data: string, leg: Pick<Leg, "mint" | "tokenProgram" | "decimals">,
+  owner: string, atoms: string, extensionIds: readonly number[]) {
+  const token = tokenSnapshot(snapshot({ owner: leg.tokenProgram, lamports: 0, executable: false,
+    data: [data, "base64"] }), leg, owner);
+  requireEvidence(token.atoms === u64(atoms) &&
+    token.extensions.toSorted((a, b) => a - b).join(",") === extensionIds.toSorted((a, b) => a - b).join(","),
+  "unverified-investment-token-snapshot");
+  return createHash("sha256").update(token.bytes.subarray(0, 64)).update(token.bytes.subarray(72)).digest("hex");
 }
 
 function tokenRows(rows: unknown, count: number) {

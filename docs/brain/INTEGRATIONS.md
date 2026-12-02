@@ -56,15 +56,12 @@ Quote-only and unavailable transactions are separate from malformed orders and
 provider errors. Execute responses are reports, not finality evidence. Timeouts,
 rate limits, and ambiguous responses never trigger a retry or replacement order.
 
-Only the synthetic fixture program can pass the offline economic and execute
-checks. The simulation evidence is bound to the message and Mainnet fixture
-network. It is checked against an independently reviewed instruction trace,
-mint and wallet token account identities, classic SPL transfer CPIs, and every
-resolved account's SOL and token changes. Native SOL swaps, account creation,
-rent, Token-2022 extensions, sponsorship and extra signers are outside this
-fixture profile. JupiterZ can parse with a market-maker slot but fails economic
-validation under the current policy. None of the four production routers has
-an independently verified program and CPI profile.
+Only the synthetic program can pass offline economic and execution checks.
+The original single-signer SPL profile and a sponsored three-signer investment
+fixture share v0 inspection, the journal and finalized reconciliation.
+The sponsored fixtures cover checked Token-2022 transfers, existing and newly
+created destination accounts, and independently checked fees and rent. No
+production router qualifies for execution.
 
 USD limits use the larger of independently valued input and output bounds plus
 fees, rounding each valuation up to a microdollar. Rates are explicit rational
@@ -281,38 +278,28 @@ provider signatures and finalized first signature independently.
 
 ### Offline transaction journal and reconciliation
 
-Migration `db/migrations/0001_transaction_journal.sql` creates the PostgreSQL
-journal. The repository serializes reservations per user across wallets, validates
-exposure under that lock, and creates the intent and reservation atomically.
-Identical retries return the existing intent. A conflicting payload, provider
-request ID, or transaction message cannot create a second reservation. All
-user-scoped transitions require the original user and wallet.
+The PostgreSQL journal and its forward migration store exact reviewed
+approval terms, an input-account reservation and daily USD exposure in one
+atomic transaction. The existing user lock and unique idempotency, provider ID
+and message constraints remain in force. The new spend-account lock prevents
+concurrent overspending across approvals. An identical safe retry returns the
+original journal operation.
 
-Before fixture dispatch a compare-and-set commits the pending attempt and exact
-signature. The claim requires the persisted approval, held reservation, signed
-message and fresh economic evidence. A worker that restarts after claiming only
-reconciles. A provider receipt cannot settle a transaction. Confirmed,
-unavailable, missing and ambiguous observations keep the reservation held, even
-across midnight. Finalized evidence must independently match the signed packet,
-network, account identities and reviewed effects. Finalized failures may only
-charge the reviewed network fee. The full reserved amount counts toward the cap
-on the reservation day and the day finality is observed. Expired unclaimed
-intents release their holds. A claimed intent can release an expired hold only
-with independently supplied proof that the complete finalized landing window
-was searched after the last valid block height. A mismatch preserves the journal.
+Before dispatch, a compare-and-set persists the pending attempt and the taker
+signature in its reviewed position. Authorized provider slots may still be
+empty. The final transaction signature can begin unknown. Provider receipts
+and confirmed, unavailable, missing and ambiguous observations keep the hold.
+Only independently verified finalized evidence can attach an unknown final
+signature and settle. Unclaimed expiration releases the hold. Legacy claimed
+expiration requires proof that the full relevant finalized window was searched.
+The managed fixture has no such absence proof for an unknown final ID and
+retains unresolved holds. The full approved USD exposure counts on the
+reservation day and the day finality is observed.
 
-Run `bash scripts/check-transaction-postgres.sh` to apply the migration and
-exercise the pipeline and concurrency on a fresh PostgreSQL cluster. The runner
-uses a private local Unix socket, disables TCP and removes the cluster afterward.
-
-Real execution still requires all of the following:
-
-- Token-2022 and xStocks account, instruction and economic-effect validation.
-- Verified Jupiter router programs and CPI behavior.
-- Authorization for JupiterZ additional signers and external fee payers.
-- Independently verified live valuation evidence.
-- TradingView bootstrap isolation from the authenticated application document.
-- An isolated Mainnet environment and explicit Human Owner authorization.
+Run `bash scripts/check-transaction-postgres.sh` to apply both migrations to
+a disposable PostgreSQL cluster over a local Unix socket. See the
+[C2 lifecycle and launch gates](../evidence/jupiter-spot-quotes/C2_TRANSACTION_LIFECYCLE.md)
+for verified profiles, pending real-provider evidence and Owner decisions.
 
 ### Wallet amount review in progress
 

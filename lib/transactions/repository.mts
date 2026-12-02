@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { address, getBase58Decoder } from "@solana/kit";
+import { address } from "@solana/kit";
 import type { Sql } from "postgres";
 import { integer, u64 } from "./amounts.mts";
 import type { TransactionIntent } from "./intent.mts";
 import type { ExecuteResult, OrderRequest, OrderResult } from "./jupiter-adapter.mts";
-import { prepareOfflineJupiterIntent, type FixtureEconomics } from "./jupiter-economics.mts";
+import { prepareOfflineJupiterIntent, type FixtureEconomics, type PreparedInvestmentTerms } from "./jupiter-economics.mts";
 import { accountCommitment, digest, effectCommitment, verifyReconciliation, type NormalizedReconciliation, type ReconciliationSource } from "./reconciliation.mts";
 import { decodeTransactionBase64, validateWalletSignature } from "./wire.mts";
 
@@ -24,6 +24,23 @@ export interface FixtureApproval extends TransactionOwner {
   readonly chain: "solana:mainnet";
   readonly providerRequestId: string;
   readonly messageCommitment: string;
+  readonly reviewCommitment?: string;
+}
+
+export interface InvestmentReview {
+  readonly terms: PreparedInvestmentTerms;
+  readonly commitment: string;
+  readonly expiresAt: number;
+}
+
+type InvestmentApproval = InvestmentReview & { readonly approvedAt: number };
+
+function investmentReview(checked: Awaited<ReturnType<typeof prepareOfflineJupiterIntent>>, preparation: OfflinePreparation): InvestmentReview {
+  if (!checked.terms) throw new Error("missing-investment-evidence");
+  const terms = checked.terms;
+  return { terms, expiresAt: checked.intent.expiresAt,
+    commitment: digest([terms, checked.intent.expiresAt, payloadHash(preparation),
+      effectCommitment(preparation.evidence.simulation), accountCommitment(preparation.evidence.simulation.before)]) };
 }
 
 type Bounds = Pick<TransactionIntent, "inputMint" | "outputMint" | "inputAtoms" | "quotedOutputAtoms" |
@@ -48,6 +65,8 @@ interface Row {
   reservation: "held" | "settled" | "released";
   exposure_microdollars: string;
   signature: string | null;
+  signer_slots: (string | null)[] | null;
+  approval: InvestmentApproval | null;
   attempt_id: string | null;
   submission_at_ms: string | null;
   provider_outcome: ExecuteResult | null;
@@ -64,7 +83,7 @@ function publicRecord(row: Row) {
     providerRequestId: row.provider_request_id, messageCommitment: row.message_commitment, status: row.status,
     createdAt: Number(row.created_at_ms), updatedAt: Number(row.updated_at_ms), expiresAt: Number(row.expires_at_ms),
   };
-  return { intent, signature: row.signature, attemptId: row.attempt_id, reservation: row.reservation,
+  return { intent, signature: row.signature, approval: row.approval, attemptId: row.attempt_id, reservation: row.reservation,
     exposureMicrodollars: row.exposure_microdollars, reconciliation: row.reconciliation, providerOutcome: row.provider_outcome };
 }
 
@@ -82,13 +101,15 @@ function payloadHash(preparation: OfflinePreparation) {
     order.expiresAt, order.lastValidBlockHeight, order.maker, order.quoteId,
     order.fees.mint, order.fees.bps, order.fees.platformAtoms, order.fees.signatureLamports,
     order.fees.priorityLamports, order.fees.rentLamports, order.fees.sponsored,
+    ...(preparation.evidence.investment ? [order.fees.signaturePayer, order.fees.priorityPayer, order.fees.rentPayer, order.fees.gasless] : []),
   ]);
 }
 
 function verifyApproval(row: Row, approval: FixtureApproval) {
   if (approval.userId !== row.user_id || approval.wallet !== row.wallet || approval.intentId !== row.id ||
       approval.chain !== "solana:mainnet" || approval.providerRequestId !== row.provider_request_id ||
-      approval.messageCommitment !== row.message_commitment) throw new Error("invalid-transaction-approval");
+      approval.messageCommitment !== row.message_commitment ||
+      (approval.reviewCommitment ?? null) !== (row.approval?.commitment ?? null)) throw new Error("invalid-transaction-approval");
 }
 
 function requireRow(row: Row | undefined) {
@@ -122,11 +143,35 @@ export class TransactionRepository {
     return publicRecord(await this.#load(owner, id));
   }
 
+  async prepareReview(owner: TransactionOwner, preparation: OfflinePreparation) {
+    owner = { ...owner };
+    preparation = structuredClone(preparation);
+    const checked = await this.#check(owner, randomUUID(), preparation, this.now(), "0");
+    const review = investmentReview(checked, preparation);
+    if (this.now() >= review.expiresAt) throw new Error("expired-transaction-evidence");
+    return review;
+  }
+
+  async confirmInvestment(owner: TransactionOwner, idempotencyKey: string, preparation: OfflinePreparation, review: {
+    readonly operationId: string; readonly commitment: string;
+  }) {
+    if (!/^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/u.test(review.operationId) ||
+        !/^[\da-f]{64}$/u.test(review.commitment)) throw new Error("invalid-investment-review");
+    return this.#reserve(owner, idempotencyKey, preparation, { ...review });
+  }
+
   async reserve(owner: TransactionOwner, idempotencyKey: string, preparation: OfflinePreparation) {
+    return this.#reserve(owner, idempotencyKey, preparation);
+  }
+
+  async #reserve(owner: TransactionOwner, idempotencyKey: string, preparation: OfflinePreparation,
+    review?: { readonly operationId: string; readonly commitment: string }) {
     if (!owner.userId || !/^[A-Za-z0-9_-]{1,128}$/u.test(idempotencyKey)) throw new Error("invalid-reservation-request");
     address(owner.wallet);
     owner = { ...owner };
     preparation = structuredClone(preparation);
+    const investment = preparation.evidence.investment;
+    if (Boolean(review) !== Boolean(investment)) throw new Error("investment-approval-required");
     const sql = this.#sql;
     const hash = payloadHash(preparation);
     return sql.begin(async tx => {
@@ -136,7 +181,8 @@ export class TransactionRepository {
         SELECT * FROM debro_transactions.intents WHERE user_id = ${owner.userId} AND idempotency_key = ${idempotencyKey}
       `;
       if (prior) {
-        if (prior.wallet !== owner.wallet || prior.payload_hash !== hash) throw new Error("idempotency-conflict");
+        if (prior.wallet !== owner.wallet || prior.payload_hash !== hash ||
+            (prior.approval?.commitment ?? null) !== (review?.commitment ?? null)) throw new Error("idempotency-conflict");
         return publicRecord(prior);
       }
       const now = this.now();
@@ -146,7 +192,7 @@ export class TransactionRepository {
         WHERE user_id = ${owner.userId} AND
           (reservation = 'held' OR (reservation = 'settled' AND (reserved_day = ${day} OR settled_day = ${day})))
       `;
-      const id = randomUUID();
+      const id = review?.operationId ?? randomUUID();
       const checked = await this.#check(owner, id, preparation, now, used);
       const { intent, maximumOutputAtoms, exposureMicrodollars } = checked;
       const bounds: Bounds = {
@@ -155,17 +201,32 @@ export class TransactionRepository {
         slippageBps: intent.slippageBps, maxPriceImpactBps: intent.maxPriceImpactBps, fees: intent.fees,
         blockhash: intent.blockhash, lastValidBlockHeight: intent.lastValidBlockHeight,
       };
+      let approvedReview: InvestmentReview | null = null;
+      if (investment && review) {
+        approvedReview = investmentReview(checked, preparation);
+        if (approvedReview.commitment !== review.commitment) throw new Error("changed-investment-review");
+        // Lock the spend account across owners, so aliases cannot double reserve a wallet balance.
+        await tx`SELECT pg_advisory_xact_lock(38142098, hashtext(${investment.balance.account}))`;
+        const [{ held }] = await tx<{ held: string }[]>`
+          SELECT coalesce(sum(spend_atoms), 0)::text AS held FROM debro_transactions.intents
+          WHERE network = ${intent.network} AND spend_account = ${investment.balance.account}
+            AND (reservation = 'held' OR (status = 'finalized' AND updated_at_ms >= ${investment.balance.observedAt}))
+        `;
+        if (BigInt(held) + u64(intent.inputAtoms) > u64(investment.balance.atoms)) throw new Error("insufficient-unreserved-input");
+      }
       const boundary = this.now();
       if (boundary < now || boundary >= intent.expiresAt) throw new Error("expired-transaction-evidence");
       const [row] = await tx<Row[]>`
         INSERT INTO debro_transactions.intents (id, user_id, wallet, network, idempotency_key, provider_request_id,
           payload_hash, message_commitment, effect_commitment, account_commitment, bounds, status, created_at_ms, updated_at_ms,
-          expires_at_ms, exposure_microdollars, reserved_day, reservation)
+          expires_at_ms, exposure_microdollars, reserved_day, reservation, approval, spend_atoms, spend_account)
         VALUES (${id}, ${owner.userId}, ${owner.wallet}, ${intent.network}, ${idempotencyKey}, ${intent.providerRequestId},
           ${hash}, ${intent.messageCommitment}, ${effectCommitment(preparation.evidence.simulation)},
           ${accountCommitment(preparation.evidence.simulation.before)},
           ${tx.json({ ...bounds, fees: bounds.fees.map(fee => ({ ...fee })) })}, 'prepared', ${now}, ${boundary},
-          ${intent.expiresAt}, ${exposureMicrodollars}, ${day}, 'held')
+          ${intent.expiresAt}, ${exposureMicrodollars}, ${day}, 'held',
+          ${approvedReview ? tx.json({ ...approvedReview, approvedAt: boundary }) : null},
+          ${investment ? intent.inputAtoms : null}, ${investment?.balance.account ?? null})
         RETURNING *
       `;
       return publicRecord(row);
@@ -188,6 +249,10 @@ export class TransactionRepository {
     const now = this.now();
     if (now < Number(row.updated_at_ms) || now >= Number(row.expires_at_ms)) throw new Error("expired-transaction-evidence");
     const checked = await this.#check(owner, id, preparation, now, "0");
+    if (Boolean(row.approval) !== Boolean(checked.terms) ||
+        (row.approval && investmentReview(checked, preparation).commitment !== row.approval.commitment)) {
+      throw new Error("changed-investment-review");
+    }
     if (checked.intent.messageCommitment !== row.message_commitment ||
         checked.maximumOutputAtoms !== row.bounds.maximumOutputAtoms ||
         effectCommitment(preparation.evidence.simulation) !== row.effect_commitment ||
@@ -216,16 +281,17 @@ export class TransactionRepository {
     owner = { ...owner };
     preparation = structuredClone(preparation);
     approval = { ...approval };
-    const { expiresAt } = await this.#validate(owner, id, approval, preparation, "signing");
+    const { row: approved, expiresAt } = await this.#validate(owner, id, approval, preparation, "signing");
     const original = decodeTransactionBase64(preparation.result.order.transaction);
     const signed = decodeTransactionBase64(signedTransaction);
-    await validateWalletSignature(original, signed, owner.wallet);
-    if (original[0] !== 1) throw new Error("unsupported-additional-signers");
-    const signature = getBase58Decoder().decode(signed.subarray(1, 65));
+    const slots = await validateWalletSignature(original, signed, owner.wallet);
+    if (!approved.approval && slots.length !== 1) throw new Error("unsupported-additional-signers");
+    const signature = slots[0];
     const now = this.now();
     const attempt = randomUUID();
     const [row] = await this.#sql<Row[]>`
       UPDATE debro_transactions.intents SET status = 'pending', signature = ${signature}, attempt_id = ${attempt},
+        signer_slots = ${approved.approval ? this.#sql.json(slots) : null},
         submission_at_ms = ${now}, updated_at_ms = ${now}, expires_at_ms = ${expiresAt}
       WHERE id = ${id} AND user_id = ${owner.userId} AND wallet = ${owner.wallet}
         AND status = 'signing' AND reservation = 'held' AND updated_at_ms <= ${now}
@@ -266,10 +332,13 @@ export class TransactionRepository {
     const row = await this.#load(owner, id);
     const { intent } = publicRecord(row);
     const signature = row.signature;
-    if (row.status !== "pending" || !signature || row.submission_at_ms === null) throw new Error("no-pending-submission");
+    if (row.status === "finalized" || row.status === "failed" || row.status === "expired" && row.attempt_id) return publicRecord(row);
+    if (row.status !== "pending" || row.submission_at_ms === null) throw new Error("no-pending-submission");
     let evidence;
     try {
-      evidence = await source({ network: intent.network, signature, messageCommitment: intent.messageCommitment,
+      evidence = await source({ network: intent.network, signature, providerRequestId: intent.providerRequestId,
+        providerSignature: row.provider_outcome && "signature" in row.provider_outcome ? row.provider_outcome.signature ?? null : null,
+        messageCommitment: intent.messageCommitment,
         blockhash: intent.blockhash, lastValidBlockHeight: intent.lastValidBlockHeight });
     } catch {
       evidence = { kind: "unavailable" } as const;
@@ -278,6 +347,12 @@ export class TransactionRepository {
     const normalized = await verifyReconciliation({
       intent, signature, submissionAtMs: Number(row.submission_at_ms), effectCommitment: row.effect_commitment,
       accountCommitment: row.account_commitment,
+      ...(row.signer_slots && row.approval ? {
+        submittedSlots: row.signer_slots, approvedSigners: row.approval.terms.signers,
+        investmentMint: { address: row.approval.terms.assetMint, decimals: row.approval.terms.assetDecimals,
+          accountExtensions: row.approval.terms.mintSecurity.accountExtensions },
+        failureFeeCap: String(u64(row.approval.terms.costs.signatureLamports) + u64(row.approval.terms.costs.priorityLamports)),
+      } : {}),
     }, evidence, now);
     const final = normalized.kind === "finalized-success" || normalized.kind === "finalized-failure";
     const expired = normalized.kind === "proven-absent";
@@ -289,16 +364,17 @@ export class TransactionRepository {
     if (row.reconciliation?.kind === "confirmed") {
       if (expired) throw new Error("contradictory-finalized-absence");
       if (!("slot" in normalized)) return publicRecord(await this.#load(owner, id));
+      if (normalized.signature !== row.reconciliation.signature) throw new Error("contradictory-transaction-signature");
       if (u64(normalized.slot) < u64(row.reconciliation.slot)) throw new Error("reconciliation-slot-regression");
     }
     const [updated] = await this.#sql<Row[]>`
-      UPDATE debro_transactions.intents SET status = ${status}, reservation = ${reservation}, settled_day = ${settledDay},
+      UPDATE debro_transactions.intents SET status = ${status}, signature = ${final && "signature" in normalized ? normalized.signature : signature}, reservation = ${reservation}, settled_day = ${settledDay},
         reconciliation = ${this.#sql.json(normalized)}, updated_at_ms = ${now}
       WHERE id = ${id} AND user_id = ${owner.userId} AND wallet = ${owner.wallet}
-        AND status = 'pending' AND signature = ${signature} AND updated_at_ms <= ${now}
+        AND status = 'pending' AND signature IS NOT DISTINCT FROM ${signature}::text AND updated_at_ms <= ${now}
         AND reconciliation IS NOT DISTINCT FROM ${row.reconciliation === null ? null : this.#sql.json(row.reconciliation)}::jsonb
       RETURNING *
     `;
-    return publicRecord(requireRow(updated));
+    return publicRecord(updated ?? await this.#load(owner, id));
   }
 }

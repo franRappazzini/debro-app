@@ -3,9 +3,12 @@ import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto
 import { test } from "node:test";
 import { readFile } from "node:fs/promises";
 import postgres from "postgres";
-import { address, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
+import { address, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
+import { findAssociatedTokenPda } from "@solana-program/token";
+import { tokenPrograms } from "../lib/xstocks/catalog.mts";
 import { checkFinancialLimits, type UsdUpperBound } from "../lib/transactions/financial-limits.mts";
 import { createOfflineJupiterAdapter, type OrderRequest } from "../lib/transactions/jupiter-adapter.mts";
+import { validatedInvestmentDisplay } from "../lib/transactions/investment-preview.mts";
 import { signPersistedFixture } from "../lib/transactions/fixture-workflow.mts";
 import { TransactionRepository, type FixtureApproval } from "../lib/transactions/repository.mts";
 import type { ReconciliationEvidence } from "../lib/transactions/reconciliation.mts";
@@ -19,12 +22,14 @@ const key = (byte: number) => address(getBase58Decoder().decode(Buffer.alloc(32,
 const swapProgram = key(9); // Deliberately synthetic. No Jupiter or liquidity program is being approved.
 const [outputMint, source, destination, poolIn, poolOut, blockhash, maker, feeAccount] =
   [10, 11, 12, 13, 14, 15, 16, 17].map(key);
-const privateFixtureKey = createPrivateKey({ key: Buffer.concat([
-  Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, 20),
+const fixtureKey = (seed: number) => createPrivateKey({ key: Buffer.concat([
+  Buffer.from("302e020100300506032b657004220420", "hex"), Buffer.alloc(32, seed),
 ]), format: "der", type: "pkcs8" });
-const wallet = address(getBase58Decoder().decode(createPublicKey(privateFixtureKey).export({
-  type: "spki", format: "der",
-}).subarray(-32)));
+const fixtureAddress = (privateKey: ReturnType<typeof fixtureKey>) => address(getBase58Decoder().decode(
+  createPublicKey(privateKey).export({ type: "spki", format: "der" }).subarray(-32),
+));
+const privateFixtureKey = fixtureKey(20);
+const wallet = fixtureAddress(privateFixtureKey);
 const request: OrderRequest = {
   inputMint: usdc, outputMint, inputAtoms: "1000000", taker: wallet, maxSlippageBps: 50, maxPriceImpactBps: 100,
 };
@@ -103,6 +108,148 @@ process.env.JUPITER_API_KEY = "synthetic-fixture-key";
 
 const respond = (body: unknown, status = 200) => createOfflineJupiterAdapter(async () => ({ status, body }));
 const readFixture = (data = fixture()) => respond(data.raw).order(request, now, data.wire);
+
+async function investmentFixture({ direction = "buy", max = false, create = false, takerSol = 0,
+  nonce = 0, clock = now, userId = "investor", presigned = false, extraFunds = 100 }: {
+    direction?: "buy" | "sell"; max?: boolean; create?: boolean; takerSol?: number;
+    nonce?: number; clock?: number; userId?: string; presigned?: boolean; extraFunds?: number;
+  } = {}) {
+  const marketKey = fixtureKey(21);
+  const sponsorKey = fixtureKey(22);
+  const market = fixtureAddress(marketKey);
+  const sponsor = fixtureAddress(sponsorKey);
+  const isBuy = direction === "buy";
+  const stock = { mint: outputMint, decimals: 8, program: tokenPrograms[1] };
+  const cash = { mint: usdc, decimals: 6, program: token };
+  const [input, output] = isBuy ? [cash, stock] : [stock, cash];
+  const ata = async (owner: string, mint: typeof input) => (await findAssociatedTokenPda({
+    owner: address(owner), mint: mint.mint, tokenProgram: address(mint.program),
+  }))[0];
+  const [source, destination, marketInput, marketOutput] = await Promise.all([
+    ata(wallet, input), ata(wallet, output), ata(market, input), ata(market, output),
+  ]);
+  const accounts = [market, sponsor, wallet, source, destination, marketInput, marketOutput,
+    swapProgram, address(input.program), address(output.program), input.mint, output.mint, system];
+  const data = Buffer.from([42, nonce]);
+  const ix = { programAddressIndex: 7, accountIndices: [0, 1, 2, 3, 4, 5, 6, 8, 9, 10, 11, 12], data };
+  const message = Buffer.from(getCompiledTransactionMessageEncoder().encode({
+    version: 0, header: { numSignerAccounts: 3, numReadonlySignerAccounts: create ? 1 : 2, numReadonlyNonSignerAccounts: 6 },
+    staticAccounts: accounts, lifetimeToken: blockhash, instructions: [ix],
+  }));
+  const messageCommitment = createHash("sha256").update(message).digest("hex");
+  const packet = Buffer.concat([Buffer.of(3), Buffer.alloc(192), message]);
+  if (presigned) sign(null, message, sponsorKey).copy(packet, 65);
+  const signed = Buffer.from(packet);
+  sign(null, message, privateFixtureKey).copy(signed, 129);
+  const finalized = Buffer.from(signed);
+  sign(null, message, marketKey).copy(finalized, 1);
+  sign(null, message, sponsorKey).copy(finalized, 65);
+  const signature = getBase58Decoder().decode(finalized.subarray(1, 65));
+  const inputAtoms = BigInt(isBuy ? 1_000_000 : 9_000_000);
+  const outputAtoms = BigInt(isBuy ? 20_000_000 : 2_000_000);
+  const available = max || create && isBuy ? inputAtoms : inputAtoms + BigInt(extraFunds);
+  const rent = create ? isBuy ? 1_559_560 : 1_488_440 : 0;
+  const reportedRent = create ? 1_488_440 : 0;
+  const fee = 15_000;
+  const tradeRequest = { ...request, inputMint: input.mint, outputMint: output.mint, inputAtoms: String(inputAtoms) };
+  const wire = { signers: [market, sponsor, wallet], feePayer: market, recentBlockhash: blockhash };
+  const raw = {
+    router: "jupiterz", requestId: "sponsored-fixture-" + nonce, quoteId: "quote-" + nonce, maker: market,
+    expireAt: String(Math.floor(clock / 1000) + 20), transaction: packet.toString("base64"), taker: wallet,
+    swapMode: "ExactIn", inAmount: String(inputAtoms), outAmount: String(outputAtoms),
+    otherAmountThreshold: String(outputAtoms * BigInt(999) / BigInt(1000)), slippageBps: 10, priceImpact: 0,
+    inputMint: input.mint, outputMint: output.mint, feeMint: usdc, feeBps: 119, gasless: true,
+    signatureFeeLamports: fee, signatureFeePayer: market, prioritizationFeeLamports: 0,
+    rentFeeLamports: reportedRent, rentFeePayer: create ? sponsor : null,
+  };
+  const result = await respond(raw).order(tradeRequest, clock, wire);
+  assert.equal(result.kind, "transaction");
+  const account = (address: string, lamports = 0, absent?: true) => ({
+    address, lamports: String(lamports), programOwner: system, nonBalanceDataHash: "0".repeat(64), ...(absent ? { absent } : {}),
+  });
+  const tokenState = (key: string, mint: typeof input, authority: string, atoms: bigint) => {
+    const extended = mint.program === tokenPrograms[1];
+    const bytes = Buffer.alloc(extended ? 179 : 165);
+    bytes.set(getAddressEncoder().encode(mint.mint), 0);
+    bytes.set(getAddressEncoder().encode(address(authority)), 32);
+    bytes.writeBigUInt64LE(atoms, 64);
+    bytes[108] = 1;
+    if (extended) Buffer.from([2, 7, 0, 0, 0, 27, 0, 0, 0, 15, 0, 1, 0, 0]).copy(bytes, 165);
+    return { address: key, lamports: String(extended ? 1_559_560 : 1_488_440), programOwner: mint.program,
+      token: { mint: mint.mint, authority, atoms: String(atoms) }, tokenData: bytes.toString("base64"),
+      nonBalanceDataHash: createHash("sha256").update(bytes.subarray(0, 64)).update(bytes.subarray(72)).digest("hex") };
+  };
+  const preOutput = create ? BigInt(0) : BigInt(500);
+  const before = [account(market, 2_000_000), account(sponsor, 2_000_000), account(wallet, takerSol),
+    tokenState(source, input, wallet, available),
+    create ? account(destination, 0, true) : tokenState(destination, output, wallet, preOutput),
+    tokenState(marketInput, input, market, BigInt(0)), tokenState(marketOutput, output, market, outputAtoms),
+    ...accounts.slice(7).map(key => account(key))];
+  const after = [account(market, 2_000_000 - fee), account(sponsor, 2_000_000 - rent), account(wallet, takerSol),
+    tokenState(source, input, wallet, available - inputAtoms), tokenState(destination, output, wallet, preOutput + outputAtoms),
+    tokenState(marketInput, input, market, inputAtoms), tokenState(marketOutput, output, market, BigInt(0)), ...before.slice(7)];
+  const transfer = (from: string, to: string, authority: string, mint: typeof input, atoms: bigint) => {
+    const checked = mint.program === tokenPrograms[1];
+    const data = Buffer.alloc(checked ? 10 : 9);
+    data[0] = checked ? 12 : 3;
+    data.writeBigUInt64LE(atoms, 1);
+    if (checked) data[9] = mint.decimals;
+    return { program: mint.program, accounts: checked ? [from, mint.mint, to, authority] : [from, to, authority], dataHex: data.toString("hex") };
+  };
+  const createData = Buffer.alloc(52);
+  createData.writeBigUInt64LE(BigInt(rent), 4);
+  createData.writeBigUInt64LE(BigInt(isBuy ? 179 : 165), 12);
+  createData.set(getAddressEncoder().encode(address(output.program)), 20);
+  const inner = [
+    ...(create ? [
+      { program: system, accounts: [sponsor, destination], dataHex: createData.toString("hex") },
+      ...(isBuy ? [{ program: output.program, accounts: [destination], dataHex: "16" }] : []),
+      { program: output.program, accounts: [destination, output.mint],
+        dataHex: "12" + Buffer.from(getAddressEncoder().encode(wallet)).toString("hex") },
+    ] : []),
+    transfer(source, marketInput, wallet, input, inputAtoms),
+    transfer(marketOutput, destination, market, output, outputAtoms),
+  ].map(instruction => ({ parent: 0, instruction }));
+  const evidence: FixtureEconomics = {
+    wire,
+    investment: {
+      userId, associatedWallets: [wallet], assetId: "fixture-stock", direction,
+      sizing: max ? { kind: "max" } : isBuy ? { kind: "exact" } : { kind: "quantity", quantity: "0.1125" },
+      assetMint: { cluster: "mainnet", mint: stock.mint, decimals: stock.decimals,
+        tokenProgram: stock.program, multiplier: 1.25, scaled: true, validUntil: clock + 11_000,
+        clock: { unixTimestamp: BigInt(Math.floor(clock / 1000)), slot: BigInt(200), observedAt: clock, validUntil: clock + 30_000 } },
+      mintSecurity: { defaultFrozen: false, paused: false, activeTransferHook: false, accountExtensions: [7, 15, 27] },
+      balance: { network: "mainnet", wallet, account: source, mint: input.mint, atoms: String(available), observedAt: clock, expiresAt: clock + 9000 },
+      quoteUntil: clock + 5000, approvalUntil: clock + 4000,
+      policy: { version: "fixture-1", maximumSlippageBps: 50, maximumPriceImpactBps: 100,
+        maximumTradingCostBps: 120, maximumNetworkLamports: "15000", maximumRentLamports: "2000000" },
+      rent: create ? { effectiveLamports: String(rent), tokenAccountSize: isBuy ? 179 : 165 } : null,
+    },
+    lifetime: { network: "mainnet", blockhash, blockHeight: "120", lastValidBlockHeight: "121", observedAt: clock, expiresAt: clock + 7000 },
+    plan: { router: "jupiterz", messageCommitment,
+      accounts: result.inspection.accounts, topLevel: [{ program: swapProgram,
+        accounts: ix.accountIndices.map(index => accounts[index]), dataHex: data.toString("hex") }], inner,
+      inputAccount: source, outputAccount: destination, transfers: [
+        { from: source, to: marketInput, mint: input.mint, atoms: String(inputAtoms) },
+        { from: marketOutput, to: destination, mint: output.mint, atoms: String(outputAtoms) },
+      ], platformFee: null, feeBps: 119, benchmarkOutputAtoms: String(outputAtoms),
+      enforcedMinimumOutputAtoms: raw.otherAmountThreshold, maximumOutputAtoms: String(outputAtoms), maxFeeLamports: "15000",
+    },
+    mints: new Map([input, output].map(mint => [mint.mint, { address: mint.mint, initialized: true, programOwner: mint.program }])),
+    simulation: { network: "mainnet", messageCommitment, observedAt: clock, succeeded: true, before, after, inner,
+      signatureFeeLamports: String(fee), priorityFeeLamports: "0" },
+    valuations: new Map([usdc, stock.mint].map(mint => [mint, { mint, network: "mainnet", observedAt: clock,
+      expiresAt: clock + 10_000, microdollarNumerator: "1", atomDenominator: "10" }])),
+    dailyUsage: { userId, utcDay: new Date(clock).toISOString().slice(0, 10), microdollars: "0" },
+  };
+  const owner = { userId, wallet };
+  const preparation = { request: tradeRequest, result, evidence };
+  const finalEvidence: Extract<ReconciliationEvidence, { kind: "transaction" }> = {
+    kind: "transaction", network: "mainnet", finality: "finalized", signature, slot: "333", wire,
+    signedTransaction: finalized.toString("base64"), outcome: { kind: "success", effects: evidence.simulation }, blockTimeMs: clock,
+  };
+  return { owner, preparation, signature, finalEvidence, signedTransaction: signed.toString("base64"), raw, wire };
+}
 
 test("reads all four order contracts and checks exact V0 request and partial wire slots", async () => {
   for (const router of ["metis", "jupiterz", "dflow", "okx"]) {
@@ -252,6 +399,72 @@ test("fixture deadline aborts an unresponsive transport without retry", async ()
   assert.equal(calls, 1);
 });
 
+test("prepares fully sponsored fixture buys and sells with exact raw sizing and checked transfers", async () => {
+  for (const scenario of [
+    { direction: "buy", create: true }, { direction: "buy", takerSol: 10 }, { direction: "sell" },
+    { direction: "sell", max: true, create: true }, { direction: "sell", max: true, takerSol: 50 },
+  ] as const) {
+    const { owner, preparation } = await investmentFixture(scenario);
+    const checked = await prepareOfflineJupiterIntent({ ...owner, ...preparation, id: "review", network: "mainnet", now });
+    assert.equal(checked.eligibleForExecution, false);
+    assert.equal(checked.terms?.direction, scenario.direction);
+    assert.equal(checked.terms?.inputAtoms, preparation.request.inputAtoms);
+    assert.equal(checked.terms?.expectedOutputAtoms, preparation.result.order.outputAtoms);
+    assert.equal(checked.terms?.costs.userPayableAdditionalLamports, "0");
+    assert.equal(checked.terms?.costs.reportedTradingFeeAtoms, null);
+    assert.equal(checked.terms?.costs.effectiveRentLamports, "create" in scenario ? (scenario.direction === "buy" ? "1559560" : "1488440") : "0");
+    assert.equal(checked.intent.expiresAt, now + 4000);
+  }
+});
+
+test("rejects unsupported sponsorship, account state, economics, and independent stale evidence", async () => {
+  const { owner, preparation, raw, wire } = await investmentFixture({ create: true });
+  const args = { ...owner, ...preparation, id: "review", network: "mainnet" as const, now };
+  const investment = preparation.evidence.investment!;
+  for (const [patch, error] of [
+    [{ associatedWallets: [maker] }, /unverified-investment-identity/],
+    [{ balance: { ...investment.balance, network: "devnet" as const } }, /unverified-investment-balance/],
+    [{ balance: { ...investment.balance, expiresAt: now } }, /expired-investment-evidence/],
+    [{ quoteUntil: now }, /expired-investment-evidence/],
+    [{ approvalUntil: now }, /expired-investment-evidence/],
+    [{ assetMint: { ...investment.assetMint, validUntil: now } }, /expired-investment-evidence/],
+    [{ mintSecurity: { ...investment.mintSecurity, paused: true } }, /unsupported-mint-transfer-state/],
+    [{ mintSecurity: { ...investment.mintSecurity, activeTransferHook: true } }, /unsupported-mint-transfer-state/],
+    [{ policy: { ...investment.policy, maximumTradingCostBps: 118 } }, /investment-cost-or-policy/],
+    [{ policy: { ...investment.policy, maximumSlippageBps: 49 } }, /investment-cost-or-policy/],
+    [{ policy: { ...investment.policy, maximumPriceImpactBps: 99 } }, /investment-cost-or-policy/],
+    [{ policy: { ...investment.policy, maximumNetworkLamports: "14999" } }, /investment-cost-or-policy/],
+    [{ policy: { ...investment.policy, maximumRentLamports: "1500000" } }, /investment-cost-or-policy/],
+    [{ rent: { ...investment.rent!, effectiveLamports: "1559559" } }, /investment-cost-or-policy/],
+  ] as const) {
+    await assert.rejects(prepareOfflineJupiterIntent({ ...args, evidence: { ...args.evidence,
+      investment: { ...investment, ...patch } as typeof investment } }), error);
+  }
+  for (const [patch, error] of [
+    [{ rentFeePayer: wallet }, /unsupported-sponsored-signer-or-payer/],
+    [{ signatureFeePayer: wire.signers[1] }, /unsupported-sponsored-signer-or-payer/],
+    [{ signatureFeeLamports: undefined }, /invalid-amount/],
+    [{ prioritizationFeeLamports: undefined }, /unsupported-sponsored-signer-or-payer/],
+    [{ rentFeeLamports: undefined }, /invalid-amount/],
+  ] as const) {
+    const result = await respond({ ...raw, ...patch }).order(preparation.request, now, wire);
+    assert.equal(result.kind, "transaction");
+    await assert.rejects(prepareOfflineJupiterIntent({ ...args, result }), error);
+  }
+  const patchState = (index: number, patch: Partial<FixtureEconomics["simulation"]["after"][number]>) =>
+    args.evidence.simulation.after.map((state, i) => i === index ? { ...state, ...patch } : state);
+  const simulated = args.evidence.simulation;
+  await assert.rejects(prepareOfflineJupiterIntent({ ...args, evidence: { ...args.evidence,
+    simulation: { ...simulated, after: patchState(2, { lamports: "1" }) } } }), /unexpected-sol-debit/);
+  await assert.rejects(prepareOfflineJupiterIntent({ ...args, evidence: { ...args.evidence,
+    simulation: { ...simulated, after: patchState(3, { tokenData: "AA==" }) } } }), /unexpected-token-owner-or-mint/);
+  const cpi = simulated.inner.map(({ parent, instruction }, index) => ({ parent,
+    instruction: { ...instruction, dataHex: index === 0 ? "09" : instruction.dataHex } }));
+  await assert.rejects(prepareOfflineJupiterIntent({ ...args, evidence: { ...args.evidence,
+    plan: { ...args.evidence.plan, inner: cpi }, simulation: { ...simulated, inner: cpi } } }), /unsupported-ata-creation-cpi/);
+  await assert.rejects(prepareOfflineJupiterIntent({ ...args, now: now + 7000 }), /unverified-order-lifetime/);
+});
+
 const socket = process.env.DEBRO_TEST_POSTGRES_SOCKET;
 test("disposable PostgreSQL transaction journal", {
   skip: socket ? false : "Run bash scripts/check-transaction-postgres.sh for the isolated PostgreSQL suite",
@@ -264,7 +477,9 @@ test("disposable PostgreSQL transaction journal", {
   t.after(() => sql.end());
   const migration = await sql.reserve();
   try {
-    await migration.unsafe(await readFile(new URL("../db/migrations/0001_transaction_journal.sql", import.meta.url), "utf8"));
+    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql"]) {
+      await migration.unsafe(await readFile(new URL("../db/migrations/" + filename, import.meta.url), "utf8"));
+    }
   } finally {
     migration.release();
   }
@@ -484,4 +699,218 @@ test("disposable PostgreSQL transaction journal", {
     assert.equal(proven.intent.status, "expired");
     assert.equal(proven.reservation, "released");
   });
+  await t.test("investment confirmation atomically binds exact review, account exposure and identity", async () => {
+    clock = now;
+    for (const direction of ["buy", "sell"] as const) {
+      const [one, two] = await Promise.all([
+        investmentFixture({ direction, nonce: ++nonce, clock }),
+        investmentFixture({ direction, nonce: ++nonce, clock, userId: "wallet-alias" }),
+      ]);
+      const review = await repository.prepareReview(one.owner, one.preparation);
+      const mint = one.preparation.evidence.investment!.assetMint;
+      const display = validatedInvestmentDisplay(review, mint, clock);
+      assert.equal(display.additionalFees, "0");
+      assert.equal(display.orderPrice, direction === "buy" ? "4" : "17.777777777778");
+      assert.equal(display.totalSettlement, direction === "buy" ? "1" : "2");
+      assert.throws(() => validatedInvestmentDisplay(review, { ...mint, multiplier: 2 }, clock), /investment-review-mint-changed/);
+      assert.throws(() => validatedInvestmentDisplay(review, mint, review.expiresAt), /investment-review-unavailable/);
+      const accept = { operationId: review.terms.operationId, commitment: review.commitment };
+      await assert.rejects(repository.reserve(one.owner, "bypass", one.preparation), /investment-approval-required/);
+      for (const change of [
+        { ...one.preparation, result: { ...one.preparation.result, order: { ...one.preparation.result.order,
+          outputAtoms: "99" } } },
+        { ...one.preparation, result: { ...one.preparation.result, order: { ...one.preparation.result.order,
+          minimumOutputAtoms: "2" } } },
+        { ...one.preparation, result: { ...one.preparation.result, order: { ...one.preparation.result.order,
+          fees: { ...one.preparation.result.order.fees, bps: 120 } } } },
+        { ...one.preparation, evidence: { ...one.preparation.evidence, investment: {
+          ...one.preparation.evidence.investment!, assetMint: { ...one.preparation.evidence.investment!.assetMint, multiplier: 1.5 },
+        } } },
+        { ...one.preparation, evidence: { ...one.preparation.evidence, investment: {
+          ...one.preparation.evidence.investment!, policy: { ...one.preparation.evidence.investment!.policy, version: "another" },
+        } } },
+        (await investmentFixture({ direction, nonce: ++nonce, clock })).preparation,
+      ]) await assert.rejects(repository.confirmInvestment(one.owner, "changed", change, accept));
+      await assert.rejects(repository.confirmInvestment(two.owner, "wrong-user", one.preparation, accept), /identity/);
+      await assert.rejects(repository.confirmInvestment({ ...one.owner, wallet: maker }, "wrong-wallet", one.preparation, accept), /identity/);
+      const key = "investment-" + direction;
+      const rows = await Promise.all(Array.from({ length: 4 }, () =>
+        repository.confirmInvestment(one.owner, key, one.preparation, accept)));
+      assert.ok(rows.every(row => row.intent.id === review.terms.operationId && row.reservation === "held"));
+      assert.equal(rows[0].approval?.approvedAt, clock);
+      assert.equal(rows[0].approval?.commitment, review.commitment);
+      await assert.rejects(repository.confirmInvestment(two.owner, key, two.preparation, accept), /changed-investment-review/);
+      await assert.rejects(repository.confirmInvestment(one.owner, key, two.preparation, accept), /idempotency-conflict/);
+      const alternate = await repository.prepareReview(two.owner, two.preparation);
+      await assert.rejects(repository.confirmInvestment(two.owner, key, two.preparation, {
+        operationId: alternate.terms.operationId, commitment: alternate.commitment,
+      }), /insufficient-unreserved-input/);
+      const reused = await investmentFixture({ direction, nonce: ++nonce, clock, extraFunds: 10_000_000 });
+      const requestReuse = { ...reused.preparation, result: { ...reused.preparation.result,
+        order: { ...reused.preparation.result.order, requestId: one.raw.requestId } } };
+      const duplicate = await repository.prepareReview(reused.owner, requestReuse);
+      await assert.rejects(repository.confirmInvestment(reused.owner, key + "-different", requestReuse, {
+        operationId: duplicate.terms.operationId, commitment: duplicate.commitment,
+      }), { code: "23505" });
+      const [count] = await sql`SELECT count(*)::int AS count FROM debro_transactions.intents
+        WHERE spend_account = ${one.preparation.evidence.investment!.balance.account} AND approval IS NOT NULL`;
+      assert.equal(count.count, 1);
+      clock += 4000;
+      const expired = { ...one.owner, intentId: rows[0].intent.id, chain: "solana:mainnet" as const,
+        providerRequestId: rows[0].intent.providerRequestId, messageCommitment: rows[0].intent.messageCommitment,
+        reviewCommitment: review.commitment };
+      await assert.rejects(repository.beginSigning(one.owner, expired.intentId, expired, one.preparation), /expired/);
+      assert.equal((await repository.expireUnclaimed(one.owner, expired.intentId)).reservation, "released");
+      const competing = await Promise.all(["spender-a", "spender-b"].map(userId =>
+        investmentFixture({ direction, nonce: ++nonce, userId, clock, extraFunds: 500 })));
+      const competingReviews = await Promise.all(competing.map(({ owner, preparation }) => repository.prepareReview(owner, preparation)));
+      const holds = await Promise.allSettled(competing.map(({ owner, preparation }, index) =>
+        repository.confirmInvestment(owner, "concurrent-" + direction, preparation, {
+          operationId: competingReviews[index].terms.operationId, commitment: competingReviews[index].commitment,
+        })));
+      assert.equal(holds.filter(result => result.status === "fulfilled").length, 1);
+      const rejected = holds.find(result => result.status === "rejected");
+      assert.match(rejected?.reason?.message ?? "", /insufficient-unreserved-input/);
+      clock += 4000;
+      await Promise.all(holds.map((result, index) => result.status === "fulfilled"
+        ? repository.expireUnclaimed(competing[index].owner, result.value.intent.id) : undefined));
+
+    }
+  });
+
+  async function managedSetup(options: Parameters<typeof investmentFixture>[0] = {}) {
+    const data = await investmentFixture({ clock, nonce: ++nonce, ...options });
+    const { owner, preparation } = data;
+    const review = await repository.prepareReview(owner, preparation);
+    const row = await repository.confirmInvestment(owner, "managed-" + nonce, preparation, {
+      operationId: review.terms.operationId, commitment: review.commitment,
+    });
+    const approval = { ...owner, intentId: row.intent.id, chain: "solana:mainnet" as const,
+      providerRequestId: row.intent.providerRequestId, messageCommitment: row.intent.messageCommitment,
+      reviewCommitment: row.approval!.commitment };
+    await repository.beginSigning(owner, row.intent.id, approval, preparation);
+    return { ...data, repository, intentId: row.intent.id, approval };
+  }
+
+  await t.test("managed attempt persists before dispatch and binds a later independent first signature", async () => {
+    clock = now + 20_000;
+    const input = await managedSetup({ create: true, presigned: true });
+    const changedSlot = Buffer.from(input.signedTransaction, "base64");
+    changedSlot.fill(0, 65, 129);
+    const invalidTaker = Buffer.from(input.signedTransaction, "base64");
+    invalidTaker[129] ^= 0xff;
+    const changedMessage = await investmentFixture({ clock, nonce: ++nonce, presigned: true });
+    await assert.rejects(repository.claimSubmission(input.owner, input.intentId, input.approval, input.preparation,
+      changedSlot.toString("base64")), /changed-signature-slot/);
+    await assert.rejects(repository.claimSubmission(input.owner, input.intentId, input.approval, input.preparation,
+      invalidTaker.toString("base64")), /invalid-transaction-signature/);
+    await assert.rejects(repository.claimSubmission(input.owner, input.intentId, input.approval, input.preparation,
+      changedMessage.signedTransaction), /changed-transaction-message/);
+    const wrongSignature = getBase58Decoder().decode(Buffer.alloc(64, 7));
+    let calls = 0;
+    const adapter = createOfflineJupiterAdapter(async () => {
+      calls++;
+      const pending = await repository.get(input.owner, input.intentId);
+      assert.equal(pending.intent.status, "pending");
+      assert.equal(pending.signature, null);
+      assert.ok(pending.attemptId);
+      return { status: 200, body: { status: "Success", code: 0, signature: wrongSignature, slot: "333",
+        totalInputAmount: input.raw.inAmount, totalOutputAmount: input.raw.outAmount,
+        inputAmountResult: input.raw.inAmount, outputAmountResult: input.raw.outAmount } };
+    });
+    const dispatches = await Promise.allSettled([adapter.executeFixture(input), adapter.executeFixture(input)]);
+    assert.equal(calls, 1);
+    assert.equal(dispatches.filter(result => result.status === "fulfilled").length, 1);
+    const restarted = new TransactionRepository(sql, () => clock);
+    let record = await restarted.get(input.owner, input.intentId);
+    assert.equal(record.providerOutcome?.kind, "reported-success");
+    assert.equal(record.reservation, "held");
+    assert.equal(record.signature, null);
+    await assert.rejects(adapter.executeFixture({ ...input, repository: restarted }), /invalid-transaction-transition/);
+    assert.equal(calls, 1);
+    await assert.rejects(restarted.reconcile(input.owner, input.intentId, async () => ({
+      ...input.finalEvidence, signature: wrongSignature,
+    })), /reconciliation-message-mismatch/);
+    await assert.rejects(restarted.reconcile(input.owner, input.intentId, async () => ({
+      ...input.finalEvidence, signedTransaction: input.signedTransaction,
+    })), /reconciliation-message-mismatch/);
+    await assert.rejects(restarted.reconcile(input.owner, input.intentId, async () => ({
+      ...input.finalEvidence, outcome: { ...input.finalEvidence.outcome,
+        effects: { ...input.finalEvidence.outcome.effects, inner: [] } },
+    })), /reconciliation-effects-mismatch/);
+    record = await restarted.reconcile(input.owner, input.intentId, async target => {
+      assert.equal(target.signature, null);
+      assert.equal(target.providerSignature, wrongSignature);
+      assert.equal(target.providerRequestId, input.raw.requestId);
+      return { ...input.finalEvidence, finality: "confirmed" };
+    });
+    assert.equal(record.reservation, "held");
+    assert.equal(record.signature, null);
+    const settled = await restarted.reconcile(input.owner, input.intentId, async () => input.finalEvidence);
+    assert.equal(settled.intent.status, "finalized");
+    assert.equal(settled.signature, input.signature);
+    assert.equal(settled.reservation, "settled");
+    assert.deepEqual(await restarted.reconcile(input.owner, input.intentId, async () => {
+      throw new Error("terminal record should already be available");
+    }), settled);
+    const stale = await investmentFixture({ nonce: ++nonce, clock });
+    const review = await restarted.prepareReview(stale.owner, stale.preparation);
+    await assert.rejects(restarted.confirmInvestment(stale.owner, "post-settlement", stale.preparation, {
+      operationId: review.terms.operationId, commitment: review.commitment,
+    }), /insufficient-unreserved-input/);
+  });
+
+  await t.test("managed timeout, missing signature and provider errors keep funds held through expiry", async () => {
+    clock = now + 40_000;
+    const input = await managedSetup({ direction: "sell", max: true });
+    // A malformed body may hide a landed operation. Even at expiry, an
+    // unknown slot-zero ID cannot satisfy the existing absence proof.
+    const outcome = await createOfflineJupiterAdapter(async () => ({
+      status: 200, body: { status: "Success", code: 0 },
+    })).executeFixture(input);
+    assert.deepEqual(outcome, { kind: "ambiguous", reason: "response" });
+    clock += 7000;
+    await assert.rejects(repository.expireUnclaimed(input.owner, input.intentId), /transaction-unavailable/);
+    assert.equal((await repository.reconcile(input.owner, input.intentId, async () => ({ kind: "missing" }))).reservation, "held");
+    await assert.rejects(repository.reconcile(input.owner, input.intentId, async () => ({
+      kind: "proven-absent", network: "mainnet", completeFinalizedHistory: true,
+      signature: input.signature, messageCommitment: input.approval.messageCommitment, blockhash, finalizedBlockHeight: "122",
+    })), /incomplete-absence-proof/);
+    const effect = input.preparation.evidence.simulation;
+    const failed = await repository.reconcile(input.owner, input.intentId, async () => ({
+      ...input.finalEvidence, outcome: { kind: "failure", effects: { ...effect, inner: [],
+        after: effect.before.map((state, index) => index === 0 ? { ...state, lamports: "1985000" } : state),
+      } },
+    }));
+    assert.equal(failed.signature, input.signature);
+    assert.equal(failed.intent.status, "failed");
+    assert.equal(failed.reservation, "settled"); // Preserve daily-exposure accounting.
+  });
+
+
+  await t.test("explicit rejection, throttling and ambiguous receipts cannot release a managed input", async () => {
+    const cases = [
+      { send: async () => ({ status: 400, body: { status: "Failed", code: -1002 } }), kind: "rejected" },
+      { send: async () => ({ status: 429, body: {} }), kind: "ambiguous", reason: "rate-limited" },
+      { send: async () => { throw new DOMException("lost fixture receipt", "TimeoutError"); }, kind: "ambiguous", reason: "timeout" },
+      { send: async () => { throw new Error("fixture connection lost"); }, kind: "ambiguous", reason: "transport" },
+    ];
+    for (const scenario of cases) {
+      clock += 10_000;
+      const input = await managedSetup({ direction: "buy" });
+      const outcome = await createOfflineJupiterAdapter(scenario.send).executeFixture(input);
+      assert.equal(outcome.kind, scenario.kind);
+      if (outcome.kind === "ambiguous") assert.equal(outcome.reason, scenario.reason);
+      const record = await repository.get(input.owner, input.intentId);
+      assert.equal(record.intent.status, "pending");
+      assert.equal(record.reservation, "held");
+      assert.equal(record.signature, null);
+      const effects = input.preparation.evidence.simulation;
+      await repository.reconcile(input.owner, input.intentId, async () => ({
+        ...input.finalEvidence, outcome: { kind: "failure", effects: { ...effects, inner: [], after:
+          effects.before.map((state, i) => i === 0 ? { ...state, lamports: "1985000" } : state) } },
+      }));
+    }
+  });
+
 });

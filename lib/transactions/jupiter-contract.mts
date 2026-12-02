@@ -1,3 +1,4 @@
+import { address } from "@solana/kit";
 import { integer, u64 } from "./amounts.mts";
 
 /** A normalized quote is never authorization to sign. */
@@ -13,6 +14,7 @@ type JupiterAmounts = {
 
 export interface JupiterOrder extends JupiterAmounts {
   readonly requestId: string;
+  readonly expiresAt: number | null;
   readonly transaction: string | null;
   readonly transactionVersion: 0 | null;
   readonly eligibleForExecution: false;
@@ -62,19 +64,49 @@ export function normalizeJupiterAmounts(order: Record<string, unknown>): Jupiter
 
 export function normalizeJupiterOrder(value: unknown, now: number): JupiterOrder {
   const order = jupiterResponseObject(value);
-  if (order.expireAt !== undefined && (typeof order.expireAt !== "string" || !Number.isFinite(Date.parse(order.expireAt)) || Date.parse(order.expireAt) <= now)) throw new Error("expired-order");
+  const expiresAt = order.expireAt == null ? null : jupiterExpiry(order.expireAt, order.router);
+  if (expiresAt !== null && expiresAt <= now) throw new Error("expired-order");
   if (order.transaction !== null && typeof order.transaction !== "string") throw new Error("missing-transaction-field");
-  if (order.transaction && order.transactionVersion !== 0) throw new Error("unsupported-transaction-version");
-  return { ...normalizeJupiterAmounts(order), requestId: string(order.requestId), transaction: order.transaction || null,
+  if (order.transaction && order.transactionVersion !== undefined && order.transactionVersion !== 0) throw new Error("unsupported-transaction-version");
+  return { ...normalizeJupiterAmounts(order), requestId: jupiterRequestId(order.requestId), expiresAt, transaction: order.transaction || null,
     transactionVersion: order.transaction ? 0 : null, eligibleForExecution: false };
 }
 
-export function jupiterExpiry(value: unknown): number {
+export function jupiterRequestId(value: unknown): string {
+  if (typeof value !== "string" || !/^[A-Za-z0-9_-]{1,128}$/u.test(value)) throw new Error("invalid-request-id");
+  return value;
+}
+
+export function jupiterPayer(value: unknown): string | null {
+  if (value == null) return null;
+  if (typeof value !== "string") throw new Error("invalid-payer-metadata");
+  return address(value);
+}
+
+export function jupiterNetworkCosts(raw: Record<string, unknown>) {
+  function cost(amount: unknown, payer: unknown) {
+    return { lamports: amount == null ? null : integer(amount, 0), payer: jupiterPayer(payer) };
+  }
+  if (raw.gasless != null && typeof raw.gasless !== "boolean") throw new Error("invalid-gasless");
+  return {
+    signature: cost(raw.signatureFeeLamports, raw.signatureFeePayer),
+    priority: cost(raw.prioritizationFeeLamports, raw.prioritizationFeePayer),
+    rent: cost(raw.rentFeeLamports, raw.rentFeePayer),
+    gasless: typeof raw.gasless === "boolean" ? raw.gasless : null,
+  };
+}
+
+export function jupiterExpiry(value: unknown, router?: unknown): number {
+  // JupiterZ supplies a Unix-seconds string for RFQ orders.
+  if (router === "jupiterz" && typeof value === "string" && /^[1-9][0-9]{9}$/u.test(value)) {
+    return Number(value) * 1000;
+  }
   if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?(?:Z|[+-]\d{2}:\d{2})$/u.test(value)) {
     throw new Error("invalid-expiry");
   }
   const date = value.slice(0, 10);
-  if (new Date(date + "T00:00:00Z").toISOString().slice(0, 10) !== date) throw new Error("invalid-expiry");
+  const midnight = Date.parse(date + "T00:00:00Z");
+  if (!Number.isFinite(midnight) || new Date(midnight).toISOString().slice(0, 10) !== date || Number(value.slice(11, 13)) > 23) throw new Error("invalid-expiry");
   return integer(Date.parse(value), 0);
 }
 

@@ -5,7 +5,7 @@ import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import {
   createInvestmentQuoteReader, createLatestInvestmentRequest, exactInputRequest, freshInvestmentQuote,
-  investmentBalance, investmentTermsChanged, parseInvestmentInput, readInvestmentQuote, type PreviewRequest,
+  investmentBalance, investmentOperationState, investmentTermsChanged, parseInvestmentInput, readInvestmentQuote, type PreviewRequest,
 } from "../lib/transactions/investment-preview.mts";
 import { investmentUiToRawAtoms, minimumScaledUi, rawAtomsToScaledUi } from "../lib/xstocks/mint-amounts.mts";
 
@@ -154,4 +154,16 @@ test("a slow browser clock or response does not extend either server deadline", 
   }, () => clock);
   let clock = time - 60_000;
   assert.deepEqual(await delayed(request, new AbortController().signal), { issue: "expired" });
+});
+
+
+test("maps pending and completed orders only from durable journal states", () => {
+  const { t } = getI18n();
+  const pending = investmentOperationState("pending");
+  assert.equal(t(pending.title), "Order pending");
+  assert.ok(pending.detail);
+  assert.equal(t(pending.detail), "We're confirming your order. No further action is needed.");
+  assert.equal(t(investmentOperationState("finalized").title), "Order completed");
+  assert.equal(t(investmentOperationState("failed").title), "Order unsuccessful");
+  assert.equal(t(investmentOperationState("expired").title), "Price expired");
 });

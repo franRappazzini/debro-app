@@ -162,6 +162,17 @@ function formatScaled(value: number, decimals: number): string {
   return decimalAmount(quotient + (roundUp ? one : zero), decimals);
 }
 
+/** Exact economic quantity before display rounding. */
+export function mintQuantityRatio(atoms: string, evidence: MintAmountEvidence, now: number) {
+  assertFresh(evidence, now);
+  const scale = evidence.scaled ? binaryRatio(multiplier(evidence.multiplier))
+    : { numerator: one, denominator: one };
+  return {
+    numerator: u64(atoms) * scale.numerator,
+    denominator: BigInt(10) ** BigInt(integer(evidence.decimals, 0, 255)) * scale.denominator,
+  };
+}
+
 export function rawAtomsToScaledUi(atoms: string, evidence: MintAmountEvidence, now: number): string {
   assertFresh(evidence, now);
   const raw = u64(atoms);

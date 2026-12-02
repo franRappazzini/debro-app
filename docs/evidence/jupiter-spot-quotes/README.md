@@ -56,3 +56,5 @@ Retrieved 17:45:21.387–17:45:24.367 UTC. The handler resolved each mint from t
 - Raw responses used `mode=ultra`, `transaction=null` and `taker=null`. The version, block-height and expiry fields were absent in the raw sample. JupiterZ included RFQ maker and quote IDs without the documented optional `expireAt` field. The handler returned null expiry for all 10 quotes and omitted upstream IDs and RFQ internals.
 - Although auto-slippage was requested by omission, every quote reported 0 bps with the minimum equal to the quoted output. This is the observed quote-only behavior. The supported Dflow and OKX router labels were covered by deterministic tests. Neither won in this sample.
 - Price impact preserves Jupiter's signed percentage-point field. Raw atoms carry no scaled share or USD valuation.
+
+[Block C2 offline lifecycle and review screenshots](C2_TRANSACTION_LIFECYCLE.md)

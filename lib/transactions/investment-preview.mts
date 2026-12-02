@@ -1,6 +1,9 @@
+import type { InvestmentReview } from "./repository.mts";
+import type { IntentStatus } from "./intent.mts";
 import type { TradeSide } from "../../components/ui/buy-sell.mts";
 import { walletNetworks } from "../portfolio/networks.mts";
-import { decimalAmount, rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
+import { decimalAmount, minimumScaledUi, mintQuantityRatio, rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
+import { tokenPrograms } from "../xstocks/catalog.mts";
 import { u64 } from "./amounts.mts";
 
 const settlement = walletNetworks.mainnet;
@@ -80,12 +83,39 @@ function units(text: string) {
   return { atoms: BigInt(whole + fraction), divisor: BigInt(10) ** BigInt(fraction.length) };
 }
 
+function rationalPrice(numerator: bigint, denominator: bigint) {
+  const decimals = 12;
+  return decimalAmount((numerator * BigInt(10) ** BigInt(decimals) + denominator / BigInt(2)) / denominator, decimals);
+}
+
 function dividedPrice(money: string, quantity: string) {
   const cash = units(money), investment = units(quantity);
-  const decimals = 12;
-  const denominator = cash.divisor * investment.atoms;
-  const numerator = cash.atoms * investment.divisor * BigInt(10) ** BigInt(decimals);
-  return decimalAmount((numerator + denominator / BigInt(2)) / denominator, decimals);
+  return rationalPrice(cash.atoms * investment.divisor, cash.divisor * investment.atoms);
+}
+
+/** View data for a server-validated review. Formatting never feeds back into approval. */
+export function validatedInvestmentDisplay(review: InvestmentReview, mint: MintAmountEvidence, now: number) {
+  const { terms, expiresAt } = review;
+  if (now >= expiresAt || mint.cluster !== terms.network || mint.mint !== terms.assetMint ||
+      mint.decimals !== terms.assetDecimals || mint.tokenProgram !== tokenPrograms[1]) throw new Error("investment-review-unavailable");
+  const scale = mintQuantityRatio("1", mint, now);
+  if (String(scale.numerator) !== terms.quantityScale.numerator || String(scale.denominator) !== terms.quantityScale.denominator) {
+    throw new Error("investment-review-mint-changed");
+  }
+  const buying = terms.direction === "buy";
+  const cash = (atoms: string) => decimalAmount(u64(atoms), settlement.usdcDecimals);
+  const shares = (atoms: string) => rawAtomsToScaledUi(atoms, mint, now);
+  return {
+    input: buying ? cash(terms.inputAtoms) : shares(terms.inputAtoms),
+    output: buying ? shares(terms.expectedOutputAtoms) : cash(terms.expectedOutputAtoms),
+    minimum: buying ? minimumScaledUi(terms.minimumOutputAtoms, mint, now) : cash(terms.minimumOutputAtoms),
+    orderPrice: rationalPrice(BigInt(terms.effectivePrice.numerator), BigInt(terms.effectivePrice.denominator)),
+    tradingRate: decimalAmount(BigInt(terms.costs.tradingRateBps), 4),
+    additionalFees: terms.costs.userPayableAdditionalLamports === "0" ? "0" : null,
+    totalSettlement: terms.costs.userPayableAdditionalLamports === "0"
+      ? cash(buying ? terms.inputAtoms : terms.expectedOutputAtoms) : null,
+    expiresAt,
+  };
 }
 
 function object(value: unknown): Record<string, unknown> {
@@ -163,7 +193,7 @@ export function exactInputRequest(request: PreviewRequest, quote: InvestmentQuot
   return { ...request, input: { inputAtoms: quote.inputAtoms } };
 }
 
-export type QuoteIssue = "sessionExpired" | "rateLimited" | "orderUnavailable" | "providerFailure" | "quoteUnavailable" | "invalidAmount" | "insufficientFunds" | "insufficientQuantity" | "expired";
+export type QuoteIssue = "sessionExpired" | "rateLimited" | "orderUnavailable" | "providerFailure" | "quoteUnavailable" | "invalidAmount" | "insufficientFunds" | "insufficientQuantity" | "balanceExpired" | "expired";
 export type QuoteResult = { quote: InvestmentQuote } | { issue: QuoteIssue };
 
 export function createInvestmentQuoteReader(fetchQuote: typeof fetch = (...args) => fetch(...args), now = Date.now) {
@@ -211,4 +241,18 @@ export function createLatestInvestmentRequest(read: ReturnType<typeof createInve
       return active === controller && !controller.signal.aborted ? result : null;
     },
   };
+}
+
+
+/** Only journal states drive the status of a submitted investment. */
+export function investmentOperationState(status: IntentStatus | "unavailable") {
+  switch (status) {
+    case "prepared": return { title: "investment.review" } as const;
+    case "signing": return { title: "investment.orderProcessing" } as const;
+    case "pending": return { title: "investment.orderPending", detail: "investment.orderPendingDetail" } as const;
+    case "finalized": return { title: "investment.orderCompleted" } as const;
+    case "failed": return { title: "investment.orderUnsuccessful" } as const;
+    case "expired": return { title: "investment.expired" } as const;
+    case "unavailable": return { title: "investment.orderUnavailable" } as const;
+  }
 }

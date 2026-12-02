@@ -1,5 +1,5 @@
 import {
-  address, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder,
+  address, getBase58Decoder, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder,
   getPublicKeyFromAddress, signatureBytes, verifySignature,
 } from "@solana/kit";
 
@@ -154,4 +154,5 @@ export async function validateWalletSignature(original: Uint8Array, signed: Uint
     }
     if (index === walletIndex || slot.some(Boolean)) await verifySlot(after.signers[index], slot, after.messageBytes);
   }
+  return after.slots.map(slot => slot.some(Boolean) ? getBase58Decoder().decode(slot) : null);
 }
