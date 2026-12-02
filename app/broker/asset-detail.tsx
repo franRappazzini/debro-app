@@ -1,7 +1,8 @@
 "use client";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
-import { notFound } from "next/navigation";
+import { notFound, useSearchParams } from "next/navigation";
+import ResearchDetail from "./research-detail";
 import { Disclosure, IconButton, InvestmentTicket, KeyValueList, StateMessage, Surface, Tabs, type TradeSide } from "@/components/ui";
 import { catalogOptions } from "@/lib/data/queries.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -79,6 +80,11 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
   </div></main>;
 }
 export default function AssetContent({ id }: { id: string }) {
+  const params = useSearchParams();
+  if (params.get("network") === "mainnet") return <ResearchDetail id={id}/>;
+  return <DevnetAssetContent id={id}/>;
+}
+function DevnetAssetContent({ id }: { id: string }) {
   const { data, isPending } = useCatalog();
   const name = data ? findCatalogAsset(id, data.assets)?.name : undefined;
   useEffect(() => { if (name) document.title = `${name} | ${getI18n().t("brand.name")}`; }, [name]);

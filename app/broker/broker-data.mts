@@ -1,7 +1,7 @@
 import assetFixtures from "./broker-assets.json" with { type: "json" };
 export type DemoAsset = {
   id: string; ticker: string; name: string; underlying: string; exchange: string | null;
-  type: "stock" | "etf" | null; logo: string | null; priceUsd: number | null; change: number | null;
+  type: "stock" | "etf" | null; priceScope?: "individual_xstock" | "aggregated_rwa" | null; logo: string | null; priceUsd: number | null; change: number | null;
 };
 // Identity and locally stored logos are sourced from issuer product pages.
 // Prices are deterministic layout fixtures; change data remains unavailable.

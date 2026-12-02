@@ -10,19 +10,11 @@
 
 ## `gecko` research market data
 
-CoinGecko Pro is the research market data provider on the `gecko` integration
-branch for six reviewed Mainnet xStocks only. Public Mainnet quotes are kept
-separate from the existing Devnet catalog, wallet balances and execution. This
-registry is not a trading allowlist. The adapter reads CoinGecko category
-metadata, batched mint-specific simple prices and batched token market
-statistics. It never substitutes category prices for mint prices. Cache TTLs:
-metadata 300 seconds, prices 60 seconds and statistics 300 seconds; last
-successful data may be marked stale for up to 15 minutes. The current six-asset
-coverage is AAPLx, NVDAx, TSLAx, SPYx, QQQx and VTIx. CoinGecko price-unit
-compatibility with Token-2022 Scaled UI Amount semantics remains unverified;
-quotes are ineligible for valuation, sizing and execution until verified.
-Jupiter market data may replace CoinGecko in a later milestone if API access
-expires. This does not change the existing Jupiter execution restrictions.
+CoinGecko Pro provides indicative research data for a static registry of 108 verified Solana Mainnet xStocks. The registry is not a trading allowlist and remains separate from Devnet wallets, balances and execution. Issuer identity and ISINs were matched by exact mint, and Mainnet mint initialization, program and decimals were verified on 2026-12-01. On 2026-12-02, RWA detail membership verified 90 stocks and 17 ETFs; SHEINx remains unknown. Unknowns appear only in All.
+
+Display prices use the verified CoinGecko coin ID's individual xStock market price, falling back to the verified RWA ID's aggregated tokenized market price. Price and change always come from the same source, with scope and provider timestamp retained. Neither source is a verified Solana execution quote. Token liquidity, market capitalization, FDV and volume remain mint-specific. Coin and RWA display datasets refresh at 60 seconds; token statistics refresh at 300 seconds, and cached datasets expire after 900 seconds. Mint statistics use batches of at most 20 and at most three concurrent upstream requests. Runtime refresh does not call issuer APIs or individual RWA detail endpoints.
+
+Home, Discover, Asset Detail and Global Search share one authenticated query with client-side expiry based on dataset retrieval times. Mainnet research links explicitly identify their network; portfolio and wallet data remain on Devnet. CoinGecko price-unit compatibility with Token-2022 Scaled UI Amount semantics remains unverified; quotes are ineligible for valuation, sizing and execution. Jupiter market data may replace CoinGecko later if API access expires, without changing execution restrictions.
 
 The authenticated application embeds TradingView's Advanced Chart iframe and also loads the provider bootstrap script in the application document. That third-party script runs with authenticated page privileges; reviewing or isolating it is deferred security work required before live trading, and the iframe alone does not isolate the bootstrap. No CSP relaxation is part of this integration.
 

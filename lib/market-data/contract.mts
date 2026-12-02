@@ -1,4 +1,4 @@
-export type AssetClass = "stock" | "etf";
+export type AssetClass = "stock" | "etf" | "unknown";
 export type Availability = "available" | "partial" | "unavailable";
 export type Freshness = "fresh" | "stale" | "unavailable";
 export type PriceUnitCompatibility = "unverified";
@@ -9,10 +9,12 @@ export type MarketAsset = {
   volume24hUsd: string | null; marketCapUsd: string | null;
   liquidityUsd: string | null; fullyDilutedValuationUsd: string | null;
   retrievedAt: number | null; providerTimestamp: string | null;
+  priceScope: "individual_xstock" | "aggregated_rwa" | null;
   metadataRetrievedAt: number | null; priceRetrievedAt: number | null; statisticsRetrievedAt: number | null;
   availability: Availability; freshness: Freshness;
   metadataFreshness: Freshness; priceFreshness: Freshness; statisticsFreshness: Freshness;
-  providerTimestampSource: "metadata_last_updated" | null;
+  providerTimestampSource: "coin_last_updated" | "rwa_tokenized_last_updated" | null;
   priceUnitCompatibility: PriceUnitCompatibility; eligibleForValuation: false;
 };
-export type MarketDataProvider = { getMarketData(): Promise<{ assets: MarketAsset[]; retrievedAt: number }> };
+export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number };
+export type MarketDataProvider = { getMarketData(): Promise<MarketDataResult> };

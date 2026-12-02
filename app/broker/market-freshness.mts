@@ -1,0 +1,24 @@
+import type { Freshness, MarketAsset, MarketDataResult } from "../../lib/market-data/contract.mts";
+import { verifiedAssets } from "../../lib/market-data/verified-assets.mts";
+const names=new Map(verifiedAssets.map(asset=>[asset.assetId,asset.name]));
+const ageState=(at:number|null,serverNow:number,elapsed:number,ttl:number):Freshness=>{
+ if(at===null||!Number.isFinite(at))return "unavailable";
+ const age=Math.max(0,serverNow-at)+Math.max(0,elapsed);
+ return age>900_000?"unavailable":age<ttl?"fresh":"stale";
+};
+/** Advance dataset age after delivery without assuming client and server clocks match. */
+export function marketAtElapsed(data:MarketDataResult,elapsed:number):MarketDataResult {
+ return {...data,assets:data.assets.map((asset):MarketAsset=>{
+  const metadataFreshness=ageState(asset.metadataRetrievedAt,data.retrievedAt,elapsed,300_000);
+  const priceFreshness=ageState(asset.priceRetrievedAt,data.retrievedAt,elapsed,60_000);
+  const statisticsFreshness=ageState(asset.statisticsRetrievedAt,data.retrievedAt,elapsed,300_000);
+  const price=priceFreshness==="unavailable"?null:asset.indicativePriceUsd;
+  const volume=statisticsFreshness==="unavailable"?null:asset.volume24hUsd;
+  const cap=statisticsFreshness==="unavailable"?null:asset.marketCapUsd;
+  const liquidity=statisticsFreshness==="unavailable"?null:asset.liquidityUsd;
+  const fdv=statisticsFreshness==="unavailable"?null:asset.fullyDilutedValuationUsd;
+  const availability=price===null&&volume===null&&cap===null&&liquidity===null&&fdv===null?"unavailable":asset.availability==="available"&&price!==null&&statisticsFreshness!=="unavailable"?"available":"partial";
+  const stale=[metadataFreshness,priceFreshness,statisticsFreshness].includes("stale");
+  return {...asset,name:metadataFreshness==="unavailable"?names.get(asset.assetId)??asset.name:asset.name,imageUrl:metadataFreshness==="unavailable"?null:asset.imageUrl,indicativePriceUsd:price,change24hPercent:priceFreshness==="unavailable"?null:asset.change24hPercent,priceScope:priceFreshness==="unavailable"?null:asset.priceScope,providerTimestamp:priceFreshness==="unavailable"?null:asset.providerTimestamp,providerTimestampSource:priceFreshness==="unavailable"?null:asset.providerTimestampSource,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:liquidity,fullyDilutedValuationUsd:fdv,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh"};
+ })};
+}

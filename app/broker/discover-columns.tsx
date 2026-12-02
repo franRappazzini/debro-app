@@ -4,7 +4,9 @@ import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import type { SortDirection } from "@/components/ui/SortableColumnHeader";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetIdentity from "./asset-identity";
+import FinancialChange from "./financial-change";
 import type { DemoAsset } from "./broker-data.mts";
+import { marketPrice, researchHref } from "./market-presentation.mts";
 import type { DiscoverState } from "./table-data.mts";
 
 export type DiscoverRow = { asset: DemoAsset };
@@ -14,7 +16,7 @@ export const discoverColumnSpecs = [
   { key: "asset", width: "46%", align: "left", sortable: true },
   { key: "type", width: "16%", align: "left", sortable: true },
   { key: "market", width: "22%", align: "left", sortable: true },
-  { key: "price", width: "16%", align: "right", sortable: false },
+  { key: "price", width: "16%", align: "right", sortable: true },
 ] as const;
 
 export const discoverSortOptions = [
@@ -24,10 +26,12 @@ export const discoverSortOptions = [
   { value: "type:descending", key: "type", direction: "descending", label: "discover.sort.typeDesc" },
   { value: "market:ascending", key: "market", direction: "ascending", label: "discover.sort.marketAsc" },
   { value: "market:descending", key: "market", direction: "descending", label: "discover.sort.marketDesc" },
+  { value: "price:ascending", key: "price", direction: "ascending", label: "market.priceAsc" },
+  { value: "price:descending", key: "price", direction: "descending", label: "market.priceDesc" },
 ] as const;
 
 export function discoverAssetHref(id: string) {
-  return `/assets/${id}`;
+  return researchHref(id);
 }
 
 export function discoverSortValue(sort: DiscoverState["sort"]) {
@@ -52,7 +56,7 @@ export function DiscoverUnavailable({ description }: { description: string }) {
 function typeLabel(t: ReturnType<typeof getI18n>["t"], type: DemoAsset["type"]) {
   if (type === "stock") return t("broker.type.stock");
   if (type === "etf") return t("broker.type.etf");
-  return null;
+  return t("market.unknown");
 }
 
 function sortLabel(t: ReturnType<typeof getI18n>["t"], name: string, direction: SortDirection) {
@@ -69,7 +73,7 @@ type DiscoverColumnContent = Pick<
 
 /** Discover column definitions; formatting and navigation stay in this module. */
 export function createDiscoverColumns(): FinancialTableColumn<DiscoverRow>[] {
-  const { t, currency } = getI18n();
+  const { t } = getI18n();
   const content: Record<DiscoverColumnKey, DiscoverColumnContent> = {
     asset: {
       header: t("broker.table.asset"),
@@ -105,11 +109,12 @@ export function createDiscoverColumns(): FinancialTableColumn<DiscoverRow>[] {
     },
     price: {
       header: t("broker.table.price"),
+      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.price"), direction),
       render: (row) =>
         row.asset.priceUsd == null ? (
           <DiscoverUnavailable description={t("home.market.priceUnavailable")} />
         ) : (
-          <span className="discover-price">{currency(row.asset.priceUsd)}</span>
+          <span className="discover-price">{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small>{row.asset.priceScope === "aggregated_rwa" && <small className="discover-price-meta">{t("market.rwaAggregate")}</small>}</span>
         ),
     },
   };
@@ -136,10 +141,10 @@ export function discoverMobileMeta(row: DiscoverRow): ReactNode {
 }
 
 export function discoverMobilePrice(row: DiscoverRow): ReactNode {
-  const { t, currency } = getI18n();
+  const { t } = getI18n();
   return row.asset.priceUsd == null ? (
     <DiscoverUnavailable description={t("home.market.priceUnavailable")} />
   ) : (
-    currency(row.asset.priceUsd)
+    <>{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small>{row.asset.priceScope === "aggregated_rwa" && <small className="discover-price-meta">{t("market.rwaAggregate")}</small>}</>
   );
 }

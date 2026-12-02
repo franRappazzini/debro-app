@@ -1,15 +1,24 @@
+import snapshot from "./verified-assets.snapshot.json" with { type: "json" };
+import rwaSnapshot from "./rwa-mapping.snapshot.json" with { type: "json" };
 import type { AssetClass } from "./contract.mts";
-export type VerifiedAsset = {
-  assetId: string; symbol: string; name: string; classification: AssetClass;
-  mint: string; coinGeckoId: string; underlyingIsin: string; identitySource: string;
-  classificationSource: string; decimals: 8;
+
+// Reviewed official underlying classifications, indexed by ISIN rather than ticker.
+const classifications: Readonly<Record<string, { classification: "stock"|"etf"; source: string }>> = {
+  US0378331005: { classification: "stock", source: "https://www.apple.com/investor/" },
+  US67066G1040: { classification: "stock", source: "https://investor.nvidia.com/" },
+  US88160R1014: { classification: "stock", source: "https://ir.tesla.com/" },
+  US78462F1030: { classification: "etf", source: "https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-500-etf-trust-spy" },
+  US46090E1038: { classification: "etf", source: "https://www.invesco.com/qqq-etf/en/home.html" },
+  US9229087690: { classification: "etf", source: "https://investor.vanguard.com/investment-products/etfs/profile/vti" },
 };
-const issuer="https://api.xstocks.fi/api/v2/public/assets/";
-export const verifiedAssets: readonly VerifiedAsset[] = [
-  {assetId:"aaplx",symbol:"AAPLx",name:"Apple xStock",classification:"stock",mint:"XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",coinGeckoId:"apple-xstock",underlyingIsin:"US0378331005",identitySource:issuer+"AAPLx",classificationSource:"https://www.apple.com/investor/",decimals:8},
-  {assetId:"nvdax",symbol:"NVDAx",name:"NVIDIA xStock",classification:"stock",mint:"Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",coinGeckoId:"nvidia-xstock",underlyingIsin:"US67066G1040",identitySource:issuer+"NVDAx",classificationSource:"https://investor.nvidia.com/",decimals:8},
-  {assetId:"tslax",symbol:"TSLAx",name:"Tesla xStock",classification:"stock",mint:"XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",coinGeckoId:"tesla-xstock",underlyingIsin:"US88160R1014",identitySource:issuer+"TSLAx",classificationSource:"https://ir.tesla.com/",decimals:8},
-  {assetId:"spyx",symbol:"SPYx",name:"SP500 xStock",classification:"etf",mint:"XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",coinGeckoId:"sp500-xstock",underlyingIsin:"US78462F1030",identitySource:issuer+"SPYx",classificationSource:"https://www.ssga.com/us/en/intermediary/etfs/state-street-spdr-sp-500-etf-trust-spy",decimals:8},
-  {assetId:"qqqx",symbol:"QQQx",name:"Nasdaq xStock",classification:"etf",mint:"Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",coinGeckoId:"nasdaq-xstock",underlyingIsin:"US46090E1038",identitySource:issuer+"QQQx",classificationSource:"https://www.invesco.com/qqq-etf/en/home.html",decimals:8},
-  {assetId:"vtix",symbol:"VTIx",name:"Vanguard xStock",classification:"etf",mint:"XsssYEQjzxBCFgvYFFNuhJFBeHNdLWYeUSP8F45cDr9",coinGeckoId:"vanguard-xstock",underlyingIsin:"US9229087690",identitySource:issuer+"VTIx",classificationSource:"https://investor.vanguard.com/investment-products/etfs/profile/vti",decimals:8},
-];
+export type VerifiedAsset = {
+ assetId:string;symbol:string;name:string;classification:AssetClass;mint:string;coinGeckoId:string;
+ underlyingIsin:string;identitySource:string;classificationSource:string|null;decimals:number;rwaId:string|null;
+};
+export const verifiedAssets: readonly VerifiedAsset[] = snapshot.map(asset => {
+ const reviewed=classifications[asset.underlyingIsin];
+ const rwa=rwaSnapshot.find(row=>row.assetId===asset.assetId && row.coinGeckoId===asset.coinGeckoId && row.mint===asset.mint && row.issuerId==="xstocks-ecosystem");
+ const rwaType=rwa?.classification==="stock" || rwa?.classification==="etf" ? rwa.classification : null;
+ const issuerType=asset.issuerClassification === "stock" || asset.issuerClassification === "etf" ? asset.issuerClassification : null;
+ return {...asset,rwaId:rwaType?rwa!.rwaId:null,classification:rwaType??issuerType??reviewed?.classification??"unknown",classificationSource:rwaType?`https://pro-api.coingecko.com/api/v3/rwas/${encodeURIComponent(rwa!.rwaId)}?tokens=true`:issuerType?asset.identitySource:reviewed?.source??null};
+});

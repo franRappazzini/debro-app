@@ -270,6 +270,13 @@
   font-variant-numeric: tabular-nums;
 }
 
+.discover-price-meta {
+  display: block;
+  font-size: var(--ds-font-size-auxiliary);
+  line-height: 1.35;
+  color: var(--ds-color-text-muted);
+}
+
 .discover-mobile-price .discover-muted {
   color: var(--ds-color-text-muted);
 }

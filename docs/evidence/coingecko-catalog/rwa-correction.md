@@ -1,0 +1,9 @@
+# RWA classification and market coverage — 2026-12-02
+
+CoinGecko RWA market discovery returned 106 stock and 23 ETF rows (one page each). Details for all 129 RWA IDs were retrieved and matched against the existing 108 verified assets using the exact coin ID, issuer ID `xstocks-ecosystem` and case-sensitive Solana mint. The normalized snapshot contains 107 unambiguous mappings: 90 stocks and 17 ETFs. SHEINx had no RWA record in the issuer-filtered market responses and remains unknown. Original issuer and Mainnet mint verification was not repeated.
+
+The previous mint-price-only smoke test returned prices for 77 of 108 assets on 2026-12-01. The new bounded refresh returned prices for 108 of 108 on 2026-12-02, all from the individual coin-market source in that sample. Zero assets lacked a price in that refresh; fallback behavior is covered by a deterministic AbbVie fixture. These are point-in-time observations, not a guarantee of future coverage.
+
+Authenticated CoinGecko requests during this correction: 141 (two RWA market requests, one exploratory RWA detail, 129 detail enrichment requests and nine adapter smoke requests); the highest adapter smoke concurrency was three. The registry snapshot contains normalized identity mappings only, not raw provider responses. Price-unit compatibility remains unverified and prices remain ineligible for valuation or execution. Mint-specific statistics are not RWA aggregates.
+
+Six synthetic-fixture screenshots cover Home, Discover and Asset Detail at 1440px and 390px. Browser checks confirmed the AbbVie RWA fallback label and values, the Solana market column, Stocks/ETFs counts of 90/17, no horizontal overflow, and positive, negative, zero and unavailable text colors against the existing semantic tokens. No portfolio calculations were changed.

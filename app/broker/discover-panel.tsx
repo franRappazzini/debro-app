@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { Catalog } from "@/lib/xstocks/catalog.mts";
+import type { DemoAsset } from "./broker-data.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import Button from "@/components/ui/Button";
 import CompactControl, { CompactControlGroup } from "@/components/ui/CompactControl";
@@ -35,7 +35,7 @@ export interface DiscoverPageResult {
 }
 
 export interface DiscoverPanelProps {
-  catalog: Catalog;
+  catalog: { assets: readonly DemoAsset[]; fetchedAt: number | null };
   status: "fresh" | "stale" | "error";
   state: DiscoverState;
   result: DiscoverPageResult;
@@ -54,7 +54,7 @@ const categories = [
 ] as const;
 
 function nextSort(sort: DiscoverState["sort"], key: string): DiscoverState["sort"] {
-  const sortKey: DiscoverSortKey = key === "type" || key === "market" ? key : "asset";
+  const sortKey: DiscoverSortKey = key === "type" || key === "market" || key === "price" ? key : "asset";
   const descending = sort.key === sortKey && sort.direction === "ascending";
   return { key: sortKey, direction: descending ? "descending" : "ascending" };
 }
@@ -71,7 +71,7 @@ export default function DiscoverPanel({
   onRefresh,
   onNavigate,
 }: DiscoverPanelProps) {
-  const { t, number, plural, date } = getI18n();
+  const { t, number, plural } = getI18n();
   const columns = createDiscoverColumns();
 
   function resetFilters() {
@@ -246,21 +246,9 @@ export default function DiscoverPanel({
       ) : null}
 
       <Disclosure label={t("discover.disclosure.label")} className="discover-disclosure">
-        <p>
-          {t("broker.catalog.fresh")} · {t(`broker.catalog.${catalog.environment}`)}
-        </p>
-        {catalog.fetchedAt === null ? null : (
-          <p>
-            {t("discover.catalogChecked")}:{" "}
-            <time dateTime={new Date(catalog.fetchedAt).toISOString()}>
-              {date(new Date(catalog.fetchedAt), { dateStyle: "short", timeStyle: "short" })}
-            </time>{" "}
-            — {t("discover.catalogCheckNote")}
-          </p>
-        )}
-        <p>{t("discover.priceNote")}</p>
-        <p>{t("discover.marketNote")}</p>
+        <p>{t("market.context")}</p><p>{t("market.note")}</p>
       </Disclosure>
+      <a className="discover-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
     </Surface>
   );
 }

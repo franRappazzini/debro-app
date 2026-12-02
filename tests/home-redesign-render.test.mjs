@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import * as React from "react";
+import * as marketPresentation from "../app/broker/market-presentation.mts";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
@@ -64,6 +65,7 @@ function AssetLogo({ name }) {
 }
 
 const files = {
+  "financial-change": "../app/broker/financial-change.tsx",
   "home-layout": "../app/broker/home/home-layout.tsx",
   "allocation-bar": "../app/broker/home/allocation-bar.tsx",
   "asset-row": "../app/broker/home/asset-row.tsx",
@@ -85,6 +87,8 @@ function load(name) {
     exports: compiled.exports,
     module: compiled,
     require: (id) => {
+      if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
+      if (id === "./financial-change" || id === "../financial-change") return load("financial-change");
       if (id === "react") return React;
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "next/link") return { __esModule: true, default: Link };
@@ -283,14 +287,14 @@ test("Market panel renders deterministic rows, links, footer and the reference-p
   assert.match(html, /Explore the market/u);
   assert.doesNotMatch(html, /Stocks and ETFs/u);
   assert.doesNotMatch(html, /home-panel__subtitle/u);
-  assert.match(html, /href="\/assets\/aaplx"/u);
-  assert.match(html, /href="\/assets\/spyx"/u);
+  assert.match(html, /href="\/assets\/aaplx\?network=mainnet"/u);
+  assert.match(html, /href="\/assets\/spyx\?network=mainnet"/u);
   assert.match(html, /\$353\.09/u);
   assert.match(html, /data-state="unavailable"/u);
   assert.match(html, /<span class="ds-visually-hidden">Price unavailable<\/span>/u);
   assert.match(html, /href="\/discover" class="home-panel__link home-panel__discover">Discover all assets/u);
   assert.match(html, /<summary class="home-disclosure__summary">Indicative USD prices<\/summary>/u);
-  assert.match(html, /Reference prices only, not executable quotes\. Source timestamps are not provided\./u);
+  assert.match(html, /Price units are unverified/u);
   assert.doesNotMatch(html, /Charts are informational/u);
   assert.doesNotMatch(html, /recommend|trending|top movers|personalized/iu);
 });

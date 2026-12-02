@@ -92,6 +92,10 @@ Use tabular numerals for financial amounts and quantities, monospace for technic
 
 Light is the only active application theme. The dark foundation is scoped to the local, development-only `/design-system` specimen. There is no global theme switch, OS activation or persistence. The specimen returns 404 in production and has no navigation entry.
 
+## `gecko` research market data
+
+On `gecko`, Home market discovery, Discover, research Asset Detail and Global Search share the authenticated CoinGecko-backed market-data query. Research links explicitly select Solana Mainnet; existing portfolio links and holdings remain on Devnet. The existing layouts, TradingView chart integration and disabled trade ticket are retained. Unknown classifications appear in All only. CoinGecko prices are indicative and ineligible for valuation; token statistics describe the tokenized asset. This branch-specific integration supersedes the older Devnet-catalog descriptions below for those research surfaces.
+
 ## Progressive redesign
 
 Canonical broker routes are `/` (Home), `/discover`, `/portfolio`,

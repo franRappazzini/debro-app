@@ -5,6 +5,7 @@ import StateMessage from "@/components/ui/StateMessage";
 import Surface from "@/components/ui/Surface";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetRow from "./asset-row";
+import { researchHref } from "../market-presentation.mts";
 import type { MarketRow } from "./home-view.mts";
 
 export type MarketStatus = "fresh" | "stale" | "error";
@@ -41,8 +42,6 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
               </Button>
             }
           />
-        ) : rows.length === 0 ? (
-          <StateMessage kind="empty" title={t("home.market.empty")} />
         ) : (
           <>
             {status === "stale" ? (
@@ -53,18 +52,21 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
                 </Button>
               </div>
             ) : null}
-            <ul className="home-list">
+            {rows.length === 0 ? <StateMessage kind="empty" title={t("home.market.empty")} /> : <ul className="home-list">
               {rows.map((row) => (
                 <li key={row.asset.id}>
                   <AssetRow
-                    href={`/assets/${row.asset.id}`}
+                    href={researchHref(row.asset.id)}
                     asset={row.asset}
                     value={row.priceUsd}
+                    valueText={row.priceText}
+                    changeValue={row.changeValue}
+                    scopeLabel={row.scopeLabel}
                     unavailableDescription={t("home.market.priceUnavailable")}
                   />
                 </li>
               ))}
-            </ul>
+            </ul>}
           </>
         )}
       </div>
@@ -75,8 +77,9 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
         </Link>
         <details className="home-disclosure">
           <summary className="home-disclosure__summary">{t("home.market.priceDisclosure")}</summary>
-          <p className="home-panel__note">{t("home.market.priceDisclosureBody")}</p>
+          <p className="home-panel__note">{t("market.context")} {t("market.note")}</p>
         </details>
+        <a className="home-panel__note" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
       </footer>
     </Surface>
   );

@@ -18,7 +18,7 @@ export default function BrokerShell({ children, search, account }: { children: R
       notice={
         <div className="broker-demo">
           <span>{t(workspace ? "broker.portfolio.workspace" : "broker.demo")}</span>
-          <p>{t(workspace ? "broker.portfolio.description" : "broker.demo.description")}</p>
+          <p>{active === "portfolio" ? t("broker.portfolio.description") : active === "home" ? `${t("broker.portfolio.description")} ${t("market.context")}` : t("market.context")}</p>
         </div>
       }
     >
