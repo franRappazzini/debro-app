@@ -1,3 +1,4 @@
+import { WalletFunds } from "../wallet-session";
 import FinancialText from "@/components/ui/FinancialText";
 import Skeleton from "@/components/ui/Skeleton";
 import Surface from "@/components/ui/Surface";
@@ -60,6 +61,7 @@ export default function InvestedAssetsPanel({ view }: { view: InvestedView }) {
           {t("home.invested.stale")}
         </p>
       ) : null}
+      <WalletFunds />
       {checked ? <p className="home-panel__note home-panel__checked">{checked}</p> : null}
     </Surface>
   );

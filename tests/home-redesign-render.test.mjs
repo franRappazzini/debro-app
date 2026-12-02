@@ -89,6 +89,7 @@ function load(name) {
     require: (id) => {
       if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
       if (id === "./financial-change" || id === "../financial-change") return load("financial-change");
+      if (id === "../wallet-session") return { WalletFunds: () => null };
       if (id === "react") return React;
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "next/link") return { __esModule: true, default: Link };

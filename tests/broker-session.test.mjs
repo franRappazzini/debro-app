@@ -72,6 +72,7 @@ function harness() {
       if (name.includes("navigation.mts")) return { loginDestination: value => `/login?next=${encodeURIComponent(value)}` };
       if (name === "@/components/ui/Button") return { default: Button };
       if (name === "@/components/ui/StateMessage") return { default: StateMessage };
+      if (name === "@/app/broker/wallet-session") return { WalletSession: ({ children }) => children };
       if (name === "./status") return { default: AuthStatus, AuthCard };
       throw new Error(`Unexpected import ${name}`);
     },
@@ -85,7 +86,7 @@ function harness() {
   return {
     sdk, render, document, redirects, assigns, reloads, timers, AuthCard, Button, StateMessage,
     queryClient: () => clients[0],
-    private: () => render().props.children?.props?.children === "private-content",
+    private: () => render().props.children?.props?.children?.props?.children === "private-content",
     event: (name, event = {}) => { for (const callback of listeners.get(name) ?? []) callback(event); },
     navigate: value => { path = value; return render(); },
     clock: value => { now = value; },

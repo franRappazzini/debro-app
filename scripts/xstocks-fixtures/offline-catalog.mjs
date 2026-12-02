@@ -69,9 +69,9 @@ export function catalogResponse(url, options) {
     const { method, id, params } = JSON.parse(options.body);
     if (method === "getGenesisHash") return Response.json({ jsonrpc: "2.0", id, result: "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG" });
     if (method === "getBalance") {
-      if (params[0] !== wallet || (params[1]?.commitment !== undefined && params[1].commitment !== "finalized")) throw new Error("Unexpected balance request");
+      if (![wallet, ...(portfolioMode() === "multi" ? ["SysvarRent111111111111111111111111111111111"] : [])].includes(params[0]) || (params[1]?.commitment !== undefined && params[1].commitment !== "finalized")) throw new Error("Unexpected balance request");
       if (portfolioMode() === "rpc-error" || portfolioMode() === "balance-error") return Response.json({ jsonrpc: "2.0", id, error: { code: -32000, message: "Synthetic balance failure" } });
-      const value = ["populated", "partial", "balance-positive"].includes(portfolioMode()) ? 1250000000 : 0;
+      const value = ["populated", "partial", "balance-positive", "multi"].includes(portfolioMode()) ? 1250000000 : 0;
       return Response.json({ jsonrpc: "2.0", id, result: { context: { slot: 123 }, value } });
     }
     if (method === "getAccountInfo") {
@@ -81,14 +81,19 @@ export function catalogResponse(url, options) {
     if (method === "getTokenAccountsByOwner") {
       if (portfolioMode() === "rpc-error") return Response.json({ jsonrpc: "2.0", id, error: { code: -32000, message: "Synthetic RPC failure" } }, { status: 500 });
       const program = params[1]?.programId;
+      const owner = params[0];
       const accounts = portfolioMode() && program === tokenProgram2022
         ? (Object.hasOwn(holdings, portfolioMode()) ? holdings[portfolioMode()] : []).map((holding) => ({
           pubkey: holding.pubkey,
           account: { owner: tokenProgram2022, executable: false, data: { program: "spl-token-2022", space: 165, parsed: { type: "account", info: {
-            owner: wallet, mint: holding.mint, state: "initialized", tokenAmount: { amount: holding.raw, decimals: 8 },
+            owner, mint: holding.mint, state: "initialized", tokenAmount: { amount: holding.raw, decimals: 8 },
           } } } },
         }))
         : [];
+      if (["populated", "partial", "multi"].includes(portfolioMode()) && program === "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA") accounts.push({
+        pubkey: owner === wallet ? "11111111111111111111111111111111" : "So11111111111111111111111111111111111111112",
+        account: { owner: program, executable: false, data: { program: "spl-token", space: 165, parsed: { type: "account", info: { owner, mint: "4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU", state: "initialized", tokenAmount: { amount: "12345678", decimals: 6 } } } } },
+      });
       return Response.json({ jsonrpc: "2.0", id, result: { context: { slot: 123 }, value: accounts } });
     }
     if (method !== "getMultipleAccounts") throw new Error("Unexpected RPC request");

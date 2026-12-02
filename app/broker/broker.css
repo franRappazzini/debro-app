@@ -275,3 +275,16 @@
 
 /* Missing changes use the same neutral muted token as unavailable values. */
 .ds-financial.market-change-unavailable { color: var(--ds-color-text-muted); }
+.wallet-funds { margin-top: 16px; padding-top: 12px; border-top: 1px solid var(--ds-color-border); font-size: 13px; }
+.wallet-funds p { margin: 4px 0; }
+.wallet-funds__label { font-weight: 600; }
+.wallet-funds__note { color: var(--ds-color-text-muted); }
+.wallet-dialog { height: auto; max-height: calc(100dvh - 32px); }
+.wallet-dialog__content { padding: 24px; overflow: auto; }
+.wallet-dialog__content h2 { font-size: 20px; margin: 0 0 16px; }
+.wallet-dialog__content p { margin: 12px 0; }
+.wallet-address { overflow-wrap: anywhere; }
+.wallet-selector { padding: 8px 12px; }
+.wallet-selector label, .wallet-selector select { display: block; max-width: 100%; }
+.broker-accountMenu { max-width: calc(100vw - 24px); }
+.wallet-selector select { width: 100%; min-width: 0; }

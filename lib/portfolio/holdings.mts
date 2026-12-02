@@ -1,9 +1,9 @@
 import { address, createSolanaRpc, isAddress } from "@solana/kit";
 import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../xstocks/catalog.mts";
-import { activeWalletNetwork } from "./networks.mts";
+import { activeWalletNetwork, type WalletNetworkConfig } from "./networks.mts";
 
 export type Position = { asset: Asset; rawAmount: string; decimals: number; baseAmount: string; uiAmount: string; multiplier: number; scaled: boolean; accounts: number };
-export type Portfolio = { cluster: "devnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
+export type Portfolio = { cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 const clockAddress = "SysvarC1ock11111111111111111111111111111111";
 export function decimalAmount(raw: bigint, decimals: number): string {
   const digits = raw.toString().padStart(decimals + 1, "0");
@@ -46,14 +46,14 @@ export function mintMultiplier(value: unknown, chainTime: bigint) {
   return { multiplier: multipliers[chainTime >= BigInt(timestamp) ? 1 : 0], scaled: true };
 }
 
-export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.solana.com")) {
-  return async (wallets: readonly string[], catalog: Catalog): Promise<Portfolio> => {
+export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
+  return async (wallets: readonly string[], catalog: Catalog | null): Promise<Portfolio> => {
     const unique = [...new Set(wallets)];
     if (unique.length > 10 || unique.some(wallet => !isAddress(wallet))) throw new Error("Invalid wallets");
-    if (unique.length === 0) return { cluster: "devnet", walletCount: 0, positions: [], fetchedAt: Date.now(), status: "fresh" };
-    const catalogAvailable = catalog.status === "fresh" && catalog.cluster === "devnet";
+    if (unique.length === 0) return { cluster: network.cluster, walletCount: 0, positions: [], walletBalances: [], fetchedAt: Date.now(), status: "fresh" };
+    let catalogAvailable = catalog?.status === "fresh" && String(catalog.cluster) === network.cluster;
     const abortSignal = AbortSignal.timeout(20_000);
-    if (await rpc.getGenesisHash().send({ abortSignal }) !== activeWalletNetwork.genesis) throw new Error("Wrong cluster");
+    if (await rpc.getGenesisHash().send({ abortSignal }) !== network.genesis) throw new Error("Wrong cluster");
     let solLamports = BigInt(0);
     const walletBalances = new Map(unique.map(address => [address, { address, solLamports: "0", usdcTotalAtoms: "0", usdcAvailableAtoms: "0" }]));
     for (const wallet of unique) {
@@ -62,20 +62,23 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
       solLamports += balance.value;
       walletBalances.get(wallet)!.solLamports = balance.value.toString();
     }
-    const usdcResponse = await rpc.getAccountInfo(address(activeWalletNetwork.usdcMint), { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal });
+    const usdcResponse = await rpc.getAccountInfo(address(network.usdcMint), { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal });
     const usdcMint = parseMint(usdcResponse.value);
-    if (!usdcMint || usdcMint.tokenProgram !== activeWalletNetwork.usdcProgram || usdcMint.decimals !== activeWalletNetwork.usdcDecimals) throw new Error("Invalid USDC mint");
+    if (!usdcMint || usdcMint.tokenProgram !== network.usdcProgram || usdcMint.decimals !== network.usdcDecimals) throw new Error("Invalid USDC mint");
     let usdcTotalAtoms = BigInt(0), usdcAvailableAtoms = BigInt(0);
     const assets = new Map<string, Asset>();
-    for (const asset of catalogAvailable ? catalog.assets : []) if (asset.verification === "verified" && asset.mint) {
-      if (assets.has(asset.mint)) throw new Error("Ambiguous mint");
+    for (const asset of catalogAvailable ? catalog!.assets : []) if (asset.verification === "verified" && asset.mint) {
+      if (assets.has(asset.mint)) { catalogAvailable = false; continue; }
       assets.set(asset.mint, asset);
     }
     const seen = new Map<string, string>();
     const amounts = new Map<string, { raw: bigint; accounts: number }>();
     // Sequential, bounded calls avoid wallet fan-out against public Devnet RPC.
     for (const wallet of unique) for (const program of tokenPrograms) {
-      const response = await rpc.getTokenAccountsByOwner(address(wallet), { programId: address(program) }, { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal });
+      let response;
+      try { response = await rpc.getTokenAccountsByOwner(address(wallet), { programId: address(program) }, { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal }); }
+      catch (error) { if (program === tokenPrograms[1]) { catalogAvailable = false; continue; } throw error; }
+      try {
       if (!Array.isArray(response.value) || response.value.length > 2_000) throw new Error("Account limit exceeded");
       for (const value of response.value) {
         const entry = object(value), account = object(entry.account), data = object(account.data), parsed = object(data.parsed), info = object(parsed.info);
@@ -91,8 +94,8 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
         if (previous && previous !== signature) throw new Error("Conflicting account");
         if (previous) continue;
         seen.set(entry.pubkey, signature);
-        if (info.mint === activeWalletNetwork.usdcMint) {
-          if (program !== activeWalletNetwork.usdcProgram || token.decimals !== activeWalletNetwork.usdcDecimals || info.extensions !== undefined) throw new Error("Invalid USDC account");
+        if (info.mint === network.usdcMint) {
+          if (program !== network.usdcProgram || token.decimals !== network.usdcDecimals || info.extensions !== undefined) throw new Error("Invalid USDC account");
           const value = BigInt(token.amount), balance = walletBalances.get(wallet)!;
           usdcTotalAtoms += value; balance.usdcTotalAtoms = (BigInt(balance.usdcTotalAtoms) + value).toString();
           if (info.state === "initialized") { usdcAvailableAtoms += value; balance.usdcAvailableAtoms = (BigInt(balance.usdcAvailableAtoms) + value).toString(); }
@@ -100,16 +103,18 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
         }
         const asset = assets.get(info.mint);
         if (!asset) continue;
-        if (asset.tokenProgram !== program || asset.decimals !== token.decimals) throw new Error("Mint mismatch");
+        if (asset.tokenProgram !== program || asset.decimals !== token.decimals) { catalogAvailable = false; continue; }
         const amount = amounts.get(info.mint) ?? { raw: BigInt(0), accounts: 0 };
         amount.raw += BigInt(token.amount); amount.accounts++;
         amounts.set(info.mint, amount);
       }
+      } catch (error) { if (program === tokenPrograms[1]) { catalogAvailable = false; continue; } throw error; }
     }
     const held = [...amounts].filter(([, amount]) => amount.raw > BigInt(0));
-    if (held.length > 500) throw new Error("Position limit exceeded");
+    if (held.length > 500) catalogAvailable = false;
     const positions: Position[] = [];
-    for (let offset = 0; offset < held.length; offset += 99) {
+    try {
+    for (let offset = 0; catalogAvailable && offset < held.length; offset += 99) {
       const batch = held.slice(offset, offset + 99);
       // Mint config and Clock are read from the same bank, including scheduled multiplier changes.
       const response = await rpc.getMultipleAccounts([...batch.map(([mint]) => address(mint)), address(clockAddress)], { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal });
@@ -127,6 +132,8 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
         positions.push({ asset, rawAmount: amount.raw.toString(), decimals: metadata.decimals, baseAmount, uiAmount: scale.scaled ? scaledAmount(amount.raw, metadata.decimals, scale.multiplier) : baseAmount, ...scale, accounts: amount.accounts });
       }
     }
-    return { cluster: "devnet", walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh", positionsStatus: catalogAvailable ? "fresh" : "unavailable", solLamports: solLamports.toString(), walletBalances: [...walletBalances.values()], usdcTotalAtoms: usdcTotalAtoms.toString(), usdcAvailableAtoms: usdcAvailableAtoms.toString() };
+    } catch { catalogAvailable = false; }
+    if (!catalogAvailable) positions.length = 0;
+    return { cluster: network.cluster, walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh", positionsStatus: catalogAvailable ? "fresh" : "unavailable", solLamports: solLamports.toString(), walletBalances: [...walletBalances.values()], usdcTotalAtoms: usdcTotalAtoms.toString(), usdcAvailableAtoms: usdcAvailableAtoms.toString() };
   };
 }

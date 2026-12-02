@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { useBrokerAccount } from "../auth/broker-session";
 import Icon from "./icons";
+import { WalletSelector } from "./wallet-session";
 
 export default function Account() {
   const [open, setOpen] = useState(false);
@@ -21,6 +22,6 @@ export default function Account() {
   }, [open]);
   return <div ref={root} className="broker-account">
     <button ref={trigger} className="broker-iconButton broker-avatar" aria-label={t("broker.account")} aria-expanded={open} aria-controls="account-options" onClick={() => setOpen(value => !value)}><Icon name="account" /></button>
-    {open && <div className="broker-accountMenu" id="account-options"><p>{t("auth.signedIn")}</p><button disabled={account.busy} onClick={() => void account.logout()}>{t("auth.logout")}</button></div>}
+    {open && <div className="broker-accountMenu" id="account-options"><p>{t("auth.signedIn")}</p><WalletSelector /><button disabled={account.busy} onClick={() => void account.logout()}>{t("auth.logout")}</button></div>}
   </div>;
 }
