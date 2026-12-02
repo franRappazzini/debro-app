@@ -11,6 +11,11 @@ import { createOfflineJupiterAdapter, type OrderRequest } from "../lib/transacti
 import { validatedInvestmentDisplay } from "../lib/transactions/investment-preview.mts";
 import { signPersistedFixture } from "../lib/transactions/fixture-workflow.mts";
 import { TransactionRepository, type FixtureApproval } from "../lib/transactions/repository.mts";
+import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
+import { balanceEffectCommitment, discoverManagedOrder, initialRecoveryProgress, readFinalizedBalanceEffects } from "../lib/transactions/jupiter-recovery.mts";
+import { walletNetworks } from "../lib/portfolio/networks.mts";
+import { inspectV0Transaction } from "../lib/transactions/wire.mts";
+import type { CanaryOrder } from "../lib/transactions/mainnet-canary.mts";
 import type { ReconciliationEvidence } from "../lib/transactions/reconciliation.mts";
 import { prepareOfflineJupiterIntent, SOL_FEE_MINT, type FixtureEconomics } from "../lib/transactions/jupiter-economics.mts";
 
@@ -477,12 +482,54 @@ test("disposable PostgreSQL transaction journal", {
   t.after(() => sql.end());
   const migration = await sql.reserve();
   try {
-    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql"]) {
+    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql", "0003_mainnet_readiness.sql"]) {
       await migration.unsafe(await readFile(new URL("../db/migrations/" + filename, import.meta.url), "utf8"));
     }
   } finally {
     migration.release();
   }
+
+  await t.test("enrolled canary review and recovery round-trip across instances with no hold", async () => {
+    const appId = "synthetic-canary";
+    await assert.rejects(openCanaryStorage(sql, appId), /unverified-canary-database/);
+    await sql`INSERT INTO debro_transactions.canary_environment VALUES ('gecko-mainnet', ${walletNetworks.mainnet.genesis}, ${appId})`;
+    let time = now;
+    const storage = await openCanaryStorage(sql, appId, () => time);
+    const data = await investmentFixture();
+    const evidence = { environment: "gecko-mainnet", network: "mainnet", userId: "owner", sessionId: "test-session",
+      wallet, expiresAt: now + 1000 };
+    const order = { direction: "buy", assetId: "aaplx", inputAtoms: data.raw.inAmount, outputAtoms: data.raw.outAmount,
+      minimumOutputAtoms: data.raw.otherAmountThreshold, policy: "gecko-mainnet-draft-1", eligibleForExecution: false, providerRequestId: data.raw.requestId, evidence,
+      transaction: data.raw.transaction, expiresAt: now + 1000, inspection: {} } as unknown as CanaryOrder;
+    const [review, retry] = await Promise.all([storage.saveReview(order, "same-order"), storage.saveReview(order, "same-order")]);
+    assert.deepEqual(review, retry);
+    assert.equal(review.terms.eligibleForExecution, false);
+    assert.equal(JSON.stringify(review).includes(data.raw.requestId), false);
+    const connection = connect();
+    try {
+      const restarted = await openCanaryStorage(connection, appId, () => time);
+      assert.deepEqual(await restarted.getReview(evidence, review.operationId), review);
+      assert.deepEqual(await restarted.getReviewByRequest(evidence, "same-order"), review);
+      await assert.rejects(restarted.getReview({ ...evidence, sessionId: "other" }, review.operationId), /unavailable-canary-review/);
+      await assert.rejects(restarted.saveReview({ ...order, outputAtoms: "1" }, "same-order"), /idempotency-conflict/);
+      const target = { wallet, originalTransaction: data.raw.transaction, submittedSlots: [null, null, null],
+        firstSlot: "100", lastSlot: "200" };
+      const checkpoint = await restarted.recoveryProgress(review.operationId, target);
+      const writes = await Promise.all([storage, restarted].map(instance => instance.checkpointRecovery(review.operationId,
+        target, checkpoint.revision, { ...checkpoint.progress, attempts: 1, retryAt: now + 2000 })));
+      assert.deepEqual(writes.toSorted(), [false, true]);
+      assert.equal((await storage.recoveryProgress(review.operationId, target)).progress.attempts, 1);
+      await assert.rejects(storage.recoveryProgress(review.operationId, { ...target, lastSlot: "201" }), /recovery-target-conflict/);
+      assert.equal(await restarted.heldAtoms({ environment: "gecko-mainnet", network: "mainnet",
+        account: source, observedAt: now }), "0");
+      const [counts] = await sql`SELECT count(*)::int AS intents FROM debro_transactions.intents`;
+      assert.equal(counts.intents, 0);
+      time += 1000;
+      await assert.rejects(restarted.getReview(evidence, review.operationId), /unavailable-canary-review/);
+    } finally {
+      await connection.end();
+    }
+  });
 
   let clock = now;
   const repository = new TransactionRepository(sql, () => clock);
@@ -913,4 +960,90 @@ test("disposable PostgreSQL transaction journal", {
     }
   });
 
+});
+
+test("bounded finalized recovery discovers an independently verified candidate with unknown slot zero", async () => {
+  const data = await investmentFixture({ create: true });
+  assert.equal(data.finalEvidence.kind, "transaction");
+  const final = data.finalEvidence.signedTransaction;
+  const submitted = Buffer.from(data.signedTransaction, "base64");
+  const target = { wallet, originalTransaction: data.raw.transaction,
+    submittedSlots: [null, null, getBase58Decoder().decode(submitted.subarray(129, 193))], firstSlot: "200", lastSlot: "400" };
+  const candidate = { signature: data.signature, slot: BigInt(333), confirmationStatus: "finalized" };
+  const returned = { slot: BigInt(333), transaction: [final, "base64"], version: 0, meta: { err: null } };
+  const send = <T,>(value: T) => ({ send: async () => value });
+  const rpc = {
+    getGenesisHash: () => send(walletNetworks.mainnet.genesis),
+    getSignaturesForAddress: (_address: string, options: { limit: number; before?: string }) => {
+      assert.equal(options.limit, 8);
+      return send(options.before === undefined ? [candidate] : []);
+    },
+    getTransaction: () => send(returned),
+    getSignatureStatuses: () => send({ value: [{ ...candidate, err: null }] }),
+  } as unknown as Parameters<typeof discoverManagedOrder>[0];
+  const found = await discoverManagedOrder(rpc, target, initialRecoveryProgress, now);
+  assert.deepEqual(found.candidate, { signature: data.signature, slot: "333", economics: "unverified" });
+  assert.equal(found.status, "scanned");
+  const absent = await discoverManagedOrder(rpc, target, { ...initialRecoveryProgress, before: data.signature }, now);
+  assert.equal(absent.status, "scanned");
+  assert.equal(absent.candidate, null);
+  assert.equal("provenAbsent" in absent, false);
+  const priorCandidate = { signature: getBase58Decoder().decode(Buffer.alloc(64, 32)), slot: "334", economics: "unverified" as const };
+  assert.equal((await discoverManagedOrder(rpc, target, { ...initialRecoveryProgress, candidate: priorCandidate }, now)).status, "conflict");
+  assert.equal((await discoverManagedOrder(rpc, { ...target, submittedSlots: [null, null, priorCandidate.signature] },
+    initialRecoveryProgress, now)).status, "conflict");
+  const missing = { ...rpc, getTransaction: () => send(null) } as unknown as typeof rpc;
+  const retry = await discoverManagedOrder(missing, target, initialRecoveryProgress, now);
+  assert.equal(retry.before, null);
+  assert.equal(retry.attempts, 1);
+  assert.ok(retry.retryAt > now);
+  const throttled = { ...rpc, getSignaturesForAddress: () => ({ send: async () => { throw new Error("429"); } }) } as unknown as typeof rpc;
+  assert.equal((await discoverManagedOrder(throttled, target, { ...retry, attempts: 5 }, retry.retryAt)).status, "incident");
+  const wrongCluster = { ...rpc, getGenesisHash: () => send(walletNetworks.devnet.genesis) } as unknown as typeof rpc;
+  assert.equal((await discoverManagedOrder(wrongCluster, target, initialRecoveryProgress, now)).candidate, null);
+  const wire = await inspectV0Transaction(final, data.wire);
+  const meta = {
+    fee: 15000, err: null, innerInstructions: [],
+    preBalances: wire.accounts.map((_account, index) => index === 0 ? 30000 : 0),
+    postBalances: wire.accounts.map((_account, index) => index === 0 ? 15000 : 0),
+    preTokenBalances: [], postTokenBalances: [],
+  };
+  const effects = readFinalizedBalanceEffects(meta, wire);
+  assert.equal(effects.changes[0].lamports, "-15000");
+  assert.equal(effects.historicalAccountState, "unavailable");
+  assert.equal(effects.eligibleForSettlement, false);
+  const matchedRpc = { ...rpc, getTransaction: () => send({ ...returned, meta }) } as unknown as typeof rpc;
+  const matched = await discoverManagedOrder(matchedRpc, { ...target, balanceEffectCommitment: balanceEffectCommitment(effects) },
+    initialRecoveryProgress, now);
+  assert.equal(matched.candidate?.economics, "matched-balances");
+  assert.equal((await discoverManagedOrder(matchedRpc, { ...target, balanceEffectCommitment: "0".repeat(64) },
+    initialRecoveryProgress, now)).status, "conflict");
+  assert.throws(() => readFinalizedBalanceEffects({ ...meta, postTokenBalances: undefined }, wire), /incomplete-finalized-effects/);
+});
+
+test("history pagination advances only through complete pages and stops at the pass budget", async () => {
+  const data = await investmentFixture({ create: true });
+  const target = { wallet, originalTransaction: data.raw.transaction, firstSlot: "200", lastSlot: "210",
+    submittedSlots: [null, null, getBase58Decoder().decode(Buffer.from(data.signedTransaction, "base64").subarray(129, 193))] };
+  // A first page newer than the window still requires continued pagination.
+  const entries = Array.from({ length: 8 }, (_, i) => ({
+    slot: BigInt(300 - i), confirmationStatus: "finalized", signature: getBase58Decoder().decode(Buffer.alloc(64, 40 + i)),
+  }));
+  const cursors: Array<string | undefined> = [];
+  const send = <T,>(value: T) => ({ send: async () => value });
+  const rpc = {
+    getGenesisHash: () => send(walletNetworks.mainnet.genesis),
+    getSignaturesForAddress: (_: string, query: { before?: string; limit: number }) => {
+      cursors.push(query.before);
+      assert.equal(query.limit, 8);
+      return send(query.before ? [] : entries);
+    },
+    getTransaction: () => assert.fail("Out-of-window transaction lookup"),
+  } as unknown as Parameters<typeof discoverManagedOrder>[0];
+  const first = await discoverManagedOrder(rpc, target, initialRecoveryProgress, now);
+  assert.equal(first.before, entries.at(-1)?.signature);
+  assert.equal(first.status, "searching");
+  assert.equal((await discoverManagedOrder(rpc, target, first, now)).status, "scanned");
+  assert.deepEqual(cursors, [undefined, entries.at(-1)?.signature]);
+  assert.equal((await discoverManagedOrder(rpc, target, { ...first, pages: 64 }, now)).status, "incident");
 });

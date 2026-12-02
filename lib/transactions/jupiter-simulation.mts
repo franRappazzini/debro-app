@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { address, getAddressDecoder, type Base64EncodedWireTransaction, type createSolanaRpc, type Slot } from "@solana/kit";
 import { rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
 import { object, tokenPrograms } from "../xstocks/catalog.mts";
+import { balanceEffectCommitment, readFinalizedBalanceEffects } from "./jupiter-recovery.mts";
 import { u64 } from "./amounts.mts";
 import { decodeV0Transaction, type ResolvedTransaction } from "./wire.mts";
 
@@ -9,6 +10,7 @@ export type SimulationRpc = Pick<ReturnType<typeof createSolanaRpc>,
   "getMultipleAccounts" | "simulateTransaction" | "getMinimumBalanceForRentExemption">;
 type Leg = { mint: string; tokenProgram: string; decimals: number; ata: string; makerAta: string };
 export type RfqSimulation = {
+  createsOutput?: boolean;
   encoded: string; wire: ResolvedTransaction; taker: string; maker: string; rentPayer: string;
   input: Leg; output: Leg; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
   feeLamports: bigint; rentLamports: number | null; minContextSlot: Slot;
@@ -96,13 +98,12 @@ function tokenRows(rows: unknown, count: number) {
 }
 
 function checkedCpi(groups: unknown, e: RfqSimulation, rent: bigint, size: number, credit: bigint) {
-  requireEvidence(Array.isArray(groups) && groups.length === 2, "unsupported-cpi-groups");
-  const ataIndex = e.wire.instructions.findIndex(ix => ix.program === ataProgram);
+  const creates = e.createsOutput !== false;
+  requireEvidence(Array.isArray(groups) && groups.length === (creates ? 2 : 1), "unsupported-cpi-groups");
   const fillIndex = e.wire.instructions.findIndex(ix => ix.program === rfqProgram);
-  const [ata, fill] = groups.map(object);
-  requireEvidence(rpcInteger(ata.index) === BigInt(ataIndex) && rpcInteger(fill.index) === BigInt(fillIndex) &&
-    Array.isArray(ata.instructions) && ata.instructions.length === 4 && Array.isArray(fill.instructions) &&
-    fill.instructions.length === 2, "unsupported-cpi-groups");
+  const fill = object(groups.at(-1));
+  requireEvidence(rpcInteger(fill.index) === BigInt(fillIndex) &&
+    Array.isArray(fill.instructions) && fill.instructions.length === 2, "unsupported-cpi-groups");
   function read(value: unknown, program: string, type: string) {
     const ix = object(value);
     const parsed = object(ix.parsed);
@@ -110,25 +111,37 @@ function checkedCpi(groups: unknown, e: RfqSimulation, rent: bigint, size: numbe
       "unsupported-cpi-instruction");
     return object(parsed.info);
   }
-  const sizing = read(ata.instructions[0], e.output.tokenProgram, "getAccountDataSize");
-  const create = read(ata.instructions[1], system, "createAccount");
-  const immutable = read(ata.instructions[2], e.output.tokenProgram, "initializeImmutableOwner");
-  const initialize = read(ata.instructions[3], e.output.tokenProgram, "initializeAccount3");
-  requireEvidence(sizing.mint === e.output.mint && create.source === e.rentPayer && create.newAccount === e.output.ata &&
-    create.owner === e.output.tokenProgram && rpcInteger(create.space) === BigInt(size) &&
-    rpcInteger(create.lamports) === rent && immutable.account === e.output.ata && initialize.account === e.output.ata &&
-    initialize.mint === e.output.mint && initialize.owner === e.taker, "unexpected-ata-creation-cpi");
-  const input = read(fill.instructions[0], e.input.tokenProgram, "transfer");
-  const output = read(fill.instructions[1], e.output.tokenProgram, "transferChecked");
-  const amount = object(output.tokenAmount);
-  requireEvidence(input.source === e.input.ata && input.destination === e.input.makerAta && input.authority === e.taker &&
-    u64(input.amount) === u64(e.inputAtoms) && output.source === e.output.makerAta && output.destination === e.output.ata &&
-    output.authority === e.maker && output.mint === e.output.mint && u64(amount.amount) === credit &&
-    rpcInteger(amount.decimals) === BigInt(e.output.decimals), "unexpected-rfq-transfer-cpi");
-  return {
-    ata: ["getAccountDataSize", "system:createAccount", "initializeImmutableOwner", "initializeAccount3"],
-    rfqFill: ["spl-token:transfer", "token-2022:transferChecked"],
-  };
+  const creation = [];
+  if (creates) {
+    const ata = object(groups[0]);
+    const ataIndex = e.wire.instructions.findIndex(ix => ix.program === ataProgram);
+    requireEvidence(rpcInteger(ata.index) === BigInt(ataIndex) &&
+      Array.isArray(ata.instructions) && ata.instructions.length === 4, "unsupported-cpi-groups");
+    const sizing = read(ata.instructions[0], e.output.tokenProgram, "getAccountDataSize");
+    const create = read(ata.instructions[1], system, "createAccount");
+    const immutable = read(ata.instructions[2], e.output.tokenProgram, "initializeImmutableOwner");
+    const initialize = read(ata.instructions[3], e.output.tokenProgram, "initializeAccount3");
+    requireEvidence(sizing.mint === e.output.mint && create.source === e.rentPayer && create.newAccount === e.output.ata &&
+      create.owner === e.output.tokenProgram && rpcInteger(create.space) === BigInt(size) &&
+      rpcInteger(create.lamports) === rent && immutable.account === e.output.ata && initialize.account === e.output.ata &&
+      initialize.mint === e.output.mint && initialize.owner === e.taker, "unexpected-ata-creation-cpi");
+    creation.push("getAccountDataSize", "system:createAccount", "initializeImmutableOwner", "initializeAccount3");
+  }
+  const fillInstructions = fill.instructions;
+  const transfers = [
+    { leg: e.input, source: e.input.ata, destination: e.input.makerAta, authority: e.taker, atoms: u64(e.inputAtoms) },
+    { leg: e.output, source: e.output.makerAta, destination: e.output.ata, authority: e.maker, atoms: credit },
+  ];
+  const rfqFill = transfers.map(({ leg, source, destination, authority, atoms }, i) => {
+    const checked = leg.tokenProgram === tokenPrograms[1];
+    const ix = read(fillInstructions[i], leg.tokenProgram, checked ? "transferChecked" : "transfer");
+    const amount = checked ? object(ix.tokenAmount) : { amount: ix.amount };
+    requireEvidence(ix.source === source && ix.destination === destination && ix.authority === authority &&
+      u64(amount.amount) === atoms && (!checked || ix.mint === leg.mint && rpcInteger(amount.decimals) === BigInt(leg.decimals)),
+    "unexpected-rfq-transfer-cpi");
+    return checked ? "token-2022:transferChecked" : "spl-token:transfer";
+  });
+  return { ata: creation, rfqFill };
 }
 
 function reportError(value: unknown) {
@@ -172,7 +185,7 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
     const beforeNative = tokenBefore.get(idx);
     requireEvidence(afterNative?.owner === owner && afterNative.mint === leg.mint && afterNative.program === leg.tokenProgram &&
       afterNative.decimals === BigInt(leg.decimals) && afterNative.atoms === after.atoms, "token-post-snapshot-mismatch");
-    if (key === e.output.ata) {
+    if (key === e.output.ata && e.createsOutput !== false) {
       requireEvidence(!pre.get(key) && !beforeNative && lamportsBefore[idx] === zero, "unexpected-existing-output-ata");
       atoms.push(after.atoms);
     } else {
@@ -189,16 +202,16 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
   requireEvidence(tokenBefore.size === 0 && tokenAfter.size === 0, "unexpected-token-balance-accounts");
   const [input, makerInput, credit, makerOutput] = atoms;
   const inputBefore = tokenSnapshot(pre.get(e.input.ata) ?? null, e.input, e.taker).atoms;
-  requireEvidence(inputBefore === u64(e.inputAtoms), "unexpected-taker-input-balance");
+  requireEvidence(inputBefore >= u64(e.inputAtoms), "unexpected-taker-input-balance");
   requireEvidence(input === -u64(e.inputAtoms) && makerInput === -input, "unexpected-usdc-debit");
   requireEvidence(credit >= u64(e.minimumOutputAtoms), "insufficient-xstock-output");
   requireEvidence(credit === u64(e.outputAtoms) && makerOutput === -credit, "unexpected-xstock-credit");
   const idxOut = all.indexOf(e.output.ata);
-  const rent = lamportsAfter[idxOut];
+  const rent = e.createsOutput === false ? zero : lamportsAfter[idxOut];
   const fee = rpcInteger(v.fee);
   requireEvidence(fee === e.feeLamports && e.taker !== e.wire.feePayer, "unexpected-network-fee");
   const takerIndex = all.indexOf(e.taker);
-  requireEvidence(lamportsBefore[takerIndex] === zero && lamportsAfter[takerIndex] === zero, "unexpected-taker-sol-change");
+  requireEvidence(lamportsBefore[takerIndex] === lamportsAfter[takerIndex], "unexpected-taker-sol-change");
   const changes = all.map((key, i) => {
     let expected = zero;
     if (key === e.wire.feePayer) expected -= fee;
@@ -217,17 +230,24 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
     }
     return { key, difference };
   });
-  const extensions = [7, ...e.outputAccountExtensions].toSorted((a, b) => a - b);
-  const expectedSize = extensions.reduce((size, id) => size + 4 + (extensionSizes.get(id) ?? 0), 166);
+  const extensions = e.output.tokenProgram === tokenPrograms[1] ? [7, ...e.outputAccountExtensions].toSorted((a, b) => a - b) : [];
+  const expectedSize = extensions.reduce((size, id) => size + 4 + (extensionSizes.get(id) ?? 0), extensions.length ? 166 : 165);
   requireEvidence(output.size === expectedSize && output.extensions.toSorted((a,b) => a-b).join(",") === extensions.join(","),
     "unexpected-ata-allocation");
   const cpi = checkedCpi(v.innerInstructions, e, rent, output.size, credit);
-  const minRent = await rpc.getMinimumBalanceForRentExemption(BigInt(expectedSize), { commitment: "confirmed" }).send({ abortSignal });
+  const minRent = e.createsOutput === false ? zero :
+    await rpc.getMinimumBalanceForRentExemption(BigInt(expectedSize), { commitment: "confirmed" }).send({ abortSignal });
   requireEvidence(minRent === rent, "unexpected-ata-rent");
+  requireEvidence(e.rentLamports !== null && (rent === BigInt(e.rentLamports) ||
+    (e.output.tokenProgram === tokenPrograms[1] && expectedSize === 179 && rent - BigInt(e.rentLamports) === BigInt(71_120))),
+  "unverified-reported-rent");
+  const buy = e.input.tokenProgram === tokenPrograms[0];
   return {
-    usdcAtomsBefore: String(inputBefore), usdcAtomsAfter: String(inputBefore + input), usdcDebitAtoms: String(-input),
-    xstockAtomsBefore: "0", xstockCreditAtoms: String(credit), xstockScaled: rawAtomsToScaledUi(String(credit), e.outputMintEvidence, e.now()),
-    takerSolLamportsBefore: "0", takerSolLamportsAfter: "0", feeLamports: String(fee),
+    balanceEffectCommitment: e.wire.lookupTableAddresses.length ? null : balanceEffectCommitment(readFinalizedBalanceEffects(v, e.wire)),
+    inputAtomsBefore: String(inputBefore), inputDebitAtoms: String(-input), outputCreditAtoms: String(credit),
+    ...(buy ? { usdcAtomsBefore: String(inputBefore), usdcAtomsAfter: String(inputBefore + input), usdcDebitAtoms: String(-input),
+    xstockAtomsBefore: String(output.atoms - credit), xstockCreditAtoms: String(credit), xstockScaled: rawAtomsToScaledUi(String(credit), e.outputMintEvidence, e.now()) } : {}),
+    takerSolLamportsBefore: String(lamportsBefore[takerIndex]), takerSolLamportsAfter: String(lamportsAfter[takerIndex]), feeLamports: String(fee),
     lamportChanges: changes.filter(item => item.difference !== zero).map(({key, difference}) => ({
       role: key === e.output.ata ? "output-ata" : key === e.wire.feePayer ? "market-maker" : "rent-payer", delta: String(difference),
     })),
@@ -256,7 +276,8 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
     requireEvidence(!parsed.slots.some(slot => slot.some(Boolean)) && Buffer.from(parsed.messageBytes).equals(wire.messageBytes),
       "packet-changed-or-signed");
     requireEvidence(now() < expiresAt, "stale-order-evidence");
-    const allowed = new Set([e.taker, e.maker, e.rentPayer, e.input.ata, e.input.makerAta, e.output.ata, e.output.makerAta]);
+    const allowed = new Set([e.taker, e.maker, e.input.ata, e.input.makerAta, e.output.ata, e.output.makerAta,
+      ...(e.createsOutput === false ? [] : [e.rentPayer])]);
     const keys = wire.accounts.filter(account => account.writable).map(account => address(account.address));
     requireEvidence(keys.length === allowed.size && keys.every(key => allowed.has(key)), "unexpected-writable-accounts");
     const abortSignal = AbortSignal.timeout(8_000);
@@ -268,7 +289,7 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
     const v = sim.value as Record<string, unknown>;
     observation = { configuration, preSlot: String(pre.context.slot), slot: String(sim.context.slot),
       units: v.unitsConsumed == null ? null : String(rpcInteger(v.unitsConsumed)), missingProviderSignatures: true };
-    requireEvidence(sim.context.slot >= pre.context.slot && now() < expiresAt && v.replacementBlockhash == null, "stale-or-replaced-simulation");
+    requireEvidence(sim.context.slot >= pre.context.slot && sim.context.slot - pre.context.slot <= BigInt(4) && now() < expiresAt && v.replacementBlockhash == null, "stale-or-replaced-simulation");
     requireEvidence(v.err === null || typeof v.err === "string" || typeof v.err === "object", "missing-simulation-outcome");
     if (v.err !== null) return { ...safe, ...observation, status: "simulation-error" as const, error: reportError(v.err),
       insufficientLamports: sim.value.logs?.some(line => /^Transfer: insufficient lamports\b/u.test(line.replace(/^Program log: /u, ""))) ?? false };

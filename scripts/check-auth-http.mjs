@@ -157,6 +157,9 @@ try {
     assert.match(response.headers.get("cache-control"), /no-store/u);
     passed++;
   }
+  const chartPage = await request("/assets/aaplx", a);
+  assert.doesNotMatch(await chartPage.text(), /embed-widget-advanced-chart\.js/u);
+  passed++;
   for (const path of ["/api/trading/order", "/api/trading/approval", "/api/trading/execute", "/api/trading/reconcile"]) {
     assert.equal((await request(path, a)).status, 404);
     passed++;

@@ -253,7 +253,7 @@ export function inspectOrderInstructions(wire: ResolvedTransaction, order: Order
       const expected = [order.taker, order.maker, input.ata, input.makerAta, output.ata, output.makerAta,
         input.mint, input.tokenProgram, output.mint, output.tokenProgram, SYSTEM_PROGRAM_ADDRESS];
       if (accounts.length !== expected.length || accounts.some((account, i) => account.address !== expected[i]) ||
-          accounts.slice(0, 6).some(account => !account.writable) || !accounts[0].signer || !accounts[1].signer) {
+          accounts.some((account, i) => account.writable !== (i < 6) || account.signer !== (i < 2))) {
         throw new InspectionRejection("unexpected-rfq-accounts");
       }
       const fill = decodeRfqFill(bytes);
@@ -306,7 +306,7 @@ export function validateOrderLifetime(order: Order, observedAt: number, now: num
   }
 }
 
-function inspectMintAtSlot(value: unknown, mint: TradeMint, clock: ReturnType<typeof readMintClock>) {
+export function inspectMintAtSlot(value: unknown, mint: TradeMint, clock: ReturnType<typeof readMintClock>) {
   const evidence = readMintAmountEvidence(value, { ...mint, cluster: network.cluster }, clock);
   const info = object(object(object(object(value).data).parsed).info);
   const extensions = (info.extensions ?? []) as unknown[];
@@ -401,17 +401,25 @@ export async function inspectJupiterDiagnosticOrder({
       validateOrderLifetime(order, observedAt, checkedAt, validity.value, epoch.blockHeight);
       const mintEvidenceValidUntil = Math.min(...mintEvidence.map(mint => mint.evidence.validUntil));
       if (checkedAt >= mintEvidenceValidUntil) throw new InspectionRejection("stale-mint-evidence");
+      const createsOutput = !tokenEvidence.get(outputAta);
+      const ataCount = details.instructions.filter(ix => ix.kind === "create-ata").length;
+      const reviewedPair = (input.mint === network.usdcMint && output.tokenProgram === tokenPrograms[1]) ||
+        (output.mint === network.usdcMint && input.tokenProgram === tokenPrograms[1]);
       const simulationAllowed = order.router === "jupiterz" && signers.sponsorship === "market-maker" &&
-        input.mint === network.usdcMint && output.tokenProgram === tokenPrograms[1] && details.unsupported.length === 0 &&
-        details.findings.length === 1 && details.findings[0] === "unverified-rfq-cpi-and-economic-effects" &&
-        !!order.maker && !!order.rentPayer && order.signatureFee !== null &&
-        order.priorityFee !== null && !wire.occupiedSignatureSlots.some(Boolean) &&
+        reviewedPair && wire.lookupTableAddresses.length === 0 &&
+        details.unsupported.length === 0 && details.findings.length === 1 &&
+        details.findings[0] === "unverified-rfq-cpi-and-economic-effects" &&
+        !!order.maker && order.signatureFee !== null && order.priorityFee !== null && order.rent !== null &&
+        !wire.occupiedSignatureSlots.some(Boolean) &&
+        (createsOutput
+          ? order.rentPayer === JUPITER_GAS_WALLET &&
+            wire.signers.length === 3 && wire.signers[1] === JUPITER_GAS_WALLET && signers.takerIndex === 2 && ataCount === 1
+          : order.rent === 0 && wire.signers.length === 2 && signers.takerIndex === 1 && ataCount === 0) &&
         details.instructions.filter(ix => ix.kind === "jupiter-rfq-fill").length === 1 &&
-        details.instructions.filter(ix => ix.kind === "create-ata").length === 1 &&
         details.instructions.every(ix => ["compute-price", "compute-limit", "create-ata", "jupiter-rfq-fill"].includes(ix.kind));
       const simulation = simulationRpc && (simulationAllowed && inputLeg.makerAta && outputLeg.makerAta
         ? await simulateInspectedRfq(simulationRpc, {
-          encoded: raw.transaction, wire, taker, maker: order.maker!, rentPayer: order.rentPayer!,
+          createsOutput, encoded: raw.transaction, wire, taker, maker: order.maker!, rentPayer: order.rentPayer ?? wire.feePayer,
           input: { ...inputLeg, makerAta: inputLeg.makerAta }, output: { ...outputLeg, makerAta: outputLeg.makerAta },
           inputAtoms: order.inputAtoms, outputAtoms: order.outputAtoms, minimumOutputAtoms: order.minimumOutputAtoms,
           feeLamports: BigInt(order.signatureFee!) + BigInt(order.priorityFee!), rentLamports: order.rent,

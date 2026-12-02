@@ -19,6 +19,10 @@ Validate trusted Solana RPC cluster/genesis identity, exact token mint, decimals
 
 Development may test Solana-native modules and deterministic Jupiter response/transaction fixtures; **it cannot establish Jupiter real execution compatibility**. Live route coverage, signing and settlement must be approved and demonstrated separately on Mainnet staging with limited funds, monitoring and reconciliation.
 
+## Proposed hackathon Mainnet canary
+
+The Owner may create `gecko-mainnet` from reviewed and integrated `gecko` after C3 approval. C3.1 provides an inactive Mainnet reader and a separate storage enrollment contract. Existing deployments keep their network and privileges. See the [isolated environment runbook](../security/GECKO_MAINNET_RUNBOOK.md).
+
 ## Offline investment lifecycle
 
 The transaction journal owns binding review commitments, durable approval,

@@ -382,7 +382,7 @@ function fundedSimulationFixture() {
       throw new Error("Unexpected RPC method");
     } });
   } });
-  return { rpc, value, token, calls, simulationContext };
+  return { rpc, value, token, calls, simulationContext, pre, native, snapshot };
 }
 
 test("unsigned funded simulation reconciles same-bank deltas, CPI, exact original packet, fees and ATA rent", async () => {
@@ -456,4 +456,61 @@ test("stale, signed or modified packets cannot reach unsigned simulation", async
     assert.equal(result.eligibleForExecution, false);
   }
   assert.deepEqual(calls, []);
+});
+
+test("unsigned buy validates a partial balance debit with unchanged positive taker SOL", async () => {
+  const { rpc, pre, value, token, snapshot } = fundedSimulationFixture();
+  pre[2] = value.accounts[2] = snapshot(system, 42);
+  value.preBalances[2] = value.postBalances[2] = BigInt(42);
+  pre[3] = token(input, taker, "15000001");
+  value.preTokenBalances[0].uiTokenAmount.amount = "15000001";
+  value.accounts[3] = token(input, taker, "5000001");
+  value.postTokenBalances[0].uiTokenAmount.amount = "5000001";
+  const result = await simulateInspectedRfq(rpc, rfqSimulation);
+  assert.equal(result.status, "verified");
+  assert.equal(result.effects?.inputAtomsBefore, "15000001");
+  assert.equal(result.effects?.inputDebitAtoms, amountIn);
+  assert.equal(result.effects?.takerSolLamportsAfter, "42");
+  assert.equal(result.eligibleForExecution, false);
+});
+
+test("existing destination has an exact two-signer layout and zero rent or account creation", async () => {
+  const { message } = decodeV0Transaction(rfqPacket());
+  const remap = (index: number) => index < 1 ? index : index - 1;
+  const encoded = packet({ ...message, header: { ...message.header, numSignerAccounts: 2 },
+    staticAccounts: message.staticAccounts.filter((_, i) => i !== 1),
+    instructions: message.instructions.filter((_, i) => i !== 2).map(ix => ({
+      ...ix, programAddressIndex: remap(ix.programAddressIndex), accountIndices: ix.accountIndices?.map(remap),
+    })),
+  });
+  const existing = await resolveV0Transaction(decodeV0Transaction(encoded));
+  const meta = { ...order, rent: 0, rentPayer: null };
+  assert.equal(inspectOrderSigners(existing, meta).takerIndex, 1);
+  const accounts = new Map(tokenAccounts);
+  accounts.set(output.ata, readOrderTokenAccount(tokenRpc(output, taker, "5")));
+  assert.deepEqual(inspectOrderInstructions(existing, meta, input, output, accounts).unsupported, []);
+
+  const { pre, value, token, native } = fundedSimulationFixture();
+  pre[5] = token(output, taker, "5");
+  value.accounts[5] = token(output, taker, String(BigInt(amountOut) + BigInt(5)));
+  value.preBalances[5] = value.postBalances[5];
+  value.preTokenBalances.push(native(output.ata, output, taker, "5"));
+  value.postTokenBalances[2].uiTokenAmount.amount = String(BigInt(amountOut) + BigInt(5));
+  for (const row of [...value.preTokenBalances, ...value.postTokenBalances]) row.accountIndex -= BigInt(1);
+  value.innerInstructions.shift();
+  value.innerInstructions[0].index = 2;
+  for (const rows of [pre, value.accounts, value.preBalances, value.postBalances]) rows.splice(1, 1);
+  const rpc = {
+    getMultipleAccounts: () => ({ send: async () => ({ value: pre, context: { slot } }) }),
+    simulateTransaction: () => ({ send: async () => ({ value, context: { slot } }) }),
+  } as unknown as SimulationRpc;
+  const profile = { ...rfqSimulation, encoded, wire: existing, createsOutput: false, rentLamports: 0, rentPayer: maker };
+  const result = await simulateInspectedRfq(rpc, profile);
+  assert.equal(result.status, "verified");
+  assert.equal(result.effects?.xstockAtomsBefore, "5");
+  assert.equal(result.effects?.ata.rentLamports, "0");
+  assert.equal(result.eligibleForExecution, false);
+  const unknown = await simulateInspectedRfq(rpc, { ...profile, rentLamports: null });
+  assert.equal(unknown.status, "inconclusive");
+  assert.equal(unknown.reason, "unverified-reported-rent");
 });

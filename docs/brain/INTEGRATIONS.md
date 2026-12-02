@@ -16,7 +16,7 @@ Display prices use the verified CoinGecko coin ID's individual xStock market pri
 
 Home, Discover, Asset Detail and Global Search share one authenticated query with client-side expiry based on dataset retrieval times. Mainnet research links explicitly identify their network; portfolio and wallet data remain on Devnet. CoinGecko price-unit compatibility with Token-2022 Scaled UI Amount semantics remains unverified; quotes are ineligible for valuation, sizing and execution. Jupiter market data may replace CoinGecko later if API access expires, without changing execution restrictions.
 
-The authenticated application embeds TradingView's Advanced Chart iframe and also loads the provider bootstrap script in the application document. That third-party script runs with authenticated page privileges; reviewing or isolating it is deferred security work required before live trading, and the iframe alone does not isolate the bootstrap. No CSP relaxation is part of this integration.
+The asset detail page uses an inert, script-free wrapper with a restrictive CSP for the public TradingView chart. The widget executes on the pinned TradingView origin with sandbox restrictions, no referrer and no application messaging. TradingView receives the chart symbol and display options. See [C3.1 chart isolation](../evidence/jupiter-spot-quotes/C3_1_MAINNET_READINESS.md#tradingview).
 
 ## Jupiter transaction invariants
 `/order` → independent backend validation/inspection → explicit user-wallet signing → `/execute` → persisted states and on-chain finalized reconciliation. Validate programs, top-level/inner instructions/CPI, accounts, V0 Address Lookup Tables, signer, payer, mint, net economic effects, slippage, price impact, limits and all third-party/network fees. Reject unknown behavior.
@@ -40,8 +40,7 @@ inspect the returned wire message. A null transaction is a quote without a taker
 and an empty transaction means a quote could not be built. JupiterZ may need a
 market-maker signature and Jupiter can automatically sponsor gas. Neither is
 authorized by this foundation. No router, program, CPI, fee, or economic effect
-has yet been validated for execution. The existing TradingView bootstrap script
-must be isolated or reviewed before live trading.
+has yet been validated for execution. TradingView bootstrap code was removed from the application document in C3.1.
 
 ### Offline Jupiter Swap V2 contracts and economics
 

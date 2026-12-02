@@ -93,8 +93,13 @@ function dividedPrice(money: string, quantity: string) {
   return rationalPrice(cash.atoms * investment.divisor, cash.divisor * investment.atoms);
 }
 
+type DisplayTerms = Pick<InvestmentReview["terms"], "network" | "assetMint" | "assetDecimals" | "quantityScale" |
+  "direction" | "inputAtoms" | "expectedOutputAtoms" | "minimumOutputAtoms" | "effectivePrice"> & {
+    costs: Pick<InvestmentReview["terms"]["costs"], "tradingRateBps" | "userPayableAdditionalLamports">;
+  };
+
 /** View data for a server-validated review. Formatting never feeds back into approval. */
-export function validatedInvestmentDisplay(review: InvestmentReview, mint: MintAmountEvidence, now: number) {
+export function validatedInvestmentDisplay(review: { terms: DisplayTerms; expiresAt: number }, mint: MintAmountEvidence, now: number) {
   const { terms, expiresAt } = review;
   if (now >= expiresAt || mint.cluster !== terms.network || mint.mint !== terms.assetMint ||
       mint.decimals !== terms.assetDecimals || mint.tokenProgram !== tokenPrograms[1]) throw new Error("investment-review-unavailable");
