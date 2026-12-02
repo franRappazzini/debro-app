@@ -73,7 +73,7 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
           !["initialized", "frozen"].includes(String(info.state)) || typeof info.mint !== "string" || !isAddress(info.mint)) throw new Error("Invalid token account");
         const token = object(info.tokenAmount);
         if (typeof token.amount !== "string" || !/^\d{1,20}$/u.test(token.amount) || BigInt(token.amount) > BigInt("18446744073709551615")) throw new Error("Invalid raw amount");
-        const signature = JSON.stringify([wallet, program, info.mint, token.amount, token.decimals]);
+        const signature = JSON.stringify([wallet, program, info.mint, info.state, token.amount, token.decimals]);
         const previous = seen.get(entry.pubkey);
         if (previous && previous !== signature) throw new Error("Conflicting account");
         if (previous) continue;

@@ -84,6 +84,13 @@ test("unknown mint ignored; catalog status, owner, decimal, program and conflict
   await assert.rejects(fixture({ accounts: () => [account()], mintAccount: mintInfo(tokenPrograms[0]) }).read([wallet], catalog));
   await assert.rejects(fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], { ...catalog, assets: [{ ...fixtureAsset, decimals: 9 }] }));
 });
+test("duplicate token accounts with conflicting frozen state fail closed", async () => {
+  const initialized = account();
+  const frozen = structuredClone(initialized);
+  frozen.account.data.parsed.info.state = "frozen";
+  const { read } = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [initialized, frozen] : [] });
+  await assert.rejects(read([wallet], catalog), /Conflicting account/u);
+});
 test("RPC errors and wrong cluster never return partial positions", async () => {
   for (const fail of ["getGenesisHash", "getTokenAccountsByOwner", "getMultipleAccounts"]) await assert.rejects(fixture({ fail, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], catalog));
   const wrong = fixture({ genesis: "mainnet-is-forbidden" });

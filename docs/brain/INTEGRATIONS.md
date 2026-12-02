@@ -24,3 +24,9 @@ The authenticated application embeds TradingView's Advanced Chart iframe and als
 **No fee charged by DeBro in initial MVP:** do not implement Jupiter `referralAccount`, `referralFee`, fee accounts, monetization configuration or sponsor fees. The user pays applicable external fees; inspect amounts and payer. Initial guardrails: USD 1,000 per transaction / USD 5,000 per day, backend-enforced; user-editable slippage/impact within approved limits. Solana V0 only.
 
 No direct second liquidity/execution provider, xChange/Jito/escrow, gas sponsorship, or generic provider router for the MVP. Internal routers returned by Jupiter are permitted *only when each concrete transaction passes review*.
+
+### Wallet amount review in progress
+
+Portfolio reads remain Devnet-only and aggregate associated wallets; association is not selection or signing authority. No Mainnet wallet functionality is active. CoinGecko prices remain ineligible for portfolio valuation. The wallet and funds milestone is incomplete: SOL and USDC balances, selected-wallet balances, and Devnet deposit information have not been implemented.
+
+A review of the official Token-2022 sources found a discrepancy needing resolution before Scaled UI Amount handling can be considered verified: the [on-chain interface](https://github.com/solana-program/token-2022/blob/HEAD/interface/src/extension/scaled_ui_amount/mod.rs) formats the scaled f64 to the mint's decimals, while the [JavaScript helper](https://github.com/solana-program/token-2022/blob/HEAD/clients/js/src/amountToUiAmount.ts) truncates the scaled atoms before formatting. The existing reader follows the latter; fractional-atom cases can differ. Raw and base quantities remain exact, and scaled positions remain ineligible for valuation. This is not evidence that the existing scaled display is protocol-equivalent.
