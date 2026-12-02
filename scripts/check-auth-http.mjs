@@ -146,13 +146,16 @@ try {
   assert.equal((await request("/api/portfolio?address=untrusted", a)).status, 400); passed++;
   const portfolio = await request("/api/portfolio", a);
   assert.match(portfolio.headers.get("cache-control"), /no-store/u);
-  if (["rpc-error", "balance-error"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE)) assert.equal(portfolio.status, 503);
-  else {
+  {
     assert.equal(portfolio.status, 200);
     const data = await portfolio.json();
     assert.equal(data.walletCount, process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? 2 : 1); assert.equal(data.cluster, "devnet");
-    assert.equal(data.positionsStatus, process.env.DEBRO_OFFLINE_CATALOG_MODE === "error" ? "unavailable" : "fresh");
-    assert.equal(data.solLamports, ["populated", "partial", "balance-positive"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE) ? "1250000000" : process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? "2500000000" : "0");
+    const failedFunds = ["rpc-error", "balance-error"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE);
+    assert.deepEqual(data.associatedWallets, ["SysvarC1ock11111111111111111111111111111111", ...(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? ["SysvarRent111111111111111111111111111111111"] : [])]);
+    assert.equal(data.fundsStatus, failedFunds ? "unavailable" : "fresh");
+    assert.equal(data.positionsStatus, failedFunds || process.env.DEBRO_OFFLINE_CATALOG_MODE === "error" ? "unavailable" : "fresh");
+    if (failedFunds) assert.equal(data.solLamports, undefined);
+    else assert.equal(data.solLamports, ["populated", "partial", "balance-positive"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE) ? "1250000000" : process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? "2500000000" : "0");
     // The default isolated fixture has no balances; the dedicated Home evidence
     // server opts into synthetic positive holdings through this variable.
     if (["populated", "partial"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE)) assert.ok(data.positions.length > 0);

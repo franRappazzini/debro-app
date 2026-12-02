@@ -24,12 +24,12 @@ vm.runInNewContext(source, { exports: compiled.exports, module: compiled, requir
 const { WalletFunds, WalletSessionContext } = compiled.exports;
 const wallet = { address: "synthetic", solLamports: "1250000000", usdcAvailableAtoms: "12345678", usdcTotalAtoms: "20000000" };
 function render(state, selected = wallet) {
-  return renderToStaticMarkup(jsx(WalletSessionContext, { value: { state, selected, wallets: [wallet], select() {}, openDeposit() {} }, children: jsx(WalletFunds, {}) }));
+  return renderToStaticMarkup(jsx(WalletSessionContext, { value: { state, selected, wallets: [wallet], select() {} }, children: jsx(WalletFunds, {}) }));
 }
 test("fresh selected wallet shows exact separate funds and excludes frozen USDC", () => {
   const html = render("fresh");
   assert.match(html, /12\.345678 USDC/u); assert.match(html, /1\.25 SOL/u); assert.doesNotMatch(html, /20 USDC/u);
-  assert.doesNotMatch(html, /disabled/u);
+  assert.match(html, /disabled/u);
 });
 test("stale, unavailable, loading and unselected states never show available funds and disable deposit", () => {
   for (const state of ["stale", "unavailable", "loading", "noWallet", "select"]) {

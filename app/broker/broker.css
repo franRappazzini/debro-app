@@ -279,12 +279,14 @@
 .wallet-funds p { margin: 4px 0; }
 .wallet-funds__label { font-weight: 600; }
 .wallet-funds__note { color: var(--ds-color-text-muted); }
-.wallet-dialog { height: auto; max-height: calc(100dvh - 32px); }
-.wallet-dialog__content { padding: 24px; overflow: auto; }
-.wallet-dialog__content h2 { font-size: 20px; margin: 0 0 16px; }
-.wallet-dialog__content p { margin: 12px 0; }
-.wallet-address { overflow-wrap: anywhere; }
-.wallet-selector { padding: 8px 12px; }
-.wallet-selector label, .wallet-selector select { display: block; max-width: 100%; }
-.broker-accountMenu { max-width: calc(100vw - 24px); }
-.wallet-selector select { width: 100%; min-width: 0; }
+/* Compact account menu; funding remains disabled until Privy can enforce manual-only Devnet. */
+.broker-accountMenu { width: 244px; min-width: 0; max-width: calc(100vw - 24px); padding: 8px; box-shadow: 0 8px 24px rgb(20 27 61 / 10%); }
+.account-wallet-row { display: flex; align-items: center; min-height: 40px; gap: 4px; padding-left: 8px; }
+.account-wallet-address { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; }
+.broker-accountMenu .account-copy { width: 36px; height: 40px; padding: 9px; flex: none; display: grid; place-items: center; }
+.account-wallet-select { width: 28px; min-width: 28px; height: 40px; color: transparent; border: 0; appearance: none; background: linear-gradient(45deg, transparent 50%, #667085 50%) calc(50% - 2px) 50% / 5px 5px no-repeat, linear-gradient(135deg, #667085 50%, transparent 50%) calc(50% + 3px) 50% / 5px 5px no-repeat; cursor: pointer; }
+.account-wallet-select option { color: #141b3d; }
+.account-wallet-select:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
+.account-menu-section { border-top: 1px solid var(--ds-color-border); }
+.broker-accountMenu .account-menu-action { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px; }
+.broker-accountMenu button:disabled { opacity: .5; cursor: not-allowed; }

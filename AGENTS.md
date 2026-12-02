@@ -20,6 +20,10 @@ You are working in the new `debro-app` repository. **Do not reuse or migrate cod
 - If a task encounters an unavailable capability, uncertainty about funds/authority, security issue or unclear decision, stop the affected operation and report the blocker. Never silently work around a gate.
 - Notion contains human-approved product and architecture decisions; these curated GitHub documents are the operational instructions. Report meaningful conflicts instead of assuming older documents are authoritative.
 
+## Maintenance
+
+When replacing an implementation, remove superseded components, styles, helpers, imports, exports, translations and tests that are no longer used. Preserve shared functionality and update regression coverage. Do not retain dead code, commented-out implementations or unapproved parallel alternatives as backups. Git history is the backup.
+
 ## Current MVP invariants
 
 - English-only launch UI with **i18n foundation from day one**; initial display currency USD.

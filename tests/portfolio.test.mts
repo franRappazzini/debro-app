@@ -3,7 +3,7 @@ import test from "node:test";
 import { createSolanaRpc } from "@solana/kit";
 import { associatedWallets } from "../lib/portfolio/wallets.mts";
 import { createPortfolioReader, decimalAmount, mintMultiplier, scaledAmount, type Portfolio } from "../lib/portfolio/holdings.mts";
-import { createPortfolioHandler, createRequestLimit } from "../lib/portfolio/api.mts";
+import { createPortfolioHandler, createRequestLimit, createAssociatedPortfolioLoader } from "../lib/portfolio/api.mts";
 import { tokenPrograms, type Asset, type Catalog } from "../lib/xstocks/catalog.mts";
 import { walletNetworks, activeWalletNetwork, type WalletNetworkConfig } from "../lib/portfolio/networks.mts";
 import { devnetGenesis } from "../lib/xstocks/devnet.mts";
@@ -179,4 +179,14 @@ test("bounded request windows and expiry during refresh", async () => {
   time = 60_000; assert.equal(limit("user"), true);
   const response = await createPortfolioHandler({ now: () => time, verify: async () => ({ userId: "user", sessionId: "s", expiresAt: 61 }), load: async () => { time = 61_000; return {} as Portfolio; } })(new Request("https://app.test/api/portfolio"));
   assert.equal(response.status, 401);
+});
+
+test("fresh verified association survives balance failure without fabricating funds", async () => {
+  const load = createAssociatedPortfolioLoader({ resolve: async userId => { assert.equal(userId, "verified"); return [wallet, other]; }, catalog: async () => catalog, read: async () => { throw Error("RPC secret"); }, now: () => 123 });
+  const result = await load("verified");
+  assert.deepEqual(result.associatedWallets, [wallet, other]);
+  assert.equal(result.fundsStatus, "unavailable"); assert.equal(result.positionsStatus, "unavailable");
+  assert.equal(result.walletBalances, undefined); assert.equal(result.solLamports, undefined);
+  assert.equal(result.fetchedAt, 123);
+  await assert.rejects(createAssociatedPortfolioLoader({ resolve: async () => { throw Error("association unavailable"); }, catalog: async () => catalog, read: async () => result })("verified"));
 });

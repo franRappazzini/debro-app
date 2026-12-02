@@ -12,9 +12,6 @@ export function formatAtoms(value: string, decimals: number): string {
 export function fundsFresh(fetchedAt: number, now: number, failed: boolean) {
   return !failed && now - fetchedAt < 60_000;
 }
-export function depositAddress(state: string, selected: { address: string } | null, fresh: boolean): string | null {
-  return state === "fresh" && fresh ? selected?.address ?? null : null;
-}
 export async function copyAddress(clipboard: Pick<Clipboard, "writeText"> | undefined, address: string): Promise<"copied" | "error"> {
   if (!clipboard) return "error";
   try { await clipboard.writeText(address); return "copied"; } catch { return "error"; }

@@ -39,3 +39,21 @@ export function createPortfolioHandler({ verify, load, allow = createRequestLimi
     }
   };
 }
+
+// Identity has already been verified. Preserve freshly verified association even if RPC fails.
+export function createAssociatedPortfolioLoader({ resolve, catalog, read, now = Date.now }: {
+  resolve: (userId: string) => Promise<string[]>;
+  catalog: () => Promise<import("../xstocks/catalog.mts").Catalog | null>;
+  read: (wallets: readonly string[], catalog: import("../xstocks/catalog.mts").Catalog | null) => Promise<Portfolio>;
+  now?: () => number;
+}) {
+  return async (userId: string): Promise<Portfolio> => {
+    const wallets = await resolve(userId);
+    try {
+      const result = await read(wallets, await catalog().catch(() => null));
+      return { ...result, associatedWallets: wallets, fundsStatus: "fresh" };
+    } catch {
+      return { cluster: "devnet", walletCount: wallets.length, associatedWallets: wallets, fundsStatus: "unavailable", positionsStatus: "unavailable", positions: [], status: "fresh", fetchedAt: now() };
+    }
+  };
+}

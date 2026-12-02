@@ -3,7 +3,7 @@ import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../x
 import { activeWalletNetwork, type WalletNetworkConfig } from "./networks.mts";
 
 export type Position = { asset: Asset; rawAmount: string; decimals: number; baseAmount: string; uiAmount: string; multiplier: number; scaled: boolean; accounts: number };
-export type Portfolio = { cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
+export type Portfolio = { cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; fundsStatus?: "fresh" | "unavailable"; associatedWallets?: string[]; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 const clockAddress = "SysvarC1ock11111111111111111111111111111111";
 export function decimalAmount(raw: bigint, decimals: number): string {
   const digits = raw.toString().padStart(decimals + 1, "0");

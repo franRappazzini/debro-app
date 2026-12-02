@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { selectedAddress, formatAtoms, fundsFresh, depositAddress, copyAddress } from "../lib/portfolio/funds-view.mts";
+import { selectedAddress, formatAtoms, fundsFresh, copyAddress } from "../lib/portfolio/funds-view.mts";
 
 test("single wallet auto-selects; multiple wallets need a valid explicit selection", () => {
   const a = { address: "a" }, b = { address: "b" };
@@ -22,13 +22,8 @@ test("cash becomes stale after 60 seconds or a failed refresh", () => {
   assert.equal(fundsFresh(100, 200, true), false);
 });
 
-test("deposit destination requires fresh verified selection and copy reports feedback", async () => {
-  const selected = { address: "associated-wallet" };
-  assert.equal(depositAddress("fresh", selected, true), selected.address);
-  for (const state of ["stale", "unavailable", "loading", "noWallet", "select"]) assert.equal(depositAddress(state, selected, true), null);
-  assert.equal(depositAddress("fresh", selected, false), null);
-  assert.equal(depositAddress("fresh", null, true), null);
-  let value = "";
+test("clipboard reports success or failure without changing the supplied address", async () => {
+  const selected = { address: "associated-wallet" }; let value = "";
   assert.equal(await copyAddress({ writeText: async text => { value = text; } }, selected.address), "copied");
   assert.equal(value, selected.address);
   assert.equal(await copyAddress(undefined, selected.address), "error");
