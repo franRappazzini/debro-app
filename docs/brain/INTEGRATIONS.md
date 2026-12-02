@@ -154,6 +154,45 @@ when supplied. Otherwise it is retrieval time plus the server-side
 5000–60000 ms and invalid settings fall back to the default. This timestamp
 only controls indicative display. Every quote remains ineligible for execution.
 
+### Indicative investment ticket (C1)
+
+The same authenticated, rate-limited GET quote route also accepts
+`inputQuantity` in place of `inputAtoms` for Sell. The server uses one fresh
+Mainnet mint observation for conversion and presentation. C1 sizes typed Sell
+quantities by flooring the exact decimal-to-multiplier ratio with integer
+arithmetic. The B1 program-compatible display conversion presents the
+actual quoted quantity. A minimum is displayed at or below both the exact
+scaled floor and program display. Existing raw requests retain their
+contract. Buy converts decimal USDC to six-decimal raw units exactly.
+
+The ticket waits 500 ms after amount changes, cancels superseded reads and
+pauses price requests for one minute after HTTP 429. A fresh review and any
+explicit review refresh request the same exact raw input. Quote and mint
+deadlines are independent and response timestamps conservatively bound
+display time. The displayed estimate expires at the earlier deadline.
+Refresh compares snapshot terms and flags changes while keeping the user in
+review. Edit, side, asset and wallet context changes invalidate the review.
+There is no background review refresh.
+
+Effective unit price divides quoted USDC by the scaled xStock quantity
+using integer decimal arithmetic. Totals come from the quote. The ticket
+shows a positive indicative trading-cost rate when supplied and labels the
+amount and network fees unconfirmed. The [Jupiter Order contract](https://developers.jup.ag/docs/api-reference/swap/order)
+describes the rate as including the platform fee and possible additional
+charges. The ticket makes no assumptions about fee inclusion, payer or
+sponsorship and applies no additional deduction. This prevents double
+counting and leaves actual fees to taker-specific validation.
+
+Current wallets and portfolio balances remain Devnet-only and are never
+consulted for Mainnet funds. If compatible selected-wallet evidence becomes
+available in a separately authorized block, shortcuts floor the percentage
+of the verified raw balance. Sell Max preserves the complete raw balance.
+C1 has no financial confirmation. C2 still needs a durable approval and
+order lifecycle tied to refreshed immutable taker-specific economics,
+revalidated limits and fees, idempotency, expiry, and reconciliation. C3
+still needs separately authorized Privy wallet binding and inspected Jupiter
+transaction integration. [C1 visual and live verification](../evidence/jupiter-spot-quotes/C1_INVESTMENT_EXPERIENCE.md)
+
 ### JupiterZ and external fee payer review
 
 The Jupiter Documentation MCP's [Order & Execute](https://developers.jup.ag/docs/swap/order-and-execute),

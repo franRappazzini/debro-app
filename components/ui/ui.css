@@ -474,7 +474,16 @@
 .ds-ticket__identity > span:last-child { display:flex; flex-direction:column; min-width:0; font-size:13px; color:var(--ds-color-text-muted); }
 .ds-ticket__identity strong { font-size:14px; font-weight:500; color:var(--ds-color-text); }
 .ds-ticket .ds-segmented { width:100%; height:40px; }
-.ds-ticket .ds-ticket__unit { height:36px; }
-.ds-ticket__amount { min-height:96px; display:flex; flex-direction:column; align-items:center; justify-content:center; color:var(--ds-color-text-muted); }
-.ds-ticket__amount .ds-financial { color:var(--ds-color-text-muted); font-size:48px; font-weight:500; line-height:1.1; }
+.ds-ticket__financialInput { font-variant-numeric:tabular-nums; }
+.ds-ticket__reviewHeader { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.ds-ticket__reviewHeader h2 { margin:0; font-size:var(--ds-font-size-h2); font-weight:600; }
+.ds-ticket__reviewHeader h2:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; }
+.ds-ticket__orderFigure { display:flex; flex-wrap:wrap; align-items:baseline; gap:4px 8px; }
+.ds-ticket__orderFigure .ds-financial { min-width:0; overflow-wrap:anywhere; }
+.ds-ticket .ds-key-value dt { min-width:min(115px, 44%); }
+.ds-ticket__orderAmount p, .ds-ticket__message, .ds-ticket__qualifier {
+  margin:0; color:var(--ds-color-text-muted); font-size:13px;
+}
+.ds-ticket__qualifier { display:block; }
+.ds-ticket__quoteStatus { min-height:2.5em; }
 .ds-ticket__balance { display:flex; justify-content:space-between; gap:8px; margin:0; font-size:13px; color:var(--ds-color-text-muted); }

@@ -148,6 +148,15 @@ try {
   }
   assert.equal((await request(quotePath, a, { Authorization: "Bearer malformed" })).status, 401); passed++;
   assert.equal((await request(quotePath + "&network=devnet", a)).status, 400); passed++;
+  const sellQuotePath = "/api/trading/quote?assetId=aaplx&direction=sell&inputQuantity=0.1";
+  assert.equal((await request(sellQuotePath)).status, 401); passed++;
+  for (const path of [sellQuotePath + "&inputAtoms=1", sellQuotePath.replace("direction=sell", "direction=buy"),
+    sellQuotePath.replace("0.1", "-1"), sellQuotePath.replace("0.1", "0"), sellQuotePath + "&network=devnet"]) {
+    const response = await request(path, a);
+    assert.equal(response.status, 400);
+    assert.match(response.headers.get("cache-control"), /no-store/u);
+    passed++;
+  }
   const missingJupiter = await request(quotePath, undefined, { Authorization: `Bearer ${b}` });
   assert.equal(missingJupiter.status, 503);
   assert.match(missingJupiter.headers.get("cache-control"), /private.*no-store/u);

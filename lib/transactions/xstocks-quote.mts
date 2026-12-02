@@ -3,7 +3,7 @@ import type { Identity } from "../auth/identity.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import { createRequestLimit, privateHeaders } from "../portfolio/api.mts";
 import { walletNetworks } from "../portfolio/networks.mts";
-import { decimalAmount, rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
+import { decimalAmount, investmentUiToRawAtoms, minimumScaledUi, rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
 import { u64 } from "./amounts.mts";
 import { createJupiterQuoteLoader } from "./jupiter-quote.mts";
 import type { createQuoteMintReader } from "./quote-mints.mts";
@@ -46,17 +46,21 @@ function amountForDisplay(atoms: string, nativeUsdc: boolean, xstockDecimals: nu
 
 type IndicativeQuote = Extract<Awaited<ReturnType<ReturnType<typeof createJupiterQuoteLoader>>>, { kind: "quote" }>["quote"];
 
+function matchesMint(asset: (typeof verifiedAssets)[number], evidence: MintAmountEvidence | undefined): evidence is MintAmountEvidence {
+  return evidence?.cluster === "mainnet" && evidence.mint === asset.mint &&
+    evidence.decimals === asset.decimals && evidence.tokenProgram === asset.tokenProgram;
+}
+
 function quoteDisplay(quote: IndicativeQuote, asset: (typeof verifiedAssets)[number], evidence: MintAmountEvidence | undefined, now: number) {
   const inputIsUsdc = quote.inputMint === mainnetUsdc;
   const xstockAtoms = inputIsUsdc ? quote.outputAtoms : quote.inputAtoms;
   let scaledUi = null;
   let scaledMinimum = null;
   let scaledUiEvidence = null;
-  if (evidence?.scaled && evidence.cluster === "mainnet" && evidence.mint === asset.mint &&
-      evidence.decimals === asset.decimals && evidence.tokenProgram === asset.tokenProgram) {
+  if (matchesMint(asset, evidence)) {
     try {
       const scaled = rawAtomsToScaledUi(xstockAtoms, evidence, now);
-      scaledMinimum = inputIsUsdc ? rawAtomsToScaledUi(quote.minimumOutputAtoms, evidence, now) : null;
+      scaledMinimum = inputIsUsdc ? minimumScaledUi(quote.minimumOutputAtoms, evidence, now) : null;
       scaledUi = scaled;
       scaledUiEvidence = { slot: String(evidence.clock.slot), clockUnixTimestamp: String(evidence.clock.unixTimestamp),
         verifiedUntil: new Date(evidence.validUntil).toISOString() };
@@ -96,28 +100,56 @@ export function createXStockQuoteHandler({
       const identity = await verify(token);
       if (!identity || identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
       if (!allow(identity.userId)) return json({ error: "rate_limited" }, 429);
+      const search = new URL(request.url).searchParams;
+      const requestedInputQuantity = search.get("inputQuantity");
       let params;
       try {
-        params = parseXStockQuoteRequest(new URL(request.url).searchParams);
+        if (requestedInputQuantity !== null) {
+          if (search.size !== 3 || search.get("direction") !== "sell" ||
+              search.getAll("inputQuantity").length !== 1 || search.has("inputAtoms") ||
+              !/^(?:0|[1-9][0-9]{0,19})(?:\.[0-9]{1,18})?$/u.test(requestedInputQuantity) ||
+              !/[1-9]/u.test(requestedInputQuantity)) throw new Error("invalid-quote-request");
+          search.delete("inputQuantity");
+          search.set("inputAtoms", "1");
+        }
+        params = parseXStockQuoteRequest(search);
       } catch {
         return json({ error: "invalid_request" }, 400);
+      }
+      const asset = mainnetAssetsById.get(params.assetId)!;
+      let evidence: Awaited<ReturnType<ReturnType<typeof createQuoteMintReader>>> | undefined;
+      if (requestedInputQuantity !== null) {
+        evidence = await readMints?.(asset).catch(() => undefined);
+        const verifiedAt = now();
+        if (identity.expiresAt * 1_000 <= verifiedAt) return json({ error: "unauthorized" }, 401);
+        if (!matchesMint(asset, evidence?.xstock) || verifiedAt < evidence.xstock.clock.observedAt ||
+            verifiedAt >= evidence.xstock.validUntil) return json({ error: "quote_service_unavailable" }, 503);
+        try {
+          params.inputAtoms = investmentUiToRawAtoms(requestedInputQuantity, evidence.xstock, verifiedAt);
+          if (params.inputAtoms === "0") return json({ error: "invalid_amount" }, 400);
+        } catch {
+          return json({ error: "invalid_amount" }, 400);
+        }
       }
 
       const result = await load(params);
       if (identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
       switch (result.kind) {
         case "quote": {
-          const asset = mainnetAssetsById.get(params.assetId)!;
-          const evidence = await readMints?.(asset).catch(() => undefined);
+          evidence ??= await readMints?.(asset).catch(() => undefined);
           const presentedAt = now();
           if (identity.expiresAt * 1_000 <= presentedAt) return json({ error: "unauthorized" }, 401);
           const { quote } = result;
           const displayFreshUntil = quote.expiresAt === null
             ? Date.parse(quote.retrievedAt) + displayAgeMs : Date.parse(quote.expiresAt);
           if (displayFreshUntil <= presentedAt) return json({ error: "quote_unavailable" }, 422);
-          return json({ network: "solana-mainnet", assetId: params.assetId, direction: params.direction, ...quote,
+          const displayAmounts = quoteDisplay(quote, asset, evidence?.xstock, presentedAt);
+          if (requestedInputQuantity !== null && !displayAmounts.scaledUiEvidence) {
+            return json({ error: "quote_service_unavailable" }, 503);
+          }
+          return json({ ...(requestedInputQuantity === null ? {} : { requestedInputQuantity }), network: "solana-mainnet", assetId: params.assetId, direction: params.direction, ...quote,
             displayFreshUntil: new Date(displayFreshUntil).toISOString(),
-            displayAmounts: quoteDisplay(quote, asset, evidence?.xstock, presentedAt) }, 200);
+            displayAsOf: new Date(presentedAt).toISOString(), displayAmounts }, 200);
         }
         case "no-route":
           return json({ error: "quote_unavailable" }, 422);

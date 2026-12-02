@@ -327,3 +327,50 @@ function quoteMintEvidence(overrides: Partial<MintAmountEvidence> = {}) {
       multiplier: 1.0038023030588032, ...overrides },
   };
 }
+
+test("sell quantity is authenticated, converted with the same fresh mint evidence and sent as exact input", async () => {
+  let calls = 0;
+  const query = "assetId=aaplx&direction=sell&inputQuantity=0.010038023030588032";
+  const handle = createXStockQuoteHandler({ verify, now: () => now, readMints: async () => quoteMintEvidence(),
+    load: async params => {
+      calls++;
+      assert.equal(params.inputAtoms, "999999");
+      return loader(async () => Response.json({ ...rfq, inAmount: params.inputAtoms }))(params);
+    } });
+  assert.equal((await handle(request(query))).status, 401);
+  for (const invalid of [
+    "assetId=aaplx&direction=buy&inputQuantity=1",
+    "assetId=aaplx&direction=sell&inputQuantity=0",
+    "assetId=aaplx&direction=sell&inputQuantity=-1",
+    "assetId=aaplx&direction=sell&inputQuantity=1&inputAtoms=100",
+    "assetId=aaplx&direction=sell&inputQuantity=0.000000000000000001",
+  ]) assert.equal((await handle(request(invalid), "valid")).status, 400);
+  assert.equal(calls, 0);
+  const response = await handle(request(query), "valid");
+  assert.equal(response.status, 200);
+  const body = await response.json();
+  assert.equal(body.requestedInputQuantity, "0.010038023030588032");
+  assert.equal(body.eligibleForExecution, false);
+  assert.equal(body.inputAtoms, "999999");
+  assert.equal(calls, 1);
+});
+
+test("the sell conversion fails closed if mint evidence is unavailable or expires before display", async () => {
+  const query = request("assetId=aaplx&direction=sell&inputQuantity=0.1");
+  const unavailable = createXStockQuoteHandler({ verify, now: () => now,
+    readMints: async () => quoteMintEvidence({ cluster: "devnet" }),
+    load: async () => assert.fail("must not request an uncoupled quote"),
+  });
+  assert.equal((await unavailable(query, "valid")).status, 503);
+
+  let time = now;
+  const expired = createXStockQuoteHandler({ verify, now: () => time,
+    readMints: async () => quoteMintEvidence({ validUntil: now + 100 }),
+    load: async params => {
+      const result = await loader(async () => Response.json({ ...rfq, inAmount: params.inputAtoms }))(params);
+      time += 100;
+      return result;
+    },
+  });
+  assert.equal((await expired(query, "valid")).status, 503);
+});

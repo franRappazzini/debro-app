@@ -139,8 +139,7 @@ function decimalFactor(decimals: number): number {
   return factor;
 }
 
-// Rust's fixed formatting of a binary64 value uses nearest with ties to even.
-function formatScaled(value: number, decimals: number): string {
+function binaryRatio(value: number) {
   if (!Number.isFinite(value) || value < 0) throw new Error("Invalid scaled amount");
   const view = new DataView(new ArrayBuffer(8));
   view.setFloat64(0, value);
@@ -149,8 +148,14 @@ function formatScaled(value: number, decimals: number): string {
   const implicitBit = one << BigInt(52);
   const significand = (bits & (implicitBit - one)) + (bias === 0 ? zero : implicitBit);
   const shift = bias === 0 ? -1074 : bias - 1075;
-  const numerator = significand * BigInt(10) ** BigInt(decimals) << BigInt(Math.max(0, shift));
-  const denominator = one << BigInt(Math.max(0, -shift));
+  return { numerator: significand << BigInt(Math.max(0, shift)), denominator: one << BigInt(Math.max(0, -shift)) };
+}
+
+// Rust's fixed formatting of a binary64 value uses nearest with ties to even.
+function formatScaled(value: number, decimals: number): string {
+  const ratio = binaryRatio(value);
+  const numerator = ratio.numerator * BigInt(10) ** BigInt(decimals);
+  const denominator = ratio.denominator;
   const quotient = numerator / denominator;
   const twiceRemainder = (numerator % denominator) * BigInt(2);
   const roundUp = twiceRemainder > denominator || (twiceRemainder === denominator && quotient % BigInt(2) === one);
@@ -194,4 +199,30 @@ export function nativeUsdcToRawAtoms(ui: string, evidence: MintAmountEvidence, n
   if (!network || evidence.mint !== network.usdcMint || evidence.tokenProgram !== network.usdcProgram ||
       evidence.decimals !== network.usdcDecimals || evidence.scaled) throw new Error("Invalid native USDC mint");
   return String(exactDecimalAtoms(ui, network.usdcDecimals));
+}
+
+// Indicative order sizing floors the exact ratio of the typed decimal to the
+// verified multiplier. The binary64 mint value is decoded without multiplying
+// or dividing any balance or input using floating-point arithmetic.
+export function investmentUiToRawAtoms(ui: string, evidence: MintAmountEvidence, now: number): string {
+  assertFresh(evidence, now);
+  if (!evidence.scaled) return String(exactDecimalAtoms(ui, evidence.decimals));
+  const { whole, fraction } = decimalParts(ui);
+  const factor = binaryRatio(multiplier(evidence.multiplier));
+  const numerator = BigInt(whole + fraction) * BigInt(10) ** BigInt(evidence.decimals) * factor.denominator;
+  const denominator = BigInt(10) ** BigInt(fraction.length) * factor.numerator;
+  return String(u64(String(numerator / denominator)));
+}
+
+export function minimumScaledUi(atoms: string, evidence: MintAmountEvidence, now: number): string {
+  assertFresh(evidence, now);
+  const raw = u64(atoms);
+  if (!evidence.scaled) return decimalAmount(raw, evidence.decimals);
+  const factor = binaryRatio(multiplier(evidence.multiplier));
+  const floor = raw * factor.numerator / factor.denominator;
+  // For minimums, preserve the lower of the exact floor and the program display.
+  const programUi = rawAtomsToScaledUi(atoms, evidence, now);
+  const [whole, fraction = ""] = programUi.split(".");
+  const programAtoms = BigInt(whole + fraction.padEnd(evidence.decimals, "0"));
+  return decimalAmount(floor < programAtoms ? floor : programAtoms, evidence.decimals);
 }

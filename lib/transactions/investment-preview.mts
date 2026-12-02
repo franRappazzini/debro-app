@@ -1,0 +1,214 @@
+import type { TradeSide } from "../../components/ui/buy-sell.mts";
+import { walletNetworks } from "../portfolio/networks.mts";
+import { decimalAmount, rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
+import { u64 } from "./amounts.mts";
+
+const settlement = walletNetworks.mainnet;
+
+type Instrument = { assetId: string; mint: string; decimals: number; tokenProgram: string };
+type QuoteInput = { inputAtoms: string } | { inputQuantity: string };
+export type PreviewRequest = { asset: Instrument; direction: TradeSide; input: QuoteInput };
+export type BalanceEvidence = {
+  cluster: "mainnet" | "devnet";
+  wallet: string;
+  mint: string;
+  availableAtoms: string;
+  verifiedAt: number;
+  validUntil: number;
+  mintEvidence?: MintAmountEvidence;
+};
+
+export function parseInvestmentInput(text: string, side: TradeSide) {
+  if (!text) return { kind: "empty" } as const;
+  if (text.length > 39 || !/^(?:\d+(?:\.\d*)?|\.\d+)$/u.test(text)) return { kind: "invalid" } as const;
+  const [whole, fraction = ""] = text.split(".");
+  const integer = whole.replace(/^0+/u, "") || "0";
+  const decimal = fraction.replace(/0+$/u, "");
+  if (integer.length > 20 || decimal.length > (side === "buy" ? settlement.usdcDecimals : 18) ||
+      (integer === "0" && !decimal)) return { kind: "invalid" } as const;
+  if (side === "sell") {
+    return { kind: "valid", input: { inputQuantity: decimal ? integer + "." + decimal : integer } } as const;
+  }
+  const inputAtoms = (integer + decimal.padEnd(settlement.usdcDecimals, "0")).replace(/^0+(?=\d)/u, "");
+  try {
+    u64(inputAtoms);
+    return { kind: "valid", input: { inputAtoms } } as const;
+  } catch {
+    return { kind: "invalid" } as const;
+  }
+}
+
+export const percentages = [25, 50, 75, 100] as const;
+export type Percentage = typeof percentages[number];
+
+export function investmentBalance(
+  asset: Instrument, side: TradeSide, wallet: string | null, evidence: BalanceEvidence | undefined, now: number,
+) {
+  const mint = side === "buy" ? settlement.usdcMint : asset.mint;
+  if (!wallet || !evidence || evidence.cluster !== "mainnet" || evidence.wallet !== wallet ||
+      evidence.mint !== mint || !(evidence.verifiedAt <= now && now < evidence.validUntil)) return null;
+  const scale = evidence.mintEvidence;
+  if (side === "sell" && (!scale || scale.cluster !== "mainnet" || scale.mint !== mint ||
+      scale.decimals !== asset.decimals || scale.tokenProgram !== asset.tokenProgram)) return null;
+  try {
+    const available = u64(evidence.availableAtoms);
+    const display = (atoms: bigint) => side === "sell" && scale
+      ? rawAtomsToScaledUi(String(atoms), scale, now) : decimalAmount(atoms, settlement.usdcDecimals);
+    return {
+      available,
+      display: display(available),
+      portion(percent: Percentage) {
+        const atoms = available * BigInt(percent) / BigInt(100);
+        if (!atoms) return null;
+        const text = display(atoms);
+        return text === "0" ? null : { text, inputAtoms: String(atoms) };
+      },
+    };
+  } catch {
+    return null;
+  }
+}
+
+const decimalPattern = /^(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/u;
+function decimal(value: unknown): string {
+  if (typeof value !== "string" || value.length > 100 || !decimalPattern.test(value)) throw new Error("invalid-decimal");
+  return value;
+}
+
+function units(text: string) {
+  const [whole, fraction = ""] = text.split(".");
+  return { atoms: BigInt(whole + fraction), divisor: BigInt(10) ** BigInt(fraction.length) };
+}
+
+function dividedPrice(money: string, quantity: string) {
+  const cash = units(money), investment = units(quantity);
+  const decimals = 12;
+  const denominator = cash.divisor * investment.atoms;
+  const numerator = cash.atoms * investment.divisor * BigInt(10) ** BigInt(decimals);
+  return decimalAmount((numerator + denominator / BigInt(2)) / denominator, decimals);
+}
+
+function object(value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("invalid-response");
+  return value as Record<string, unknown>;
+}
+
+function timestamp(value: unknown) {
+  const time = typeof value === "string" ? Date.parse(value) : NaN;
+  if (!Number.isFinite(time) || new Date(time).toISOString() !== value) throw new Error("invalid-timestamp");
+  return time;
+}
+
+export type InvestmentQuote = ReturnType<typeof readInvestmentQuote>;
+
+export function readInvestmentQuote(raw: unknown, request: PreviewRequest) {
+  const response = object(raw);
+  const buying = request.direction === "buy";
+  const [inputMint, outputMint] = buying ? [settlement.usdcMint, request.asset.mint] : [request.asset.mint, settlement.usdcMint];
+  const inputAtoms = u64(response.inputAtoms), outputAtoms = u64(response.outputAtoms), minimumAtoms = u64(response.minimumOutputAtoms);
+  if (response.network !== "solana-mainnet" || response.assetId !== request.asset.assetId || response.direction !== request.direction ||
+      response.inputMint !== inputMint || response.outputMint !== outputMint || response.eligibleForExecution !== false ||
+      !inputAtoms || !outputAtoms || minimumAtoms > outputAtoms ||
+      ("inputAtoms" in request.input ? response.inputAtoms !== request.input.inputAtoms :
+        response.requestedInputQuantity !== request.input.inputQuantity)) throw new Error("quote-mismatch");
+
+  const amounts = object(response.displayAmounts);
+  const leg = (value: unknown, cash: boolean, atoms: bigint) => {
+    const amount = object(value);
+    const unscaled = decimalAmount(atoms, cash ? settlement.usdcDecimals : request.asset.decimals);
+    if (amount.unit !== (cash ? "native-usdc" : "xstock") || amount.unscaled !== unscaled) throw new Error("invalid-display");
+    return cash ? unscaled : decimal(amount.scaledUi);
+  };
+  const input = leg(amounts.input, buying, inputAtoms);
+  const output = leg(amounts.output, !buying, outputAtoms);
+  const minimum = leg(amounts.minimumOutput, !buying, minimumAtoms);
+  const floor = units(minimum), estimate = units(output);
+  if (input === "0" || output === "0" || floor.atoms * estimate.divisor > estimate.atoms * floor.divisor) {
+    throw new Error("invalid-display");
+  }
+
+  const presentedAt = timestamp(response.displayAsOf);
+  const quoteUntil = timestamp(response.displayFreshUntil);
+  const mintUntil = timestamp(object(amounts.scaledUiEvidence).verifiedUntil);
+  const retrievedAt = timestamp(response.retrievedAt);
+  const providerUntil = response.expiresAt === null ? quoteUntil : timestamp(response.expiresAt);
+  if (quoteUntil > providerUntil || quoteUntil <= presentedAt || presentedAt < retrievedAt) throw new Error("invalid-expiry");
+  const price = dividedPrice(buying ? input : output, buying ? output : input);
+  // The indicative fee rate is informative only. It cannot establish an
+  // all-in cost, user payment or how an executable order will assess fees.
+  const rates = response.fees == null ? {} : object(response.fees);
+  const rate = rates.bps;
+  const tradingRate = typeof rate === "number" && Number.isInteger(rate) && rate > 0 && rate <= 10_000
+    ? decimalAmount(BigInt(rate), 4) : null;
+  return {
+    assetId: request.asset.assetId, direction: request.direction,
+    inputAtoms: String(inputAtoms), outputAtoms: String(outputAtoms), minimumAtoms: String(minimumAtoms),
+    input, output, minimum, price, tradingRate, presentedAt, quoteUntil, mintUntil,
+  };
+}
+
+export function freshInvestmentQuote(quote: InvestmentQuote, now: number) {
+  return now < quote.quoteUntil && now < quote.mintUntil;
+}
+
+export function investmentTermsChanged(before: InvestmentQuote, after: InvestmentQuote) {
+  // Settlement is fixed to native USDC. User-payable costs remain unconfirmed.
+  return before.assetId !== after.assetId || before.direction !== after.direction ||
+    before.inputAtoms !== after.inputAtoms || before.outputAtoms !== after.outputAtoms || before.minimumAtoms !== after.minimumAtoms ||
+    before.input !== after.input || before.output !== after.output || before.minimum !== after.minimum || before.price !== after.price ||
+    before.tradingRate !== after.tradingRate;
+}
+
+export function exactInputRequest(request: PreviewRequest, quote: InvestmentQuote): PreviewRequest {
+  return { ...request, input: { inputAtoms: quote.inputAtoms } };
+}
+
+export type QuoteIssue = "sessionExpired" | "rateLimited" | "orderUnavailable" | "providerFailure" | "quoteUnavailable" | "invalidAmount" | "insufficientFunds" | "insufficientQuantity" | "expired";
+export type QuoteResult = { quote: InvestmentQuote } | { issue: QuoteIssue };
+
+export function createInvestmentQuoteReader(fetchQuote: typeof fetch = (...args) => fetch(...args), now = Date.now) {
+  let retryAt = 0;
+  return async (request: PreviewRequest, signal: AbortSignal): Promise<QuoteResult> => {
+    const requestedAt = now();
+    if (requestedAt < retryAt) return { issue: "rateLimited" };
+    const search = new URLSearchParams({ assetId: request.asset.assetId, direction: request.direction, ...request.input });
+    try {
+      const response = await fetchQuote("/api/trading/quote?" + search, { credentials: "same-origin", cache: "no-store", signal });
+      if (response.status === 429) {
+        retryAt = now() + 60_000;
+        return { issue: "rateLimited" };
+      }
+      if (response.status === 401 || response.status === 403) return { issue: "sessionExpired" };
+      if (response.status === 400) return { issue: "invalidAmount" };
+      if (response.status === 422) return { issue: "orderUnavailable" };
+      if (!response.ok) return { issue: "providerFailure" };
+      try {
+        const serverQuote = readInvestmentQuote(await response.json(), request);
+        // Use the request start to conservatively account for transport time
+        // and a browser clock that is behind the server's clock.
+        const localDeadline = (deadline: number) => Math.min(deadline, requestedAt + deadline - serverQuote.presentedAt);
+        const quote = { ...serverQuote, quoteUntil: localDeadline(serverQuote.quoteUntil), mintUntil: localDeadline(serverQuote.mintUntil) };
+        return freshInvestmentQuote(quote, now()) ? { quote } : { issue: "expired" };
+      } catch {
+        return { issue: "quoteUnavailable" };
+      }
+    } catch {
+      return { issue: "providerFailure" };
+    }
+  };
+}
+
+/** One request can publish at a time, even when a transport ignores cancellation. */
+export function createLatestInvestmentRequest(read: ReturnType<typeof createInvestmentQuoteReader>) {
+  let active: AbortController | undefined;
+  return {
+    cancel() { active?.abort(); active = undefined; },
+    async run(request: PreviewRequest) {
+      active?.abort();
+      const controller = new AbortController();
+      active = controller;
+      const result = await read(request, controller.signal);
+      return active === controller && !controller.signal.aborted ? result : null;
+    },
+  };
+}

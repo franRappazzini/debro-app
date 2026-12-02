@@ -94,7 +94,24 @@ Light is the only active application theme. The dark foundation is scoped to the
 
 ## `gecko` research market data
 
-On `gecko`, Home market discovery, Discover, research Asset Detail and Global Search share the authenticated CoinGecko-backed market-data query. Research links explicitly select Solana Mainnet; existing portfolio links and holdings remain on Devnet. The existing layouts, TradingView chart integration and disabled trade ticket are retained. Unknown classifications appear in All only. CoinGecko prices are indicative and ineligible for valuation; token statistics describe the tokenized asset. This branch-specific integration supersedes the older Devnet-catalog descriptions below for those research surfaces.
+On `gecko`, Home market discovery, Discover, research Asset Detail and Global Search share the authenticated CoinGecko-backed market-data query. Research links explicitly select Solana Mainnet; existing portfolio links and holdings remain on Devnet. The existing layouts and TradingView chart integration are retained. The Mainnet asset detail ticket offers indicative Buy/Sell previews. Devnet asset detail continues to show trading unavailable. Unknown classifications appear in All only. CoinGecko prices are indicative and ineligible for valuation; token statistics describe the tokenized asset. This branch-specific integration supersedes the older Devnet-catalog descriptions below for those research surfaces.
+
+### Buy/Sell investment preview (C1)
+
+The Mainnet detail page reuses InvestmentTicket, BuySellSelector, Input,
+CompactControlGroup, FinancialText, KeyValueList, Button, Surface and
+StateMessage. Buy accepts an amount in USDC. Sell accepts xStock quantity.
+The ticket uses the same surface for review and restores focus to the amount
+field on Back. English copy and the countdown use the application catalog.
+Dark palette verification uses the existing specimen tokens locally.
+
+The market order review shows a freshly priced ExactIn amount, effective
+estimated unit price, estimated output and an indicative minimum when
+meaningful. Settlement is labeled USDC. The review explains the xStock
+exposure and shareholder-rights distinction. A balance is unavailable
+without fresh evidence for a selected compatible wallet. Percentage
+shortcuts require that evidence. The review shows a disabled confirmation
+action and explains indicative trading availability.
 
 ## Progressive redesign
 
