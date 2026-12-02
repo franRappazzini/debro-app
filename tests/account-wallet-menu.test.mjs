@@ -14,6 +14,7 @@ function render(wallet) {
   const compiled = { exports: {} };
   vm.runInNewContext(source, { exports: compiled.exports, module: compiled, require: id => {
     if (id === "react") return react;
+    if (id === "react-dom") return { flushSync: callback => callback() };
     if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
     if (id.includes("i18n")) return { getI18n };
     if (id.includes("broker-session")) return { useBrokerAccount: () => ({ busy: false, logout() {} }) };

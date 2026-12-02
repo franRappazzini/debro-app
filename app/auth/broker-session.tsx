@@ -139,5 +139,5 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
     <StateMessage kind="error" title={t("auth.error")} />
     <Button size="lg" fullWidth onClick={() => window.location.assign(loginDestination(pathname))}>{t("auth.retry")}</Button>
   </AuthCard>;
-  return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}><WalletSession key={userId}>{children}</WalletSession></QueryClientProvider></AccountContext>;
+  return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}><WalletSession key={userId} sessionValid={ready && authenticated && user?.id === userId} expiresAt={expiresAt}>{children}</WalletSession></QueryClientProvider></AccountContext>;
 }

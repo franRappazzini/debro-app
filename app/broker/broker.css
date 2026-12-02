@@ -290,3 +290,5 @@
 .account-menu-section { border-top: 1px solid var(--ds-color-border); }
 .broker-accountMenu .account-menu-action { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 8px; }
 .broker-accountMenu button:disabled { opacity: .5; cursor: not-allowed; }
+
+.wallet-funding-error { position: fixed; right: 16px; bottom: 80px; z-index: 60; max-width: min(360px, calc(100vw - 32px)); padding: 12px; border: 1px solid var(--ds-color-border); border-radius: var(--ds-radius-panel); background: var(--ds-color-surface); color: var(--ds-color-text); }

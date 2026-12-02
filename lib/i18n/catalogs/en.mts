@@ -16,6 +16,7 @@ export const en = {
   "wallet.selectLabel": "Selected wallet",
   "wallet.address": "Wallet",
   "wallet.deposit.title": "Deposit funds",
+  "wallet.fundingError": "Unable to open the funding preview. Please try again.",
   "wallet.depositUnavailable": "Deposits are unavailable.",
   "wallet.copyAddress": "Copy wallet address",
   "wallet.copySuccess": "Address copied",
