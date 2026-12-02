@@ -9,3 +9,7 @@ The existing six-asset registry and UI have not been changed.
 - The public issuer deployment records inspected did not supply token decimals. Do not infer decimals from the existing six assets or enable valuation or execution.
 
 No provider responses or credentials are included here. The registry snapshot, identity review, batching implementation, UI integration and requested end-to-end validation remain outstanding.
+
+## Follow-up observations
+
+Six further authenticated CoinGecko requests retrieved token metadata in five batches of 20 and one batch of 8. All 108 responses reported eight decimals, but this is a provider observation rather than independent mint-account verification. No expanded registry has been admitted. Total authenticated requests consumed for this task: 10.

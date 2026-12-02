@@ -15,7 +15,7 @@ branch for six reviewed Mainnet xStocks only. Public Mainnet quotes are kept
 separate from the existing Devnet catalog, wallet balances and execution. This
 registry is not a trading allowlist. The adapter reads CoinGecko category
 metadata, batched mint-specific simple prices and batched token market
-statistics. It never substitutes category prices for mint prices. Cache TTLs:
+statistics. Mint requests use batches of at most 20 with no more than three concurrent upstream requests; batches retain independent cache and failure states. It never substitutes category prices for mint prices. Cache TTLs:
 metadata 300 seconds, prices 60 seconds and statistics 300 seconds; last
 successful data may be marked stale for up to 15 minutes. The current six-asset
 coverage is AAPLx, NVDAx, TSLAx, SPYx, QQQx and VTIx. CoinGecko price-unit
