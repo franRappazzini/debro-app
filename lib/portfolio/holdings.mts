@@ -3,7 +3,7 @@ import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../x
 import { devnetGenesis } from "../xstocks/devnet.mts";
 
 export type Position = { asset: Asset; rawAmount: string; decimals: number; baseAmount: string; uiAmount: string; multiplier: number; scaled: boolean; accounts: number };
-export type Portfolio = { cluster: "devnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh" };
+export type Portfolio = { cluster: "devnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; solLamports?: string };
 const clockAddress = "SysvarC1ock11111111111111111111111111111111";
 export function decimalAmount(raw: bigint, decimals: number): string {
   const digits = raw.toString().padStart(decimals + 1, "0");
@@ -53,6 +53,12 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
     if (catalog.status !== "fresh" || catalog.cluster !== "devnet") throw new Error("Catalog unavailable");
     const abortSignal = AbortSignal.timeout(20_000);
     if (await rpc.getGenesisHash().send({ abortSignal }) !== devnetGenesis) throw new Error("Wrong cluster");
+    let solLamports = BigInt(0);
+    for (const wallet of unique) {
+      const balance = await rpc.getBalance(address(wallet), { commitment: "finalized" }).send({ abortSignal });
+      if (typeof balance.value !== "bigint" || balance.value < BigInt(0) || balance.value > BigInt("18446744073709551615")) throw new Error("Invalid SOL balance");
+      solLamports += balance.value;
+    }
     const assets = new Map<string, Asset>();
     for (const asset of catalog.assets) if (asset.verification === "verified" && asset.mint) {
       if (assets.has(asset.mint)) throw new Error("Ambiguous mint");
@@ -107,6 +113,6 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
         positions.push({ asset, rawAmount: amount.raw.toString(), decimals: metadata.decimals, baseAmount, uiAmount: scale.scaled ? scaledAmount(amount.raw, metadata.decimals, scale.multiplier) : baseAmount, ...scale, accounts: amount.accounts });
       }
     }
-    return { cluster: "devnet", walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh" };
+    return { cluster: "devnet", walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh", solLamports: solLamports.toString() };
   };
 }

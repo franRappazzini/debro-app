@@ -17,13 +17,14 @@ const scale = (multiplier = 1.5, newMultiplier = 2.5, newMultiplierEffectiveTime
 function account(owner = wallet, raw = "100000000", program: string = tokenPrograms[1], pubkey = mint, accountMint = mint) {
   return { pubkey, account: { owner: program, executable: false, data: { program: program === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 165, parsed: { type: "account", info: { owner, mint: accountMint, state: "initialized", tokenAmount: { amount: raw, decimals: 8 } } } } } };
 }
-function fixture({ accounts = (() => []) as (wallet: string, program: string) => unknown[], genesis = devnetGenesis, mintAccount = mintInfo(), fail = "" } = {}) {
+function fixture({ accounts = (() => []) as (wallet: string, program: string) => unknown[], genesis = devnetGenesis, mintAccount = mintInfo(), fail = "", sol = BigInt("9007199254740993") } = {}) {
   const calls: { method: string; params: unknown[] }[] = [];
   const rpc = createSolanaRpc("https://api.devnet.solana.com");
   const fake = new Proxy(rpc, { get(_target, method) { return (...params: unknown[]) => ({ send: async () => {
     calls.push({ method: String(method), params });
     if (fail === method) throw new Error("private upstream failure");
     if (method === "getGenesisHash") return genesis;
+    if (method === "getBalance") return { value: sol };
     if (method === "getTokenAccountsByOwner") return { value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
     if (method === "getMultipleAccounts") return { value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { unixTimestamp: 100 } } } }] };
     throw new Error("Unexpected method");
@@ -53,6 +54,19 @@ for (const program of tokenPrograms) test(`positive exact balances, accounts/wal
   assert.equal(result.positions[0].rawAmount, "9007199254740996");
   assert.equal(result.positions[0].baseAmount, "90071992.54740996"); assert.equal(result.positions[0].accounts, 3);
   assert.equal(calls.filter(c => c.method === "getTokenAccountsByOwner").length, 4);
+});
+test("native SOL is finalized and aggregated exactly across distinct wallets", async () => {
+  const { read, calls } = fixture();
+  const result = await read([wallet, other, wallet], catalog);
+  assert.equal(result.solLamports, "18014398509481986");
+  const balances = calls.filter(call => call.method === "getBalance");
+  assert.equal(balances.length, 2);
+  assert.deepEqual(balances[0].params[1], { commitment: "finalized" });
+  assert.ok(calls.findIndex(call => call.method === "getGenesisHash") < calls.findIndex(call => call.method === "getBalance"));
+});
+test("SOL zero requires a successful read; malformed balances fail closed", async () => {
+  assert.equal((await fixture({ sol: BigInt(0) }).read([wallet], catalog)).solLamports, "0");
+  await assert.rejects(fixture({ sol: BigInt(-1) }).read([wallet], catalog));
 });
 test("Scaled UI multiplier uses on-chain time, including the exact activation boundary", async () => {
   const value = mintInfo(tokenPrograms[1], [scale()]);
@@ -92,7 +106,7 @@ test("duplicate token accounts with conflicting frozen state fail closed", async
   await assert.rejects(read([wallet], catalog), /Conflicting account/u);
 });
 test("RPC errors and wrong cluster never return partial positions", async () => {
-  for (const fail of ["getGenesisHash", "getTokenAccountsByOwner", "getMultipleAccounts"]) await assert.rejects(fixture({ fail, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], catalog));
+  for (const fail of ["getGenesisHash", "getBalance", "getTokenAccountsByOwner", "getMultipleAccounts"]) await assert.rejects(fixture({ fail, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] }).read([wallet], catalog));
   const wrong = fixture({ genesis: "mainnet-is-forbidden" });
   await assert.rejects(wrong.read([wallet], catalog)); assert.equal(wrong.calls.length, 1);
 });
