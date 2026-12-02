@@ -1,15 +1,16 @@
 import { address, createSolanaRpc, isAddress } from "@solana/kit";
 import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../xstocks/catalog.mts";
-import { devnetGenesis } from "../xstocks/devnet.mts";
+import { activeWalletNetwork } from "./networks.mts";
 
 export type Position = { asset: Asset; rawAmount: string; decimals: number; baseAmount: string; uiAmount: string; multiplier: number; scaled: boolean; accounts: number };
-export type Portfolio = { cluster: "devnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; solLamports?: string };
+export type Portfolio = { cluster: "devnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 const clockAddress = "SysvarC1ock11111111111111111111111111111111";
 export function decimalAmount(raw: bigint, decimals: number): string {
   const digits = raw.toString().padStart(decimals + 1, "0");
   return decimals ? `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`.replace(/\.?0+$/u, "") : digits;
 }
-// Match Token-2022's specified f64 conversion/truncation. Raw/base amounts
+// Display-only convention matching the official JavaScript helper: f64 conversion
+// and truncation. The Rust on-chain formatting path can differ. Raw/base amounts
 // remain exact strings even above Number.MAX_SAFE_INTEGER. Never use UI for transfers.
 export function scaledAmount(raw: bigint, decimals: number, multiplier: number): string {
   const amount = Math.trunc(Number(raw) * multiplier) / 10 ** decimals;
@@ -50,17 +51,23 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
     const unique = [...new Set(wallets)];
     if (unique.length > 10 || unique.some(wallet => !isAddress(wallet))) throw new Error("Invalid wallets");
     if (unique.length === 0) return { cluster: "devnet", walletCount: 0, positions: [], fetchedAt: Date.now(), status: "fresh" };
-    if (catalog.status !== "fresh" || catalog.cluster !== "devnet") throw new Error("Catalog unavailable");
+    const catalogAvailable = catalog.status === "fresh" && catalog.cluster === "devnet";
     const abortSignal = AbortSignal.timeout(20_000);
-    if (await rpc.getGenesisHash().send({ abortSignal }) !== devnetGenesis) throw new Error("Wrong cluster");
+    if (await rpc.getGenesisHash().send({ abortSignal }) !== activeWalletNetwork.genesis) throw new Error("Wrong cluster");
     let solLamports = BigInt(0);
+    const walletBalances = new Map(unique.map(address => [address, { address, solLamports: "0", usdcTotalAtoms: "0", usdcAvailableAtoms: "0" }]));
     for (const wallet of unique) {
       const balance = await rpc.getBalance(address(wallet), { commitment: "finalized" }).send({ abortSignal });
       if (typeof balance.value !== "bigint" || balance.value < BigInt(0) || balance.value > BigInt("18446744073709551615")) throw new Error("Invalid SOL balance");
       solLamports += balance.value;
+      walletBalances.get(wallet)!.solLamports = balance.value.toString();
     }
+    const usdcResponse = await rpc.getAccountInfo(address(activeWalletNetwork.usdcMint), { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal });
+    const usdcMint = parseMint(usdcResponse.value);
+    if (!usdcMint || usdcMint.tokenProgram !== activeWalletNetwork.usdcProgram || usdcMint.decimals !== activeWalletNetwork.usdcDecimals) throw new Error("Invalid USDC mint");
+    let usdcTotalAtoms = BigInt(0), usdcAvailableAtoms = BigInt(0);
     const assets = new Map<string, Asset>();
-    for (const asset of catalog.assets) if (asset.verification === "verified" && asset.mint) {
+    for (const asset of catalogAvailable ? catalog.assets : []) if (asset.verification === "verified" && asset.mint) {
       if (assets.has(asset.mint)) throw new Error("Ambiguous mint");
       assets.set(asset.mint, asset);
     }
@@ -84,6 +91,13 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
         if (previous && previous !== signature) throw new Error("Conflicting account");
         if (previous) continue;
         seen.set(entry.pubkey, signature);
+        if (info.mint === activeWalletNetwork.usdcMint) {
+          if (program !== activeWalletNetwork.usdcProgram || token.decimals !== activeWalletNetwork.usdcDecimals || info.extensions !== undefined) throw new Error("Invalid USDC account");
+          const value = BigInt(token.amount), balance = walletBalances.get(wallet)!;
+          usdcTotalAtoms += value; balance.usdcTotalAtoms = (BigInt(balance.usdcTotalAtoms) + value).toString();
+          if (info.state === "initialized") { usdcAvailableAtoms += value; balance.usdcAvailableAtoms = (BigInt(balance.usdcAvailableAtoms) + value).toString(); }
+          continue;
+        }
         const asset = assets.get(info.mint);
         if (!asset) continue;
         if (asset.tokenProgram !== program || asset.decimals !== token.decimals) throw new Error("Mint mismatch");
@@ -113,6 +127,6 @@ export function createPortfolioReader(rpc = createSolanaRpc("https://api.devnet.
         positions.push({ asset, rawAmount: amount.raw.toString(), decimals: metadata.decimals, baseAmount, uiAmount: scale.scaled ? scaledAmount(amount.raw, metadata.decimals, scale.multiplier) : baseAmount, ...scale, accounts: amount.accounts });
       }
     }
-    return { cluster: "devnet", walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh", solLamports: solLamports.toString() };
+    return { cluster: "devnet", walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh", positionsStatus: catalogAvailable ? "fresh" : "unavailable", solLamports: solLamports.toString(), walletBalances: [...walletBalances.values()], usdcTotalAtoms: usdcTotalAtoms.toString(), usdcAvailableAtoms: usdcAvailableAtoms.toString() };
   };
 }

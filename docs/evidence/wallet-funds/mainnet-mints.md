@@ -12,3 +12,11 @@ The Human Owner authorized a narrow exception to the development Mainnet baselin
 | VTIx | `XsssYEQjzxBCFgvYFFNuhJFBeHNdLWYeUSP8F45cDr9` | 1.0100563088016958 | 1.0118352175152903 | 1790382600 |
 
 These are observed configuration values, not a determination of the active multiplier at the bank's Clock time. The Clock account was not read under this six-mint authorization. These observations do not establish the denomination of CoinGecko prices and cannot justify valuation or execution. This check did not verify Mainnet USDC.
+
+## USDC and Clock verification
+
+Under the Human Owner's additional bounded read-only authorization, a finalized `getMultipleAccounts` request returned Mainnet USDC and Clock together at slot `476584558`, after verifying the Mainnet genesis hash above. The Circle-listed native Mainnet USDC mint `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v` was initialized, owned by the legacy Token Program `TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA`, and had six decimals. The Clock sysvar reported Unix timestamp `1796217932`. This is public mint metadata, not a wallet or transaction check.
+
+A separate finalized Devnet mint read at slot `528678833`, after the full Devnet genesis hash was verified, found Circle's Devnet USDC mint `4zMMC9srt5Ri5X14GAgXhaHii3GnPAEERYPJgZJDncDU` initialized, owned by the same legacy Token Program, and using six decimals. Circle publishes both mint addresses in its [USDC contract address list](https://developers.circle.com/stablecoins/usdc-contract-addresses). These observations do not activate Mainnet functionality.
+
+The six xStock mints were subsequently reread together with Clock at finalized slot `476585563` (Clock Unix timestamp `1796218145`), after another Mainnet genesis check. The effective multipliers at that bank were AAPLx `1.0038023030588032`, NVDAx `1.0028200945446666`, QQQx `1.0034560758968376`, SPYx `1.007474126658766`, TSLAx `1`, and VTIx `1.0118352175152903`. The mint and Clock snapshot establishes which multiplier was effective at that slot only; it does not establish price denomination.

@@ -146,11 +146,13 @@ try {
   assert.equal((await request("/api/portfolio?address=untrusted", a)).status, 400); passed++;
   const portfolio = await request("/api/portfolio", a);
   assert.match(portfolio.headers.get("cache-control"), /no-store/u);
-  if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error" || process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "rpc-error") assert.equal(portfolio.status, 503);
+  if (["rpc-error", "balance-error"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE)) assert.equal(portfolio.status, 503);
   else {
     assert.equal(portfolio.status, 200);
     const data = await portfolio.json();
     assert.equal(data.walletCount, 1); assert.equal(data.cluster, "devnet");
+    assert.equal(data.positionsStatus, process.env.DEBRO_OFFLINE_CATALOG_MODE === "error" ? "unavailable" : "fresh");
+    assert.equal(data.solLamports, ["populated", "partial", "balance-positive"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE) ? "1250000000" : "0");
     // The default isolated fixture has no balances; the dedicated Home evidence
     // server opts into synthetic positive holdings through this variable.
     if (["populated", "partial"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE)) assert.ok(data.positions.length > 0);
