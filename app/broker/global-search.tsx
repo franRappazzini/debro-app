@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { useMarketData } from "./market-query";
-import { marketView, researchHref } from "./market-presentation.mts";
+import { marketView, researchHref, searchMarket } from "./market-presentation.mts";
 import AssetIdentity from "./asset-identity";
 import Icon from "./icons";
 
@@ -21,8 +21,7 @@ export default function GlobalSearch() {
   const [query, setQuery] = useState("");
   const market=useMarketData();
   const status=market.isError || !market.data || market.data.assets.every(a=>a.availability==="unavailable") ? "error" : market.data.assets.some(a=>a.freshness==="stale") ? "stale" : "fresh";
-  const term=query.trim().toLocaleLowerCase("en");
-  const results=term ? (market.data?.assets??[]).filter(a=>`${a.name} ${a.symbol}`.toLocaleLowerCase("en").includes(term)).map(marketView) : [];
+  const results=searchMarket(query, market.data?.assets??[]).map(marketView);
   useEffect(() => {
     const element = dialog.current;
     const viewport = window.visualViewport;

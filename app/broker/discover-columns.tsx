@@ -55,7 +55,7 @@ export function DiscoverUnavailable({ description }: { description: string }) {
 function typeLabel(t: ReturnType<typeof getI18n>["t"], type: DemoAsset["type"]) {
   if (type === "stock") return t("broker.type.stock");
   if (type === "etf") return t("broker.type.etf");
-  return null;
+  return t("market.unknown");
 }
 
 function sortLabel(t: ReturnType<typeof getI18n>["t"], name: string, direction: SortDirection) {

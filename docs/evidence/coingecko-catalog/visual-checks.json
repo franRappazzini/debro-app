@@ -1,0 +1,54 @@
+{
+  "synthetic": true,
+  "fixture": "Offline authenticated server; synthetic CoinGecko quotes",
+  "results": [
+    {
+      "name": "home",
+      "width": 1440,
+      "noOverflow": true,
+      "mainnetContext": true,
+      "excerpt": "Explore the market\nA\nAAPLx\nApple xStock\n$123.45\n+1.23%\nA\nABBVx\nAbbVie xStock\n$124.45\n-1.23%\nA\nABTx\nAbbott xStock\n$125.45\n+1.23%\nA\nACNx\nAccenture xStock\n$126.45\n"
+    },
+    {
+      "name": "home",
+      "width": 390,
+      "noOverflow": true,
+      "mainnetContext": true,
+      "excerpt": "Explore the market\nA\nAAPLx\nApple xStock\n$123.45\n+1.23%\nA\nABBVx\nAbbVie xStock\n$124.45\n-1.23%\nA\nABTx\nAbbott xStock\n$125.45\n+1.23%\nA\nACNx\nAccenture xStock\n$126.45\n"
+    },
+    {
+      "name": "discover",
+      "width": 1440,
+      "noOverflow": true,
+      "mainnetContext": true,
+      "excerpt": "All assets\nStocks\nETFs\nSearch assets\nOfficial xStocks assets with indicative USD reference prices.\nAsset\n\u2191\n\t\nType\n\t\nMarket\n\t\nPrice\n\n\nA\nAAPLx\nApple xStock\n\tStock"
+    },
+    {
+      "name": "discover",
+      "width": 390,
+      "noOverflow": true,
+      "mainnetContext": true,
+      "excerpt": "All assets\nStocks\nETFs\nSearch assets\nSort assets\nAsset: A\u2013Z\nAsset: Z\u2013A\nType: A\u2013Z\nType: Z\u2013A\nMarket: A\u2013Z\nMarket: Z\u2013A\nPrice: low to high\nPrice: high to low\nA\nAAPLx"
+    },
+    {
+      "name": "detail",
+      "width": 1440,
+      "noOverflow": true,
+      "mainnetContext": true,
+      "excerpt": "A\nApple xStock\n\nAAPLx\n\nSolana Mainnet research \u00b7 Indicative prices, not for valuation. Wallets use Devnet. Trading is unavailable.\n\nIndicative USD price\n$123.45"
+    },
+    {
+      "name": "detail",
+      "width": 390,
+      "noOverflow": true,
+      "mainnetContext": true,
+      "excerpt": "A\nApple xStock\n\nAAPLx\n\nSolana Mainnet research \u00b7 Indicative prices, not for valuation. Wallets use Devnet. Trading is unavailable.\n\nIndicative USD price\n$123.45"
+    }
+  ],
+  "globalSearch": {
+    "caseInsensitiveQuery": "aApL",
+    "result": "AAPLx",
+    "researchHref": "/assets/aaplx?network=mainnet",
+    "escapeClosesAndRestoresFocus": true
+  }
+}

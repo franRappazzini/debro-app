@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { QueryClient } from "@tanstack/react-query";
 import { marketDataOptions } from "../lib/data/queries.mts";
-import { marketPrice, marketPercent, marketCompact, researchHref } from "../app/broker/market-presentation.mts";
+import { marketPrice, marketPercent, marketCompact, researchHref, searchMarket } from "../app/broker/market-presentation.mts";
 import { sortFinancialRows } from "../app/broker/sorting.mts";
 test("market formatting retains legitimate zero, signs, precision and missing values",()=>{
  assert.equal(marketPercent("0"),"0.00%");assert.equal(marketPercent("1.2"),"+1.20%");assert.equal(marketPercent("-1.2"),"-1.20%");
@@ -17,4 +17,9 @@ test("numeric sorting keeps missing prices last in both directions",()=>{
  const rows=[{asset:{ticker:"A",type:null,exchange:null,priceUsd:null,change:null}},{asset:{ticker:"B",type:null,exchange:null,priceUsd:2,change:null}},{asset:{ticker:"C",type:null,exchange:null,priceUsd:1,change:null}}];
  assert.deepEqual(sortFinancialRows(rows,{key:"price",direction:"ascending"}).map(r=>r.asset.ticker),["C","B","A"]);
  assert.deepEqual(sortFinancialRows(rows,{key:"price",direction:"descending"}).map(r=>r.asset.ticker),["B","C","A"]);
+});
+
+test("market search matches names and symbols case-insensitively",()=>{
+ const assets=[{name:"Apple xStock",symbol:"AAPLx"},{name:"NVIDIA xStock",symbol:"NVDAx"}];
+ assert.equal(searchMarket(" aApL ",assets)[0].symbol,"AAPLx");assert.equal(searchMarket("nvidia",assets)[0].symbol,"NVDAx");assert.equal(searchMarket("",assets).length,0);
 });

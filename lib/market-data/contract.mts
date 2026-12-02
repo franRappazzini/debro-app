@@ -1,4 +1,4 @@
-export type AssetClass = "stock" | "etf";
+export type AssetClass = "stock" | "etf" | "unknown";
 export type Availability = "available" | "partial" | "unavailable";
 export type Freshness = "fresh" | "stale" | "unavailable";
 export type PriceUnitCompatibility = "unverified";

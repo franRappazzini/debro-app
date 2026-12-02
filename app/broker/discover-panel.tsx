@@ -247,8 +247,8 @@ export default function DiscoverPanel({
 
       <Disclosure label={t("discover.disclosure.label")} className="discover-disclosure">
         <p>{t("market.context")}</p><p>{t("market.note")}</p>
-        <a href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
       </Disclosure>
+      <a className="discover-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
     </Surface>
   );
 }

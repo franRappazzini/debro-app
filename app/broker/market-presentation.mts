@@ -22,3 +22,7 @@ export function marketPercent(value: string | null): string {
 export function marketCompact(value: string | null): string {
   const n=numeric(value); return n === null || n < 0 ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",notation:"compact",maximumFractionDigits:2}).format(n);
 }
+export function searchMarket<T extends Pick<MarketAsset, "name" | "symbol">>(query: string, assets: readonly T[]): T[] {
+ const term=query.trim().toLocaleLowerCase("en");
+ return term ? assets.filter(asset=>`${asset.name} ${asset.symbol}`.toLocaleLowerCase("en").includes(term)) : [];
+}

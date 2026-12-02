@@ -299,13 +299,11 @@ test("table rows keep identity, muted metadata, tabular price and asset navigati
 test("missing values render a muted em dash with an accessible description, never zero", () => {
   const missing = asset({ id: "unkx", ticker: "UNKx", name: "Unknown xStock", type: null, exchange: null, priceUsd: null });
   const html = panel({ assets: [missing], rows: [{ asset: missing }] });
-  assert.equal((html.match(/aria-hidden="true">—</gu) ?? []).length >= 3, true);
-  assert.match(html, /ds-visually-hidden">Type unavailable</);
+  assert.equal((html.match(/aria-hidden="true">—</gu) ?? []).length >= 2, true);
+  assert.match(html, /class="discover-muted">Unknown</);
   assert.match(html, /ds-visually-hidden">Market unavailable</);
   assert.match(html, /ds-visually-hidden">Price unavailable</);
-  // Both mobile values are missing: keep the description, drop the visible line.
-  assert.match(html, /ds-visually-hidden">Type and market unavailable</);
-  assert.doesNotMatch(html, /class="discover-mobile-meta"/);
+  assert.match(html, /class="discover-mobile-meta">Unknown</);
   assert.doesNotMatch(html, /\$0\.00/);
 });
 
@@ -316,7 +314,7 @@ test("mobile metadata shows whichever value exists and uses a middle dot for bot
   const assets = [typeOnly, marketOnly, both];
   const html = panel({ assets, rows: assets.map((item) => ({ asset: item })) });
   assert.match(html, /class="discover-mobile-meta">Stock</);
-  assert.match(html, /class="discover-mobile-meta">NASDAQ</);
+  assert.match(html, /class="discover-mobile-meta">Unknown · NASDAQ</);
   assert.match(html, /class="discover-mobile-meta">ETF · NYSE ARCA</);
 });
 
@@ -368,7 +366,7 @@ test("market-data disclosure is collapsed, native and explains the source", () =
   assert.match(html, /<details class="ds-disclosure discover-disclosure">/);
   assert.match(html, /<summary class="ds-disclosure__summary">Market data information<\/summary>/);
   assert.match(html, /Solana Mainnet research/);
-  assert.match(html, /Wallets and holdings use Devnet/);
+  assert.match(html, /Wallets use Devnet/);
   assert.match(html, /Price units are unverified/);
   assert.match(html, /Market data by CoinGecko/);
 });

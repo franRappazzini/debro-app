@@ -1,5 +1,6 @@
 "use client";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Disclosure, IconButton, InvestmentTicket, KeyValueList, StateMessage, Surface, Tabs, type TradeSide } from "@/components/ui";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -15,6 +16,7 @@ export default function ResearchDetail({id}:{id:string}) {
  const {t}=getI18n(), query=useMarketData();
  const [tab,setTab]=useState<"chart"|"about">("chart"),[source,setSource]=useState<"token"|"underlying">("token"),[side,setSide]=useState<TradeSide>("buy"),[unit,setUnit]=useState<"usd"|"units">("usd");
  const verified=verifiedAssets.find(a=>a.assetId===id);
+ useEffect(()=>{if(verified)document.title=`${verified.name} | ${getI18n().t("brand.name")}`},[verified]);
  if(!verified)notFound();
  if(!query.data&&query.isPending)return <PageSkeleton kind="asset"/>;
  const asset=query.data?.assets.find(a=>a.assetId===id && a.mint===verified.mint && a.network==="solana-mainnet");
@@ -27,9 +29,10 @@ export default function ResearchDetail({id}:{id:string}) {
    {unavailable?<StateMessage kind="unavailable" title={t("discover.unavailable.title")}/>:asset.freshness==="stale"?<StateMessage kind="stale" title={t("market.stale")}/>:null}
    <div className="detail-price"><span className="detail-muted">{t("detail.indicativePrice")}</span><strong>{marketPrice(asset?.indicativePriceUsd??null)}</strong><span>{marketPercent(asset?.change24hPercent??null)}</span></div>
    <Tabs label={t("detail.research")} value={tab} onChange={setTab} options={[{value:"chart",label:t("detail.chart"),content:<ChartPanel details={details} source={source} onSourceChange={setSource}/>},{value:"about",label:t("detail.about"),content:<div className="detail-about"><p>{t("market.context")}</p><KeyValueList items={[{label:t("broker.detail.underlyingIsin"),value:verified.underlyingIsin},{label:t("broker.detail.mint"),value:verified.mint}]}/><a href={verified.identitySource} target="_blank" rel="noopener noreferrer">{t("broker.detail.source")} ↗</a></div>}]}/>
-   <Disclosure label={t("detail.marketData")}><p>{t("market.note")}</p><a href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a></Disclosure>
+   <Disclosure label={t("detail.marketData")}><p>{t("market.note")}</p></Disclosure><a className="detail-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
   </Surface>
   <div className="detail-side-column"><InvestmentTicket logo={<AssetLogo src={asset?.imageUrl} name={verified.name} size={24}/>} ticker={verified.symbol} name={verified.name} side={side} onSideChange={setSide} unit={unit} onUnitChange={setUnit} labels={{side:t("detail.side"),buy:t("broker.buy"),sell:t("broker.sell"),denomination:t("detail.denomination"),usd:t("detail.usd"),units:t("detail.units"),percentage:t("detail.percentage"),max:t("detail.max"),unavailable:t("detail.tradingUnavailable"),balance:t("detail.availableBalance"),balanceUnavailable:t("detail.balanceUnavailable")}}/>
    <Surface padding="md" className="detail-market"><h2>{t("detail.marketInfo")}</h2><p className="detail-muted">{t("market.statsNote")}</p><KeyValueList items={[{label:t("market.volume"),value:label(marketCompact(asset?.volume24hUsd??null))},{label:t("market.cap"),value:label(marketCompact(asset?.marketCapUsd??null))},{label:t("market.liquidity"),value:label(marketCompact(asset?.liquidityUsd??null))},{label:t("market.fdv"),value:label(marketCompact(asset?.fullyDilutedValuationUsd??null))}]}/></Surface></div>
+ <Surface padding="md" className="detail-activity"><h2>{t("detail.activity")}</h2><p className="detail-muted">{t("market.holdingsNote")}</p><Link className="detail-link" href="/portfolio">{t("detail.viewPortfolio")}</Link></Surface>
  </div></main>;
 }

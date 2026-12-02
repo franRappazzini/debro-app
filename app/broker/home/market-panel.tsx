@@ -78,8 +78,9 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
         </Link>
         <details className="home-disclosure">
           <summary className="home-disclosure__summary">{t("home.market.priceDisclosure")}</summary>
-          <p className="home-panel__note">{t("market.context")} {t("market.note")}</p><a href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
+          <p className="home-panel__note">{t("market.context")} {t("market.note")}</p>
         </details>
+        <a className="home-panel__note" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
       </footer>
     </Surface>
   );
