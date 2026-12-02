@@ -43,6 +43,32 @@ authorized by this foundation. No router, program, CPI, fee, or economic effect
 has yet been validated for execution. The existing TradingView bootstrap script
 must be isolated or reviewed before live trading.
 
+### Offline Jupiter Swap V2 contracts and economics
+
+The Node-only adapter uses injected fixtures for Meta-Aggregator order and execute.
+The [Jupiter Documentation MCP](https://developers.jup.ag/docs/mcp) Swap V2
+OpenAPI schema defines the parameters and response fields. The adapter recognizes
+Metis, JupiterZ, Dflow and OKX, requests V0 and checks the actual wire version.
+Quote-only and unavailable transactions are separate from malformed orders and
+provider errors. Execute responses are reports, not finality evidence. Timeouts,
+rate limits, and ambiguous responses never trigger a retry or replacement order.
+
+Only the synthetic fixture program can pass the offline economic and execute
+checks. The simulation evidence is bound to the message and Mainnet fixture
+network. It is checked against an independently reviewed instruction trace,
+mint and wallet token account identities, classic SPL transfer CPIs, and every
+resolved account's SOL and token changes. Native SOL swaps, account creation,
+rent, Token-2022 extensions, sponsorship and extra signers are outside this
+fixture profile. JupiterZ can parse with a market-maker slot but fails economic
+validation under the current policy. None of the four production routers has
+an independently verified program and CPI profile.
+
+USD limits use the larger of independently valued input and output bounds plus
+fees, rounding each valuation up to a microdollar. Rates are explicit rational
+upper bounds per raw atom and expire within the fixture freshness window. There
+is no USDC peg assumption. Daily usage is an independent UTC-day input. Atomic
+reservations and reconciliation belong to Block C.
+
 ### Wallet amount review in progress
 
 Portfolio reads remain Devnet-only and aggregate associated wallets; association is not selection or signing authority. No Mainnet wallet functionality is active. CoinGecko prices remain ineligible for portfolio valuation. The reader returns finalized SOL and native USDC balances as exact integer strings, per wallet and in aggregate. Frozen USDC is included only in total holdings; initialized accounts contribute to a potentially available amount that does not guarantee transaction execution. Catalog and xStock mint failures do not suppress cash balances; affected positions are unavailable. Mainnet configuration is fixed identity metadata and is inactive for user wallet reads.

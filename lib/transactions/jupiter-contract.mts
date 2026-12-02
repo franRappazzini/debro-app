@@ -1,3 +1,5 @@
+import { u64 } from "./amounts.mts";
+
 /** Offline parsing only. A normalized quote is never authorization to sign. */
 export type JupiterRouter = "metis" | "jupiterz" | "dflow" | "okx";
 export interface JupiterOrder {
@@ -14,8 +16,7 @@ export interface JupiterOrder {
 }
 
 function atoms(value: unknown): string {
-  if (typeof value !== "string" || !/^(0|[1-9][0-9]*)$/.test(value)) throw new Error("invalid-amount");
-  return value;
+  return String(u64(value));
 }
 function string(value: unknown): string {
   if (typeof value !== "string" || value.length === 0) throw new Error("invalid-field");
@@ -37,3 +38,7 @@ export function normalizeJupiterOrder(value: unknown, now: number): JupiterOrder
     transaction: order.transaction || null, transactionVersion: order.transaction ? 0 : null,
     eligibleForExecution: false };
 }
+
+// Synthetic Swap V2 fixture program. Actual router instructions never qualify
+// for fixture economics or the fixture execute path.
+export const OFFLINE_SWAP_FIXTURE_PROGRAM = "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN";
