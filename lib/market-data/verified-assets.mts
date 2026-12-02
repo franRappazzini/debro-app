@@ -1,4 +1,5 @@
 import snapshot from "./verified-assets.snapshot.json" with { type: "json" };
+import rwaSnapshot from "./rwa-mapping.snapshot.json" with { type: "json" };
 import type { AssetClass } from "./contract.mts";
 
 // Reviewed official underlying classifications, indexed by ISIN rather than ticker.
@@ -12,10 +13,12 @@ const classifications: Readonly<Record<string, { classification: "stock"|"etf"; 
 };
 export type VerifiedAsset = {
  assetId:string;symbol:string;name:string;classification:AssetClass;mint:string;coinGeckoId:string;
- underlyingIsin:string;identitySource:string;classificationSource:string|null;decimals:number;
+ underlyingIsin:string;identitySource:string;classificationSource:string|null;decimals:number;rwaId:string|null;
 };
 export const verifiedAssets: readonly VerifiedAsset[] = snapshot.map(asset => {
  const reviewed=classifications[asset.underlyingIsin];
+ const rwa=rwaSnapshot.find(row=>row.assetId===asset.assetId && row.coinGeckoId===asset.coinGeckoId && row.mint===asset.mint && row.issuerId==="xstocks-ecosystem");
+ const rwaType=rwa?.classification==="stock" || rwa?.classification==="etf" ? rwa.classification : null;
  const issuerType=asset.issuerClassification === "stock" || asset.issuerClassification === "etf" ? asset.issuerClassification : null;
- return {...asset,classification:issuerType??reviewed?.classification??"unknown",classificationSource:issuerType?asset.identitySource:reviewed?.source??null};
+ return {...asset,rwaId:rwaType?rwa!.rwaId:null,classification:rwaType??issuerType??reviewed?.classification??"unknown",classificationSource:rwaType?`https://pro-api.coingecko.com/api/v3/rwas/${encodeURIComponent(rwa!.rwaId)}?tokens=true`:issuerType?asset.identitySource:reviewed?.source??null};
 });

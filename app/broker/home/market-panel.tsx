@@ -42,8 +42,6 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
               </Button>
             }
           />
-        ) : rows.length === 0 ? (
-          <StateMessage kind="empty" title={t("home.market.empty")} />
         ) : (
           <>
             {status === "stale" ? (
@@ -54,7 +52,7 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
                 </Button>
               </div>
             ) : null}
-            <ul className="home-list">
+            {rows.length === 0 ? <StateMessage kind="empty" title={t("home.market.empty")} /> : <ul className="home-list">
               {rows.map((row) => (
                 <li key={row.asset.id}>
                   <AssetRow
@@ -62,12 +60,13 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
                     asset={row.asset}
                     value={row.priceUsd}
                     valueText={row.priceText}
-                    changeText={row.changeText}
+                    changeValue={row.changeValue}
+                    scopeLabel={row.scopeLabel}
                     unavailableDescription={t("home.market.priceUnavailable")}
                   />
                 </li>
               ))}
-            </ul>
+            </ul>}
           </>
         )}
       </div>

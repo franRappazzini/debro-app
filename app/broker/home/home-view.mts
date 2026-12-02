@@ -24,7 +24,7 @@ export type PositionsView =
   | { kind: "empty" }
   | { kind: "rows"; rows: readonly PositionRow[] };
 
-export type MarketRow = { asset: Pick<Asset, "id" | "ticker" | "name" | "logo">; priceUsd: number | null; priceText?: string; changeText?: string };
+export type MarketRow = { asset: Pick<Asset, "id" | "ticker" | "name" | "logo">; priceUsd: number | null; priceText?: string; changeValue?: string | null; scopeLabel?: string };
 
 /**
  * Allocation is shown only when the complete portfolio is valued with existing

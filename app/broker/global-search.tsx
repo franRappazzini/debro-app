@@ -20,7 +20,7 @@ export default function GlobalSearch() {
   const previousOverflow = useRef("");
   const [query, setQuery] = useState("");
   const market=useMarketData();
-  const status=market.isError || !market.data || market.data.assets.every(a=>a.availability==="unavailable") ? "error" : market.data.assets.some(a=>a.freshness==="stale") ? "stale" : "fresh";
+  const status=(market.isError && !market.data) || !market.data || market.data.assets.every(a=>a.availability==="unavailable") ? "error" : market.data.assets.some(a=>a.freshness==="stale") ? "stale" : "fresh";
   const results=searchMarket(query, market.data?.assets??[]).map(marketView);
   useEffect(() => {
     const element = dialog.current;

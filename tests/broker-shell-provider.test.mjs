@@ -42,6 +42,7 @@ test("market refresh is mounted only within the authenticated session boundary",
 test("market refresh renders within the session query provider", async () => {
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const { marketDataOptions } = await import("../lib/data/queries.mts");
+  const freshness = await import("../app/broker/market-freshness.mts");
   const source = ts.transpileModule(readFileSync(new URL("../app/broker/market-query.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
@@ -49,6 +50,8 @@ test("market refresh renders within the session query provider", async () => {
   vm.runInNewContext(source, {
     exports: compiled.exports, module: compiled,
     require(id) {
+      if (id === "react") return React;
+      if (id === "./market-freshness.mts") return freshness;
       if (id === "@tanstack/react-query") return { useQuery };
       if (id === "@/lib/data/queries.mts") return { marketDataOptions };
       throw new Error(`Unexpected market query dependency: ${id}`);

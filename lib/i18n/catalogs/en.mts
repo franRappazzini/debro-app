@@ -1,8 +1,9 @@
 export const en = {
+  "market.rwaAggregate": "RWA aggregate", "market.individualPrice": "Individual xStock market price", "market.aggregatePrice": "Aggregated tokenized RWA price",
   "market.unknown": "Unknown",
   "market.priceAsc": "Price: low to high", "market.priceDesc": "Price: high to low",
   "market.context": "Solana Mainnet research · Indicative prices, not for valuation. Wallets use Devnet. Trading is unavailable.",
-  "market.source": "Market data by CoinGecko", "market.note": "Indicative research prices only. Price units are unverified; not for valuation or execution.",
+  "market.source": "Market data by CoinGecko", "market.note": "Prices are individual xStock markets unless marked RWA aggregate. Price units are unverified; not for valuation or execution.",
   "market.holdingsNote": "Your wallet and holdings are on Devnet and are separate from this Mainnet research asset.",
   "market.stale": "Some market data may be stale.", "market.change": "24-hour change", "market.volume": "24-hour volume", "market.cap": "Token market capitalization", "market.liquidity": "Token liquidity", "market.fdv": "Token fully diluted valuation", "market.statsNote": "Statistics describe the tokenized asset, not the underlying company's total equity.",
 

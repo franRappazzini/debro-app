@@ -8,9 +8,9 @@ export function numeric(value: string | null): number | null {
   return n;
 }
 export function marketView(asset: MarketAsset): DemoAsset {
-  return { id: asset.assetId, ticker: asset.symbol, name: asset.name, underlying: "", exchange: null,
+  return { id: asset.assetId, ticker: asset.symbol, name: asset.name, underlying: "", exchange: "Solana",
     type: asset.classification === "stock" || asset.classification === "etf" ? asset.classification : null,
-    logo: asset.imageUrl, priceUsd: numeric(asset.indicativePriceUsd), change: numeric(asset.change24hPercent) };
+    logo: asset.imageUrl, priceScope: asset.priceScope, priceUsd: numeric(asset.indicativePriceUsd), change: numeric(asset.change24hPercent) };
 }
 export function marketPrice(value: string | null): string {
   const n = numeric(value); if (n === null || n < 0) return "—";
@@ -20,7 +20,8 @@ export function marketPrice(value: string | null): string {
 }
 export function marketPercent(value: string | null): string {
   const n = numeric(value); if(n === null) return "—";
-  return `${n > 0 ? "+" : ""}${n.toFixed(2)}%`;
+  const rounded=Number(n.toFixed(2));
+  return `${rounded > 0 ? "+" : ""}${(rounded === 0 ? 0 : rounded).toFixed(2)}%`;
 }
 export function marketCompact(value: string | null): string {
   const n=numeric(value); return n === null || n < 0 ? "—" : new Intl.NumberFormat("en-US",{style:"currency",currency:"USD",notation:"compact",maximumFractionDigits:2}).format(n);

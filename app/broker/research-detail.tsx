@@ -6,7 +6,8 @@ import { Disclosure, IconButton, InvestmentTicket, KeyValueList, StateMessage, S
 import { getI18n } from "@/lib/i18n/index.mts";
 import { verifiedAssets } from "@/lib/market-data/verified-assets.mts";
 import { instrumentDetails } from "./chart-data.mts";
-import { marketCompact, marketPercent, marketPrice } from "./market-presentation.mts";
+import { marketCompact, marketPrice } from "./market-presentation.mts";
+import FinancialChange from "./financial-change";
 import { useMarketData } from "./market-query";
 import AssetLogo from "./asset-logo";
 import BackButton from "./back-button";
@@ -27,7 +28,7 @@ export default function ResearchDetail({id}:{id:string}) {
  return <main id="main-content" tabIndex={-1} className="broker-main detail-container"><div className="detail-layout">
   <Surface padding="md" className="detail-research"><div className="detail-identity"><BackButton compact/><AssetLogo src={asset?.imageUrl} name={verified.name} size={40}/><div className="detail-identity__copy"><div className="detail-identity__name"><h1>{asset?.name??verified.name}</h1><p>{verified.symbol}</p></div><p className="detail-muted">{t("market.context")}</p></div><IconButton label={t("broker.catalog.refresh")} icon="refresh" disabled={query.isFetching} onClick={()=>void query.refetch()}/></div>
    {unavailable?<StateMessage kind="unavailable" title={t("discover.unavailable.title")}/>:asset.freshness==="stale"?<StateMessage kind="stale" title={t("market.stale")}/>:null}
-   <div className="detail-price"><span className="detail-muted">{t("detail.indicativePrice")}</span><strong>{marketPrice(asset?.indicativePriceUsd??null)}</strong><span>{marketPercent(asset?.change24hPercent??null)}</span></div>
+   <div className="detail-price"><span className="detail-muted">{t("detail.indicativePrice")}</span><strong>{marketPrice(asset?.indicativePriceUsd??null)}</strong><FinancialChange value={asset?.change24hPercent??null}/>{asset?.priceScope && <span className="detail-muted">{t(asset.priceScope==="aggregated_rwa"?"market.aggregatePrice":"market.individualPrice")}</span>}</div>
    <Tabs label={t("detail.research")} value={tab} onChange={setTab} options={[{value:"chart",label:t("detail.chart"),content:<ChartPanel details={details} source={source} onSourceChange={setSource}/>},{value:"about",label:t("detail.about"),content:<div className="detail-about"><p>{t("market.context")}</p><KeyValueList items={[{label:t("broker.detail.underlyingIsin"),value:verified.underlyingIsin},{label:t("broker.detail.mint"),value:verified.mint}]}/><a href={verified.identitySource} target="_blank" rel="noopener noreferrer">{t("broker.detail.source")} ↗</a></div>}]}/>
    <Disclosure label={t("detail.marketData")}><p>{t("market.note")}</p></Disclosure><a className="detail-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
   </Surface>

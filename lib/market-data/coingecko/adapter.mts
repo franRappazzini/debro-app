@@ -19,7 +19,8 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
  function valid(key:string,data:unknown):boolean {
   if(key==="catalog") return Array.isArray(data) && data.every(r=>typeof obj(r).id==="string" && typeof obj(r).name==="string") && new Set(data.map(r=>obj(r).id)).size===data.length;
   if(key.startsWith("stats:")) { const rows=obj(data).data; return Array.isArray(rows)&&rows.every(r=>typeof obj(obj(r).attributes).address==="string") && new Set(rows.map(r=>obj(obj(r).attributes).address)).size===rows.length; }
-  const attrs=obj(obj(obj(data).data).attributes); return attrs.token_prices!==null && typeof attrs.token_prices==="object" && !Array.isArray(attrs.token_prices) && attrs.h24_price_change_percentage!==null && typeof attrs.h24_price_change_percentage==="object" && !Array.isArray(attrs.h24_price_change_percentage);
+  if(key==="rwa:stock"||key==="rwa:etf") return Array.isArray(data) && data.every(r=>typeof obj(r).id==="string" && obj(r).asset_type===key.slice(4)) && new Set(data.map(r=>obj(r).id)).size===data.length;
+  return false;
  }
  async function dataset(key:string,ttl:number,path:string){
   const fallback=()=>{const x=cache.get(key);return x&&now()-x.at<=900_000?x:{data:null,at:0}};
@@ -30,21 +31,45 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
  }
  const getMarketData: MarketDataProvider["getMarketData"] = async function (){
   const batches=Array.from({length:Math.ceil(assets.length/20)},(_,i)=>assets.slice(i*20,i*20+20));
-  const catalogPromise=dataset("catalog",300_000,"/coins/markets?vs_currency=usd&category=xstocks-ecosystem&order=market_cap_desc&per_page=250&page=1&sparkline=false");
-  const results=await Promise.all(batches.map(async batch=>{
+  // Category prices and metadata share one request; no aggregated price is a mint quote.
+  const catalogPromise=dataset("catalog",60_000,"/coins/markets?vs_currency=usd&category=xstocks-ecosystem&order=market_cap_desc&per_page=250&page=1&sparkline=false");
+  const rwaPromises=(["stock","etf"] as const).map(type=>dataset(`rwa:${type}`,60_000,`/rwas/markets?asset_type=${type}&issuer=xstocks-ecosystem&per_page=250&page=1`));
+  const statsPromises=batches.map(async batch=>{
    const addresses=batch.map(a=>a.mint).join(",");
-   const [prices,stats]=await Promise.all([
-    dataset(`prices:${addresses}`,60_000,`/onchain/simple/networks/solana/token_price/${addresses}?include_market_cap=true&include_24hr_vol=true&include_24hr_price_change=true`),
-    dataset(`stats:${addresses}`,300_000,`/onchain/networks/solana/tokens/multi/${addresses}`),
-   ]);
-   return {batch,prices,stats};
-  }));
-  const catalog=await catalogPromise;
+   const stats=await dataset(`stats:${addresses}`,300_000,`/onchain/networks/solana/tokens/multi/${addresses}`);
+   return {batch,stats};
+  });
+  const [catalog,rwas,results]=await Promise.all([catalogPromise,Promise.all(rwaPromises),Promise.all(statsPromises)]);
   const rows=Array.isArray(catalog.data)?catalog.data:[];
   const byId=new Map(rows.map((r:unknown)=>{const x=obj(r);return [x.id,x]}));
-  const batchByMint=new Map(results.flatMap(result=>result.batch.map(a=>[a.mint,result] as const)));
-  const retrievedAt=now();const catalogFresh=catalog.data!==null&&retrievedAt-catalog.at<300_000;
-  const mapped:MarketAsset[]=assets.map(asset=>{const {prices,stats}=batchByMint.get(asset.mint)!;const priceAttrs=obj(obj(obj(prices.data).data).attributes);const records=Array.isArray(obj(stats.data).data)?obj(stats.data).data as unknown[]:[];const s=obj(records.map(r=>obj(obj(r).attributes)).find(r=>r.address===asset.mint));const c=obj(byId.get(asset.coinGeckoId));const priceFresh=prices.data!==null&&retrievedAt-prices.at<60_000,statsFresh=stats.data!==null&&retrievedAt-stats.at<300_000;const idMatch=s.address===asset.mint&&(s.coingecko_coin_id==null||s.coingecko_coin_id===asset.coinGeckoId);const decimals=s.decimals===asset.decimals;const tokenPrices=obj(priceAttrs.token_prices),changes=obj(priceAttrs.h24_price_change_percentage);const price=idMatch&&decimals?money(tokenPrices[asset.mint]):null;const change=idMatch&&decimals?percent(changes[asset.mint]):null;const volume=idMatch&&decimals?money(obj(s.volume_usd).h24):null;const cap=idMatch&&decimals?money(s.market_cap_usd):null;const reserve=idMatch&&decimals?money(s.total_reserve_in_usd):null;const fdv=idMatch&&decimals?money(s.fdv_usd):null;const name=typeof c.name==="string"?c.name:asset.name;const imageUrl=image(c.image);const hasStats=Boolean(s.address&&idMatch&&decimals);const availability=price!==null&&change!==null&&volume!==null&&cap!==null&&reserve!==null&&fdv!==null&&hasStats&&typeof c.name==="string"&&image(c.image)!==null?"available":price!==null||hasStats?"partial":"unavailable";const freshnessOf=(d:Dataset,fresh:boolean):Freshness=>d.data===null?"unavailable":fresh?"fresh":"stale";const metadataFreshness=freshnessOf(catalog,catalogFresh),priceFreshness=freshnessOf(prices,priceFresh),statisticsFreshness=freshnessOf(stats,statsFresh);const states=[metadataFreshness,priceFreshness,statisticsFreshness];const stale=states.includes("stale");return {assetId:asset.assetId,symbol:asset.symbol,name,classification:asset.classification,network:"solana-mainnet",mint:asset.mint,imageUrl,indicativePriceUsd:price,change24hPercent:change,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:reserve,fullyDilutedValuationUsd:fdv,retrievedAt:Math.min(catalog.at||retrievedAt,prices.at||retrievedAt,stats.at||retrievedAt),metadataRetrievedAt:catalog.at||null,priceRetrievedAt:prices.at||null,statisticsRetrievedAt:stats.at||null,providerTimestamp:typeof c.last_updated==="string"&&!Number.isNaN(Date.parse(c.last_updated))?c.last_updated:null,providerTimestampSource:typeof c.last_updated==="string"&&!Number.isNaN(Date.parse(c.last_updated))?"metadata_last_updated":null,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh",priceUnitCompatibility:"unverified",eligibleForValuation:false};});
+  const rwaMaps=rwas.map(d=>new Map((Array.isArray(d.data)?d.data:[]).map((r:unknown)=>{const x=obj(r);return [x.id,x]})));
+  const batchByMint=new Map(results.flatMap(result=>result.batch.map(a=>[a.mint,result.stats] as const)));
+  const retrievedAt=now();
+  const freshnessOf=(d:Dataset,ttl:number):Freshness=>d.data===null?"unavailable":retrievedAt-d.at<ttl?"fresh":"stale";
+  const mapped:MarketAsset[]=assets.map(asset=>{
+   const stats=batchByMint.get(asset.mint)!;
+   const records=Array.isArray(obj(stats.data).data)?obj(stats.data).data as unknown[]:[];
+   const s=obj(records.map(r=>obj(obj(r).attributes)).find(r=>r.address===asset.mint));
+   const c=obj(byId.get(asset.coinGeckoId));
+   const rwaIndex=asset.classification==="stock"?0:asset.classification==="etf"?1:-1;
+   const rwaDataset=rwaIndex>=0?rwas[rwaIndex]:null;
+   const r=rwaIndex>=0&&asset.rwaId?obj(rwaMaps[rwaIndex].get(asset.rwaId)):{};
+   const tokenized=obj(r.tokenized_market_data);
+   const primary=money(c.current_price),fallback=money(tokenized.current_price);
+   const scope=primary!==null?"individual_xstock":fallback!==null?"aggregated_rwa":null;
+   const price=scope==="individual_xstock"?primary:scope==="aggregated_rwa"?fallback:null;
+   const change=scope==="individual_xstock"?percent(c.price_change_percentage_24h):scope==="aggregated_rwa"?percent(tokenized.price_change_percentage_24h):null;
+   const priceData=scope==="individual_xstock"?catalog:scope==="aggregated_rwa"?rwaDataset:null;
+   const timestamp=scope==="individual_xstock"?c.last_updated:scope==="aggregated_rwa"?tokenized.last_updated:null;
+   const validTimestamp=typeof timestamp==="string"&&!Number.isNaN(Date.parse(timestamp))?timestamp:null;
+   const idMatch=s.address===asset.mint&&(s.coingecko_coin_id==null||s.coingecko_coin_id===asset.coinGeckoId)&&s.decimals===asset.decimals;
+   const volume=idMatch?money(obj(s.volume_usd).h24):null,cap=idMatch?money(s.market_cap_usd):null,reserve=idMatch?money(s.total_reserve_in_usd):null,fdv=idMatch?money(s.fdv_usd):null;
+   const name=typeof c.name==="string"?c.name:asset.name,imageUrl=image(c.image),hasStats=Boolean(s.address&&idMatch);
+   const availability=price!==null&&change!==null&&volume!==null&&cap!==null&&reserve!==null&&fdv!==null&&hasStats&&typeof c.name==="string"&&imageUrl!==null?"available":price!==null||hasStats?"partial":"unavailable";
+   const metadataFreshness=freshnessOf(catalog,300_000),priceFreshness=priceData?freshnessOf(priceData,60_000):"unavailable",statisticsFreshness=freshnessOf(stats,300_000);
+   const stale=[metadataFreshness,priceFreshness,statisticsFreshness].includes("stale");
+   return {assetId:asset.assetId,symbol:asset.symbol,name,classification:asset.classification,network:"solana-mainnet",mint:asset.mint,imageUrl,indicativePriceUsd:price,change24hPercent:change,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:reserve,fullyDilutedValuationUsd:fdv,retrievedAt:Math.min(catalog.at||retrievedAt,priceData?.at||retrievedAt,stats.at||retrievedAt),metadataRetrievedAt:catalog.at||null,priceRetrievedAt:priceData?.at||null,statisticsRetrievedAt:stats.at||null,providerTimestamp:validTimestamp,providerTimestampSource:validTimestamp?(scope==="individual_xstock"?"coin_last_updated":"rwa_tokenized_last_updated"):null,priceScope:scope,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh",priceUnitCompatibility:"unverified",eligibleForValuation:false};
+  });
   return {assets:mapped,retrievedAt};
  };
  return { getMarketData };

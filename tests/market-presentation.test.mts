@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { QueryClient } from "@tanstack/react-query";
 import { marketDataOptions } from "../lib/data/queries.mts";
-import { marketPrice, marketPercent, marketCompact, researchHref, searchMarket } from "../app/broker/market-presentation.mts";
+import { marketPrice, marketPercent, marketCompact, marketView, researchHref, searchMarket } from "../app/broker/market-presentation.mts";
 import { sortFinancialRows } from "../app/broker/sorting.mts";
 test("market formatting retains legitimate zero, signs, precision and missing values",()=>{
  assert.equal(marketPercent("0"),"0.00%");assert.equal(marketPercent("1.2"),"+1.20%");assert.equal(marketPercent("-1.2"),"-1.20%");
@@ -22,4 +22,9 @@ test("numeric sorting keeps missing prices last in both directions",()=>{
 test("market search matches names and symbols case-insensitively",()=>{
  const assets=[{name:"Apple xStock",symbol:"AAPLx"},{name:"NVIDIA xStock",symbol:"NVDAx"}];
  assert.equal(searchMarket(" aApL ",assets)[0].symbol,"AAPLx");assert.equal(searchMarket("nvidia",assets)[0].symbol,"NVDAx");assert.equal(searchMarket("",assets).length,0);
+});
+
+test("research presentation identifies Solana and does not infer classification",()=>{
+ const asset={assetId:"x",symbol:"Xx",name:"Example",classification:"unknown",imageUrl:null,priceScope:null,indicativePriceUsd:null,change24hPercent:null} as unknown as Parameters<typeof marketView>[0];
+ const result=marketView(asset);assert.equal(result.exchange,"Solana");assert.equal(result.type,null);assert.equal(result.priceUsd,null);
 });

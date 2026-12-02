@@ -65,6 +65,7 @@ function AssetLogo({ name }) {
 }
 
 const files = {
+  "financial-change": "../app/broker/financial-change.tsx",
   "home-layout": "../app/broker/home/home-layout.tsx",
   "allocation-bar": "../app/broker/home/allocation-bar.tsx",
   "asset-row": "../app/broker/home/asset-row.tsx",
@@ -87,6 +88,7 @@ function load(name) {
     module: compiled,
     require: (id) => {
       if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
+      if (id === "./financial-change" || id === "../financial-change") return load("financial-change");
       if (id === "react") return React;
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "next/link") return { __esModule: true, default: Link };

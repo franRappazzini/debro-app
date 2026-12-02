@@ -272,3 +272,6 @@
   .detail-holdings-mobile > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--ds-color-border); }
   .detail-holdings-mobile > div > span:last-child { display:flex; flex-direction:column; align-items:end; font-variant-numeric:tabular-nums; font-size:14px; }
 }
+
+/* Missing changes use the same neutral muted token as unavailable values. */
+.ds-financial.market-change-unavailable { color: var(--ds-color-text-muted); }

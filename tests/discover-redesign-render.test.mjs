@@ -96,6 +96,7 @@ function AssetLogo({ name }) {
 }
 
 const files = {
+  "financial-change": "../app/broker/financial-change.tsx",
   SortableColumnHeader: "../components/ui/SortableColumnHeader.tsx",
   FinancialTable: "../components/ui/FinancialTable.tsx",
   Pagination: "../components/ui/Pagination.tsx",
@@ -118,6 +119,7 @@ function load(name) {
     module: compiled,
     require: (id) => {
       if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
+      if (id === "./financial-change" || id === "../financial-change") return load("financial-change");
       if (id === "react") return React;
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "next/link") return { __esModule: true, default: Link };
@@ -286,11 +288,11 @@ test("table rows keep identity, muted metadata, tabular price and asset navigati
   assert.match(html, /href="\/assets\/spyx\?network=mainnet"/);
   assert.match(html, /<span class="discover-muted">Stock<\/span>/);
   assert.match(html, /<span class="discover-muted">NASDAQ<\/span>/);
-  assert.match(html, /<span class="discover-price">\$353\.09<\/span>/);
+  assert.match(html, /<span class="discover-price">\$353\.09/);
   assert.match(html, /class="ds-financial-table__align-right"><span class="discover-price">/);
   // Mobile projection shares the data and carries the six sort options.
   assert.match(html, /class="discover-mobile-meta">Stock · NASDAQ<\/span>/);
-  assert.match(html, /<span class="discover-mobile-price">\$353\.09<\/span>/);
+  assert.match(html, /<span class="discover-mobile-price">\$353\.09/);
   for (const option of ["Asset: A–Z", "Asset: Z–A", "Type: A–Z", "Type: Z–A", "Market: A–Z", "Market: Z–A"]) {
     assert.match(html, new RegExp(`>${option}<`));
   }

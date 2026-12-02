@@ -4,8 +4,9 @@ import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import type { SortDirection } from "@/components/ui/SortableColumnHeader";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetIdentity from "./asset-identity";
+import FinancialChange from "./financial-change";
 import type { DemoAsset } from "./broker-data.mts";
-import { marketPercent, marketPrice, researchHref } from "./market-presentation.mts";
+import { marketPrice, researchHref } from "./market-presentation.mts";
 import type { DiscoverState } from "./table-data.mts";
 
 export type DiscoverRow = { asset: DemoAsset };
@@ -113,7 +114,7 @@ export function createDiscoverColumns(): FinancialTableColumn<DiscoverRow>[] {
         row.asset.priceUsd == null ? (
           <DiscoverUnavailable description={t("home.market.priceUnavailable")} />
         ) : (
-          <span className="discover-price">{marketPrice(String(row.asset.priceUsd))}{row.asset.change !== null && <small className="discover-mobile-meta">{marketPercent(String(row.asset.change))}</small>}</span>
+          <span className="discover-price">{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small>{row.asset.priceScope === "aggregated_rwa" && <small className="discover-price-meta">{t("market.rwaAggregate")}</small>}</span>
         ),
     },
   };
@@ -144,6 +145,6 @@ export function discoverMobilePrice(row: DiscoverRow): ReactNode {
   return row.asset.priceUsd == null ? (
     <DiscoverUnavailable description={t("home.market.priceUnavailable")} />
   ) : (
-    <>{marketPrice(String(row.asset.priceUsd))}{row.asset.change !== null && <small className="discover-mobile-meta">{marketPercent(String(row.asset.change))}</small>}</>
+    <>{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small>{row.asset.priceScope === "aggregated_rwa" && <small className="discover-price-meta">{t("market.rwaAggregate")}</small>}</>
   );
 }

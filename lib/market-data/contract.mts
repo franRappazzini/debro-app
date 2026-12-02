@@ -9,10 +9,11 @@ export type MarketAsset = {
   volume24hUsd: string | null; marketCapUsd: string | null;
   liquidityUsd: string | null; fullyDilutedValuationUsd: string | null;
   retrievedAt: number | null; providerTimestamp: string | null;
+  priceScope: "individual_xstock" | "aggregated_rwa" | null;
   metadataRetrievedAt: number | null; priceRetrievedAt: number | null; statisticsRetrievedAt: number | null;
   availability: Availability; freshness: Freshness;
   metadataFreshness: Freshness; priceFreshness: Freshness; statisticsFreshness: Freshness;
-  providerTimestampSource: "metadata_last_updated" | null;
+  providerTimestampSource: "coin_last_updated" | "rwa_tokenized_last_updated" | null;
   priceUnitCompatibility: PriceUnitCompatibility; eligibleForValuation: false;
 };
 export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number };
