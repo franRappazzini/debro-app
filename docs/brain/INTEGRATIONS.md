@@ -25,6 +25,19 @@ The authenticated application embeds TradingView's Advanced Chart iframe and als
 
 No direct second liquidity/execution provider, xChange/Jito/escrow, gas sponsorship, or generic provider router for the MVP. Internal routers returned by Jupiter are permitted *only when each concrete transaction passes review*.
 
+### Transaction foundation work in progress
+
+The unconnected offline primitives in this branch are incomplete and confer no
+signing or execution authority. Jupiter's [Documentation MCP](https://developers.jup.ag/docs/mcp)
+and its Swap V2 OpenAPI schema were consulted alongside [Order & Execute](https://developers.jup.ag/docs/swap/order-and-execute).
+The `maxSupportedTransactionVersion=0` order parameter is a ceiling; independently
+inspect the returned wire message. A null transaction is a quote without a taker,
+and an empty transaction means a quote could not be built. JupiterZ may need a
+market-maker signature and Jupiter can automatically sponsor gas. Neither is
+authorized by this foundation. No router, program, CPI, fee, or economic effect
+has yet been validated for execution. The existing TradingView bootstrap script
+must be isolated or reviewed before live trading.
+
 ### Wallet amount review in progress
 
 Portfolio reads remain Devnet-only and aggregate associated wallets; association is not selection or signing authority. No Mainnet wallet functionality is active. CoinGecko prices remain ineligible for portfolio valuation. The reader returns finalized SOL and native USDC balances as exact integer strings, per wallet and in aggregate. Frozen USDC is included only in total holdings; initialized accounts contribute to a potentially available amount that does not guarantee transaction execution. Catalog and xStock mint failures do not suppress cash balances; affected positions are unavailable. Mainnet configuration is fixed identity metadata and is inactive for user wallet reads.
