@@ -4,6 +4,7 @@
 - `development`: Orca's normal integration target. Small non-`dev3` feature PRs may auto-merge **only after CI succeeds** and the workflow's sensitive-file gate allows the change.
 - `dev3` (**planned; not created by this PR**): independent hackathon integration branch, created later by the Human Owner from `development` when a code baseline exists. Separate worktree. Only `dev3/*` feature PRs targeting `dev3` may auto-merge after the same CI and sensitive-file gate. No automatic merging or synchronization in either direction between `dev3` and `development`.
 - `staging`: Human Owner manually promotes a validated release candidate. The app environment runs on Solana **Mainnet** but any real transaction remains separately disabled until an explicitly authorized canary.
+- `gecko-mainnet`: Isolated Owner-only Preview branch. GitHub CI runs offline validation on PRs and pushes. The Human Owner merges manually.
 - `main`: Human Owner manually approves and performs production release. Agents **must not push, merge or open an automated release** into this branch.
 - The owner handles branch settings, domains and production deployment. No server-enforced branch rules are assumed on this private repository.
 
@@ -24,4 +25,4 @@ Bootstrap has no `package.json`: the quality job reports that code checks are no
 
 ## Temporary development dependency exception
 
-The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass normal development checks before expiry. Staging, main and dev3 retain strict high/critical auditing. The exact same expiring exception is available only for the verified Owner-only protected gecko-mainnet Preview under the separate canary context in the deployment runbook. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.
+The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass normal development checks and offline `gecko-mainnet` PR and push checks before expiry. Staging, main and dev3 retain strict high/critical auditing. The protected Owner-only `gecko-mainnet` Preview uses the separate canary context and attestation in the deployment runbook. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.

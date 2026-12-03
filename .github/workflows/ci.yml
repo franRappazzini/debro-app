@@ -2,9 +2,9 @@ name: CI
 
 on:
   pull_request:
-    branches: [development, staging, main, dev3, gecko]
+    branches: [development, staging, main, dev3, gecko, gecko-mainnet]
   push:
-    branches: [development, staging, main, dev3, gecko]
+    branches: [development, staging, main, dev3, gecko, gecko-mainnet]
   workflow_dispatch:
 
 permissions:
@@ -102,9 +102,16 @@ jobs:
       - name: Dependency audit
         if: steps.app.outputs.exists == 'true'
         env:
-          # Normal development and gecko checks may use the Owner-reviewed exception.
-          # dev3, staging, main and unrelated refs retain a strict audit.
-          DEBRO_AUDIT_CONTEXT: ${{ ((github.event_name == 'pull_request' && (github.base_ref == 'development' || github.base_ref == 'gecko') && !contains(github.head_ref, 'dev3')) || (github.event_name != 'pull_request' && (github.ref == 'refs/heads/development' || github.ref == 'refs/heads/gecko'))) && 'development' || 'strict' }}
+          # gecko-mainnet PR and push checks are offline and use the exact development exception.
+          # The protected Vercel Preview has its own deployment context and attestation.
+          DEBRO_AUDIT_CONTEXT: >-
+            ${{ ((github.event_name == 'pull_request' &&
+                  (github.base_ref == 'development' || github.base_ref == 'gecko' || github.base_ref == 'gecko-mainnet') &&
+                  !contains(github.head_ref, 'dev3')) ||
+                 (github.event_name != 'pull_request' &&
+                  (github.ref == 'refs/heads/development' || github.ref == 'refs/heads/gecko')) ||
+                 (github.event_name == 'push' && github.ref == 'refs/heads/gecko-mainnet'))
+                && 'development' || 'strict' }}
         run: node scripts/security/audit.mjs
 
   merge-development:
