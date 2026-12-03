@@ -29,6 +29,7 @@ export async function signApprovedPrivyTransaction(input: {
   readonly encodedTransaction: string;
   readonly expected: WireExpectations;
   readonly approval: MessageApproval | null;
+  readonly onStage?: (stage: "requesting" | "signature") => void;
 }) {
   const { wallet, chain, approval, encodedTransaction, expected } = input;
   const selectedWallet = wallet.address;
@@ -55,8 +56,11 @@ export async function signApprovedPrivyTransaction(input: {
   }
 
   const original = decodeTransactionBase64(encodedTransaction);
-  const { signedTransaction } = await wallet.signTransaction({ transaction: original.slice(), chain });
-  const signed = Uint8Array.from(signedTransaction);
+  input.onStage?.("requesting");
+  const response = await wallet.signTransaction({ transaction: original.slice(), chain });
+  input.onStage?.("signature");
+  if (!(response?.signedTransaction instanceof Uint8Array)) throw new Error("invalid-wallet-response");
+  const signed = Uint8Array.from(response.signedTransaction);
   await validateWalletSignature(original, signed, selectedWallet);
   return signed;
 }

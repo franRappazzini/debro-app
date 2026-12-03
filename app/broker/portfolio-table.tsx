@@ -27,7 +27,7 @@ import {
 
 export default function PortfolioTable() {
   const { t, currency, plural } = getI18n();
-  const { query, state, rows: portfolioRows, total } = usePortfolio();
+  const { query, state, mainnet, rows: portfolioRows, total } = usePortfolio();
   const [sort, setSort] = useState<SortState>({ key: "value", direction: "descending" });
   const checkedAt = query.data?.fetchedAt ?? null;
   const invested = investedView(state, total, portfolioRows, checkedAt);
@@ -48,7 +48,7 @@ export default function PortfolioTable() {
           label={t("broker.catalog.refresh")}
           className="portfolio-refresh"
           aria-busy={query.isFetching}
-          disabled={query.isFetching}
+          disabled={query.isFetching || state === "disabled"}
           onClick={refresh}
         />
       </header>
@@ -57,7 +57,7 @@ export default function PortfolioTable() {
         <>
           <div className="portfolio-upper">
             <Surface as="section" padding="md" className="portfolio-panel portfolio-invested" aria-busy="true">
-              <Skeleton width="min(220px, 70%)" height={40} radius="compact" label={t("home.loading")} />
+              <Skeleton width="min(220px, 70%)" height={40} radius="compact" label={t(mainnet ? "broker.portfolio.mainnetLoading" : "home.loading")} />
             </Surface>
           </div>
           <Surface as="section" padding="none" className="portfolio-panel portfolio-holdings" aria-busy="true">
@@ -75,7 +75,7 @@ export default function PortfolioTable() {
       {state !== "loading" ? (
         <>
           <div className="portfolio-upper" data-has-allocation={allocation ? "true" : undefined}>
-            <InvestedAssetsPanel view={invested} />
+            <InvestedAssetsPanel mainnet={mainnet} view={invested} />
             {allocation ? <AllocationPanel segments={allocation} /> : null}
           </div>
 
@@ -95,7 +95,7 @@ export default function PortfolioTable() {
               {state === "empty" ? (
                 <div className="portfolio-empty">
                   <h3 className="portfolio-empty__title">{t("portfolio.empty.title")}</h3>
-                  <p className="portfolio-empty__text">{t("portfolio.empty.description")}</p>
+                  <p className="portfolio-empty__text">{t(mainnet ? "broker.portfolio.mainnetEmpty" : "portfolio.empty.description")}</p>
                   <Link className="ds-button ds-button--primary ds-button--md portfolio-empty__action" href="/discover">
                     {t("broker.discover.link")}
                   </Link>
@@ -106,7 +106,7 @@ export default function PortfolioTable() {
                 <StateMessage
                   kind="unavailable"
                   title={t("portfolio.unavailable.title")}
-                  description={t("portfolio.unavailable.description")}
+                  description={t(mainnet ? "broker.portfolio.mainnetUnavailable" : "portfolio.unavailable.description")}
                   action={
                     <Button variant="secondary" size="sm" onClick={refresh} loading={query.isFetching}>
                       {t("broker.retry")}
@@ -114,6 +114,8 @@ export default function PortfolioTable() {
                   }
                 />
               ) : null}
+
+              {state === "disabled" && <StateMessage kind="unavailable" title={t("broker.portfolio.readsDisabled")} />}
 
               {state === "noWallet" ? (
                 <StateMessage
@@ -187,8 +189,8 @@ export default function PortfolioTable() {
 
                   <footer className="portfolio-holdings__footer">
                     <Disclosure label={t("portfolio.disclosure.label")} className="portfolio-disclosure">
-                      <p>{t("broker.portfolio.scope")}</p>
-                      <p>{t("broker.portfolio.valuation")}</p>
+                      <p>{t(mainnet ? "broker.portfolio.mainnetScope" : "broker.portfolio.scope")}</p>
+                      <p>{t(mainnet ? "broker.portfolio.mainnetValuation" : "broker.portfolio.valuation")}</p>
                     </Disclosure>
                   </footer>
                 </>

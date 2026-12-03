@@ -26,6 +26,20 @@
 .broker-demo span { color: var(--ds-color-brand); font-weight: 600; white-space: nowrap; }
 .broker-demo p { margin: 0; }
 .broker-main h1 { font-size: var(--type-heading-1); color: var(--navy); font-weight: 600; letter-spacing: -.025em; line-height: 1.2; margin: 0 0 32px; }
+.signing-harness { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-4); max-width: 620px; }
+.signing-harness h1 { margin: 0; }
+.signing-harness label { display: grid; gap: var(--space-1); font-size: var(--type-secondary); }
+.signing-harness select {
+  min-width: 0;
+  min-height: 40px;
+  padding: var(--space-2);
+  border: 1px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-input);
+  color: var(--ds-color-text);
+  background: var(--ds-color-surface);
+}
+.signing-harness select:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
+.signing-harness > button { justify-self: start; }
 .broker-balance { margin: 0 0 44px; }
 .broker-balance p { color: var(--secondary); font-size: var(--type-auxiliary); margin: 0 0 8px; }
 .broker-balance > strong { display: block; font-size: 40px; font-weight: 500; line-height: 1.2; letter-spacing: -.03em; color: var(--navy); font-variant-numeric: tabular-nums; margin-bottom: 8px; }

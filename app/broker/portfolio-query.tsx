@@ -24,5 +24,6 @@ export function usePortfolio() {
     return { asset: { ...position.asset, priceUsd: price, change: null }, quantity: position.uiAmount, network: query.data?.cluster,
       value: state === "stale" ? null : estimatedValue(position, price) };
   });
-  return { query, state, rows, total: estimatedTotal(rows.map(row => row.value)) } as const;
+  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || query.data?.cluster === "mainnet";
+  return { query, state, mainnet, rows, total: estimatedTotal(rows.map(row => row.value)) } as const;
 }

@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
 import { exactQuantity } from "../lib/portfolio/view.mts";
 
-function renderPositions(mint, rows = []) {
+function renderPositions(mint, rows = [], state = "holdings", mainnet = false) {
   const source = ts.transpileModule(readFileSync(new URL("../app/broker/asset-activity.tsx", import.meta.url), "utf8"), { compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS } }).outputText;
   const compiled = { exports: {} };
   const wrapper = ({ children }) => jsx("div", { children });
@@ -18,9 +18,9 @@ function renderPositions(mint, rows = []) {
     if (name === "next/link") return { default: wrapper };
     if (name === "@/lib/i18n/index.mts") return { getI18n };
     if (name === "@/lib/portfolio/view.mts") return { exactQuantity };
-    if (name === "./portfolio-query") return { usePortfolio: () => ({ query: { data: { walletCount: 1 }, refetch() {} }, state: "holdings", rows }) };
+    if (name === "./portfolio-query") return { usePortfolio: () => ({ query: { data: { walletCount: 1 }, refetch() {} }, state, mainnet, rows }) };
     if (name === "./asset-identity") return { default: () => null };
-    if (name === "@/components/ui") return { Surface: wrapper, Skeleton: wrapper, FinancialTable: wrapper, StateMessage: ({ title }) => jsx("p", { children: title }), Tabs: ({ options, value }) => options.find(option => option.value === value).content };
+    if (name === "@/components/ui") return { Surface: wrapper, Skeleton: ({ label }) => jsx("span", { "aria-label": label }), FinancialTable: wrapper, Button: wrapper, StateMessage: ({ title, description }) => jsx("p", { children: [title, description] }), Tabs: ({ options, value }) => options.find(option => option.value === value).content };
     throw Error(name);
   } });
   return renderToStaticMarkup(jsx(compiled.exports.default, { assetId: "asset", mint }));
@@ -44,4 +44,14 @@ test("tab text meets contrast while selected fill limitation remains explicit", 
   const tabStyles = [...styles.matchAll(/\.ds-tabs[^{}]*\{[^}]*\}/g)].map(match => match[0]).join("\n");
   assert.doesNotMatch(tabStyles, /text-decoration[^;]*:\s*underline|text-decoration-thickness|text-underline-offset/);
   assert.match(tabStyles, /:focus-visible/);
+});
+
+test("Mainnet asset detail distinguishes no position from missing or stale evidence", () => {
+  const render = state => renderPositions("verified-mint", [], state, true);
+  assert.match(render("loading"), /Reading your Mainnet portfolio/u);
+  assert.match(render("disabled"), /Mainnet balance reads are disabled/u);
+  assert.match(render("unavailable"), /Mainnet balances could not be verified/u);
+  assert.match(render("stale"), /Showing older holdings/u);
+  assert.doesNotMatch(render("stale"), /Mainnet checked/u);
+  assert.match(render("empty"), /Mainnet checked. This wallet has no position in this asset/u);
 });

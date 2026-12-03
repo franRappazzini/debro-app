@@ -11,7 +11,7 @@ import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView } from "../app/broker/home/home-view.mts";
 
-function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0 } = {}) {
+function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false } = {}) {
   const tables = [], refreshes = [];
   function load(component) {
     const path = component === "home/home-view" ? "../app/broker/home/home-view.mts" : `../app/broker/${component}.tsx`;
@@ -19,6 +19,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
     const compiled = { exports: {} };
     vm.runInNewContext(source, {
       exports: compiled.exports, module: compiled,
+      process: { env: { NEXT_PUBLIC_DEBRO_CANARY: String(mainnet) } },
       require: name => {
         if (name === "react") return { useState: value => [value === 0 ? now : value, () => {}], useEffect: () => {} };
         if (name === "react/jsx-runtime") return { jsx, jsxs, Fragment };
@@ -46,7 +47,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "@/components/ui/Button") return { default: ({ children, ...rest }) => jsx("button", { ...rest, children }) };
         if (name === "@/components/ui/IconButton") return { default: props => jsx("button", { "aria-label": props.label, children: null }) };
         if (name === "@/components/ui/StateMessage") return { default: ({ title, description }) => jsx("div", { children: [jsx("p", { children: title }), description ? jsx("p", { children: description }) : null] }) };
-        if (name === "@/components/ui/Skeleton") return { default: () => jsx("span", { children: null }) };
+        if (name === "@/components/ui/Skeleton") return { default: ({ label }) => jsx("span", { "aria-label": label }) };
         if (name === "@/components/ui/Disclosure") return { default: ({ children }) => jsx("details", { children }) };
         if (name === "./icons") return { default: () => null };
         throw Error(name);
@@ -104,4 +105,20 @@ test("fixture positive and scaled quantities reach the table exactly; incompatib
   assert.match(compatible.html, /\$12\.35/u);
   const stale = render({ data: { ...empty, positions: [position] }, isError: true }, new Map([[asset.id, 10]]));
   assert.equal(stale.tables[0].rows[0].value, null);
+});
+
+test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified zero", () => {
+  const mainnet = { ...empty, cluster: "mainnet", fetchedAt: 1_000, positionsStatus: "fresh", fundsStatus: "fresh" };
+  const show = (query, now = 1_000) => render(query, new Map(), "portfolio-table", { now, mainnet: true }).html;
+  assert.match(show({}), /Reading your Mainnet portfolio/u);
+  assert.match(show({ isError: true }), /Mainnet balances could not be verified/u);
+  assert.match(show({ data: { ...mainnet, positionsStatus: "unavailable" }, isError: true }), /Mainnet balances could not be verified/u);
+  const disabled = show({ data: { ...mainnet, fundsStatus: "disabled", positionsStatus: "unavailable", walletCount: 0 } });
+  assert.match(disabled, /Mainnet balance reads are disabled/u);
+  assert.doesNotMatch(disabled, /Wallet unavailable|No investments yet|\$0\.00/u);
+  const stale = show({ data: mainnet }, 61_001);
+  assert.match(stale, /Showing older holdings/u);
+  assert.doesNotMatch(stale, /Mainnet checked|\$0\.00/u);
+  assert.match(show({ data: mainnet }), /Mainnet checked/u);
+  assert.match(show({ data: mainnet }), /\$0\.00/u);
 });

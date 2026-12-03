@@ -341,3 +341,14 @@ test("Home CSS is a token-only content-aware two-column contract with natural he
   // New Home styles must consume semantic tokens, never raw colors.
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/iu);
 });
+
+test("Home Mainnet positions identify checked empty, disabled, unavailable and stale evidence", () => {
+  const show = view => render("positions-panel", { view, mainnet: true, portfolioHref: "/portfolio", discoverHref: "/discover" });
+  assert.match(show({ kind: "loading" }), /Reading your Mainnet portfolio/u);
+  assert.match(show({ kind: "unavailable" }), /Mainnet balances could not be verified/u);
+  assert.doesNotMatch(show({ kind: "unavailable" }), /Devnet/u);
+  assert.match(show({ kind: "disabled" }), /Mainnet balance reads are disabled/u);
+  assert.match(show({ kind: "empty" }), /Mainnet checked/u);
+  assert.match(show({ kind: "stale", rows: [] }), /Showing older holdings/u);
+  assert.doesNotMatch(show({ kind: "stale", rows: [] }), /Mainnet checked|No xStock holdings/u);
+});

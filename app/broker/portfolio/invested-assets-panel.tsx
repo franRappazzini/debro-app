@@ -5,7 +5,7 @@ import Surface from "@/components/ui/Surface";
 import { getI18n } from "@/lib/i18n/index.mts";
 import type { InvestedView } from "../home/home-view.mts";
 
-export default function InvestedAssetsPanel({ view }: { view: InvestedView }) {
+export default function InvestedAssetsPanel({ view, mainnet = false }: { view: InvestedView; mainnet?: boolean }) {
   const { t, currency, date } = getI18n();
   const checkedAt =
     view.kind === "empty" || view.kind === "value" || view.kind === "partial" || view.kind === "stale"
@@ -29,7 +29,7 @@ export default function InvestedAssetsPanel({ view }: { view: InvestedView }) {
       </h2>
 
       {view.kind === "loading" ? (
-        <Skeleton className="portfolio-invested__skeleton" width="min(220px, 70%)" height={40} radius="compact" label={t("home.loading")} />
+        <Skeleton className="portfolio-invested__skeleton" width="min(220px, 70%)" height={40} radius="compact" label={t(mainnet ? "broker.portfolio.mainnetLoading" : "home.loading")} />
       ) : null}
 
       {view.kind === "empty" ? (

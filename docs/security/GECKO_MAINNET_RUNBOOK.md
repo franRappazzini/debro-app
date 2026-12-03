@@ -150,25 +150,28 @@ without wallets. Ethereum wallet creation is off. Use a dedicated Owner
 account and wallet, verify their association in the isolated app, and set
 the Owner ID and wallet variables. Keep the app secret server-side. [Privy sign-only](https://docs.privy.io/wallets/using-wallets/solana/sign-a-transaction)
 
-1. Set only `DEBRO_CANARY_ENABLE_SIGNING_HARNESS=true` for this test. Leave
-   all financial controls disabled. Redeploy the reviewed SHA to the protected
-   Preview, sign in and visit `/signing-harness`.
-2. Pick the linked isolated wallet. Run **Approve and sign test packet** for
-   all four profiles: two empty, two pre-signed, three empty, three pre-signed.
-   The taker is outside slot zero. Success reads **Signature and message
-   integrity verified** after independent server verification. The synthetic
-   packets use a random blockhash and nonexistent program, lack durable nonce
-   and transfer instructions, and never enter the investment journal.
-3. Cancel a wallet prompt and verify the page reports cancellation or failure.
-   Try an unapproved wallet and verify the API refuses it before opening a
-   wallet prompt. For an expired-session case, open the sign prompt, invalidate
-   the isolated session in another tab or wait for expiry, then finish. The
-   server must reject a new or expired session bound to the old challenge.
-   To check an expired challenge independently, keep a prompt open past two
-   minutes. Negative packet integrity cases also run in the deterministic suite.
-4. Record SDK versions, tested wallet type, exact SHA, outcomes and any wallet
-   simulation refusal. Do not treat synthetic success as proof that Jupiter
-   transactions sign or settle. Turn the harness flag off when finished.
+1. Verify the Preview is Owner-only and serves the reviewed SHA. Enable
+   `DEBRO_CANARY_ENABLE_SIGNING_HARNESS=true` for the test. Keep all financial
+   capabilities disabled. Sign in as the Owner and open `/signing-harness`.
+2. Select the isolated **Privy embedded Solana wallet** and a profile. Run
+   **Approve and sign test packet** once each for two empty, two pre-signed,
+   three empty and three pre-signed. The button is the consent action. This
+   diagnostic uses Privy's per-request sign-only option without its transaction
+   presentation screen. The wallet signs outside slot zero. Success reads
+   **Signature and message integrity verified** after independent server
+   verification. Each packet has a random blockhash and a single instruction
+   targeting the non-executable Clock sysvar, with no durable nonce or transfer.
+3. If a test stops, record the displayed stage and sanitized result. Report a
+   timeout as a failed attempt and reload before retrying. To check failure
+   handling without another signature, sign out and reopen the harness to
+   confirm access is gated, or block the harness API locally in the browser and
+   verify that preparation fails without a wallet request. Cancellation,
+   malformed signatures and packet and session expiry are exercised offline.
+4. Record the exact SHA, SDK version, wallet type and outcome for each profile.
+   Capture only the rendered result. Keep request and response bodies out of
+   evidence. Synthetic success verifies sign-only packet compatibility for the
+   tested wallet. Investment confirmation, Jupiter signing and settlement each
+   require their own evidence. Turn the harness flag off when finished.
 
 ## Read-only activation and campaign proposal
 

@@ -47,7 +47,10 @@ Authentication implementation starts afterward on a fresh branch from updated
 `node scripts/security/audit.mjs` runs the complete `npm audit --json`, including
 development/optional dependencies. The default context is strict. Local approved
 development checks use `DEBRO_AUDIT_CONTEXT=development node scripts/security/audit.mjs`.
-CI assigns that context only to normal `development` and `gecko` checks.
+CI assigns that context to normal `development` and `gecko` checks and the
+offline `gecko-mainnet` PR and push checks. PR heads containing `dev3`
+retain strict auditing. Offline checks use synthetic authentication fixtures
+and grant no deployment authorization.
 The Owner-only build uses `DEBRO_AUDIT_CONTEXT=gecko-mainnet` and
 `DEBRO_CANARY_AUDIT_ACCESS=protected-owner-only` after completing the
 [runbook](GECKO_MAINNET_RUNBOOK.md). High/critical findings

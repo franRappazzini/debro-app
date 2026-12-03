@@ -13,6 +13,7 @@ import AssetLogo from "./asset-logo";
 import BackButton from "./back-button";
 import ChartPanel from "./chart-panel";
 import PageSkeleton from "./page-skeleton";
+import AssetActivity from "./asset-activity";
 import InvestmentOrder from "./investment-order";
 export default function ResearchDetail({id}:{id:string}) {
  const {t}=getI18n(), query=useMarketData();
@@ -35,6 +36,7 @@ export default function ResearchDetail({id}:{id:string}) {
   </Surface>
   <div className="detail-side-column"><InvestmentOrder asset={verified} logo={<AssetLogo src={asset?.imageUrl} name={verified.name} size={24}/>} />
    <Surface padding="md" className="detail-market"><h2>{t("detail.marketInfo")}</h2><p className="detail-muted">{t("market.statsNote")}</p><KeyValueList items={[{label:t("market.volume"),value:label(marketCompact(asset?.volume24hUsd??null))},{label:t("market.cap"),value:label(marketCompact(asset?.marketCapUsd??null))},{label:t("market.liquidity"),value:label(marketCompact(asset?.liquidityUsd??null))},{label:t("market.fdv"),value:label(marketCompact(asset?.fullyDilutedValuationUsd??null))}]}/></Surface></div>
- <Surface padding="md" className="detail-activity"><h2>{t("detail.activity")}</h2><p className="detail-muted">{t(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? "market.holdingsCanary" : "market.holdingsNote")}</p><Link className="detail-link" href="/portfolio">{t("detail.viewPortfolio")}</Link></Surface>
+ {process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? <AssetActivity assetId={verified.assetId} mint={verified.mint} />
+  : <Surface padding="md" className="detail-activity"><h2>{t("detail.activity")}</h2><p className="detail-muted">{t("market.holdingsNote")}</p><Link className="detail-link" href="/portfolio">{t("detail.viewPortfolio")}</Link></Surface>}
  </div></main>;
 }

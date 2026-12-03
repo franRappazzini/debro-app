@@ -2,14 +2,10 @@ import { createHmac, generateKeyPairSync, randomBytes, sign, timingSafeEqual } f
 import { address, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
 import type { Identity } from "../auth/identity.mts";
 import { decodeTransactionBase64, inspectV0Transaction, validateWalletSignature } from "./wire.mts";
+import { compatibilityProgram, isCompatibilityProfile, type CompatibilityProfile } from "./privy-harness.mts";
 
 const base58 = getBase58Decoder();
-const profiles = ["two-empty", "two-presigned", "three-empty", "three-presigned"] as const;
-type Profile = typeof profiles[number];
-
-export function isCompatibilityProfile(value: unknown): value is Profile {
-  return profiles.some(profile => profile === value);
-}
+export { isCompatibilityProfile };
 
 function providerKey() {
   const { publicKey, privateKey } = generateKeyPairSync("ed25519");
@@ -19,19 +15,20 @@ function providerKey() {
 
 function proof(secret: string, identity: Identity, wallet: string, transaction: string, expiresAt: number) {
   return createHmac("sha256", secret).update(JSON.stringify([
-    "debro-privy-compatibility-v1", identity.userId, identity.sessionId, wallet, transaction, expiresAt,
+    "debro-privy-compatibility-v2", identity.userId, identity.sessionId, wallet, transaction, expiresAt,
   ])).digest();
 }
 
-export async function createCompatibilityPacket(secret: string, identity: Identity, wallet: string, profile: Profile, now: number) {
+export async function createCompatibilityPacket(secret: string, identity: Identity, wallet: string, profile: CompatibilityProfile, now: number) {
   const expiresAt = Math.min(now + 120_000, identity.expiresAt * 1000);
   if (expiresAt <= now) throw new Error("expired-compatibility-session");
   const providers = Array.from({ length: profile.startsWith("three-") ? 2 : 1 }, providerKey);
   const signers = [...providers.map(provider => provider.address), address(wallet)];
-  // Random blockhash, random nonexistent program, and no transfer or nonce instruction.
+  // The Clock sysvar is a non-executable account. Even a valid blockhash would
+  // not make this instruction executable. There is no transfer or nonce instruction.
   const recentBlockhash = base58.decode(randomBytes(32));
   const message = getCompiledTransactionMessageEncoder().encode({
-    version: 0, lifetimeToken: recentBlockhash, staticAccounts: [...signers, providerKey().address],
+    version: 0, lifetimeToken: recentBlockhash, staticAccounts: [...signers, address(compatibilityProgram)],
     header: { numSignerAccounts: signers.length, numReadonlySignerAccounts: 1, numReadonlyNonSignerAccounts: 1 },
     instructions: [{ programAddressIndex: signers.length, accountIndices: [signers.length - 1] }],
   });
