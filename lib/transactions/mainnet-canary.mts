@@ -10,6 +10,7 @@ import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterNetworkCosts, jupiterRequestId } from "./jupiter-contract.mts";
+import { planCanaryInvestment } from "./investment-plan.mts";
 import { validatedInvestmentDisplay } from "./investment-preview.mts";
 import { verifyInvestmentTokenSnapshot } from "./jupiter-simulation.mts";
 
@@ -123,7 +124,7 @@ function routerReason(router: unknown) {
 }
 
 type Configuration = NonNullable<ReturnType<typeof readCanaryConfiguration>>;
-type CanaryRpc = Parameters<typeof inspectJupiterDiagnosticOrder>[0]["rpc"] & NonNullable<Parameters<typeof inspectJupiterDiagnosticOrder>[0]["simulationRpc"]>;
+type CanaryRpc = Parameters<typeof planCanaryInvestment>[0]["rpc"];
 type Reservations = (input: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) => Promise<string>;
 
 export function createCanaryReader(config: Configuration, heldAtoms: Reservations, {
@@ -325,7 +326,19 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       terms, spendAccount: spend.account, providerRequestId, transaction: raw.transaction, inspection: { ...inspection, simulation },
       profile: liveCanaryProfile, policy: canaryPolicy.version, eligibleForExecution: false as const };
   }
-  return { authorize, balance, prepareOrder };
+  async function planInvestment(token: string, selectedWallet: string, direction: "buy" | "sell",
+    inputAtoms: string, alternativeInputAtoms?: string) {
+    if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
+    if (direction !== "buy" && direction !== "sell") throw new CanaryReviewFailure("invalid_order_input");
+    checked("invalid_order_input", () => {
+      u64(inputAtoms);
+      if (alternativeInputAtoms !== undefined) u64(alternativeInputAtoms);
+    });
+    return planCanaryInvestment({ balance: await balance(token, selectedWallet), direction, inputAtoms, alternativeInputAtoms,
+      asset, rpc, orderGet, now, policy: canaryPolicy });
+  }
+
+  return { authorize, balance, prepareOrder, planInvestment };
 }
 
 export type CanaryOrder = Awaited<ReturnType<ReturnType<typeof createCanaryReader>["prepareOrder"]>>;

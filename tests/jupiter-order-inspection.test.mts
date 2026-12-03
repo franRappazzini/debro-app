@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  address, createSolanaRpc, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder, type Slot,
+  address, createSolanaRpc, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder, getProgramDerivedAddress, type Slot,
 } from "@solana/kit";
 import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { createCanaryReader, canaryAsset } from "../lib/transactions/mainnet-canary.mts";
+import { createCanaryReader, canaryAsset, canaryPolicy, readCanaryConfiguration } from "../lib/transactions/mainnet-canary.mts";
 import { canaryReviewFailure, readCanaryReviewDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
+import { investmentCosts } from "../lib/transactions/investment-costs.mts";
+import { SOL_FEE_MINT } from "../lib/transactions/jupiter-economics.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { clockAddress, readMintAmountEvidence, readMintClock } from "../lib/xstocks/mint-amounts.mts";
 import { tokenPrograms } from "../lib/xstocks/catalog.mts";
@@ -113,10 +115,10 @@ const order: Parameters<typeof inspectOrderSigners>[1] = {
   priorityFee: 927, rent: 1_488_440, providerExpiresAt: expiry, providerLastValidBlockHeight: null,
 };
 
-function rfqPacket({ takerPaysRent = false, feeBps = 119 } = {}) {
+function rfqPacket({ takerPaysRent = false, existing = false, feeBps = 119, inputAtoms = amountIn } = {}) {
   const data = Buffer.alloc(37);
   data.set([168, 96, 183, 163, 92, 10, 40, 160]);
-  data.writeBigUInt64LE(BigInt(amountIn), 8);
+  data.writeBigUInt64LE(BigInt(inputAtoms), 8);
   data.writeBigUInt64LE(BigInt(amountOut), 16);
   data.writeBigInt64LE(BigInt(expiry / 1000), 24);
   data.writeUInt16LE(feeBps, 32);
@@ -136,18 +138,19 @@ function rfqPacket({ takerPaysRent = false, feeBps = 119 } = {}) {
       { programAddressIndex: 14, accountIndices: [2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11], data },
     ],
   };
-  if (!takerPaysRent) return packet(message);
+  if (!takerPaysRent && !existing) return packet(message);
   const remap = (index: number) => index > 1 ? index - 1 : index === 1 ? 1 : 0;
   return packet({ ...message,
-    header: { ...message.header, numSignerAccounts: 2 },
-    staticAccounts: keys.filter(key => key !== gas),
-    instructions: message.instructions.map(ix => ({ ...ix, programAddressIndex: remap(ix.programAddressIndex),
-      accountIndices: ix.accountIndices?.map(remap) })),
+    header: { ...message.header, numSignerAccounts: 2, numReadonlyNonSignerAccounts: existing ? 7 : 8 },
+    staticAccounts: keys.filter(key => key !== gas && (!existing || key !== ASSOCIATED_TOKEN_PROGRAM_ADDRESS)),
+    instructions: message.instructions.filter(ix => !existing || ix.programAddressIndex !== 13)
+      .map(ix => ({ ...ix, programAddressIndex: existing && ix.programAddressIndex === 14 ? 12 : remap(ix.programAddressIndex),
+        accountIndices: ix.accountIndices?.map(remap) })),
   });
 }
 
 const wire = await resolveV0Transaction(decodeV0Transaction(rfqPacket()));
-function tokenRpc(mint: typeof inputMint | typeof outputMint, owner: string, atoms: string) {
+function tokenRpc(mint: { mint: string; tokenProgram: string; decimals: number }, owner: string, atoms: string) {
   return { executable: false, owner: mint.tokenProgram, data: { program: mint.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022",
     parsed: { type: "account", info: { mint: mint.mint, owner, state: "initialized", tokenAmount: { amount: atoms, decimals: mint.decimals } } } } };
 }
@@ -313,7 +316,7 @@ function fundedSimulationFixture() {
   const fee = 15927;
   const snapshot = (owner: string, lamports: number, data = Buffer.alloc(0)) =>
     ({ executable: false, owner, lamports: BigInt(lamports), data: [data.toString("base64"), "base64"] });
-  const token = (leg: typeof input | typeof output, owner: string, atoms: string, delegate = false) => {
+  const token = (leg: { mint: string; tokenProgram: string }, owner: string, atoms: string, delegate = false) => {
     const extended = leg.tokenProgram === tokenPrograms[1];
     const bytes = Buffer.alloc(extended ? 179 : 165);
     bytes.set(getAddressEncoder().encode(address(leg.mint)));
@@ -697,5 +700,352 @@ test("reviewed JupiterZ two-signer sells into existing USDC pass with partial an
     assert.equal(verified.effects?.outputCreditAtoms, cashOut);
     assert.equal(verified.effects?.ata.rentLamports, "0");
     assert.equal(verified.effects?.takerSolLamportsAfter, String(takerSol));
+  }
+});
+
+const wrapped = { mint: address(SOL_FEE_MINT), tokenProgram: tokenPrograms[0], decimals: 9 };
+const makerWrapped = await takerTokenAddress(maker, wrapped);
+const [tempWrapped] = await getProgramDerivedAddress({ programAddress: rfq,
+  seeds: ["temporary-wsol-token-account", getAddressEncoder().encode(maker)] });
+
+function nativeFundingPacket(inputAtoms: string, outputAtoms: string, unwrap: boolean) {
+  const fill = Buffer.alloc(37);
+  fill.set([168, 96, 183, 163, 92, 10, 40, 160]);
+  fill.writeBigUInt64LE(BigInt(inputAtoms), 8);
+  fill.writeBigUInt64LE(BigInt(outputAtoms), 16);
+  fill.writeBigInt64LE(BigInt(expiry / 1000), 24);
+  fill.writeUInt16LE(2, 32);
+  const price = Buffer.alloc(9);
+  price[0] = 3;
+  price.writeBigUInt64LE(BigInt(4632), 1);
+  const offset = unwrap ? 2 : 0;
+  const program = 9 + offset;
+  return packet({ ...baseMessage,
+    header: { numSignerAccounts: 2, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 6 },
+    staticAccounts: [maker, taker, input.ata, input.makerAta, ...(unwrap ? [makerWrapped, tempWrapped] : []),
+      input.mint, wrapped.mint, input.tokenProgram, system, compute, rfq].map(address),
+    instructions: [
+      { programAddressIndex: 8 + offset, data: price },
+      { programAddressIndex: 8 + offset, data: Uint8Array.of(2, 64, 13, 3, 0) },
+      { programAddressIndex: program, accountIndices: [1, 0, 2, 3, program, unwrap ? 4 : program,
+        4 + offset, 6 + offset, 5 + offset, 6 + offset, 7 + offset, ...(unwrap ? [5] : [])], data: fill },
+    ],
+  });
+}
+
+function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupiterz", existing = false,
+  badFunding = false, rejectFundingCpi = false, inconsistentNative = false, stale = false,
+  alternativeSponsorship = false, reduceUnavailable = false, unknownInstruction = false,
+  rejectFirst = false, missingFee = false, sell = false, unwrap = true, fallbackSponsored = false,
+}: { nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; badFunding?: boolean;
+  rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
+  reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
+  unwrap?: boolean; fallbackSponsored?: boolean } = {}) {
+  const { token, snapshot } = fundedSimulationFixture();
+  const rent = 1_559_560;
+  const walletRent = 650_240;
+  const rent165 = 1_488_440;
+  const priority = 927;
+  const spendable = "10000000";
+  let timestamp = now;
+  let currentOrder: { transaction: string; inputMint: string; outputMint: string; inAmount: string; outAmount: string;
+    signatureFeeLamports: number; rentFeePayer: string | null };
+  const calls: { atoms: string; only: string | undefined; taker: boolean; funding: boolean }[] = [];
+  const simulations: string[] = [];
+  const mintAccount = (leg: Parameters<typeof tokenRpc>[0]) => ({
+    executable: false, owner: leg.tokenProgram, data: {
+      program: leg.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 82,
+      parsed: { type: "mint", info: { isInitialized: true, decimals: leg.decimals, ...(leg.tokenProgram === tokenPrograms[1] ? {
+        extensions: [{ extension: "transferHook", state: { programId: null } }, { extension: "pausableConfig", state: { paused: false } }],
+      } : {}) } },
+    },
+  });
+  const clock = { owner: "Sysvar1111111111111111111111111111111111111", executable: false,
+    data: { parsed: { type: "clock", info: { slot, unixTimestamp: now / 1000 } } } };
+  const usdcBinary = token(input, taker, spendable);
+  const xstockBinary = existing || sell ? token(output, taker, sell ? spendable : "1") : null;
+  const takerBinary = nativeBalance ? snapshot(system, nativeBalance) : null;
+  const parsed = new Map<string, unknown>([
+    [input.ata, sell ? null : tokenRpc(input, taker, spendable)], [input.mint, mintAccount(inputMint)],
+    [output.ata, existing || sell ? tokenRpc(output, taker, sell ? spendable : "1") : null], [output.mint, mintAccount(outputMint)],
+    [input.makerAta, tokenRpc(input, maker, "20000000")], [output.makerAta, tokenRpc(output, maker, "5000000")],
+    [wrapped.mint, mintAccount(wrapped)], [makerWrapped, tokenRpc(wrapped, maker, "6000000")], [clockAddress, clock],
+  ]);
+  const fundingLeg = { ...wrapped, ata: makerWrapped, makerAta: makerWrapped };
+  function makerNative(atoms: bigint) {
+    const row = token(fundingLeg, maker, String(atoms));
+    const data = Buffer.from(row.data[0], "base64");
+    data.writeUInt32LE(1, 109);
+    data.writeBigUInt64LE(BigInt(rent165), 113);
+    return snapshot(wrapped.tokenProgram, Number(atoms) + rent165, data);
+  }
+  const binary = new Map<string, ReturnType<typeof snapshot> | null>([
+    [taker, takerBinary], [maker, snapshot(system, 10_000_000)], [gas, snapshot(system, 4_000_000)],
+    [input.ata, sell ? null : usdcBinary], [input.makerAta, token(input, maker, "20000000")],
+    [output.ata, xstockBinary], [output.makerAta, token(output, maker, "5000000")],
+    [makerWrapped, makerNative(BigInt(6_000_000))], [tempWrapped, null],
+  ]);
+  const rpc = {
+    getGenesisHash: () => ({ send: async () => walletNetworks.mainnet.genesis }),
+    getEpochInfo: () => ({ send: async () => ({ blockHeight: slot }) }),
+    isBlockhashValid: () => ({ send: async () => ({ context: { slot }, value: true }) }),
+    getMultipleAccounts: (keys: (typeof taker)[], options: { encoding: string; commitment: string }) => ({
+      send: async () => ({ context: { slot }, value: keys.map(key => options.encoding === "jsonParsed" ? parsed.get(key) ?? null :
+        key === taker && options.commitment === "confirmed" && inconsistentNative ? snapshot(system, nativeBalance + 1) : binary.get(key) ?? null) }),
+    }),
+    getMinimumBalanceForRentExemption: (space: bigint) => ({ send: async () =>
+      BigInt(space === BigInt(179) ? rent : space === BigInt(165) ? rent165 : walletRent) }),
+    getFeeForMessage: () => ({ send: async () => ({ context: { slot }, value: BigInt(10_000 + priority) }) }),
+    simulateTransaction: (encoded: string) => ({ send: async () => {
+      assert.equal(encoded, currentOrder.transaction);
+      const wire = await resolveV0Transaction(decodeV0Transaction(encoded));
+      const funding = currentOrder.outputMint === wrapped.mint;
+      simulations.push(funding ? "funding" : "investment");
+      const creations = !funding && !existing;
+      const fee = BigInt(currentOrder.signatureFeeLamports + priority);
+      const payer = currentOrder.rentFeePayer;
+      const receive = BigInt(currentOrder.outAmount);
+      const debit = BigInt(currentOrder.inAmount);
+      const before = new Map(binary);
+      if (inconsistentNative) before.set(taker, snapshot(system, nativeBalance + 1));
+      const after = new Map(before);
+      const cpi = (programId: string, type: string, info: Record<string, unknown>) => ({
+        programId, stackHeight: 2, parsed: { type, info },
+      });
+      after.set(maker, snapshot(system, 10_000_000 - Number(fee)));
+      after.set(input.ata, token(input, taker, String(BigInt(spendable) - debit)));
+      after.set(input.makerAta, token(input, maker, String(BigInt(20_000_000) + debit)));
+      const innerInstructions = [];
+      const fill = [cpi(input.tokenProgram, "transfer",
+        { source: input.ata, destination: input.makerAta, authority: taker, amount: String(debit) })];
+      if (funding) {
+        after.set(taker, snapshot(system, nativeBalance + Number(receive)));
+        if (unwrap) after.set(makerWrapped, makerNative(BigInt(6_000_000) - receive));
+        else after.set(maker, snapshot(system, 10_000_000 - Number(fee + receive)));
+        if (unwrap) fill.push(cpi(system, "createAccount", { source: maker, newAccount: tempWrapped, owner: wrapped.tokenProgram, space: 165, lamports: rent165 }),
+          cpi(wrapped.tokenProgram, "initializeAccount3", { account: tempWrapped, mint: wrapped.mint, owner: maker }),
+          cpi(wrapped.tokenProgram, "transfer", { source: makerWrapped, destination: tempWrapped, authority: maker, amount: String(receive) }),
+          cpi(wrapped.tokenProgram, "closeAccount", { account: tempWrapped, destination: rejectFundingCpi ? gas : maker, owner: maker }));
+        fill.push(cpi(system, "transfer", { source: maker, destination: taker, lamports: receive }));
+      } else {
+        if (creations && payer) {
+          const payerBefore = before.get(payer)?.lamports ?? BigInt(0);
+          after.set(payer, snapshot(system, Number(payerBefore) - rent));
+          innerInstructions.push({ index: 2, instructions: [
+            cpi(output.tokenProgram, "getAccountDataSize", { mint: output.mint }),
+            cpi(system, "createAccount", { source: payer, newAccount: output.ata, owner: output.tokenProgram, space: 179, lamports: rent }),
+            cpi(output.tokenProgram, "initializeImmutableOwner", { account: output.ata }),
+            cpi(output.tokenProgram, "initializeAccount3", { account: output.ata, mint: output.mint, owner: taker }),
+          ] });
+        }
+        after.set(output.ata, token(output, taker, String(receive + BigInt(existing ? 1 : 0))));
+        after.set(output.makerAta, token(output, maker, String(BigInt(5_000_000) - receive)));
+        fill.push(cpi(output.tokenProgram, "transferChecked", { source: output.makerAta, destination: output.ata, authority: maker,
+          mint: output.mint, tokenAmount: { amount: String(receive), decimals: 8 } }));
+      }
+      innerInstructions.push({ index: creations ? 3 : 2, instructions: fill });
+      const tokenBalances = (accounts: typeof before) => wire.accounts.flatMap(({ address: account }, accountIndex) => {
+        const row = accounts.get(account);
+        if (!row || row.owner === system) return [];
+        const trade = row.owner === tokenPrograms[1] ? output : account === makerWrapped ? fundingLeg : input;
+        return [{ accountIndex, mint: trade.mint, programId: trade.tokenProgram,
+          owner: account === input.ata || account === output.ata ? taker : maker,
+          uiTokenAmount: { amount: String(Buffer.from(row.data[0], "base64").readBigUInt64LE(64)), decimals: trade.decimals } }];
+      });
+      return { context: { slot }, value: { err: null, unitsConsumed: BigInt(22_000), fee, innerInstructions,
+        accounts: wire.accounts.filter(account => account.writable).map(({ address: key }) => after.get(key) ?? null),
+        preBalances: wire.accounts.map(({ address: key }) => before.get(key)?.lamports ?? BigInt(0)),
+        postBalances: wire.accounts.map(({ address: key }) => after.get(key)?.lamports ?? BigInt(0)),
+        preTokenBalances: tokenBalances(before), postTokenBalances: tokenBalances(after),
+      } };
+    } }),
+  } as unknown as ReturnType<typeof createSolanaRpc>;
+  const config = {
+    environment: "gecko-mainnet", network: "mainnet", wallet: taker, ownerId: "did:privy:fixture",
+    appId: "fixture", appSecret: "synthetic", rpcUrl: "https://rpc.example.invalid", capabilities: { balances: true, orders: true },
+  } as Parameters<typeof createCanaryReader>[0];
+  const reader = createCanaryReader(config, async () => "0", {
+    rpc, now: () => timestamp,
+    verify: async () => ({ userId: config.ownerId, sessionId: "fixture", expiresAt: expiry / 1000 }),
+    associated: async () => [taker],
+    orderGet: async (request, withTaker, only) => {
+      const funding = request.outputMint === wrapped.mint;
+      calls.push({ atoms: request.inputAtoms, only, taker: withTaker, funding });
+      if (stale) timestamp = expiry;
+      if (def === "rate-limit") return { kind: "rate-limited", status: 429 };
+      if (rejectFirst && request.inputAtoms === "9850000" || reduceUnavailable && !funding && request.inputAtoms !== spendable) {
+        return { kind: "response", status: 400, body: { error: "private raw provider failure" } };
+      }
+      const outputAtoms = funding ? String(badFunding && withTaker ? 1_750_000 : BigInt(request.inputAtoms) * BigInt(15)) : amountOut;
+      if (!withTaker) return { kind: "response", status: 200, body: {
+        ...raw, ...request, inAmount: request.inputAtoms, outAmount: outputAtoms, otherAmountThreshold: outputAtoms,
+        taker: null, transaction: null,
+      } };
+      const takerPaysRent = !existing && sponsorship === "taker" && !(fallbackSponsored && only) && !(alternativeSponsorship && request.inputAtoms === "9000000");
+      let transaction = funding ? nativeFundingPacket(request.inputAtoms, outputAtoms, unwrap) :
+        rfqPacket({ takerPaysRent, existing, inputAtoms: request.inputAtoms });
+      if (unknownInstruction && !funding) {
+        const decoded = decodeV0Transaction(transaction);
+        const { message } = decoded;
+        transaction = packet({ ...message, instructions: [...message.instructions,
+          { programAddressIndex: message.staticAccounts.indexOf(system), data: Uint8Array.of(255) }] });
+      }
+      if (sell) {
+        const decoded = decodeV0Transaction(transaction);
+        const { message } = decoded;
+        const [first, second, creation, fill] = message.instructions;
+        const [takerIndex, makerIndex, from, fromMaker, to, toMaker, fromMint, fromProgram, toMint, toProgram, systemIndex] = fill.accountIndices!;
+        const create = { ...creation, accountIndices: [takerIndex, from, takerIndex, fromMint, systemIndex, fromProgram] };
+        const swap = { ...fill, accountIndices: [takerIndex, makerIndex, to, toMaker, from, fromMaker, toMint, toProgram, fromMint, fromProgram, systemIndex] };
+        transaction = packet({ ...message, instructions: [first, second, create, swap] });
+      }
+      const signers = !funding && !existing && !takerPaysRent ? 3 : 2;
+      const response = { ...raw, ...request, requestId: "planning-fixture", priceImpact: 0, transaction,
+        inAmount: request.inputAtoms, outAmount: outputAtoms, otherAmountThreshold: outputAtoms, feeBps: funding ? 2 : 119,
+        signatureFeeLamports: signers * 5000, rentFeeLamports: funding || existing ? 0 : rent165,
+        rentFeePayer: funding || existing ? null : takerPaysRent ? taker : gas,
+      };
+      currentOrder = response;
+      return { kind: "response", body: { ...response, ...(missingFee ? { signatureFeeLamports: null } : {}),
+        router: only || funding ? "jupiterz" : def }, status: 200 };
+    },
+  });
+  return { calls, simulations, run: (atoms = spendable, alternative?: string) =>
+    reader.planInvestment("fixture-token", taker, sell ? "sell" : "buy", atoms, alternative) };
+}
+
+test("planning keeps the verified JupiterZ baseline for a zero-balance wallet and existing output accounts", async () => {
+  for (const fixture of [
+    planningFixture({ sponsorship: "jupiter" }),
+    planningFixture({ existing: true }),
+  ]) {
+    const plan = await fixture.run();
+    assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
+    assert.equal(plan.eligibleForExecution, false);
+    assert.equal(plan.investment.verification, "simulated");
+    assert.equal(plan.investment.costs.nativeRequiredLamports, "0");
+    assert.equal(plan.investment.costs.residualLamports, "0");
+    assert.equal(plan.terms.tradingFee.rateBps, 119);
+    assert.equal(plan.terms.tradingFee.totalAtoms, null);
+    assert.equal(fixture.calls.length, 1);
+  }
+});
+
+test("takes the actual rent from independent evidence and skips funding when existing native balance suffices", async () => {
+  const fixture = planningFixture({ def: "metis", nativeBalance: 2_209_800 });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "direct-user-funded", JSON.stringify(plan));
+  assert.equal(plan.investment.costs.setup.payer, "taker");
+  assert.equal(plan.investment.costs.setup.lamports, "1559560");
+  assert.equal(plan.investment.costs.reportedSetupLamports, "1488440");
+  assert.equal(plan.investment.costs.residualLamports, "650240");
+  assert.deepEqual(fixture.calls.map(call => call.only), [undefined, "jupiterz"]);
+  assert.equal(plan.attempts[0].result, "unsupported-router");
+});
+
+test("verifies a sponsored temporary-account funding conversion and requotes with the remaining budget", async () => {
+  const fixture = planningFixture();
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "funding-required", JSON.stringify(plan));
+  assert.equal(plan.funding.verification, "simulated");
+  assert.equal(plan.funding.nativeOutput, true);
+  assert.equal(plan.funding.costs.temporaryFunding.lamports, "1488440");
+  assert.equal(plan.funding.costs.temporaryFunding.payer, "market-maker");
+  assert.deepEqual(plan.funding.costs.temporaryFunding, plan.funding.costs.temporaryRefund);
+  assert.equal(plan.funding.costs.netNativeConsumptionLamports, "0");
+  assert.equal(plan.investment.verification, "conditional");
+  assert.equal(plan.investment.eligibleForExecution, false);
+  assert.equal(plan.investment.costs.additionalLamports, "2209800");
+  assert.equal(plan.marginLamports, "44196");
+  assert.ok(BigInt(plan.funding.minimumOutputAtoms) >= BigInt(2_253_996));
+  assert.equal(BigInt(plan.funding.inputAtoms) + BigInt(plan.investment.inputAtoms), BigInt(plan.totalUsdcBudgetAtoms));
+  assert.deepEqual(fixture.simulations, ["funding"]);
+  assert.equal(fixture.calls.length, 6);
+});
+
+test("supports a direct native funding transfer and preserves a valid native account residual", async () => {
+  const plan = await planningFixture({ unwrap: false, nativeBalance: 1_600_000 }).run();
+  assert.equal(plan.kind, "funding-required", JSON.stringify(plan));
+  assert.equal(plan.funding.costs.temporaryFunding.lamports, "0");
+  assert.equal(plan.investment.costs.additionalLamports, "609800");
+  assert.ok(BigInt(plan.projectedResidualLamports) >= BigInt(650_240));
+});
+
+test("a fresh fully sponsored route supersedes a partially sponsored default at the same amount", async () => {
+  const fixture = planningFixture({ fallbackSponsored: true, nativeBalance: 3_000_000 });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
+  assert.equal(plan.investment.costs.setup.payer, "jupiter");
+  assert.equal(fixture.calls.length, 2);
+  assert.deepEqual(fixture.simulations, ["investment", "investment"]);
+});
+
+test("fails closed on insufficient funding, unsafe refund, unsupported routers, missing or inconsistent evidence and stale responses", async () => {
+  for (const [settings, reason] of [
+    [{ badFunding: true }, "insufficient-funding-output"],
+    [{ reduceUnavailable: true }, "investment-requote-unavailable"],
+    [{ rejectFundingCpi: true }, "funding-unavailable"],
+    [{ inconsistentNative: true }, "no-supported-route"],
+    [{ missingFee: true }, "no-supported-route"],
+    [{ unknownInstruction: true }, "no-supported-route"],
+    [{ stale: true }, "stale-evidence"],
+    [{ def: "rate-limit" }, "rate-limited"],
+    [{ sell: true }, "sell-requires-existing-funds"],
+  ] as const) {
+    const fixture = planningFixture(settings);
+    const plan = await fixture.run();
+    assert.equal(plan.kind, "unavailable", JSON.stringify({ settings, plan }));
+    assert.equal(plan.reason, reason, JSON.stringify({ settings, plan }));
+    assert.doesNotMatch(JSON.stringify(plan), /private raw provider failure/u);
+    if ("def" in settings) assert.equal(fixture.calls.length, 1);
+    if ("sell" in settings) assert.ok(fixture.calls.every(call => !call.funding));
+  }
+  for (const def of ["dflow", "okx", "new-router"]) {
+    const plan = await planningFixture({ def, sponsorship: "jupiter" }).run();
+    assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
+    assert.equal(plan.attempts[0].result, "unsupported-router");
+  }
+});
+
+test("fresh alternatives require demonstrated complete sponsorship and wallet and policy headroom", async () => {
+  const fixture = planningFixture({ nativeBalance: 3_000_000, alternativeSponsorship: true, rejectFirst: true });
+  const plan = await fixture.run("9850000", "9000000");
+  assert.equal(plan.kind, "unavailable");
+  assert.equal(plan.optionalAlternative?.inputAtoms, "9000000");
+  assert.equal(plan.totalUsdcBudgetAtoms, "9850000");
+  assert.ok(fixture.calls[0].only === undefined && fixture.calls[1].only === "jupiterz");
+  for (const [settings, alternative] of [
+    [{ nativeBalance: 3_000_000 }, "9000000"],
+    [{ nativeBalance: 3_000_000, alternativeSponsorship: true }, "10000001"],
+  ] as const) {
+    assert.equal((await planningFixture(settings).run(undefined, alternative)).optionalAlternative, null);
+  }
+});
+
+test("temporary taker account refunds reduce net cost while preserving the required upfront balance", () => {
+  const noCost = { payer: null, lamports: "0" } as const;
+  const temporary = { payer: "taker", lamports: "1500000" } as const;
+  const costs = investmentCosts({ signature: noCost, priority: noCost, setup: noCost,
+    temporaryFunding: temporary, temporaryRefund: temporary, reportedSetupLamports: "0",
+    tradingFee: { payer: "taker", recipient: null, rateBps: 2, feeMint: input.mint, platformRateBps: null, platformAtoms: null, totalAtoms: null },
+    nativeAvailable: "1500000", minimumResidual: "650240" });
+  assert.equal(costs.upfrontLamports, "1500000");
+  assert.equal(costs.netNativeConsumptionLamports, "0");
+  assert.equal(costs.nativeRequiredLamports, "1500000");
+  assert.equal(costs.residualLamports, "1500000");
+});
+
+test("planning keeps all financial controls inactive", () => {
+  for (const gate of ["approved", "approval", "reservation", "signing", "execution", "deposits", "withdrawals"] as const) {
+    assert.equal(canaryPolicy[gate], false);
+  }
+  for (const capability of ["APPROVAL", "RESERVATIONS", "SIGNING", "EXECUTION", "DEPOSITS", "WITHDRAWALS"]) {
+    assert.throws(() => readCanaryConfiguration({
+      DEBRO_ENVIRONMENT: "gecko-mainnet", VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "gecko-mainnet",
+      DEBRO_CANARY_NETWORK: "mainnet", DEBRO_CANARY_READ_ONLY: "true", NEXT_PUBLIC_DEBRO_CANARY: "true",
+      DEBRO_CANARY_RPC_URL: "https://rpc.example.invalid", DEBRO_CANARY_DATABASE_URL: "postgresql://fixture:fixture@localhost/db?sslmode=require",
+      DEBRO_CANARY_PRIVY_APP_ID: "fixture", NEXT_PUBLIC_PRIVY_APP_ID: "fixture", NEXT_PUBLIC_PRIVY_CLIENT_ID: "fixture",
+      ["DEBRO_CANARY_ENABLE_" + capability]: "true",
+    }), /canary-financial-capability-unapproved/u);
   }
 });

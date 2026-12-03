@@ -1,4 +1,4 @@
-import { address, blockhash, type createSolanaRpc } from "@solana/kit";
+import { address, blockhash, getAddressEncoder, getProgramDerivedAddress, type createSolanaRpc } from "@solana/kit";
 import {
   ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda, getTransferCheckedInstructionDataDecoder,
   getTransferInstructionDataDecoder,
@@ -9,6 +9,7 @@ import { object, tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
 import { jupiterExpiry, jupiterNetworkCosts, jupiterPayer, jupiterRequestId, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { SOL_FEE_MINT } from "./jupiter-economics.mts";
 import { simulateInspectedRfq, type SimulationRpc } from "./jupiter-simulation.mts";
 import { readReferencedLookupTables } from "./lookup-tables.mts";
 import { decodeV0Transaction, resolveV0Transaction, type ResolvedTransaction } from "./wire.mts";
@@ -195,16 +196,16 @@ function checkTakerAccount(evidence: TokenEvidence, leg: TradeLeg, taker: string
   return account;
 }
 
-export function inspectOrderInstructions(wire: ResolvedTransaction, order: Order, input: TradeLeg, output: TradeLeg, evidence: TokenEvidence) {
+export function inspectOrderInstructions(wire: ResolvedTransaction, order: Order, input: TradeLeg, output: TradeLeg, evidence: TokenEvidence, nativeOutput?: { temporary: string }) {
   const inputAccount = checkTakerAccount(evidence, input, order.taker);
-  const outputAccount = checkTakerAccount(evidence, output, order.taker);
+  const outputAccount = nativeOutput ? null : checkTakerAccount(evidence, output, order.taker);
   const findings: string[] = [];
   const unsupported: string[] = [];
   const instructions = wire.instructions.map(describeInstruction);
   if (inputAccount?.unsupportedExtensions || outputAccount?.unsupportedExtensions) unsupported.push("unsupported-taker-account-extension");
   if (!inputAccount || inputAccount.atoms < u64(order.inputAtoms)) findings.push("insufficient-input-account-evidence");
   const keys = new Map(wire.accounts.map(account => [String(account.address), account]));
-  if (!keys.get(input.ata)?.writable || !keys.get(output.ata)?.writable) unsupported.push("expected-taker-atas-not-writable");
+  if (!keys.get(input.ata)?.writable || !(nativeOutput ? keys.get(order.taker) : keys.get(output.ata))?.writable) unsupported.push("expected-taker-atas-not-writable");
   let outputAtaCreated = false;
   let spent = BigInt(0);
   let received = BigInt(0);
@@ -217,7 +218,7 @@ export function inspectOrderInstructions(wire: ResolvedTransaction, order: Order
     const { accounts, data, program } = instruction;
     const bytes = Uint8Array.from(data ?? []);
     if (kind === "create-ata") {
-      if (routeSeen || outputAtaCreated || (outputAccount && bytes[0] !== 1) || accounts.length !== 6 || !accounts[0].signer || !accounts[0].writable ||
+      if (nativeOutput || routeSeen || outputAtaCreated || (outputAccount && bytes[0] !== 1) || accounts.length !== 6 || !accounts[0].signer || !accounts[0].writable ||
           accounts[0].address !== (order.rentPayer ?? wire.feePayer) ||
           accounts[1].address !== output.ata || !accounts[1].writable || accounts[2].address !== order.taker ||
           accounts[3].address !== output.mint || accounts[4].address !== SYSTEM_PROGRAM_ADDRESS ||
@@ -250,10 +251,14 @@ export function inspectOrderInstructions(wire: ResolvedTransaction, order: Order
       if (routeSeen || order.router !== "jupiterz" || !order.maker || !input.makerAta || !output.makerAta) {
         throw new InspectionRejection("unexpected-rfq-fill");
       }
-      const expected = [order.taker, order.maker, input.ata, input.makerAta, output.ata, output.makerAta,
-        input.mint, input.tokenProgram, output.mint, output.tokenProgram, SYSTEM_PROGRAM_ADDRESS];
+      const unwrap = nativeOutput && accounts.length === 12;
+      const expected = [order.taker, order.maker, input.ata, input.makerAta,
+        nativeOutput ? JUPITER_RFQ_PROGRAM : output.ata, nativeOutput && !unwrap ? JUPITER_RFQ_PROGRAM : output.makerAta,
+        input.mint, input.tokenProgram, output.mint, output.tokenProgram, SYSTEM_PROGRAM_ADDRESS,
+        ...(unwrap ? [nativeOutput.temporary] : [])];
       if (accounts.length !== expected.length || accounts.some((account, i) => account.address !== expected[i]) ||
-          accounts.some((account, i) => account.writable !== (i < 6) || account.signer !== (i < 2))) {
+          accounts.some((account, i) => account.writable !== (i < 4 || i === 4 && !nativeOutput ||
+            i === 5 && (!nativeOutput || !!unwrap) || i === 11) || account.signer !== (i < 2))) {
         throw new InspectionRejection("unexpected-rfq-accounts");
       }
       const fill = decodeRfqFill(bytes);
@@ -264,8 +269,10 @@ export function inspectOrderInstructions(wire: ResolvedTransaction, order: Order
         throw new InspectionRejection("unexpected-rfq-fill-terms");
       }
       const makerInput = checkTakerAccount(evidence, { ...input, ata: input.makerAta }, order.maker);
-      const makerOutput = checkTakerAccount(evidence, { ...output, ata: output.makerAta }, order.maker);
-      if (!makerInput || !makerOutput || makerOutput.atoms < u64(order.outputAtoms)) findings.push("incomplete-maker-account-evidence");
+      const makerOutput = !nativeOutput || unwrap ? checkTakerAccount(evidence, { ...output, ata: output.makerAta }, order.maker) : null;
+      if (!makerInput || ((!nativeOutput || unwrap) && (!makerOutput || makerOutput.atoms < u64(order.outputAtoms)))) {
+        findings.push("incomplete-maker-account-evidence");
+      }
       if (makerInput?.unsupportedExtensions || makerOutput?.unsupportedExtensions) unsupported.push("unsupported-maker-account-extension");
       if (fill.feeBps !== null && fill.feeBps !== order.feeBps) findings.push("rfq-trailing-fee-rate-differs");
       routeSeen = true;
@@ -293,7 +300,7 @@ export function inspectOrderInstructions(wire: ResolvedTransaction, order: Order
     const expected = (limit * price + BigInt(999_999)) / BigInt(1_000_000);
     if (expected !== BigInt(order.priorityFee)) throw new InspectionRejection("fee-compute-price-mismatch");
   } else findings.push("priority-fee-not-independently-derived");
-  if (!outputAccount && !outputAtaCreated) findings.push("output-account-creation-unverified");
+  if (!nativeOutput && !outputAccount && !outputAtaCreated) findings.push("output-account-creation-unverified");
   if (!routeSeen) findings.push("complete-route-effects-unverified");
   return { instructions, findings: [...new Set(findings)], unsupported: [...new Set(unsupported)] };
 }
@@ -333,11 +340,11 @@ export function inspectMintAtSlot(value: unknown, mint: TradeMint, clock: Return
 }
 
 export async function inspectJupiterDiagnosticOrder({
-  rpc, raw, request, taker, input, output, observedAt, now = Date.now, simulationRpc,
+  rpc, raw, request, taker, input, output, observedAt, now = Date.now, simulationRpc, planning = false,
 }: {
   rpc: Pick<ReturnType<typeof createSolanaRpc>, "getGenesisHash" | "getMultipleAccounts" | "isBlockhashValid" | "getEpochInfo">;
   raw: Record<string, unknown>; request: JupiterQuoteRequest; taker: string; input: TradeMint; output: TradeMint;
-  observedAt: number; now?: () => number; simulationRpc?: SimulationRpc;
+  observedAt: number; now?: () => number; simulationRpc?: SimulationRpc; planning?: boolean;
 }) {
   if (raw.transaction == null || raw.transaction === "") return { status: "missing-transaction", eligibleForExecution: false } as const;
   let phase = "wire-decoding";
@@ -362,6 +369,12 @@ export async function inspectJupiterDiagnosticOrder({
       phase = "signer-policy";
       const signers = inspectOrderSigners(wire, order);
       const [inputAta, outputAta] = await Promise.all([takerTokenAddress(taker, input), takerTokenAddress(taker, output)]);
+      const nativeOutput = planning && input.mint === network.usdcMint && output.mint === SOL_FEE_MINT &&
+        output.tokenProgram === tokenPrograms[0] && output.decimals === 9 && order.maker
+        ? { temporary: (await getProgramDerivedAddress({
+          programAddress: address(JUPITER_RFQ_PROGRAM),
+          seeds: ["temporary-wsol-token-account", getAddressEncoder().encode(address(order.maker))],
+        }))[0] } : undefined;
       const tokenAddresses = new Set([inputAta, outputAta]);
       let inputLeg: TradeLeg = { ...input, ata: inputAta };
       let outputLeg: TradeLeg = { ...output, ata: outputAta };
@@ -395,7 +408,7 @@ export async function inspectJupiterDiagnosticOrder({
       phase = "token-account-evidence";
       const tokenEvidence = new Map(keys.map((key, i) => [key, readOrderTokenAccount(accounts.value[i])]));
       phase = "instruction-policy";
-      const details = inspectOrderInstructions(wire, order, inputLeg, outputLeg, tokenEvidence);
+      const details = inspectOrderInstructions(wire, order, inputLeg, outputLeg, tokenEvidence, nativeOutput);
       phase = "blockhash-and-order-lifetime";
       const validity = await rpc.isBlockhashValid(blockhash(wire.recentBlockhash), {
         commitment: "confirmed", minContextSlot: accounts.context.slot,
@@ -405,13 +418,13 @@ export async function inspectJupiterDiagnosticOrder({
       validateOrderLifetime(order, observedAt, checkedAt, validity.value, epoch.blockHeight);
       const mintEvidenceValidUntil = Math.min(...mintEvidence.map(mint => mint.evidence.validUntil));
       if (checkedAt >= mintEvidenceValidUntil) throw new InspectionRejection("stale-mint-evidence");
-      const createsOutput = !tokenEvidence.get(outputAta);
+      const createsOutput = !nativeOutput && !tokenEvidence.get(outputAta);
       const ataCount = details.instructions.filter(ix => ix.kind === "create-ata").length;
       const reviewedPair = (input.mint === network.usdcMint && output.tokenProgram === tokenPrograms[1]) ||
         (output.mint === network.usdcMint && input.tokenProgram === tokenPrograms[1]);
       function unsupportedSimulationProfile() {
         if (order.router !== "jupiterz" || signers.sponsorship !== "market-maker") return "profile-router-or-sponsor";
-        if (!reviewedPair) return "profile-token-pair";
+        if (!reviewedPair && !nativeOutput) return "profile-token-pair";
         if (wire.lookupTableAddresses.length) return "profile-lookup-tables";
         const finding = details.unsupported[0] ?? details.findings.find(code => code !== "unverified-rfq-cpi-and-economic-effects");
         if (finding) return finding;
@@ -423,10 +436,12 @@ export async function inspectJupiterDiagnosticOrder({
         }
         if (!order.maker || !inputLeg.makerAta || !outputLeg.makerAta) return "profile-maker-token-accounts";
         if (order.signatureFee === null || order.priorityFee === null || order.rent === null) return "profile-missing-fee-metadata";
-        if (wire.occupiedSignatureSlots[0] || wire.occupiedSignatureSlots[signers.takerIndex]) return "profile-occupied-signature-slot";
-        if (createsOutput && order.rentPayer === taker) return "profile-taker-rent-payer";
-        if (createsOutput ? order.rentPayer !== JUPITER_GAS_WALLET : order.rent !== 0) return "profile-rent-sponsor";
-        if (createsOutput
+        if (wire.occupiedSignatureSlots[0] || wire.occupiedSignatureSlots[signers.takerIndex] ||
+            planning && wire.occupiedSignatureSlots.some(Boolean)) return "profile-occupied-signature-slot";
+        if (createsOutput && order.rentPayer === taker && !planning) return "profile-taker-rent-payer";
+        const takerRent = planning && order.rentPayer === taker;
+        if (createsOutput ? order.rentPayer !== JUPITER_GAS_WALLET && !takerRent : order.rent !== 0) return "profile-rent-sponsor";
+        if (createsOutput && !takerRent
           ? wire.signers.length !== 3 || wire.signers[1] !== JUPITER_GAS_WALLET || signers.takerIndex !== 2
           : wire.signers.length !== 2 || signers.takerIndex !== 1) return "profile-signer-layout";
         if (ataCount !== (createsOutput ? 1 : 0)) return "profile-ata-layout";
@@ -435,7 +450,10 @@ export async function inspectJupiterDiagnosticOrder({
       const profileReason = unsupportedSimulationProfile();
       const simulation = simulationRpc && (!profileReason && inputLeg.makerAta && outputLeg.makerAta
         ? await simulateInspectedRfq(simulationRpc, {
-          createsOutput, encoded: raw.transaction, wire, taker, maker: order.maker!, rentPayer: order.rentPayer ?? wire.feePayer,
+          createsOutput, planning,
+          nativeOutput: nativeOutput ? { temporary: wire.instructions.some(ix => ix.accounts.length === 12 && ix.program === JUPITER_RFQ_PROGRAM)
+            ? nativeOutput.temporary : null } : undefined,
+          encoded: raw.transaction, wire, taker, maker: order.maker!, rentPayer: order.rentPayer ?? wire.feePayer,
           input: { ...inputLeg, makerAta: inputLeg.makerAta }, output: { ...outputLeg, makerAta: outputLeg.makerAta },
           inputAtoms: order.inputAtoms, outputAtoms: order.outputAtoms, minimumOutputAtoms: order.minimumOutputAtoms,
           feeLamports: BigInt(order.signatureFee!) + BigInt(order.priorityFee!), rentLamports: order.rent,
