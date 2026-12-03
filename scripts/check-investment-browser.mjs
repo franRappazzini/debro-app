@@ -75,7 +75,7 @@ function quoteFixture(asset, usdc, canary) {
       return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions: [],
         fundsStatus: "fresh", status: "fresh", fetchedAt: now,
         walletBalances: [{ address: wallet, solLamports: "0", usdcTotalAtoms: "22000000", usdcAvailableAtoms: "20000000" }],
-        investmentBalances: { assetId: asset.assetId,
+        investmentBalances: { assetId: asset.assetId, planningAvailable: true,
           buy: { ...evidence, mint: usdc, availableAtoms: "20000000" },
           sell: { ...evidence, mint: asset.mint, availableAtoms: "2962123", mintEvidence: scale } },
       }));
@@ -93,6 +93,24 @@ function quoteFixture(asset, usdc, canary) {
     if (!url.pathname.startsWith("/api/trading/")) return nativeFetch(input, options);
     fixture.calls.push({ query: Object.fromEntries(url.searchParams), method: options?.method ?? "GET", path: url.pathname });
     if (canary && url.pathname === "/api/trading/canary-operation") return Promise.resolve(Response.json({ operationId: null }));
+    if (canary && url.pathname === "/api/trading/canary-plan") {
+      const body = JSON.parse(options.body);
+      Object.assign(fixture.calls.at(-1), { body });
+      const presentedAt = Date.now();
+      return Promise.resolve(Response.json({ classification: "funding-required", totalUsdcBudgetAtoms: body.inputAtoms,
+        eligibleForExecution: false, presentedAt, alternative: null,
+        terms: { router: "jupiterz", profile: "jupiterz-investment-v0", verification: "conditional",
+          investmentUsdcAtoms: "9850000", expectedOutputAtoms: "2800000", minimumOutputAtoms: "2800000",
+          quantityScale: { numerator: "1", denominator: "100000000" },
+          tradingFee: { rateBps: 119, platformRateBps: null, platformAtoms: null, feeMint: usdc },
+          accountSetupPayer: "taker", accountSetupUsdcAtoms: { numerator: "110000", denominator: "1" },
+          additionalNetworkCostUsdcAtoms: { numerator: "0", denominator: "1" }, fundingConversionUsdcAtoms: "150000",
+          fundingVerification: "simulated", fundingTradingFeeBps: 2, sponsorship: "partially-sponsored",
+          residualNetworkReserveUsdcAtoms: { numerator: "45000", denominator: "1" },
+          valuationSource: "simulated-funding-order", expiresAt: presentedAt + 30_000 },
+        attempts: [{ router: "metis", stage: "investment", result: "unsupported-router",
+          diagnostic: { code: "simulation_profile", profileReason: "unverified-swap-data-and-cpi" } }] }));
+    }
     if (canary && url.pathname === "/api/trading/canary-review") {
       const body = JSON.parse(options.body);
       Object.assign(fixture.calls.at(-1), { body });
@@ -152,6 +170,22 @@ if (canary) {
   await until('!!document.querySelector(".ds-ticket input") && document.querySelector(".ds-ticket__balance").textContent.includes("20.00 USDC")');
   click("50%");
   await until(`!${button("Review order")}.disabled`);
+  const details = label => `[...document.querySelectorAll(".ds-ticket details")].find(details => details.querySelector("summary").textContent === ${JSON.stringify(label)})`;
+  const plan = details("Mainnet Preview investment plan");
+  const diagnostics = details("Mainnet Preview diagnostics");
+  act(`${plan}.querySelector("summary").click()`);
+  click("Inspect live plan");
+  await until(`${plan}.textContent.includes("conditional")`);
+  assert.match(evaluate(`${plan}.textContent`), /9\.85 USDC.*0\.15 USDC.*unverified-swap-data-and-cpi/u);
+  assert.deepEqual(evaluate('investmentFixture.calls.findLast(call => call.path === "/api/trading/canary-plan").body'),
+    { assetId: "aaplx", wallet: "11111111111111111111111111111111", inputAtoms: "10000000" });
+  assert.equal(evaluate('investmentFixture.calls.some(call => call.path === "/api/trading/canary-review")'), false);
+  assert.equal(evaluate(`!!${button("Confirm buy")}`), false);
+  run("viewport", ["--width", "390", "--height", "844", "--mobile"]);
+  layoutFits();
+  act(`${plan}.querySelector("summary").scrollIntoView({ block: "start" })`);
+  capture("investment-plan-mobile");
+  run("viewport", ["--width", "1440", "--height", "1000"]);
   act(`investmentFixture.reviewFailure = { error: "order_unavailable", diagnostic: {
     code: "simulation_profile", phase: "simulation-profile", reason: "unreviewed-simulation-profile",
     profileReason: "profile-taker-rent-payer", metadata: { takerRentPayer: 1, providerMessage: "private-provider-text" },
@@ -159,15 +193,15 @@ if (canary) {
   } }`);
   click("Review order");
   await until('document.querySelector(".ds-ticket").textContent.includes("Order temporarily unavailable.")');
-  act('document.querySelector(".ds-ticket details summary").click()');
-  assert.match(evaluate('document.querySelector(".ds-ticket details").textContent'), /profile-taker-rent-payer/u);
-  assert.doesNotMatch(evaluate('document.querySelector(".ds-ticket details").textContent'), /private-provider-text/u);
+  act(`${diagnostics}.querySelector("summary").click()`);
+  assert.match(evaluate(`${diagnostics}.textContent`), /profile-taker-rent-payer/u);
+  assert.doesNotMatch(evaluate(`${diagnostics}.textContent`), /private-provider-text/u);
   act('document.querySelector(".ds-ticket").scrollIntoView({ block: "center" })');
   capture("order-preparation-diagnostic");
   act('investmentFixture.reviewFailure = null');
   click("Refresh price");
   await until(`!!${button("Review order")} && !${button("Review order")}.disabled`);
-  assert.equal(evaluate('!!document.querySelector(".ds-ticket details")'), false);
+  assert.equal(evaluate(`!!${diagnostics}`), false);
   click("Review order");
   await until(`!!${button("Confirm buy")}`);
   assert.equal(evaluate('investmentFixture.calls.findLast(call => call.path === "/api/trading/canary-review").body.inputAtoms'), "10000000");
@@ -187,11 +221,12 @@ if (canary) {
   act('document.querySelector(".ds-ticket").scrollIntoView({ block: "center" })');
   layoutFits();
   capture("sell-max-reviewed-mobile");
-  console.log("Passed: sanitized review diagnostics, selected-wallet USDC, exact percentage input, raw Sell Max, verified review fees, disabled confirmation and mobile layout.");
+  console.log("Passed: read-only plan, sanitized review diagnostics, selected-wallet USDC, exact percentage input, raw Sell Max, verified review fees, disabled confirmation and mobile layout.");
   process.exit(0);
 }
 act('document.querySelector(".detail-identity button[aria-label=Refresh]").click()');
 await until('!!document.querySelector(".ds-ticket img")');
+assert.equal(evaluate('document.querySelector(".ds-ticket").textContent.includes("Mainnet Preview investment plan")'), false);
 assert.equal(evaluate("document.querySelector('.ds-ticket label').textContent"), "Amount to invest");
 assert.equal(evaluate("[...document.querySelectorAll('.ds-ticket .ds-chip')].every(chip => chip.disabled)"), true);
 fill("-1");

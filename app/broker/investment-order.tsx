@@ -16,6 +16,7 @@ import {
   type InvestmentQuote, type Percentage, type PreviewRequest, type QuoteIssue,
 } from "@/lib/transactions/investment-preview.mts";
 import { useWalletSession } from "./wallet-session";
+import { InvestmentPlanDiagnostics } from "./investment-plan-diagnostics";
 
 const readQuote = createInvestmentQuoteReader();
 const debounceMs = 500;
@@ -54,11 +55,12 @@ export default function InvestmentOrder(props: Props) {
   return <Order key={JSON.stringify([props.asset.assetId, props.asset.mint, props.asset.tokenProgram, props.asset.decimals,
     selectedWallet, balance?.cluster, balance?.wallet, balance?.mint, balance?.availableAtoms,
     balance?.mintEvidence?.multiplier, balance?.mintEvidence?.scaled])}
-    {...props} wallet={selectedWallet} verifiedBuy={canaryBalances && { ...canaryBalances.buy, mintEvidence: undefined }} verifiedSell={sell} />;
+    {...props} wallet={selectedWallet} verifiedBuy={canaryBalances && { ...canaryBalances.buy, mintEvidence: undefined }}
+    verifiedSell={sell} planningAvailable={canaryBalances?.planningAvailable === true} />;
 }
 
-function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell }: Props & {
-  wallet: string | null; verifiedBuy?: BalanceEvidence; verifiedSell?: BalanceEvidence;
+function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell, planningAvailable }: Props & {
+  wallet: string | null; verifiedBuy?: BalanceEvidence; verifiedSell?: BalanceEvidence; planningAvailable: boolean;
 }) {
   const { t, decimal, plural, number } = getI18n();
   const { user, authenticated } = usePrivy();
@@ -413,6 +415,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const message = pending ? t("investment.loading") : statusIssue ? t(`investment.${statusIssue}`)
     : live ? t("investment.available")
     : parsed.kind !== "valid" ? t(buying ? "investment.enterAmount" : "investment.enterQuantity") : undefined;
+  const planAtoms = !insufficient && buying && parsed.kind === "valid" ? shortcut ?? parsed.input.inputAtoms : undefined;
   return <InvestmentTicket {...shared} kind="edit" side={side} changeSide={direction => {
     if (direction !== side) edit("", direction);
   }} sideLabel={t("detail.side")} buy={t("broker.buy")} sell={t("broker.sell")}
@@ -432,7 +435,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     }))}
     rows={[...estimatedRows, { label: t("investment.orderType"), value: t("investment.market") }]}
     status={<><p className="ds-ticket__message" role="status">{operation
-      ? t(investmentOperationState(operation.state).title) : message}</p>{diagnosticDetails}</>}
+      ? t(investmentOperationState(operation.state).title) : message}</p>{diagnosticDetails}
+      {canary && wallet && planningAvailable && buying &&
+        <InvestmentPlanDiagnostics key={planAtoms ?? ""} wallet={wallet} inputAtoms={planAtoms} symbol={asset.symbol} />}
+    </>}
     action={{ label: t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
       disabled: (!live && !needsPrice) || (Boolean(statusIssue) && !retry), loading: pending,
       run: statusIssue || !live ? refresh : openReview }}

@@ -197,10 +197,12 @@ try {
   }
   assert.equal((await fetch(origin + quotePath, { method: "POST", headers: { Cookie: `privy-token=${a}` } })).status, 405);
   passed++;
-  for (const path of ["/api/trading/canary-operation", "/api/trading/canary-review", "/api/trading/signing-harness"]) {
+  for (const path of ["/api/trading/canary-operation", "/api/trading/canary-review", "/api/trading/canary-plan", "/api/trading/signing-harness"]) {
     const response = await fetch(origin + path, { method: "POST", headers: {
       Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
-    }, body: "{}" });
+    }, body: path.endsWith("/canary-plan") ? JSON.stringify({
+      wallet: "11111111111111111111111111111111", assetId: "aaplx", inputAtoms: "10000000",
+    }) : "{}" });
     assert.equal(response.status, 404);
     assert.match(response.headers.get("cache-control"), /private.*no-store/u);
     passed++;
