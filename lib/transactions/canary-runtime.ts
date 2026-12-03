@@ -39,7 +39,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
         usdcAvailableAtoms: balance.usdc.availableAtoms,
         walletBalances: [{ address: balance.wallet, solLamports: result.solLamports!,
           usdcTotalAtoms: result.usdcTotalAtoms!, usdcAvailableAtoms: balance.usdc.availableAtoms }],
-        investmentBalances: { assetId: canaryAsset.assetId,
+        investmentBalances: { assetId: canaryAsset.assetId, planningAvailable: config.capabilities.orders,
           buy: { ...evidence, mint: balance.usdc.mint.mint, availableAtoms: balance.usdc.availableAtoms },
           sell: { ...evidence, mint: mint.mint, availableAtoms: balance.xstock.availableAtoms,
             mintEvidence: { ...mint, clock: { ...clock, slot: String(clock.slot), unixTimestamp: String(clock.unixTimestamp) } } },
