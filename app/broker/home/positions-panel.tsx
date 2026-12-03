@@ -58,7 +58,7 @@ export default function PositionsPanel({ view, portfolioHref, discoverHref }: Po
             {view.rows.map((row) => (
               <li key={row.asset.id}>
                 <AssetRow
-                  href={`/assets/${row.asset.id}`}
+                  href={`/assets/${row.asset.id}${row.network === "mainnet" ? "?network=mainnet" : ""}`}
                   asset={row.asset}
                   value={row.value}
                   quantity={exactQuantity(row.quantity)}

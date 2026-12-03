@@ -6,7 +6,7 @@ const orderUrl = "https://api.jup.ag/swap/v2/order";
 const maxResponseBytes = 128 * 1024;
 const deadlineMs = 5_000;
 
-async function readJson(response: Response): Promise<unknown> {
+export async function readJupiterJson(response: Response): Promise<unknown> {
   if (!response.body) throw new Error("missing-jupiter-body");
   const reader = response.body.getReader();
   const decoder = new TextDecoder("utf-8", { fatal: true });
@@ -55,7 +55,7 @@ function createOrderGet({
         return { kind: response.status === 429 ? "rate-limited" : "provider-failure", status: response.status } as const;
       }
       try {
-        return { kind: "response", status: response.status, body: await readJson(response) } as const;
+        return { kind: "response", status: response.status, body: await readJupiterJson(response) } as const;
       } catch {
         return { kind: signal.aborted ? "timeout" : "malformed-response", status: response.status } as const;
       }

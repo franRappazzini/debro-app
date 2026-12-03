@@ -16,7 +16,7 @@ test("unauthenticated broker shell renders without a query provider", () => {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const compiled = { exports: {} };
-  vm.runInNewContext(source, {
+  vm.runInNewContext(source, { process: { env: {} },
     exports: compiled.exports, module: compiled,
     require(id) {
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
@@ -47,7 +47,7 @@ test("market refresh renders within the session query provider", async () => {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const compiled = { exports: {} };
-  vm.runInNewContext(source, {
+  vm.runInNewContext(source, { process: { env: {} },
     exports: compiled.exports, module: compiled,
     require(id) {
       if (id === "react") return React;

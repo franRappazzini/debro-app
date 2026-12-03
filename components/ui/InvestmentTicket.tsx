@@ -39,6 +39,7 @@ type Review = {
   notice: string;
   instrumentNote: string;
   confirm: string;
+  confirmation?: Action;
 };
 
 export type InvestmentTicketProps = Identity & (Edit | Review | { kind: "unavailable"; notice: string });
@@ -65,8 +66,9 @@ export default function InvestmentTicket(props: InvestmentTicketProps) {
       <KeyValueList items={props.rows} />
       {props.validity}
       <p className="ds-ticket__message">{props.instrumentNote}</p>
-      <Button size="lg" fullWidth disabled>{props.confirm}</Button>
-      <p className="ds-ticket__message">{props.notice}</p>
+      <Button size="lg" fullWidth disabled={!props.confirmation || props.confirmation.disabled}
+        loading={props.confirmation?.loading} onClick={props.confirmation?.run}>{props.confirm}</Button>
+      {props.notice && <p className="ds-ticket__message">{props.notice}</p>}
     </> : identity}
     {props.kind === "unavailable" && <Button size="lg" fullWidth disabled>{props.notice}</Button>}
     {props.kind === "edit" && <>

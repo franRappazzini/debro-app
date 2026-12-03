@@ -514,3 +514,73 @@ test("existing destination has an exact two-signer layout and zero rent or accou
   assert.equal(unknown.status, "inconclusive");
   assert.equal(unknown.reason, "unverified-reported-rent");
 });
+
+test("reviewed JupiterZ two-signer sells into existing USDC pass with partial and exact raw maximum inputs", async () => {
+  const sellInput = output;
+  const sellOutput = input;
+  const usdcEvidence = readMintAmountEvidence({
+    owner: sellOutput.tokenProgram, executable: false, data: { program: "spl-token", space: 82,
+      parsed: { type: "mint", info: { decimals: sellOutput.decimals, isInitialized: true } } },
+  }, { ...sellOutput, cluster: "mainnet" }, simulationClock);
+  const stockAvailable = BigInt(2_962_123);
+  const sellProceeds = BigInt(10_432_597);
+  const base = decodeV0Transaction(rfqPacket()).message;
+  const keys = [maker, taker, sellInput.ata, sellInput.makerAta, sellOutput.ata, sellOutput.makerAta,
+    sellInput.mint, sellInput.tokenProgram, sellOutput.mint, sellOutput.tokenProgram, system, compute, rfq].map(address);
+  const { snapshot, token } = fundedSimulationFixture();
+  for (const [spend, takerSol] of [[stockAvailable / BigInt(2), 0], [stockAvailable, 42]] as const) {
+    const data = Buffer.from(base.instructions[3].data!);
+    data.writeBigUInt64LE(spend, 8);
+    data.writeBigUInt64LE(sellProceeds, 16);
+    const encoded = packet({ ...base, staticAccounts: keys,
+      header: { numSignerAccounts: 2, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 7 },
+      instructions: [...base.instructions.slice(0, 2).map(ix => ({ ...ix, programAddressIndex: 11 })),
+        { programAddressIndex: 12, accountIndices: [1, 0, 2, 3, 4, 5, 6, 7, 8, 9, 10], data }],
+    });
+    const sellWire = await resolveV0Transaction(decodeV0Transaction(encoded));
+    const stockIn = String(spend);
+    const cashOut = String(sellProceeds);
+    const preQuantities = [stockAvailable, BigInt(0), BigInt(1), BigInt(20_000_000)];
+    const postQuantities = [stockAvailable - spend, spend, BigInt(1) + sellProceeds, BigInt(20_000_000) - sellProceeds];
+    const legs = [sellInput, sellInput, sellOutput, sellOutput];
+    const owners = [taker, maker, taker, maker];
+    const tokenEvidence = new Map(keys.slice(2, 6).map((key, i) =>
+      [key, readOrderTokenAccount(tokenRpc(legs[i], owners[i], String(preQuantities[i])))]));
+    const sellOrder = { ...order, inputMint: sellInput.mint, outputMint: sellOutput.mint,
+      inputAtoms: stockIn, outputAtoms: cashOut, minimumOutputAtoms: cashOut, rent: 0, rentPayer: null };
+    assert.equal(inspectOrderSigners(sellWire, sellOrder).takerIndex, 1);
+    assert.deepEqual(inspectOrderInstructions(sellWire, sellOrder, sellInput, sellOutput, tokenEvidence).unsupported, []);
+    const tokens = (values: readonly bigint[]) => values.map((atoms, i) => token(legs[i], owners[i], String(atoms)));
+    const tokenRows = (values: readonly bigint[]) => values.map((atoms, i) => ({
+      accountIndex: i + 2, mint: legs[i].mint, programId: legs[i].tokenProgram, owner: owners[i],
+      uiTokenAmount: { amount: String(atoms), decimals: legs[i].decimals },
+    }));
+    const pre = [snapshot(system, 2_000_000), snapshot(system, takerSol), ...tokens(preQuantities)];
+    const post = [snapshot(system, 2_000_000 - 15_927), snapshot(system, takerSol), ...tokens(postQuantities)];
+    const value = { err: null, fee: BigInt(15_927), unitsConsumed: BigInt(40_000), accounts: post,
+      preBalances: keys.map((_, i) => pre[i]?.lamports ?? BigInt(0)),
+      postBalances: keys.map((_, i) => post[i]?.lamports ?? BigInt(0)),
+      preTokenBalances: tokenRows(preQuantities), postTokenBalances: tokenRows(postQuantities),
+      innerInstructions: [{ index: 2, instructions: [
+        { programId: sellInput.tokenProgram, stackHeight: 2, parsed: { type: "transferChecked",
+          info: { source: sellInput.ata, destination: sellInput.makerAta, authority: taker, mint: sellInput.mint,
+            tokenAmount: { amount: stockIn, decimals: sellInput.decimals } } } },
+        { programId: sellOutput.tokenProgram, stackHeight: 2, parsed: { type: "transfer",
+          info: { source: sellOutput.makerAta, destination: sellOutput.ata, authority: maker, amount: cashOut } } },
+      ] }],
+    };
+    const rpc = {
+      getMultipleAccounts: () => ({ send: async () => ({ value: pre, context: { slot } }) }),
+      simulateTransaction: () => ({ send: async () => ({ value, context: { slot } }) }),
+    } as unknown as SimulationRpc;
+    const verified = await simulateInspectedRfq(rpc, { ...rfqSimulation, encoded, wire: sellWire,
+      createsOutput: false, rentLamports: 0, rentPayer: maker, input: sellInput, output: sellOutput,
+      inputAtoms: stockIn, outputAtoms: cashOut, minimumOutputAtoms: cashOut, outputMintEvidence: usdcEvidence,
+      outputAccountExtensions: [] });
+    assert.equal(verified.status, "verified");
+    assert.equal(verified.effects?.inputDebitAtoms, stockIn);
+    assert.equal(verified.effects?.outputCreditAtoms, cashOut);
+    assert.equal(verified.effects?.ata.rentLamports, "0");
+    assert.equal(verified.effects?.takerSolLamportsAfter, String(takerSol));
+  }
+});

@@ -2,6 +2,7 @@ import { env } from "node:process";
 import { address, signature } from "@solana/kit";
 import { integer, u64 } from "./amounts.mts";
 import { exactInOrderParams, jupiterNetworkCosts, jupiterPayer, jupiterRequestId, jupiterResponseObject, normalizeJupiterOrder, type JupiterOrder, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { readJupiterJson } from "./jupiter-quote-transport.mts";
 import { inspectV0Transaction, type WireExpectations } from "./wire.mts";
 import { TransactionRepository, type FixtureApproval, type OfflinePreparation, type TransactionOwner } from "./repository.mts";
 
@@ -253,4 +254,40 @@ function readExecute(response: { status: number; body: unknown }, knownSignature
     // After submission even a malformed body can hide a landed transaction.
   }
   return { kind: "ambiguous", reason: "response", ...(reportedSignature ? { signature: reportedSignature } : {}) };
+}
+
+/** Dispatch once after a committed claim. Every provider response is correlation evidence. */
+export function createManagedJupiterExecute(apiKey: string, fetcher: typeof fetch = fetch) {
+  if (typeof window !== "undefined") throw new Error("jupiter-server-only");
+  return async (input: {
+    requestId: string; signedTransaction: string; lastValidBlockHeight: string | null;
+    inputAtoms: string; outputAtoms: string;
+  }): Promise<ExecuteResult> => {
+    const requestId = jupiterRequestId(input.requestId);
+    const fields = input.lastValidBlockHeight === null ? {} : { lastValidBlockHeight: String(u64(input.lastValidBlockHeight)) };
+    const signal = AbortSignal.timeout(5_000);
+    let reportedSignature: string | undefined;
+    let received = false;
+    let limited = false;
+    try {
+      const response = await fetcher("https://api.jup.ag/swap/v2/execute", {
+        method: "POST", redirect: "error", cache: "no-store", signal,
+        headers: { "x-api-key": apiKey, "content-type": "application/json", Accept: "application/json" },
+        body: JSON.stringify({ signedTransaction: input.signedTransaction, requestId, ...fields }),
+      });
+      received = true;
+      limited = response.status === 429;
+      const raw = jupiterResponseObject(await readJupiterJson(response));
+      if (typeof raw.signature === "string" && raw.signature.length <= 88) reportedSignature = signature(raw.signature);
+      if (response.status === 200 && raw.status === "Success" && raw.code === 0 && reportedSignature &&
+          u64(raw.totalInputAmount) === u64(input.inputAtoms) && u64(raw.totalOutputAmount) === u64(input.outputAtoms)) {
+        return { kind: "reported-success", signature: reportedSignature, slot: String(u64(raw.slot)),
+          inputAtoms: input.inputAtoms, outputAtoms: input.outputAtoms };
+      }
+    } catch {
+      // A missing or malformed response can follow a successful dispatch.
+    }
+    return { kind: "ambiguous", reason: limited ? "rate-limited" : signal.aborted ? "timeout" : received ? "response" : "transport",
+      ...(reportedSignature ? { signature: reportedSignature } : {}) };
+  };
 }

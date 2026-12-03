@@ -13,7 +13,8 @@ const now = 1_796_212_800_000;
 function env() {
   return {
     DEBRO_ENVIRONMENT: "gecko-mainnet", VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "gecko-mainnet",
-    DEBRO_CANARY_NETWORK: "mainnet", DEBRO_CANARY_READ_ONLY: "true", DEBRO_CANARY_OWNER_ID: "did:privy:fixture",
+    NEXT_PUBLIC_DEBRO_CANARY: "true", NEXT_PUBLIC_PRIVY_APP_ID: "fixture-canary", NEXT_PUBLIC_PRIVY_CLIENT_ID: "fixture-client",
+    DEBRO_CANARY_ENABLE_BALANCES: "true", DEBRO_CANARY_NETWORK: "mainnet", DEBRO_CANARY_READ_ONLY: "true", DEBRO_CANARY_OWNER_ID: "did:privy:fixture",
     DEBRO_CANARY_WALLET: stock.mint, DEBRO_CANARY_RPC_URL: "https://rpc.example.invalid",
     DEBRO_CANARY_DATABASE_URL: "postgresql://fixture:fixture@database.example.invalid/fixture?sslmode=verify-full",
     DEBRO_CANARY_PRIVY_APP_ID: "fixture-canary", DEBRO_CANARY_PRIVY_APP_SECRET: "fixture",
@@ -26,8 +27,8 @@ test("canary uses explicit server configuration in a branch-scoped Preview and s
   assert.equal(readCanaryConfiguration(env())?.network, "mainnet");
   for (const patch of [{ VERCEL_ENV: "production" }, { DEBRO_CANARY_NETWORK: "devnet" }, { VERCEL_GIT_COMMIT_REF: "main" },
     { DEBRO_CANARY_READ_ONLY: undefined }, { DEBRO_CANARY_PRIVY_APP_SECRET: undefined },
-    { PRIVY_APP_SECRET: "fixture" }, { NEXT_PUBLIC_PRIVY_APP_ID: "fixture-canary" },
-    { DEBRO_CANARY_RPC_URL: "http://rpc.example.invalid" }, { DEBRO_CANARY_ENABLE_SIGNING: "false" },
+    { PRIVY_APP_SECRET: "fixture" }, { NEXT_PUBLIC_PRIVY_APP_ID: "wrong-app" },
+    { DEBRO_CANARY_RPC_URL: "http://rpc.example.invalid" }, { DEBRO_CANARY_ENABLE_SIGNING: "true" },
     { DEBRO_CANARY_WALLET: "mai4UpkXtgnufcY2ttbBdbaLnxE1ySCMvFyoW7vzNft" }]) {
     assert.throws(() => readCanaryConfiguration({ ...env(), ...patch }));
   }

@@ -2,7 +2,8 @@ import type { Portfolio, Position } from "./holdings.mts";
 export const portfolioFreshMs = 60_000;
 export function portfolioState(data: Portfolio | undefined, failed: boolean, now: number) {
   if (!data) return failed ? "unavailable" : "loading";
-  if (failed || now - data.fetchedAt >= portfolioFreshMs) return "stale";
+  if (failed || now - data.fetchedAt >= portfolioFreshMs ||
+      (data.cluster === "mainnet" && data.investmentBalances && now >= data.investmentBalances.buy.validUntil)) return "stale";
   if (data.positionsStatus === "unavailable" || data.fundsStatus === "unavailable") return "unavailable";
   if (!data.walletCount) return "noWallet";
   return data.positions.length ? "holdings" : "empty";

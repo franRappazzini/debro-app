@@ -11,7 +11,8 @@ const page = process.argv[2];
 assert.ok(page, "Pass the synthetic Orca page ID");
 const orca = process.env.ORCA_CLI_COMMAND || "orca";
 const origin = "http://127.0.0.1:3199";
-const directory = "docs/evidence/jupiter-spot-quotes/c2";
+const canary = process.argv.includes("--canary");
+const directory = "docs/evidence/jupiter-spot-quotes/" + (canary ? "c3.2" : "c2");
 const asset = verifiedAssets.find(row => row.assetId === "aaplx");
 const usdc = walletNetworks.mainnet.usdcMint;
 
@@ -53,7 +54,7 @@ function layoutFits() {
   assert.equal(evaluate("document.documentElement.scrollWidth > innerWidth"), false);
   assert.equal(evaluate("document.querySelector('.ds-ticket').scrollWidth > document.querySelector('.ds-ticket').clientWidth"), false);
 }
-function quoteFixture(asset, usdc) {
+function quoteFixture(asset, usdc, canary) {
   function decimalAmount(atoms, decimals) {
     const digits = String(atoms).padStart(decimals + 1, "0");
     return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`.replace(/\.?0+$/u, "");
@@ -61,8 +62,24 @@ function quoteFixture(asset, usdc) {
   const nativeFetch = window.fetch.bind(window);
   const fixture = { calls: [], duration: 15_000, outputDelta: BigInt(0), failureStatus: null };
   window.investmentFixture = fixture;
+  const wallet = "11111111111111111111111111111111"; // Synthetic browser display data.
+  const validFor = 60_000;
   window.fetch = (input, options) => {
     const url = new URL(typeof input === "string" ? input : input.url ?? String(input), location.href);
+    if (canary && url.pathname === "/api/portfolio") {
+      const now = Date.now();
+      const evidence = { cluster: "mainnet", wallet, verifiedAt: now, validUntil: now + validFor };
+      const scale = { cluster: "mainnet", mint: asset.mint, tokenProgram: asset.tokenProgram, decimals: asset.decimals,
+        scaled: true, multiplier: 1.003802, validUntil: now + validFor,
+        clock: { slot: "200", unixTimestamp: String(Math.floor(now / 1000)), observedAt: now, validUntil: now + validFor } };
+      return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions: [],
+        fundsStatus: "fresh", status: "fresh", fetchedAt: now,
+        walletBalances: [{ address: wallet, solLamports: "0", usdcTotalAtoms: "22000000", usdcAvailableAtoms: "20000000" }],
+        investmentBalances: { assetId: asset.assetId,
+          buy: { ...evidence, mint: usdc, availableAtoms: "20000000" },
+          sell: { ...evidence, mint: asset.mint, availableAtoms: "2962123", mintEvidence: scale } },
+      }));
+    }
     if (url.pathname === "/api/assets/market-data") {
       const now = Date.now();
       return Promise.resolve(Response.json({ retrievedAt: now, assets: [{
@@ -75,6 +92,23 @@ function quoteFixture(asset, usdc) {
     }
     if (!url.pathname.startsWith("/api/trading/")) return nativeFetch(input, options);
     fixture.calls.push({ query: Object.fromEntries(url.searchParams), method: options?.method ?? "GET", path: url.pathname });
+    if (canary && url.pathname === "/api/trading/canary-operation") return Promise.resolve(Response.json({ operationId: null }));
+    if (canary && url.pathname === "/api/trading/canary-review") {
+      const body = JSON.parse(options.body);
+      Object.assign(fixture.calls.at(-1), { body });
+      const buy = body.direction === "buy";
+      const input = BigInt(body.inputAtoms);
+      const cashAtoms = buy ? input : (input * BigInt(3522) / BigInt(1_000));
+      const stockAtoms = buy ? input * BigInt(284) / BigInt(1000) : input;
+      const cash = decimalAmount(cashAtoms, 6);
+      const stock = decimalAmount(stockAtoms * BigInt(1003802) / BigInt(1_000_000), 8);
+      const presentedAt = Date.now();
+      const expiresAt = presentedAt + 30_000;
+      return Promise.resolve(Response.json({ canConfirm: false, presentedAt, terms: { inputAtoms: String(input),
+        outputAtoms: String(buy ? stockAtoms : cashAtoms), minimumOutputAtoms: String(buy ? stockAtoms : cashAtoms), expiresAt,
+        display: { input: buy ? cash : stock, output: buy ? stock : cash, minimum: buy ? stock : cash,
+          orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0", totalSettlement: cash } } }));
+    }
     if (url.pathname !== "/api/trading/quote") return Promise.reject(new Error("Unexpected endpoint"));
     if (fixture.failureStatus) return Promise.resolve(new Response(null, { status: fixture.failureStatus }));
     const { assetId, direction, inputAtoms, inputQuantity } = Object.fromEntries(url.searchParams);
@@ -107,7 +141,38 @@ run("goto", ["--url", origin + "/assets/aaplx?network=mainnet"]);
 run("viewport", ["--width", "1440", "--height", "1000"]);
 await until("!!document.querySelector('.ds-ticket input')");
 assert.equal(evaluate("document.hidden"), false);
-act(`(${quoteFixture.toString()})(${JSON.stringify(asset)},${JSON.stringify(usdc)})`);
+act(`(${quoteFixture.toString()})(${JSON.stringify(asset)},${JSON.stringify(usdc)},${canary})`);
+if (canary) {
+  act('document.querySelector(".detail-activity a[href=\'/portfolio\']").click()');
+  await until('location.pathname === "/portfolio" && !!document.querySelector(".portfolio-refresh")');
+  act('document.querySelector(".portfolio-refresh").click()');
+  await until('!document.querySelector(".portfolio-refresh").disabled');
+  act('history.back()');
+  await until('!!document.querySelector(".ds-ticket input") && document.querySelector(".ds-ticket__balance").textContent.includes("20.00 USDC")');
+  click("50%");
+  await until(`!${button("Review order")}.disabled`);
+  click("Review order");
+  await until(`!!${button("Confirm buy")}`);
+  assert.equal(evaluate('investmentFixture.calls.findLast(call => call.path === "/api/trading/canary-review").body.inputAtoms'), "10000000");
+  assert.equal(evaluate(`${button("Confirm buy")}.disabled`), true);
+  assert.match(evaluate('document.querySelector(".ds-ticket").textContent'), /Additional fees0.00 USDC/u);
+  act('document.querySelector(".ds-ticket").scrollIntoView({ block: "center" })');
+  capture("buy-reviewed");
+  click("Back");
+  act('document.querySelector(".ds-ticket [role=radio]:last-of-type").click()');
+  click("Max");
+  await until(`!${button("Review order")}.disabled`);
+  click("Review order");
+  await until(`!!${button("Confirm sell")}`);
+  assert.equal(evaluate('investmentFixture.calls.findLast(call => call.path === "/api/trading/canary-review").body.inputAtoms'), "2962123");
+  assert.equal(evaluate(`${button("Confirm sell")}.disabled`), true);
+  run("viewport", ["--width", "390", "--height", "844", "--mobile"]);
+  act('document.querySelector(".ds-ticket").scrollIntoView({ block: "center" })');
+  layoutFits();
+  capture("sell-max-reviewed-mobile");
+  console.log("Passed: selected-wallet USDC, exact percentage input, raw Sell Max, verified review fees, disabled confirmation and mobile layout.");
+  process.exit(0);
+}
 act('document.querySelector(".detail-identity button[aria-label=Refresh]").click()');
 await until('!!document.querySelector(".ds-ticket img")');
 assert.equal(evaluate("document.querySelector('.ds-ticket label').textContent"), "Amount to invest");

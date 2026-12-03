@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { address, getAddressDecoder, type Base64EncodedWireTransaction, type createSolanaRpc, type Slot } from "@solana/kit";
 import { rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
 import { object, tokenPrograms } from "../xstocks/catalog.mts";
-import { balanceEffectCommitment, readFinalizedBalanceEffects } from "./jupiter-recovery.mts";
+import { balanceEffectCommitment, cpiCommitment, readFinalizedBalanceEffects } from "./jupiter-recovery.mts";
 import { u64 } from "./amounts.mts";
 import { decodeV0Transaction, type ResolvedTransaction } from "./wire.mts";
 
@@ -244,6 +244,7 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
   const buy = e.input.tokenProgram === tokenPrograms[0];
   return {
     balanceEffectCommitment: e.wire.lookupTableAddresses.length ? null : balanceEffectCommitment(readFinalizedBalanceEffects(v, e.wire)),
+    cpiCommitment: cpiCommitment(v.innerInstructions),
     inputAtomsBefore: String(inputBefore), inputDebitAtoms: String(-input), outputCreditAtoms: String(credit),
     ...(buy ? { usdcAtomsBefore: String(inputBefore), usdcAtomsAfter: String(inputBefore + input), usdcDebitAtoms: String(-input),
     xstockAtomsBefore: String(output.atoms - credit), xstockCreditAtoms: String(credit), xstockScaled: rawAtomsToScaledUi(String(credit), e.outputMintEvidence, e.now()) } : {}),
@@ -273,7 +274,9 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
   try {
     const { encoded, wire, now, expiresAt, minContextSlot } = e;
     const parsed = decodeV0Transaction(encoded);
-    requireEvidence(!parsed.slots.some(slot => slot.some(Boolean)) && Buffer.from(parsed.messageBytes).equals(wire.messageBytes),
+    requireEvidence(!parsed.slots[0].some(Boolean) &&
+      !parsed.slots[wire.signers.indexOf(address(e.taker))]?.some(Boolean) &&
+      Buffer.from(parsed.messageBytes).equals(wire.messageBytes),
       "packet-changed-or-signed");
     requireEvidence(now() < expiresAt, "stale-order-evidence");
     const allowed = new Set([e.taker, e.maker, e.input.ata, e.input.makerAta, e.output.ata, e.output.makerAta,

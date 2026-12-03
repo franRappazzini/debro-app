@@ -1,52 +1,220 @@
-# gecko-mainnet canary deployment and activation
+# Owner-only gecko-mainnet Preview
 
-**C3.1 status** — Proposed environment, inactive policy and no deployment. Scope is one Owner, one isolated wallet, native USDC and exact-mint AAPLx, and sponsored JupiterZ. The implementation shares the DeBro application, RPC and Jupiter contracts. Approval, reservation, signing, execution, deposit and withdrawal capabilities are disabled. Read-only Mainnet services remain disconnected from broker routes.
+C3.2 prepares the isolated application and a synthetic signing harness. The committed
+campaign policy is inactive. Approval, reservation, signing of financial packets,
+execution, deposits and withdrawals default off. Provisioning, deployment, campaign
+approval and funded tests have separate Owner gates.
 
-## Create the environment after C3 review
+## Vercel
 
-1. The Owner reviews and integrates C3 through draft PR #141 into `gecko` after authorizing the remaining blocks. Record the exact reviewed integrated SHA. Create `gecko-mainnet` from that SHA only after explicit Owner approval. Preserve the roles and configuration of `development`, `staging`, `main`, `dev3` and `gecko`. C3.1 supplies a boot guard that prevents the canary from serving the standard application until the reviewed isolated entry points exist.
-2. Verify Git integration and the Ignored Build Step in Vercel. The checked-in wildcard disables deployments except `main`, `staging`, `development` and `gecko`. Authorize future changes only for the new branch and leave production configuration untouched. Use branch-scoped Preview variables if independently configurable access is available. A Vercel custom environment is optional. If the current plan cannot protect every branch and generated deployment URL, use a separate protected Preview project or stop. Verify explicit membership, no public bypass links and a separate cookie origin. Require a built and READY deployment of the exact SHA, then verify protection unauthenticated and from an unauthorized account. [Variables](https://vercel.com/docs/environment-variables) · [Deployment Protection](https://vercel.com/docs/deployment-protection)
-3. Reuse an existing isolated Neon database and role if ownership, origin and data boundaries can be proved. Otherwise the Owner provisions them. Use a distinct database with a restricted runtime role and TLS, backups and restricted access to review packets and journal history. Confirm database name, role, endpoint and migration state before applying migrations. Apply 0001, 0002 and 0003 in order to a fresh database. For an existing isolated database, apply only pending migrations. In C3.1 the scripts apply these only to a disposable local cluster. Enrollment of the single `canary_environment` record requires a separate operator step after confirming the immutable genesis and isolated Privy application ID. The migration leaves enrollment empty. Never enroll the development or production journal. Verify a mismatched application ID fails and exercise backup and restore before using the journal.
-4. Verify a dedicated Privy project, Origin allowlist, separate app ID and credentials, user-token audience and the Owner's linked Solana wallet in that project. Bind the verified Privy user ID and the selected wallet on the server. The diagnostic wallet is incompatible with this authorization contract and is excluded. Plan on creating an isolated embedded wallet for the Owner, or have the Owner verify a suitable existing wallet already linked to the isolated application. Any test funding is separately authorized and performed by the Owner. A zero-SOL wallet is compatible only with individually verified sponsored orders.
-5. Verify a dedicated Mainnet RPC endpoint with the pinned Mainnet genesis, independent of URL or branch names. Qualify simulation RPC for original-blockhash v0 packets, returned accounts, pre/post token and lamport arrays, inner instructions, freshness and rate limits. Qualify retention, finalized history and archival access separately. Use exact native USDC and verified AAPLx identities and Token Program variants. Verify issuer configuration and the mint registry against the same network. Jupiter requests use the official Swap V2 `/order` endpoint. CoinGecko remains the research source and is ineligible for policy valuation until source qualification. [Jupiter Order API](https://developers.jup.ag/docs/api-reference/swap/order)
-6. Confirm environment restrictions and isolated service provenance independently of configuration strings. Verify the regular broker continues to display Devnet holdings and indicative Mainnet research. A branch name and the ownership of a configured key are independent controls. Confirm log and trace redaction, encrypted storage and limited retention for order packets and provider references.
+1. Review and manually integrate PR #141 into `gecko`. Record the reviewed SHA.
+   After Owner authorization, create `gecko-mainnet` from that integrated SHA.
+2. In the isolated Preview project, require Vercel Authentication on every generated
+   deployment URL and branch alias. Restrict project access to the Owner. Disable
+   share links and protection bypasses. Verify both unauthenticated and non-Owner
+   requests are denied on every hostname. If existing Preview project membership
+   cannot be isolated, use a dedicated protected project. Keep production and
+   existing Preview project settings intact. [Vercel Deployment Protection](https://vercel.com/docs/deployment-protection)
+3. The checked-in `git.deploymentEnabled` wildcard blocks new branches. In the
+   separately reviewed provisioning change, add `"gecko-mainnet": true` to that
+   object. Preserve its existing entries. If a Dashboard Ignored Build Step is set,
+   prepend `if [ "$VERCEL_GIT_COMMIT_REF" = gecko-mainnet ]; then exit 1; fi` to
+   its existing script for the isolated project. Exit 1 allows a build, exit 0
+   skips it. In a dedicated project, set the production branch to a separate
+   disabled ref so `gecko-mainnet` builds as Preview. Use only the approved
+   branch and commit. [Vercel Build Settings](https://vercel.com/docs/builds/configure-a-build#ignored-build-step)
+4. Attach the branch-scoped settings below. Expose Vercel system environment
+   metadata. Use the existing Node 26 build and lockfile. After manually
+   verifying Preview protection and audit approval, the isolated build command
+   can run `node scripts/security/audit.mjs && npm run build`. Save the full audit
+   output. Strict auditing can be run separately using `npm audit --audit-level=high`.
+5. Verify the deployment reports Ready for the reviewed SHA and that the canary
+   instrumentation starts without an isolation error. Startup checks Preview
+   metadata, public/server Privy IDs, Mainnet RPC genesis, and enrolled database
+   identity. Open the Owner login, obtain an approved Privy cookie, and verify
+   `GET /api/auth/session` returns the expected Owner. A token from another
+   Privy app or another user must receive 401. Before balance activation,
+   `GET /api/portfolio` reports Mainnet with unavailable funds and positions.
+   The review and signing-harness APIs are unavailable when their flags are off.
 
-## Configuration names
-
-| Variable | Purpose |
+| Setting | Classification and exact value |
 | --- | --- |
-| `DEBRO_ENVIRONMENT` | Explicit server selector. Use `gecko-mainnet` only for the isolated deployment. |
-| `VERCEL_ENV`, `VERCEL_GIT_COMMIT_REF` | System metadata must corroborate Preview and the approved branch. |
-| `DEBRO_CANARY_NETWORK`, `DEBRO_CANARY_READ_ONLY` | Explicit Mainnet and read-only posture, both required. |
-| `DEBRO_CANARY_RPC_URL` | Dedicated HTTPS RPC with pinned genesis verified at use. |
-| `DEBRO_CANARY_DATABASE_URL` | Dedicated PostgreSQL endpoint and role with TLS. Enrollment must match genesis and Privy app. |
-| `DEBRO_CANARY_PRIVY_APP_ID`, `DEBRO_CANARY_PRIVY_APP_SECRET` | Isolated server verifier and wallet resolver credentials. Never fall back to the normal app. |
-| `DEBRO_CANARY_OWNER_ID`, `DEBRO_CANARY_WALLET` | Server-only allowlist for the verified Owner and their selected, associated isolated wallet. |
-| `DEBRO_CANARY_JUPITER_API_KEY`, `DEBRO_CANARY_COINGECKO_API_KEY` | Dedicated provider credentials. Only the Jupiter order reader consumes its dedicated key in C3.1. |
-| `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_CLIENT_ID` | Existing standard app client settings. C3.2 must explicitly wire the isolated app's public identifier and prove agreement with the isolated server verifier before lifting the canary boot guard. |
+| `VERCEL_ENV`, `VERCEL_GIT_COMMIT_REF` | Vercel-managed. Require `preview` and `gecko-mainnet`, respectively. |
+| `NEXT_PUBLIC_DEBRO_CANARY` | Public build-time flag. Set `true` on this Preview only. |
+| `NEXT_PUBLIC_PRIVY_APP_ID` | Public build-time ID of the isolated Privy app. Must equal the dedicated server ID. |
+| `NEXT_PUBLIC_PRIVY_CLIENT_ID` | Public build-time client ID belonging to that same app. |
+| `DEBRO_ENVIRONMENT`, `DEBRO_CANARY_NETWORK`, `DEBRO_CANARY_READ_ONLY` | Server selectors. Set `gecko-mainnet`, `mainnet`, `true`. |
+| `DEBRO_CANARY_RPC_URL` | Server secret. Dedicated HTTPS Mainnet RPC that provides finalized history and original-blockhash v0 simulation with inner instructions, account snapshots and indexed balance metadata. |
+| `DEBRO_CANARY_DATABASE_URL` | Server secret. Isolated Neon runtime URL with `sslmode=verify-full`. |
+| `DEBRO_CANARY_PRIVY_APP_ID`, `DEBRO_CANARY_PRIVY_APP_SECRET` | Server verifier settings for the isolated Privy app. Only the app ID is also public. |
+| `DEBRO_CANARY_OWNER_ID`, `DEBRO_CANARY_WALLET` | Server allowlist. Verified `did:privy:…` and its associated dedicated Solana address. |
+| `DEBRO_CANARY_JUPITER_API_KEY`, `DEBRO_CANARY_COINGECKO_API_KEY` | Server secrets. Dedicated Jupiter Swap V2 and CoinGecko Pro credentials. |
+| `DEBRO_AUDIT_CONTEXT`, `DEBRO_CANARY_AUDIT_ACCESS` | Set `gecko-mainnet` and `protected-owner-only` after verifying protection and governance approval. |
+| `DEBRO_CANARY_ENABLE_BALANCES`, `DEBRO_CANARY_ENABLE_ORDERS` | Server controls. Omit or set `false` initially. Orders require balances. |
+| `DEBRO_CANARY_ENABLE_SIGNING_HARNESS` | Server control for synthetic packets only. Omit or set `false` except during interactive verification. |
+| `DEBRO_CANARY_ENABLE_APPROVAL`, `DEBRO_CANARY_ENABLE_RESERVATIONS`, `DEBRO_CANARY_ENABLE_SIGNING`, `DEBRO_CANARY_ENABLE_EXECUTION` | Independent server controls. Omit or set each to `false`. Any `true` requires a separately reviewed approved policy and authorization window. |
+| `DEBRO_CANARY_ENABLE_DEPOSITS`, `DEBRO_CANARY_ENABLE_WITHDRAWALS` | Leave omitted or `false`. Both are outside the initial investment campaign. |
+| `DEBRO_CANARY_POLICY_VERSION`, `DEBRO_CANARY_AUTHORIZATION_FROM`, `DEBRO_CANARY_AUTHORIZATION_UNTIL` | Leave unset in C3.2. A future authorized campaign requires the approved code policy version and UTC ISO timestamps spanning at most 30 minutes. |
 
-Use no public capability settings. C3.1 rejects `DEBRO_CANARY_ENABLE_*` configuration and leaves all financial capabilities disabled in code. Future capability controls require an approved versioned policy, server-authenticated account and selected wallet, mint and router match, evidence checks, exposure bounds and independent activation for each action.
+Rebuild and redeploy the reviewed SHA for changes to public settings. Do not
+reuse normal `PRIVY_APP_SECRET`, `DATABASE_URL`, `JUPITER_API_KEY` or
+`COINGECKO_API_KEY` for the canary. Verify the public client ID in the isolated
+Privy Dashboard. The public ID equality check corroborates configuration, while
+Privy verifies token audience and the application enforces the Owner allowlist.
 
-## Approval and operating sequence
+## Neon
 
-- For signing approval, require a strict dependency audit, verified Preview protection, isolated application, exact selected-wallet read, fresh mints and balances, exact order and simulation, independently trusted valuation, reviewed time-bound policy, journal integration and recovery readiness. Confirm actionable terms are committed to the exact original message, original payer assignments, active session and explicit user approval. Test sign-only compatibility with non-financial fixtures before considering an actual order.
-- For execution approval, establish one unresolved operation at a time, atomic approval and spend-account reservation, last-moment independent rechecks, durable submission claim, no automatic resubmission, and reviewed native and historical reconciliation. Verify effective fees, cumulative budget and emergency disable. Conduct separately authorized controlled testing. Approvals for signing and execution are independent, and zero taker SOL debit is required for the proposed initial scope.
-- Before participant access, require reconciled Owner-only trials, separately authorized funded sell evidence, tested user isolation, approved geographic and legal eligibility, written budget and limits, tested abuse controls, protected access and a named incident operator. Review whether the experiment still needs to exist after the event.
+Provision a dedicated database with separate credentials, preferably in a
+separate Neon project and a nearby region. Start from an empty database or an
+approved dedicated canary backup. Use a direct TLS connection as the migration
+owner. Use the pooled TLS connection for the serverless runtime. Use standard
+PostgreSQL roles, with runtime excluded from admin memberships. Create the
+database as `debro_gecko_mainnet`. Create the runtime account as migration
+owner with `CREATE ROLE debro_canary_runtime LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOINHERIT`
+and set its password with psql's `\password debro_canary_runtime` prompt. [Neon role management](https://neon.com/docs/manage/roles)
 
-## Recovery and shutdown
+Run the migrations in order from the repository root using `psql -X -v ON_ERROR_STOP=1 -f <path>`.
+Use securely configured direct connection parameters. Record applied migration
+names and reviewed SHA. For an existing isolated database, apply only the
+pending files.
 
-Alert on unsigned review validity failures, provider or RPC rate limits, stale or missing valuation, fee or route changes, unmatched effects, backlog age, conflicting history and any unresolved operation. Monitor by internal operation ID in access-controlled logs with sensitive packet, session and provider fields redacted.
+1. `db/migrations/0001_transaction_journal.sql`
+2. `db/migrations/0002_offline_investment_lifecycle.sql`
+3. `db/migrations/0003_mainnet_readiness.sql`
+4. `db/migrations/0004_canary_investment_lifecycle.sql`
 
-Disable approvals, signing and dispatch independently at the server first. Stop new orders and restrict access. Roll back only to an approved build with all financial capabilities off. Keep the database, archive, read-only RPC access and the recovery worker available to the incident operator. Preserve ambiguous holds and all evidence across redeployments. Continue bounded recovery using the recorded window and signed slot evidence. A candidate must pass finalized identity, economic and historical account-state checks before settlement. A complete finalization-window absence proof needs an independently qualified archive and coverage verification. Escalate gaps and conflicts to the Owner and retain holds. Expiry, a missing lookup, provider failure, a scanned address page and a shutdown grant no release authority.
+As migration owner, verify the database name, current role and exact isolated
+Privy ID, then enroll once. Set the psql `privy_app_id` variable to the isolated
+public app ID using `-v privy_app_id=<isolated-id>`. An existing enrollment
+must be verified before any change.
 
-## Infrastructure inventory
+```sql
+SELECT current_database(), current_user;
+SELECT id, genesis, privy_app_id FROM debro_transactions.canary_environment;
 
-| Item | Verified | Pending Owner verification |
-| --- | --- | --- |
-| Vercel | Existing project associated with PR #141. GitHub reported `Canceled by Ignored Build Step` for the reviewed C2 head. | Current Ignored Build Step command and overrides, Preview protection by hostname and plan, reusable protected project, branch-scoped settings. |
-| PostgreSQL/Neon | Journal uses injected PostgreSQL connections and ordered SQL migrations. Disposable cluster validates the schema. | Dedicated database/role, resource IDs and isolation, runtime grants, backups, migration owner and archival retention. |
-| Privy | Official SDKs and standard app flow exist. The isolated verifier contract is implemented. | Canary project and client IDs, callback and authorized origin settings, service credential ownership, Owner account and wallet availability. |
-| RPC | Public Mainnet genesis and opt-in diagnostic balances/simulation were verified. | Dedicated live and archival provider plan, endpoint identity, call limits, independently verifiable historical account state and completeness. |
-| Jupiter and CoinGecko | Existing server transports and exact Mainnet research registry. | Isolated credentials and quota, suitable independent valuation feed and terms, price-unit and timestamp proof. |
+INSERT INTO debro_transactions.canary_environment (id, genesis, privy_app_id)
+VALUES ('gecko-mainnet', '5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d', :'privy_app_id');
 
-Provider resources were not changed. See the [C3.1 evidence and open gates](../evidence/jupiter-spot-quotes/C3_1_MAINNET_READINESS.md).
+GRANT CONNECT ON DATABASE debro_gecko_mainnet TO debro_canary_runtime;
+GRANT USAGE ON SCHEMA debro_transactions TO debro_canary_runtime;
+GRANT SELECT ON debro_transactions.canary_environment TO debro_canary_runtime;
+GRANT SELECT, INSERT ON debro_transactions.canary_reviews TO debro_canary_runtime;
+GRANT SELECT, INSERT, UPDATE ON debro_transactions.intents, debro_transactions.canary_recovery
+  TO debro_canary_runtime;
+
+SELECT table_name, column_name, is_nullable
+FROM information_schema.columns
+WHERE table_schema = 'debro_transactions' AND column_name IN ('canary_review_id', 'canary_policy', 'exposure_microdollars');
+
+SELECT conname, convalidated FROM pg_constraint
+WHERE conrelid = 'debro_transactions.intents'::regclass
+  AND conname IN ('canary_accounting_profile', 'known_or_managed_submission');
+
+SELECT to_regclass('debro_transactions.canary_one_unresolved');
+SELECT id, genesis, privy_app_id FROM debro_transactions.canary_environment;
+```
+
+The runtime role must lack CREATE, DELETE and enrollment mutation privileges.
+Verify schema grants and check exactly one enrollment row. A one-time startup
+test with a mismatched Privy app and a separate disposable test deployment
+must fail. Confirm the backup retention window covers the incident response
+window. Take an encrypted backup before migration and before any campaign,
+restore into an isolated recovery database and verify pending rows, approval
+payloads and recovery revisions. Keep dispatcher disabled on any restore.
+
+## Privy and synthetic signing
+
+Set up a dedicated Privy application and app client. Add the exact protected
+Preview URL to Allowed Origins and configure the matching Google callback
+under the approved login methods. Enable email, Google and Solana-only wallet
+login. For the embedded test use the SDK's Solana wallet creation for users
+without wallets. Ethereum wallet creation is off. Use a dedicated Owner
+account and wallet, verify their association in the isolated app, and set
+the Owner ID and wallet variables. Keep the app secret server-side. [Privy sign-only](https://docs.privy.io/wallets/using-wallets/solana/sign-a-transaction)
+
+1. Set only `DEBRO_CANARY_ENABLE_SIGNING_HARNESS=true` for this test. Leave
+   all financial controls disabled. Redeploy the reviewed SHA to the protected
+   Preview, sign in and visit `/signing-harness`.
+2. Pick the linked isolated wallet. Run **Approve and sign test packet** for
+   all four profiles: two empty, two pre-signed, three empty, three pre-signed.
+   The taker is outside slot zero. Success reads **Signature and message
+   integrity verified** after independent server verification. The synthetic
+   packets use a random blockhash and nonexistent program, lack durable nonce
+   and transfer instructions, and never enter the investment journal.
+3. Cancel a wallet prompt and verify the page reports cancellation or failure.
+   Try an unapproved wallet and verify the API refuses it before opening a
+   wallet prompt. For an expired-session case, open the sign prompt, invalidate
+   the isolated session in another tab or wait for expiry, then finish. The
+   server must reject a new or expired session bound to the old challenge.
+   To check an expired challenge independently, keep a prompt open past two
+   minutes. Negative packet integrity cases also run in the deterministic suite.
+4. Record SDK versions, tested wallet type, exact SHA, outcomes and any wallet
+   simulation refusal. Do not treat synthetic success as proof that Jupiter
+   transactions sign or settle. Turn the harness flag off when finished.
+
+## Read-only activation and campaign proposal
+
+Enable balance reads first, and check the selected linked wallet, native USDC
+and verified holdings. Next enable order preparation only. Review on
+`/assets/aaplx?network=mainnet`. Check fresh evidence, exact raw Sell Max,
+order economics, and a disabled confirmation button. RFQ orders may be
+unavailable on an unfunded wallet. Do not use the historical B3 diagnostic
+wallet. CoinGecko market context remains indicative. The current contract
+leaves scaled pricing units unverified, preventing a portfolio value or a
+qualified price comparison when inputs are incompatible.
+
+| Policy `gecko-mainnet-draft-2` | Inactive proposal |
+| --- | --- |
+| Assets and routing | One isolated Owner wallet, native USDC against verified AAPLx, sponsored JupiterZ v0, with a reviewed two- or three-signer layout. |
+| Capital | Up to 10 USDC, exactly 10,000,000 raw atoms, on one purchase. |
+| Liquidation and volume | One sell from verified available raw atoms, capped at the actual position acquired in the finalized buy. Up to 12 USDC of sell proceeds and 22 USDC cumulative settled turnover. This leaves 2 USDC of upside headroom without increasing purchase capital. USD exposure is tracked separately only when independently qualified USD rates exist. |
+| Slippage and price impact | 0 bps and exact minimum equal to expected output, with at most 150 bps absolute provider price impact. |
+| Trading costs | At most 125 bps provider-reported trading rate, with verified exact transfer deltas and zero additional taker debit. B3 reached 119 bps. |
+| Sponsor costs | At most 18,000 lamports combined signature/priority fees and 1,559,560 lamports effective rent. Require zero additional taker SOL debit and zero unexplained effects. The B3 and C3.1 rent difference is verified from allocation, CPI and runtime balances. |
+| Evidence and window | Up to 30 seconds, clipped by session, provider, mint, balance, blockhash and campaign deadlines. One approved window up to 30 minutes and at most one unresolved operation. |
+
+The general financial controls and independent USD limits remain in the original
+policy. A different wallet, asset, scope or campaign requires a separate Owner
+decision. Funded existing-account buys, partial spends, partial and full sells
+into an existing USDC account, unchanged positive taker SOL, and observed
+finalized RPC shape remain required live evidence for controlled progression.
+
+## Monitoring, disable and recovery
+
+Monitor by internal operation ID. Keep provider references, packet bytes,
+credentials, wallet snapshots and session identifiers out of logs. The Owner
+can inspect the pending backlog with a read-only database session.
+
+```sql
+SELECT id, status, reservation, submission_at_ms, signature IS NOT NULL AS has_final_signature
+FROM debro_transactions.intents
+WHERE canary_policy IS NOT NULL AND reservation = 'held'
+ORDER BY updated_at_ms;
+```
+
+In an incident, block protected Preview access, disable approval, reservation,
+signing and execution separately, and stop new order reads. Redeploy a reviewed
+disabled build and revoke isolated Jupiter credentials if dispatch is suspected.
+Preserve the canary database and restore visibility only on the protected
+read-only deployment. Keep read-only RPC history access available. The Owner's
+authenticated AAPLx ticket polls the outstanding operation with financial
+flags off when the selected wallet is visible through the balance read control. Watch for stale or contradictory evidence, provider errors, missing
+finalized metadata and recovery pages with incident or conflict status.
+
+A committed submission is one-shot. Start reconciliation with the stored final
+signature. When it is unknown, bounded finalized address history compares the
+message and submitted slots. Its 1,024-slot discovery window and 64-page budget
+limit search work. A scan can end while the operation remains pending. Final
+settlement requires the exact finalized v0 message and cryptographic signatures,
+indexed token and lamport changes, fee and matching parsed CPI. Standard RPC
+provides no atomic historical binary token account-state snapshots. The live
+profile uses the previously reviewed instruction and simulation state plus
+matching transaction metadata. An independently verified finalized failure
+settles only if both RPC encodings establish the exact sponsor fee, unchanged
+token balances, and empty CPI traces. Missing owner, program, balance or CPI fields
+leave the reservation in place. Preserve holds after a timeout, losing the
+response, conflicting history or an inconclusive finality check, and escalate
+to the Owner. No automatic absence proof or financial resubmission is in scope.
+[Jupiter Execute](https://developers.jup.ag/docs/api-reference/swap/execute) ·
+[Solana finalized transactions](https://solana.com/docs/rpc/http/gettransaction) ·
+[Solana address history](https://solana.com/docs/rpc/http/getsignaturesforaddress)

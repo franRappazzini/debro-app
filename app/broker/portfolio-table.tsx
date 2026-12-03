@@ -33,7 +33,7 @@ export default function PortfolioTable() {
   const invested = investedView(state, total, portfolioRows, checkedAt);
   const allocation = invested.kind === "value" ? invested.allocation : null;
   const sortedRows = sortFinancialRows(portfolioRows, sort);
-  const columns = createPortfolioColumns();
+  const columns = createPortfolioColumns(query.data?.cluster);
 
   const refresh = () => {
     void query.refetch();
@@ -164,7 +164,7 @@ export default function PortfolioTable() {
                     <ul className="portfolio-mobile-list">
                       {sortedRows.map((row) => (
                         <li key={row.asset.id}>
-                          <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id)}>
+                          <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id, query.data?.cluster)}>
                             <span className="portfolio-mobile-main">
                               <AssetIdentity asset={row.asset} />
                               {portfolioMobileMeta(row)}

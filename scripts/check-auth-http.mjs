@@ -166,6 +166,14 @@ try {
   }
   assert.equal((await fetch(origin + quotePath, { method: "POST", headers: { Cookie: `privy-token=${a}` } })).status, 405);
   passed++;
+  for (const path of ["/api/trading/canary-operation", "/api/trading/canary-review", "/api/trading/signing-harness"]) {
+    const response = await fetch(origin + path, { method: "POST", headers: {
+      Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
+    }, body: "{}" });
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
   const missingJupiter = await request(quotePath, undefined, { Authorization: `Bearer ${b}` });
   assert.equal(missingJupiter.status, 503);
   assert.match(missingJupiter.headers.get("cache-control"), /private.*no-store/u);

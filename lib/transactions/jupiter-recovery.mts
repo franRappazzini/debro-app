@@ -36,9 +36,10 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
   const last = u64(target.lastSlot);
   const original = decodeV0Transaction(target.originalTransaction);
   const wallet = address(target.wallet);
-  // Initial supported managed profile: three ordered signers, no lookup tables.
-  if (first > last || original.signers.length !== 3 || original.signers[2] !== wallet ||
-      original.message.addressTableLookups?.length || target.submittedSlots.length !== 3 || !target.submittedSlots[2]) {
+  const takerIndex = original.signers.length - 1;
+  if (first > last || ![2, 3].includes(original.signers.length) || original.signers[takerIndex] !== wallet ||
+      original.message.addressTableLookups?.length || target.submittedSlots.length !== original.signers.length ||
+      !target.submittedSlots[takerIndex]) {
     throw new Error("unsupported-recovery-target");
   }
   for (const value of target.submittedSlots) if (value !== null) signature(value);
@@ -152,4 +153,67 @@ export function balanceEffectCommitment(effects: ReturnType<typeof readFinalized
       String(u64(tokenAfter?.atoms ?? "0") - u64(tokenBefore?.atoms ?? "0"))];
   });
   return createHash("sha256").update(JSON.stringify([effects.status, effects.feeLamports, changes])).digest("hex");
+}
+
+/** The same parsed CPI fields must be present in simulation and finality. */
+export function cpiCommitment(value: unknown) {
+  function normalize(item: unknown): unknown {
+    if (typeof item === "bigint" || typeof item === "number") return String(item);
+    if (Array.isArray(item)) return item.map(normalize);
+    if (item && typeof item === "object") return Object.fromEntries(
+      Object.entries(item).toSorted(([a], [b]) => a.localeCompare(b)).map(([key, value]) => [key, normalize(value)]),
+    );
+    return item;
+  }
+  return createHash("sha256").update(JSON.stringify(normalize(value))).digest("hex");
+}
+
+export async function reconcileManagedOrder(rpc: Rpc, target: RecoveryTarget & {
+  messageCommitment: string; balanceEffectCommitment: string; cpiCommitment: string; feeLamports?: string;
+}, finalSignature: string) {
+  const id = signature(finalSignature);
+  const original = decodeV0Transaction(target.originalTransaction);
+  const takerIndex = original.signers.length - 1;
+  if (![2, 3].includes(original.signers.length) || original.signers[takerIndex] !== target.wallet ||
+      original.message.addressTableLookups?.length || target.submittedSlots.length !== original.signers.length ||
+      !target.submittedSlots[takerIndex]) throw new Error("unsupported-reconciliation-profile");
+  const abortSignal = AbortSignal.timeout(8_000);
+  await assertRpcNetwork(rpc, walletNetworks.mainnet, abortSignal);
+  const [result, parsed, statuses] = await Promise.all([
+    rpc.getTransaction(id, { commitment: "finalized", encoding: "base64", maxSupportedTransactionVersion: 0 }).send({ abortSignal }),
+    rpc.getTransaction(id, { commitment: "finalized", encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }).send({ abortSignal }),
+    rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal }),
+  ]);
+  const status = statuses.value[0];
+  if (!result || !parsed || result.version !== 0 || parsed.version !== 0 ||
+      result.transaction[1] !== "base64" || result.slot !== parsed.slot || result.slot < u64(target.firstSlot) ||
+      result.slot > u64(target.lastSlot) || statuses.value.length !== 1 || !status ||
+      status.confirmationStatus !== "finalized" || status.slot !== result.slot || !result.meta || !parsed.meta ||
+      cpiCommitment(status.err) !== cpiCommitment(result.meta.err) ||
+      cpiCommitment(status.err) !== cpiCommitment(parsed.meta.err)) throw new Error("unverified-finalized-execution");
+  const packet = decodeV0Transaction(result.transaction[0]);
+  const slots = packet.slots.map(slot => base58.decode(slot));
+  if (!Buffer.from(packet.messageBytes).equals(original.messageBytes) || slots[0] !== id ||
+      packet.slots.some(slot => !slot.some(Boolean)) ||
+      target.submittedSlots.some((slot, i) => slot !== null && slot !== slots[i]) ||
+      parsed.transaction.signatures.length !== slots.length ||
+      parsed.transaction.signatures.some((slot, i) => slot !== slots[i])) throw new Error("changed-finalized-packet");
+  const wire = await inspectV0Transaction(result.transaction[0], {
+    signers: original.signers, feePayer: original.signers[0], recentBlockhash: original.message.lifetimeToken,
+  });
+  const effects = readFinalizedBalanceEffects(result.meta, wire);
+  const parsedEffects = readFinalizedBalanceEffects(parsed.meta, wire);
+  if (wire.messageCommitment !== target.messageCommitment) throw new Error("changed-finalized-message");
+  if (effects.status === "failure") {
+    const feeOnly = (value: typeof effects) => value.feeLamports === target.feeLamports &&
+      value.innerInstructions.length === 0 && value.changes.every((change, i) =>
+        change.lamports === (i === 0 ? String(-u64(value.feeLamports)) : "0") &&
+        JSON.stringify(change.tokenBefore) === JSON.stringify(change.tokenAfter));
+    if (!feeOnly(effects) || !feeOnly(parsedEffects)) throw new Error("unverified-finalized-failure");
+    return { kind: "finalized-failure", signature: id, slot: String(result.slot) } as const;
+  }
+  if (balanceEffectCommitment(effects) !== target.balanceEffectCommitment ||
+      balanceEffectCommitment(parsedEffects) !== target.balanceEffectCommitment ||
+      cpiCommitment(parsedEffects.innerInstructions) !== target.cpiCommitment) throw new Error("unexpected-finalized-effects");
+  return { kind: "finalized-success", signature: id, slot: String(result.slot) } as const;
 }

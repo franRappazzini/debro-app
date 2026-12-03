@@ -1,12 +1,18 @@
 import { address, createSolanaRpc, isAddress } from "@solana/kit";
 import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../xstocks/catalog.mts";
 import { clockAddress, decimalAmount, rawAtomsToScaledUi, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
+import type { BalanceEvidence } from "../transactions/investment-preview.mts";
 import { activeWalletNetwork, assertRpcNetwork, type WalletNetworkConfig } from "./networks.mts";
 
 export type Position = { asset: Asset; rawAmount: string; decimals: number; baseAmount: string; uiAmount: string; multiplier: number; scaled: boolean; accounts: number };
-export type Portfolio = { cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; fundsStatus?: "fresh" | "unavailable"; associatedWallets?: string[]; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
+type WireBalanceEvidence = Omit<BalanceEvidence, "mintEvidence"> & {
+  mintEvidence?: Omit<NonNullable<BalanceEvidence["mintEvidence"]>, "clock"> & {
+    clock: Omit<NonNullable<BalanceEvidence["mintEvidence"]>["clock"], "slot" | "unixTimestamp"> & { slot: string; unixTimestamp: string };
+  };
+};
+export type Portfolio = { investmentBalances?: { assetId: string; buy: WireBalanceEvidence; sell: WireBalanceEvidence }; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; fundsStatus?: "fresh" | "unavailable"; associatedWallets?: string[]; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
-  return async (wallets: readonly string[], catalog: Catalog | null): Promise<Portfolio> => {
+  return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null): Promise<Portfolio> => {
     const unique = [...new Set(wallets)];
     if (unique.length > 10 || unique.some(wallet => !isAddress(wallet))) throw new Error("Invalid wallets");
     if (unique.length === 0) return { cluster: network.cluster, walletCount: 0, positions: [], walletBalances: [], fetchedAt: Date.now(), status: "fresh" };

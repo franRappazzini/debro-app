@@ -25,12 +25,12 @@ The asset detail page uses an inert, script-free wrapper with a restrictive CSP 
 
 No direct second liquidity/execution provider, xChange/Jito/escrow, gas sponsorship, or generic provider router for the MVP. Internal routers returned by Jupiter are permitted *only when each concrete transaction passes review*.
 
-### Offline transaction core
+### Transaction core
 
 The offline transaction core validates canonical Solana V0 wire bytes, ordered
 signers, the fee payer and the expected blockhash. It resolves lookup addresses
 from independently verified snapshots and commits to the exact message bytes
-with SHA-256. The unwired Privy sign-only adapter binds explicit approval to the
+with SHA-256. The Privy sign-only adapter binds explicit approval to the
 authenticated user, selected wallet, chain and message commitment. It checks the
 wallet signature and preserves other slots, including empty slots. Offline tests
 use synthetic V0 packets and mocked wallets. Jupiter's [Documentation MCP](https://developers.jup.ag/docs/mcp)
@@ -41,6 +41,16 @@ and an empty transaction means a quote could not be built. JupiterZ may need a
 market-maker signature and Jupiter can automatically sponsor gas. Neither is
 authorized by this foundation. No router, program, CPI, fee, or economic effect
 has yet been validated for execution. TradingView bootstrap code was removed from the application document in C3.1.
+
+### Owner-only Mainnet candidate
+
+C3.2 adds separate guarded Mainnet review, approval, sign-only, execution and
+reconciliation paths for reviewed sponsored JupiterZ transactions. The journal
+keeps provider request IDs server-side and claims each dispatch before contacting
+Jupiter. Independent finalized RPC verifies the full packet and matches balance
+deltas and CPI against verified simulation. Unresolved operations retain holds.
+The versioned policy remains inactive. The isolated Preview and funded runtime
+compatibility remain pending. See the [deployment runbook](../security/GECKO_MAINNET_RUNBOOK.md).
 
 ### Offline Jupiter Swap V2 contracts and economics
 

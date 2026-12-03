@@ -12,10 +12,10 @@ import { validatedInvestmentDisplay } from "../lib/transactions/investment-previ
 import { signPersistedFixture } from "../lib/transactions/fixture-workflow.mts";
 import { TransactionRepository, type FixtureApproval } from "../lib/transactions/repository.mts";
 import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
-import { balanceEffectCommitment, discoverManagedOrder, initialRecoveryProgress, readFinalizedBalanceEffects } from "../lib/transactions/jupiter-recovery.mts";
+import { balanceEffectCommitment, cpiCommitment, discoverManagedOrder, initialRecoveryProgress, readFinalizedBalanceEffects, reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
-import { inspectV0Transaction } from "../lib/transactions/wire.mts";
-import type { CanaryOrder } from "../lib/transactions/mainnet-canary.mts";
+import { decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "../lib/transactions/wire.mts";
+import { canaryPolicy, liveCanaryProfile, type CanaryOrder } from "../lib/transactions/mainnet-canary.mts";
 import type { ReconciliationEvidence } from "../lib/transactions/reconciliation.mts";
 import { prepareOfflineJupiterIntent, SOL_FEE_MINT, type FixtureEconomics } from "../lib/transactions/jupiter-economics.mts";
 
@@ -482,7 +482,7 @@ test("disposable PostgreSQL transaction journal", {
   t.after(() => sql.end());
   const migration = await sql.reserve();
   try {
-    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql", "0003_mainnet_readiness.sql"]) {
+    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql", "0003_mainnet_readiness.sql", "0004_canary_investment_lifecycle.sql"]) {
       await migration.unsafe(await readFile(new URL("../db/migrations/" + filename, import.meta.url), "utf8"));
     }
   } finally {
@@ -529,6 +529,64 @@ test("disposable PostgreSQL transaction journal", {
     } finally {
       await connection.end();
     }
+  });
+
+  await t.test("canary approval and claim survive process restart, enforce campaign limits, and persist correlation before settlement", async () => {
+    const appId = "synthetic-canary";
+    const storage = await openCanaryStorage(sql, appId, () => now);
+    const data = await investmentFixture({ nonce: 250 });
+    const original = decodeV0Transaction(data.raw.transaction);
+    const twoSigners = [original.signers[0], original.signers[2]];
+    const message = Buffer.from(getCompiledTransactionMessageEncoder().encode({
+      version: 0, header: { numSignerAccounts: 2, numReadonlySignerAccounts: 1, numReadonlyNonSignerAccounts: 0 },
+      staticAccounts: twoSigners, lifetimeToken: original.message.lifetimeToken, instructions: [],
+    }));
+    const packet = Buffer.concat([Buffer.of(2), Buffer.alloc(128), message]);
+    const signed = Buffer.from(packet);
+    sign(null, message, privateFixtureKey).copy(signed, 65);
+    const final = Buffer.from(signed);
+    sign(null, message, fixtureKey(21)).copy(final, 1);
+    const signature = getBase58Decoder().decode(final.subarray(1, 65));
+    const slots = await validateWalletSignature(packet, signed, wallet);
+    const balance = { environment: "gecko-mainnet", network: "mainnet", userId: "canary-owner", sessionId: "isolated-session",
+      wallet, observedAt: now, expiresAt: now + 1000, usdc: { account: source, atoms: "10000000" } } as unknown as CanaryOrder["evidence"];
+    const order = {
+      evidence: balance, direction: "buy", assetId: "aaplx", spendAccount: source, inputAtoms: "10000000",
+      outputAtoms: "1000", minimumOutputAtoms: "1000", policy: canaryPolicy.version, profile: liveCanaryProfile,
+      terms: { inputAtoms: "10000000", expectedOutputAtoms: "1000", minimumOutputAtoms: "1000", direction: "buy", assetMint: outputMint,
+        network: "mainnet" },
+      providerRequestId: "live-profile-fixture", transaction: packet.toString("base64"), expiresAt: now + 1000,
+      inspection: { messageCommitment: createHash("sha256").update(message).digest("hex"), blockhashSlot: "400",
+        simulation: { status: "verified", effects: { balanceEffectCommitment: "a".repeat(64), cpiCommitment: "b".repeat(64) } },
+        providerLastValidBlockHeight: null },
+    } as unknown as CanaryOrder;
+    const review = await storage.saveReview(order, "new-order");
+    assert.equal(JSON.stringify(review).includes(order.providerRequestId), false);
+    await assert.rejects(storage.reserveApproved(balance, review.operationId, "wrong", balance, now + 1000), /changed-canary-review/);
+    const reserve = () => storage.reserveApproved(balance, review.operationId, review.commitment, balance, now + 1000);
+    assert.deepEqual((await Promise.all([reserve(), reserve()])).map(row => row.status), ["prepared", "prepared"]);
+    const account = { environment: "gecko-mainnet", network: "mainnet", account: source, observedAt: now } as const;
+    assert.equal(await storage.heldAtoms(account), "10000000");
+    const another = await storage.saveReview({ ...order, providerRequestId: "conflicting-order" }, "conflicting-order");
+    await assert.rejects(storage.reserveApproved(balance, another.operationId, another.commitment, balance, now + 1000), /canary-campaign-limit/);
+    await storage.startSigning(balance, review.operationId, review.commitment);
+    const claims = await Promise.allSettled([
+      storage.claimSubmission(balance, review.operationId, review.commitment, slots),
+      storage.claimSubmission(balance, review.operationId, review.commitment, slots),
+    ]);
+    assert.equal(claims.filter(claim => claim.status === "fulfilled").length, 1);
+    const restarted = await openCanaryStorage(sql, appId, () => now + 5000);
+    const pending = await restarted.operation(balance, review.operationId);
+    assert.equal(pending.status, "pending");
+    assert.equal(pending.signature, null);
+    assert.deepEqual(pending.signer_slots, slots);
+    await restarted.recordOutcome(review.operationId, pending.attempt_id!, { kind: "ambiguous", reason: "response", signature });
+    assert.equal((await restarted.operation(balance, review.operationId)).signature, signature);
+    assert.equal(await restarted.heldAtoms(account), "10000000");
+    assert.equal(await restarted.settle(review.operationId, pending.attempt_id!, signature, { kind: "finalized-success", signature, slot: "420" }), true);
+    assert.equal((await restarted.operation(balance, review.operationId)).status, "finalized");
+    assert.equal(await restarted.latestFinalizedSlot(wallet), BigInt(420));
+    assert.equal(await restarted.heldAtoms({ ...account, observedAt: now + 6000 }), "0");
   });
 
   let clock = now;
@@ -1046,4 +1104,46 @@ test("history pagination advances only through complete pages and stops at the p
   assert.equal((await discoverManagedOrder(rpc, target, first, now)).status, "scanned");
   assert.deepEqual(cursors, [undefined, entries.at(-1)?.signature]);
   assert.equal((await discoverManagedOrder(rpc, target, { ...first, pages: 64 }, now)).status, "incident");
+});
+
+test("finalized RPC evidence verifies exact indexed effects and CPI commitments separately from Jupiter", async () => {
+  const data = await investmentFixture({ create: true });
+  assert.equal(data.finalEvidence.kind, "transaction");
+  const final = data.finalEvidence.signedTransaction;
+  const packet = decodeV0Transaction(final);
+  const signatures = packet.slots.map(slot => getBase58Decoder().decode(slot));
+  const slots = await validateWalletSignature(Buffer.from(data.raw.transaction, "base64"),
+    Buffer.from(data.signedTransaction, "base64"), wallet);
+  const wire = await inspectV0Transaction(final, data.wire);
+  const simulation = data.preparation.evidence.simulation;
+  const tokens = (accounts: typeof simulation.before) => accounts.flatMap((account, index) =>
+    account.token ? [{ accountIndex: index, mint: account.token.mint, owner: account.token.authority,
+      programId: account.programOwner, uiTokenAmount: { amount: account.token.atoms, decimals: 8 } }] : []);
+  const meta = {
+    fee: 15000, err: null, innerInstructions: [{ index: 0, instructions: [{ programId: "fixture", parsed: { type: "transfer" } }] }],
+    preBalances: simulation.before.map(account => BigInt(account.lamports)),
+    postBalances: simulation.after.map(account => BigInt(account.lamports)),
+    preTokenBalances: tokens(simulation.before), postTokenBalances: tokens(simulation.after),
+  };
+  const target = { wallet, originalTransaction: data.raw.transaction, submittedSlots: slots,
+    firstSlot: "200", lastSlot: "500", messageCommitment: wire.messageCommitment,
+    balanceEffectCommitment: balanceEffectCommitment(readFinalizedBalanceEffects(meta, wire)),
+    cpiCommitment: cpiCommitment(meta.innerInstructions) };
+  const send = <T,>(value: T) => ({ send: async () => value });
+  const rpcWith = (changes: object = {}, genesis: string = walletNetworks.mainnet.genesis) => ({
+    getGenesisHash: () => send(genesis),
+    getSignatureStatuses: () => send({ value: [{ slot: BigInt(400), confirmationStatus: "finalized", err: null }] }),
+    getTransaction: (_: string, options: { encoding: string; commitment: string; maxSupportedTransactionVersion: number }) => {
+      assert.equal(options.commitment, "finalized");
+      assert.equal(options.maxSupportedTransactionVersion, 0);
+      return send({ version: 0, slot: BigInt(400), meta: { ...meta, ...changes },
+        transaction: options.encoding === "base64" ? [final, "base64"] : { signatures } });
+    },
+  }) as unknown as Parameters<typeof reconcileManagedOrder>[0];
+  assert.deepEqual(await reconcileManagedOrder(rpcWith(), target, data.signature),
+    { kind: "finalized-success", signature: data.signature, slot: "400" });
+  for (const patch of [{ fee: 1 }, { postTokenBalances: undefined }, { innerInstructions: [] }, { err: "fixture-failure" }]) {
+    await assert.rejects(reconcileManagedOrder(rpcWith(patch), target, data.signature));
+  }
+  await assert.rejects(reconcileManagedOrder(rpcWith({}, walletNetworks.devnet.genesis), target, data.signature), /Wrong cluster/);
 });

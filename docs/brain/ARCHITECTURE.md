@@ -21,13 +21,12 @@ Development may test Solana-native modules and deterministic Jupiter response/tr
 
 ## Proposed hackathon Mainnet canary
 
-The Owner may create `gecko-mainnet` from reviewed and integrated `gecko` after C3 approval. C3.1 provides an inactive Mainnet reader and a separate storage enrollment contract. Existing deployments keep their network and privileges. See the [isolated environment runbook](../security/GECKO_MAINNET_RUNBOOK.md).
+The Owner may create `gecko-mainnet` from reviewed and integrated `gecko` after C3 approval. C3.2 connects an isolated Mainnet Owner session, wallet, journal and read-only order review. Approvals, financial signing and execution require an independently approved campaign. The runtime requires matching Privy app identity, finalized RPC genesis and explicit database enrollment. See the [isolated environment runbook](../security/GECKO_MAINNET_RUNBOOK.md).
 
-## Offline investment lifecycle
+## Investment lifecycle
 
 The transaction journal owns binding review commitments, durable approval,
-spend-account holds, submission claims and finalized reconciliation. The
-application's indicative screens have no entry point to those operations.
+spend-account holds, submission claims and finalized reconciliation. The canary uses the same journal with its own policy and live evidence profile. Normal indicative screens continue to issue taker-free quotes.
 Independent wallet, network, price and security evidence must be verified
 server-side before future activation. The [C2 lifecycle record](../evidence/jupiter-spot-quotes/C2_TRANSACTION_LIFECYCLE.md)
 covers concurrent reservations and managed transactions whose first signature

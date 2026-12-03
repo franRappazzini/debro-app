@@ -317,6 +317,7 @@ export function inspectMintAtSlot(value: unknown, mint: TradeMint, clock: Return
   const mintFlags = {
     mint: mint.mint,
     tokenProgram: mint.tokenProgram,
+    multiplier: evidence.multiplier,
     permanentDelegate: states.has("permanentDelegate"),
     freezeAuthority: info.freezeAuthority != null,
     paused: states.get("pausableConfig")?.paused === true,
@@ -410,7 +411,7 @@ export async function inspectJupiterDiagnosticOrder({
         details.unsupported.length === 0 && details.findings.length === 1 &&
         details.findings[0] === "unverified-rfq-cpi-and-economic-effects" &&
         !!order.maker && order.signatureFee !== null && order.priorityFee !== null && order.rent !== null &&
-        !wire.occupiedSignatureSlots.some(Boolean) &&
+        !wire.occupiedSignatureSlots[0] && !wire.occupiedSignatureSlots[signers.takerIndex] &&
         (createsOutput
           ? order.rentPayer === JUPITER_GAS_WALLET &&
             wire.signers.length === 3 && wire.signers[1] === JUPITER_GAS_WALLET && signers.takerIndex === 2 && ataCount === 1

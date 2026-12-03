@@ -28,8 +28,8 @@ export const portfolioSortOptions = [
   { value: "value:descending", key: "value", direction: "descending", label: "portfolio.sort.valueDesc" },
 ] as const;
 
-export function portfolioAssetHref(id: string) {
-  return `/assets/${id}`;
+export function portfolioAssetHref(id: string, network?: "mainnet" | "devnet") {
+  return `/assets/${id}${network === "mainnet" ? "?network=mainnet" : ""}`;
 }
 
 export function portfolioSortValue(sort: SortState) {
@@ -58,7 +58,7 @@ function sortLabel(t: ReturnType<typeof getI18n>["t"], name: string, direction: 
 type PortfolioColumnKey = (typeof portfolioColumnSpecs)[number]["key"];
 type PortfolioColumnContent = Pick<FinancialTableColumn<PortfolioRow>, "header" | "rowHeader" | "sortAriaLabel" | "render">;
 
-export function createPortfolioColumns(): FinancialTableColumn<PortfolioRow>[] {
+export function createPortfolioColumns(network?: "mainnet" | "devnet"): FinancialTableColumn<PortfolioRow>[] {
   const { t, currency } = getI18n();
   const content: Record<PortfolioColumnKey, PortfolioColumnContent> = {
     asset: {
@@ -66,7 +66,7 @@ export function createPortfolioColumns(): FinancialTableColumn<PortfolioRow>[] {
       rowHeader: true,
       sortAriaLabel: (direction) => sortLabel(t, t("broker.table.asset"), direction),
       render: (row) => (
-        <Link href={portfolioAssetHref(row.asset.id)}>
+        <Link href={portfolioAssetHref(row.asset.id, network)}>
           <AssetIdentity asset={row.asset} />
         </Link>
       ),
