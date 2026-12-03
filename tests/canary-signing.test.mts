@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { test } from "node:test";
-import { getBase58Decoder } from "@solana/kit";
+import { address, getBase58Decoder, getTransactionDecoder, getTransactionEncoder, signatureBytes } from "@solana/kit";
 import { createCompatibilityPacket, verifyCompatibilityPacket } from "../lib/transactions/privy-compatibility.mts";
 import { decodeV0Transaction } from "../lib/transactions/wire.mts";
 import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter.mts";
+
+import { compatibilityProgram, HarnessFailure, runSigningHarness, type HarnessResult } from "../lib/transactions/privy-harness.mts";
 
 const time = Date.parse("2026-12-02T00:00:00Z");
 const identity = { userId: "did:privy:fixture", sessionId: "isolated-test-session", expiresAt: time / 1000 + 60 };
@@ -19,6 +21,12 @@ test("the sign-only harness binds two and three signer packets to the original w
     const original = decodeV0Transaction(packet.transaction);
     const count = profile.startsWith("two") ? 2 : 3;
     assert.equal(original.signers.length, count);
+    assert.deepEqual(original.message.staticAccounts.slice(count), [compatibilityProgram]);
+    assert.equal(original.message.instructions.length, 1);
+    assert.equal(original.message.instructions[0].programAddressIndex, count);
+    assert.deepEqual(original.message.instructions[0].accountIndices, [count - 1]);
+    assert.equal(original.message.instructions[0].data?.length ?? 0, 0);
+    assert.equal(original.message.addressTableLookups?.length ?? 0, 0);
     assert.equal(original.signers.at(-1), wallet);
     assert.equal(original.slots.at(-1)?.some(Boolean), false);
     assert.equal(original.slots.slice(0, -1).every(slot => slot.some(Boolean) === profile.endsWith("presigned")), true);
@@ -65,4 +73,85 @@ test("Jupiter execute sends the exact partially signed packet and retains signat
     { ...input, lastValidBlockHeight: null }), { kind: "ambiguous", reason: "response" });
   assert.deepEqual(await createManagedJupiterExecute("fixture-key", async () => { throw new Error("network"); })(input),
     { kind: "ambiguous", reason: "transport" });
+});
+
+const chain = "solana:mainnet";
+const feature = "solana:signTransaction";
+const standardWallet: Parameters<typeof runSigningHarness>[0]["wallet"]["standardWallet"] = {
+  version: "1.0.0" as const, name: "Offline fixture", icon: "data:image/svg+xml;base64,AA==" as const,
+  chains: [chain], accounts: [{ address: wallet, publicKey: new Uint8Array(32), chains: [chain], features: [feature] }],
+  features: { [feature]: { version: "1.0.0", supportedTransactionVersions: [0], signTransaction: async () => [] } },
+};
+
+// Match the installed SDK's legacy embedded-wallet Kit decode/sign/encode path with an offline fixture key.
+async function signFixture({ transaction }: { transaction: Uint8Array }) {
+  const parsed = getTransactionDecoder().decode(transaction);
+  const signature = signatureBytes(new Uint8Array(sign(null, Uint8Array.from(parsed.messageBytes), key.privateKey)));
+  return { signedTransaction: new Uint8Array(getTransactionEncoder().encode({
+    ...parsed, signatures: { ...parsed.signatures, [address(wallet)]: signature },
+  })) };
+}
+
+test("harness reports verified only after all four exact-wire profiles pass local and server checks", async () => {
+  for (const profile of ["two-empty", "two-presigned", "three-empty", "three-presigned"] as const) {
+    const packet = await createCompatibilityPacket(secret, identity, wallet, profile, time);
+    const results: HarnessResult[] = [];
+    await runSigningHarness({ userId: identity.userId, profile, now: () => time,
+      wallet: { address: wallet, standardWallet, signTransaction: signFixture }, report: result => results.push(result),
+      request: async body => {
+        if ("action" in body && body.action === "prepare") return packet;
+        await verifyCompatibilityPacket(secret, identity, wallet, body as Parameters<typeof verifyCompatibilityPacket>[3], time);
+        return { verified: true };
+      },
+    });
+    assert.deepEqual(results, [
+      ...(["preparing", "validating", "requesting", "signature", "verifying"] as const).map(stage => ({ kind: "working", stage })),
+      { kind: "verified" },
+    ]);
+  }
+});
+
+test("harness reports sanitized failures at the stage that stopped the diagnostic", async () => {
+  const profile = "two-empty";
+  const packet = await createCompatibilityPacket(secret, identity, wallet, profile, time);
+  const altered = Buffer.from(packet.transaction, "base64");
+  altered[1] = 1;
+  const errors = new Error("fixture raw error with sensitive contents");
+  const cases = [
+    { prepareError: errors, stage: "preparing" },
+    { prepareError: new HarnessFailure("session"), stage: "preparing", reason: "session" },
+    { packet: { expiresAt: time + 100 }, stage: "validating" },
+    { packet: { ...packet, expiresAt: time }, stage: "validating", reason: "expired" },
+    { packet: { ...packet, transaction: altered.toString("base64") }, stage: "validating" },
+    { packet: { ...packet, messageCommitment: "0".repeat(64) }, stage: "validating" },
+    { sdkError: errors, stage: "requesting" },
+    { sdkError: new Error("User exited the modal before submitting the transaction"), stage: "requesting", reason: "cancelled" },
+    { sdkError: new HarnessFailure("refresh"), stage: "requesting", reason: "refresh" },
+    { signed: {}, stage: "signature" },
+    { signed: { signedTransaction: new Uint8Array(64) }, stage: "signature" },
+    { verify: { verified: false }, stage: "verifying" },
+    { verify: null, stage: "verifying" },
+  ];
+  for (const example of cases) {
+    const results: HarnessResult[] = [];
+    let signCalls = 0, verifyCalls = 0;
+    await runSigningHarness({ userId: identity.userId, profile, now: () => time, report: result => results.push(result),
+      wallet: { address: wallet, standardWallet, signTransaction: async input => {
+        signCalls++;
+        if (example.sdkError) throw example.sdkError;
+        return example.signed as Awaited<ReturnType<typeof signFixture>> ?? signFixture(input);
+      } },
+      request: async body => {
+        if ("action" in body && body.action === "prepare") {
+          if (example.prepareError) throw example.prepareError;
+          return example.packet ?? packet;
+        }
+        verifyCalls++;
+        return example.verify;
+      },
+    });
+    assert.deepEqual(results.at(-1), { kind: "failed", stage: example.stage, ...(example.reason ? { reason: example.reason } : {}) });
+    assert.equal(signCalls, ["preparing", "validating"].includes(example.stage) ? 0 : 1);
+    assert.equal(verifyCalls, example.stage === "verifying" ? 1 : 0);
+  }
 });

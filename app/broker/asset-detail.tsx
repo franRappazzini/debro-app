@@ -80,7 +80,7 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
 }
 export default function AssetContent({ id }: { id: string }) {
   const params = useSearchParams();
-  if (params.get("network") === "mainnet") return <ResearchDetail id={id}/>;
+  if (process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || params.get("network") === "mainnet") return <ResearchDetail id={id}/>;
   return <DevnetAssetContent id={id}/>;
 }
 function DevnetAssetContent({ id }: { id: string }) {

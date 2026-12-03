@@ -10,15 +10,20 @@ import { useActiveNavigation } from "./active-navigation";
 export default function BrokerShell({ children, search, account }: { children: React.ReactNode; search: React.ReactNode; account?: React.ReactNode }) {
   const { t } = getI18n();
   const active = useActiveNavigation();
+  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
+  const marketContext = t(mainnet ? "market.contextCanary" : "market.context");
+  const portfolioContext = t(mainnet ? "broker.portfolio.mainnetDescription" : "broker.portfolio.description");
   const workspace = active === "portfolio" || active === "home";
+  const workspaceLabel = t(mainnet ? "broker.portfolio.mainnetWorkspace" : "broker.portfolio.workspace");
+  const marketLabel = t(mainnet ? "broker.portfolio.mainnetEnvironment" : "broker.demo");
   return (
     <ApplicationShell
       search={search}
       account={account}
       notice={
         <div className="broker-demo">
-          <span>{t(workspace ? "broker.portfolio.workspace" : "broker.demo")}</span>
-          <p>{active === "portfolio" ? t("broker.portfolio.description") : active === "home" ? `${t("broker.portfolio.description")} ${t(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? "market.contextCanary" : "market.context")}` : t(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? "market.contextCanary" : "market.context")}</p>
+          <span>{workspace ? workspaceLabel : marketLabel}</span>
+          <p>{active === "home" && !mainnet ? `${portfolioContext} ${marketContext}` : workspace ? portfolioContext : marketContext}</p>
         </div>
       }
     >

@@ -14,21 +14,26 @@ export async function POST(request: NextRequest) {
     if (!authorization) return json({ error: "unauthorized" }, 401);
     const length = Number(request.headers.get("content-length"));
     if (!Number.isSafeInteger(length) || length <= 0 || length > 5000) return json({ error: "invalid_request" }, 400);
-    const body = await request.json();
+    const body = await request.json().catch(() => null);
     if (!body || typeof body.wallet !== "string") return json({ error: "invalid_request" }, 400);
     const identity = await runtime.reader.authorize(authorization[1], body.wallet).catch(() => null);
     if (!identity) return json({ error: "unauthorized" }, 401);
     if (!allow(identity.userId)) return json({ error: "rate_limited" }, 429);
     const secret = runtime.config.appSecret;
     if (body.action === "prepare" && isCompatibilityProfile(body.profile)) {
-      return json(await createCompatibilityPacket(secret, identity, body.wallet, body.profile, Date.now()), 200);
+      const packet = await createCompatibilityPacket(secret, identity, body.wallet, body.profile, Date.now());
+      return json(packet, 200);
     }
     if (body.action === "verify") {
-      await verifyCompatibilityPacket(secret, identity, body.wallet, body, Date.now());
+      try {
+        await verifyCompatibilityPacket(secret, identity, body.wallet, body, Date.now());
+      } catch {
+        return json({ error: "verification_failed" }, 422);
+      }
       return json({ verified: true }, 200);
     }
     return json({ error: "invalid_request" }, 400);
   } catch {
-    return json({ error: "verification_failed" }, 422);
+    return json({ error: "harness_unavailable" }, 503);
   }
 }
