@@ -9,6 +9,7 @@ import type { IntentStatus } from "./intent.mts";
 import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction } from "./wire.mts";
 import { digest } from "./reconciliation.mts";
+import { CanaryReviewFailure } from "./canary-review-diagnostics.mts";
 
 const environment = "gecko-mainnet";
 type JSONValue = Parameters<Sql["json"]>[0];
@@ -66,7 +67,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     return { order, at, spend, deadline };
   }
   const present = (row: StoredReview | undefined) => {
-    if (!row || now() >= Number(row.expires_at_ms)) throw new Error("unavailable-canary-review");
+    if (!row || now() >= Number(row.expires_at_ms)) throw new CanaryReviewFailure("review_expired");
     return { operationId: row.id, commitment: row.commitment, terms: row.payload.terms };
   };
   return {
@@ -91,7 +92,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       const { evidence, expiresAt, policy, inspection } = order;
       if (evidence.environment !== environment || evidence.network !== "mainnet" ||
           now() >= expiresAt || expiresAt > evidence.expiresAt || !/^[A-Za-z0-9_-]{1,128}$/u.test(idempotencyKey)) {
-        throw new Error("invalid-canary-review");
+        throw new CanaryReviewFailure(now() >= expiresAt ? "review_expired" : "db_review_save");
       }
       const terms = { direction: order.direction, assetId: order.assetId, inputAtoms: order.inputAtoms,
         outputAtoms: order.outputAtoms, minimumOutputAtoms: order.minimumOutputAtoms, expiresAt, display: order.display, eligibleForExecution: false };
@@ -113,7 +114,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           WHERE environment = ${environment} AND user_id = ${evidence.userId} AND session_id = ${evidence.sessionId}
             AND wallet = ${evidence.wallet} AND idempotency_key = ${idempotencyKey}
         `;
-        if (!stored || stored.commitment !== commitment) throw new Error("canary-review-idempotency-conflict");
+        if (!stored || stored.commitment !== commitment) throw new CanaryReviewFailure("review_idempotency_conflict");
         return stored;
       });
       return present(row);

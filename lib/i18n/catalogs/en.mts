@@ -109,6 +109,7 @@ export const en = {
   "investment.updated": "Price updated. Review the new terms.",
   "investment.validFor": { one: "Price valid for {count}s", other: "Price valid for {count}s" },
   "investment.quoteUnavailable": "An estimated price is unavailable.",
+  "investment.previewDiagnostics": "Mainnet Preview diagnostics",
   "investment.orderUnavailable": "Order temporarily unavailable.",
   "investment.rateLimited": "Too many price requests. Try again in a minute.",
   "investment.providerFailure": "Prices are temporarily unavailable. Try again shortly.",

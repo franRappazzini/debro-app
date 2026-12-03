@@ -12,7 +12,7 @@ assert.ok(page, "Pass the synthetic Orca page ID");
 const orca = process.env.ORCA_CLI_COMMAND || "orca";
 const origin = "http://127.0.0.1:3199";
 const canary = process.argv.includes("--canary");
-const directory = "docs/evidence/jupiter-spot-quotes/" + (canary ? "c3.2" : "c2");
+const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (canary ? "c3.2" : "c2");
 const asset = verifiedAssets.find(row => row.assetId === "aaplx");
 const usdc = walletNetworks.mainnet.usdcMint;
 
@@ -96,6 +96,7 @@ function quoteFixture(asset, usdc, canary) {
     if (canary && url.pathname === "/api/trading/canary-review") {
       const body = JSON.parse(options.body);
       Object.assign(fixture.calls.at(-1), { body });
+      if (fixture.reviewFailure) return Promise.resolve(Response.json(fixture.reviewFailure, { status: 422 }));
       const buy = body.direction === "buy";
       const input = BigInt(body.inputAtoms);
       const cashAtoms = buy ? input : (input * BigInt(3522) / BigInt(1_000));
@@ -151,6 +152,22 @@ if (canary) {
   await until('!!document.querySelector(".ds-ticket input") && document.querySelector(".ds-ticket__balance").textContent.includes("20.00 USDC")');
   click("50%");
   await until(`!${button("Review order")}.disabled`);
+  act(`investmentFixture.reviewFailure = { error: "order_unavailable", diagnostic: {
+    code: "simulation_profile", phase: "simulation-profile", reason: "unreviewed-simulation-profile",
+    profileReason: "profile-taker-rent-payer", metadata: { takerRentPayer: 1, providerMessage: "private-provider-text" },
+    transaction: "private-provider-text",
+  } }`);
+  click("Review order");
+  await until('document.querySelector(".ds-ticket").textContent.includes("Order temporarily unavailable.")');
+  act('document.querySelector(".ds-ticket details summary").click()');
+  assert.match(evaluate('document.querySelector(".ds-ticket details").textContent'), /profile-taker-rent-payer/u);
+  assert.doesNotMatch(evaluate('document.querySelector(".ds-ticket details").textContent'), /private-provider-text/u);
+  act('document.querySelector(".ds-ticket").scrollIntoView({ block: "center" })');
+  capture("order-preparation-diagnostic");
+  act('investmentFixture.reviewFailure = null');
+  click("Refresh price");
+  await until(`!!${button("Review order")} && !${button("Review order")}.disabled`);
+  assert.equal(evaluate('!!document.querySelector(".ds-ticket details")'), false);
   click("Review order");
   await until(`!!${button("Confirm buy")}`);
   assert.equal(evaluate('investmentFixture.calls.findLast(call => call.path === "/api/trading/canary-review").body.inputAtoms'), "10000000");
@@ -170,7 +187,7 @@ if (canary) {
   act('document.querySelector(".ds-ticket").scrollIntoView({ block: "center" })');
   layoutFits();
   capture("sell-max-reviewed-mobile");
-  console.log("Passed: selected-wallet USDC, exact percentage input, raw Sell Max, verified review fees, disabled confirmation and mobile layout.");
+  console.log("Passed: sanitized review diagnostics, selected-wallet USDC, exact percentage input, raw Sell Max, verified review fees, disabled confirmation and mobile layout.");
   process.exit(0);
 }
 act('document.querySelector(".detail-identity button[aria-label=Refresh]").click()');

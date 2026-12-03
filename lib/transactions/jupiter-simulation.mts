@@ -271,6 +271,7 @@ function checkLoadedAddresses(value: unknown, wire: ResolvedTransaction) {
 
 export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation) {
   let observation = null;
+  let phase = "simulation-packet";
   try {
     const { encoded, wire, now, expiresAt, minContextSlot } = e;
     const parsed = decodeV0Transaction(encoded);
@@ -284,8 +285,10 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
     const keys = wire.accounts.filter(account => account.writable).map(account => address(account.address));
     requireEvidence(keys.length === allowed.size && keys.every(key => allowed.has(key)), "unexpected-writable-accounts");
     const abortSignal = AbortSignal.timeout(8_000);
+    phase = "simulation-pre-accounts";
     const pre = await rpc.getMultipleAccounts(keys, { encoding: "base64", commitment: "confirmed", minContextSlot }).send({ abortSignal });
     requireEvidence(pre.context.slot >= minContextSlot && now() < expiresAt, "stale-before-simulation");
+    phase = "simulation-rpc";
     const sim = await rpc.simulateTransaction(encoded as Base64EncodedWireTransaction, {
       ...configuration, minContextSlot: pre.context.slot, accounts: { addresses: keys, encoding: "base64" },
     }).send({ abortSignal });
@@ -294,15 +297,16 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
       units: v.unitsConsumed == null ? null : String(rpcInteger(v.unitsConsumed)), missingProviderSignatures: true };
     requireEvidence(sim.context.slot >= pre.context.slot && sim.context.slot - pre.context.slot <= BigInt(4) && now() < expiresAt && v.replacementBlockhash == null, "stale-or-replaced-simulation");
     requireEvidence(v.err === null || typeof v.err === "string" || typeof v.err === "object", "missing-simulation-outcome");
-    if (v.err !== null) return { ...safe, ...observation, status: "simulation-error" as const, error: reportError(v.err),
+    if (v.err !== null) return { ...safe, ...observation, status: "simulation-error" as const, phase, error: reportError(v.err),
       insufficientLamports: sim.value.logs?.some(line => /^Transfer: insufficient lamports\b/u.test(line.replace(/^Program log: /u, ""))) ?? false };
     requireEvidence(rpcInteger(v.unitsConsumed) > zero, "missing-simulation-compute-evidence");
     checkLoadedAddresses(v.loadedAddresses, wire);
+    phase = "simulation-effects";
     const effects = await validateEffects(rpc, e, v, keys, pre.value, abortSignal);
     requireEvidence(now() < expiresAt, "stale-simulation-evidence");
     return { ...safe, ...observation, status: "verified" as const, effects };
   } catch (error) {
-    return { ...safe, ...observation, status: "inconclusive" as const,
+    return { ...safe, ...observation, status: "inconclusive" as const, phase,
       reason: error instanceof EvidenceFailure ? error.message : "rpc-or-evidence-unavailable" };
   }
 }

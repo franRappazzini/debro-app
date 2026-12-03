@@ -6,6 +6,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { Button, FinancialText, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
 import { portfolioOptions } from "@/lib/data/portfolio.mts";
+import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/transactions/canary-review-diagnostics.mts";
 import type { IntentStatus } from "@/lib/transactions/intent.mts";
 import { signApprovedPrivyTransaction } from "@/lib/transactions/privy-signing.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -99,6 +100,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [preview, setPreview] = useState<InvestmentQuote>();
   const [review, setReview] = useState<ReviewedQuote>();
   const [updated, setUpdated] = useState(false);
+  const [diagnostic, setDiagnostic] = useState<CanaryReviewDiagnostic>();
   const [issue, setIssue] = useState<QuoteIssue>();
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
@@ -112,9 +114,12 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         body: JSON.stringify({ assetId: request.asset.assetId, wallet: request.reviewWallet, direction: request.direction,
           inputAtoms: request.input.inputAtoms, key: crypto.randomUUID() }),
       });
-      if (response.status === 401) return { issue: "sessionExpired" };
-      if (response.status === 429) return { issue: "rateLimited" };
-      if (!response.ok) return { issue: "orderUnavailable" };
+      if (response.status === 401) return { issue: "sessionExpired" as const };
+      if (!response.ok) {
+        const body = await response.json().catch(() => null);
+        return { issue: response.status === 429 ? "rateLimited" as const : "orderUnavailable" as const,
+          diagnostic: readCanaryReviewDiagnostic(body?.diagnostic) };
+      }
       const { terms, presentedAt, canConfirm, operationId, commitment } = await response.json();
       const { display } = terms;
       const deadline = Math.min(terms.expiresAt, began + terms.expiresAt - presentedAt);
@@ -128,7 +133,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       };
       return { quote };
     } catch {
-      return { issue: "orderUnavailable" };
+      return { issue: "orderUnavailable" as const };
     }
   }));
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
@@ -194,6 +199,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     if (document.hidden) return;
     setPending(true);
     setIssue(undefined);
+    setDiagnostic(undefined);
     const result = await requests.run({ ...request, reviewWallet: previous && canary ? wallet ?? undefined : undefined });
     if (!result) return;
     setPending(false);
@@ -201,6 +207,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setNow(time);
     if ("issue" in result) {
       setIssue(result.issue);
+      if ("diagnostic" in result) setDiagnostic(result.diagnostic);
       if (result.issue === "sessionExpired") {
         setReview(undefined);
         setPreview(undefined);
@@ -238,6 +245,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     requests.cancel();
     setPending(false);
     setIssue(undefined);
+    setDiagnostic(undefined);
     setPreview(undefined);
     setSide(direction);
     setAmount(text);
@@ -317,11 +325,24 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     requests.cancel();
     setPending(false);
     setIssue(undefined);
+    setDiagnostic(undefined);
     setReview(undefined);
     setUpdated(false);
     setNow(currentTime());
     focusNext.current = "input";
   }
+
+  const diagnosticDetails = canary && wallet && diagnostic && (
+    <details className="ds-ticket__message">
+      <summary>{t("investment.previewDiagnostics")}</summary>
+      <code style={{ overflowWrap: "anywhere" }}>
+        {[diagnostic.code, diagnostic.phase, diagnostic.reason, diagnostic.profileReason].filter(Boolean).join(" / ")}
+      </code>
+      {diagnostic.metadata && <dl>{Object.entries(diagnostic.metadata).map(([name, value]) => (
+        <div key={name} className="flex justify-between gap-2"><dt>{name}</dt><dd>{value}</dd></div>
+      ))}</dl>}
+    </details>
+  );
 
   const balanceInvalid = Boolean(shortcut && (!balance || BigInt(shortcut) > balance.available));
   const live = displayed && !balanceInvalid && freshInvestmentQuote(displayed, now);
@@ -378,6 +399,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         {statusIssue && <StateMessage kind={statusIssue === "expired" ? "stale" : "unavailable"}
           title={t(`investment.${statusIssue}`)}
           action={retry && <Button variant="secondary" size="sm" loading={pending} onClick={refresh}>{t("investment.refresh")}</Button>} />}
+        {diagnosticDetails}
       </>}
       instrumentNote={t("investment.instrumentNote")} notice={review.approval ? "" : t(review.verifiedCosts ? "investment.confirmationUnavailable" : "investment.tradingUnavailable")}
       confirm={t(buying ? "investment.confirmBuy" : "investment.confirmSell")}
@@ -409,8 +431,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       },
     }))}
     rows={[...estimatedRows, { label: t("investment.orderType"), value: t("investment.market") }]}
-    status={<p className="ds-ticket__message" role="status">{operation
-      ? t(investmentOperationState(operation.state).title) : message}</p>}
+    status={<><p className="ds-ticket__message" role="status">{operation
+      ? t(investmentOperationState(operation.state).title) : message}</p>{diagnosticDetails}</>}
     action={{ label: t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
       disabled: (!live && !needsPrice) || (Boolean(statusIssue) && !retry), loading: pending,
       run: statusIssue || !live ? refresh : openReview }}
