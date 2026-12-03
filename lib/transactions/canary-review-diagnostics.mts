@@ -64,6 +64,12 @@ const reasons = new Set([
   "output-account-creation-unverified", "complete-route-effects-unverified", "unsupported-taker-account-extension",
   "missing-account-snapshots", "insufficient-input-account-evidence", "expected-taker-atas-not-writable",
   "unexpected-ata-allocation", "unexpected-rfq-transfer-cpi",
+  "unverified-managed-entrypoint", "invalid-managed-route-data", "unverified-managed-swap-bounds",
+  "unexpected-managed-route-accounts", "unexpected-managed-instruction", "unverified-priority-fee-or-tip",
+  "unverified-wallet-cpi", "unexpected-wallet-cpi", "unexpected-managed-swap-effects",
+  "unverified-writable-account-scope", "insufficient-sponsor-balance", "managed-simulation-error",
+  "unverified-managed-native-output", "missing-managed-blockheight",
+  "managed-exact-input-unestablished", "managed-okx-commission-unverified",
 ]);
 
 const numericLimits = {

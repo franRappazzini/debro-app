@@ -77,11 +77,19 @@ export function InvestmentPlanDiagnostics({ wallet, inputAtoms, symbol }: {
     return formatAtoms(String(scaled), 8) + " " + symbol;
   };
   const usdc = (atoms: string) => formatAtoms(atoms, 6) + " USDC";
+  const slippage = (requested: number | null, returned: number | null) =>
+    [requested === null ? t("investment.planAutomatic") : requested + " bps", returned === null ? "—" : returned + " bps"].join(" → ");
+  const route = (hops: NonNullable<CanaryPlanDiagnostics["terms"]>["route"]) =>
+    hops.map(({ label, bps }) => bps === null ? label : label + " " + bps / 100 + "%").join(" · ");
+  const cost = (part: { lamports: string; payer: string | null }) => part.lamports + " lamports / " + (part.payer ?? "—");
   const rows = terms && [
     [t("investment.planRoute"), terms.router + " / " + terms.profile],
+    [t("investment.planRouteHops"), route(terms.route)],
+    [t("investment.planSlippage"), slippage(terms.requestedSlippageBps, terms.returnedSlippageBps)],
     [t("investment.planPurchase"), usdc(terms.investmentUsdcAtoms)],
     [t("investment.estimatedShares"), shares(terms.expectedOutputAtoms)],
     [t("investment.minimumShares"), shares(terms.minimumOutputAtoms)],
+    ...(terms.simulatedOutputAtoms !== null ? [[t("investment.planSimulatedOutput"), shares(terms.simulatedOutputAtoms)]] : []),
     [t("investment.tradingCosts"), terms.tradingFee.rateBps + " bps"],
     [t("investment.planPlatformRate"), terms.tradingFee.platformRateBps === null ? t("investment.estimateUnavailable")
       : terms.tradingFee.platformRateBps + " bps"],
@@ -90,8 +98,12 @@ export function InvestmentPlanDiagnostics({ wallet, inputAtoms, symbol }: {
     [t("investment.planSetup"), estimatedUsdc(terms.accountSetupUsdcAtoms)],
     [t("investment.planSetupPayer"), terms.accountSetupPayer ?? "—"],
     [t("investment.planNetwork"), estimatedUsdc(terms.additionalNetworkCostUsdcAtoms)],
+    [t("investment.planSignatureCost"), cost(terms.nativeCosts.signature)],
+    [t("investment.planPriorityCost"), cost(terms.nativeCosts.priority)],
+    [t("investment.planSetupCost"), cost(terms.nativeCosts.setup)],
+    [t("investment.planRequiredNative"), terms.nativeCosts.requiredLamports + " lamports"],
     [t("investment.planFunding"), usdc(terms.fundingConversionUsdcAtoms)],
-    ...(terms.fundingVerification ? [[t("investment.planFundingStatus"), terms.fundingVerification + " / " + terms.fundingTradingFeeBps + " bps"]] : []),
+    ...(terms.fundingVerification ? [[t("investment.planFundingStatus"), terms.fundingRouter + " / " + terms.fundingVerification + " / " + terms.fundingTradingFeeBps + " bps"]] : []),
     [t("investment.planResidual"), estimatedUsdc(terms.residualNetworkReserveUsdcAtoms)],
     [t("investment.planSponsorship"), terms.sponsorship],
     [t("investment.planVerification"), terms.verification],
@@ -113,7 +125,8 @@ export function InvestmentPlanDiagnostics({ wallet, inputAtoms, symbol }: {
         ))}
       </dl>
       {result.attempts.length > 0 && <ul aria-label={t("investment.planAttempts")}>{result.attempts.map((attempt, index) => (
-        <li key={index}><code>{[attempt.stage, attempt.router, attempt.result, attempt.diagnostic?.code,
+        <li key={index}><code>{[attempt.stage, attempt.router, attempt.result,
+          slippage(attempt.requestedSlippageBps, attempt.returnedSlippageBps), route(attempt.route), attempt.diagnostic?.code,
           attempt.diagnostic?.phase, attempt.diagnostic?.reason, attempt.diagnostic?.profileReason].filter(Boolean).join(" / ")}</code></li>
       ))}</ul>}
     </div>}

@@ -99,7 +99,12 @@ function quoteFixture(asset, usdc, canary) {
       const presentedAt = Date.now();
       return Promise.resolve(Response.json({ classification: "funding-required", totalUsdcBudgetAtoms: body.inputAtoms,
         eligibleForExecution: false, presentedAt, alternative: null,
-        terms: { router: "jupiterz", profile: "jupiterz-investment-v0", verification: "conditional",
+        terms: { router: "metis", profile: "managed-swap-v0", verification: "conditional",
+          route: [{ label: "Orca Whirlpool", bps: 10_000 }], requestedSlippageBps: 50, returnedSlippageBps: 50,
+          simulatedOutputAtoms: null, observedAt: presentedAt,
+          nativeCosts: { signature: { payer: "taker", lamports: "5000" }, priority: { payer: "taker", lamports: "2366" },
+            setup: { payer: "taker", lamports: "1559560" }, requiredLamports: "2217166" },
+          fundingRouter: "jupiterz",
           investmentUsdcAtoms: "9850000", expectedOutputAtoms: "2800000", minimumOutputAtoms: "2800000",
           quantityScale: { numerator: "1", denominator: "100000000" },
           tradingFee: { rateBps: 119, platformRateBps: null, platformAtoms: null, feeMint: usdc },
@@ -108,8 +113,8 @@ function quoteFixture(asset, usdc, canary) {
           fundingVerification: "simulated", fundingTradingFeeBps: 2, sponsorship: "partially-sponsored",
           residualNetworkReserveUsdcAtoms: { numerator: "45000", denominator: "1" },
           valuationSource: "simulated-funding-order", expiresAt: presentedAt + 30_000 },
-        attempts: [{ router: "metis", stage: "investment", result: "unsupported-router",
-          diagnostic: { code: "simulation_profile", profileReason: "unverified-swap-data-and-cpi" } }] }));
+        attempts: [{ router: "metis", stage: "investment", result: "rejected", route: [],
+          requestedSlippageBps: null, returnedSlippageBps: 522, diagnostic: { code: "policy_slippage" } }] }));
     }
     if (canary && url.pathname === "/api/trading/canary-review") {
       const body = JSON.parse(options.body);
@@ -176,7 +181,7 @@ if (canary) {
   act(`${plan}.querySelector("summary").click()`);
   click("Inspect live plan");
   await until(`${plan}.textContent.includes("conditional")`);
-  assert.match(evaluate(`${plan}.textContent`), /9\.85 USDC.*0\.15 USDC.*unverified-swap-data-and-cpi/u);
+  assert.match(evaluate(`${plan}.textContent`), /9\.85 USDC.*0\.15 USDC.*policy_slippage/u);
   assert.deepEqual(evaluate('investmentFixture.calls.findLast(call => call.path === "/api/trading/canary-plan").body'),
     { assetId: "aaplx", wallet: "11111111111111111111111111111111", inputAtoms: "10000000" });
   assert.equal(evaluate('investmentFixture.calls.some(call => call.path === "/api/trading/canary-review")'), false);

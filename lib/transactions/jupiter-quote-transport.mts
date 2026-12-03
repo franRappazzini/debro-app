@@ -1,10 +1,11 @@
 import { address } from "@solana/kit";
 import { env } from "node:process";
-import { exactInOrderParams, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { exactInOrderParams, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 
 const orderUrl = "https://api.jup.ag/swap/v2/order";
 const maxResponseBytes = 128 * 1024;
 const deadlineMs = 5_000;
+type OrderOptions = { slippageBps?: number; excludeRouter?: JupiterRouter };
 
 export async function readJupiterJson(response: Response): Promise<unknown> {
   if (!response.body) throw new Error("missing-jupiter-body");
@@ -32,14 +33,19 @@ function createOrderGet({
   apiKey = () => env.JUPITER_API_KEY,
 }: { fetcher?: typeof fetch; apiKey?: () => string | undefined } = {}) {
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
-  return async (request: JupiterQuoteRequest, taker?: string, only?: "metis" | "jupiterz") => {
+  return async (request: JupiterQuoteRequest, taker?: string, options?: "metis" | "jupiterz" | OrderOptions) => {
     const key = apiKey()?.trim();
     if (!key) return { kind: "missing-credentials" } as const;
 
     const url = new URL(orderUrl);
     const params = exactInOrderParams(request);
     if (taker !== undefined) params.set("taker", taker);
-    if (only) params.set("excludeRouters", ["metis", "jupiterz", "dflow", "okx"].filter(router => router !== only).join(","));
+    if (typeof options === "string") {
+      params.set("excludeRouters", ["metis", "jupiterz", "dflow", "okx"].filter(router => router !== options).join(","));
+    } else {
+      if (options?.slippageBps !== undefined) params.set("slippageBps", String(options.slippageBps));
+      if (options?.excludeRouter) params.set("excludeRouters", options.excludeRouter);
+    }
     url.search = params.toString();
     const signal = AbortSignal.timeout(deadlineMs);
     try {
@@ -75,5 +81,5 @@ export function createJupiterQuoteTransport(options?: Parameters<typeof createOr
 export function createJupiterDiagnosticOrderGet(taker: string, options?: Parameters<typeof createOrderGet>[0]) {
   const wallet = address(taker);
   const get = createOrderGet(options);
-  return (request: JupiterQuoteRequest, withTaker: boolean, only?: "metis" | "jupiterz") => get(request, withTaker ? wallet : undefined, only);
+  return (request: JupiterQuoteRequest, withTaker: boolean, options?: "metis" | "jupiterz" | OrderOptions) => get(request, withTaker ? wallet : undefined, options);
 }
