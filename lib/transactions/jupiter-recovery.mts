@@ -3,7 +3,7 @@ import { address, getBase58Decoder, signature, type Slot, type createSolanaRpc }
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { object } from "../xstocks/catalog.mts";
 import { integer, u64 } from "./amounts.mts";
-import { decodeV0Transaction, inspectV0Transaction, type ResolvedTransaction } from "./wire.mts";
+import { decodeV0Transaction, inspectV0Transaction, verifyV0Signatures, type ResolvedTransaction } from "./wire.mts";
 
 type Rpc = Pick<ReturnType<typeof createSolanaRpc>, "getGenesisHash" | "getSignaturesForAddress" | "getTransaction" | "getSignatureStatuses">;
 export type RecoveryTarget = {
@@ -28,6 +28,7 @@ export const initialRecoveryProgress: RecoveryProgress = {
 
 const pageSize = 8;
 const maxFailures = 6;
+const emptyScanDelayMs = 30_000;
 const base58 = getBase58Decoder();
 
 /** One bounded finalized history page. Persist the result with compare-and-swap before another page. */
@@ -73,18 +74,24 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
       const packet = decodeV0Transaction(encoded);
       if (!Buffer.from(packet.messageBytes).equals(original.messageBytes)) continue;
       const signerSlots = packet.slots.map(slot => base58.decode(slot));
-      if (signerSlots[0] !== id || packet.slots.some(slot => !slot.some(Boolean)) ||
-          target.submittedSlots.some((slot, i) => slot !== null && slot !== signerSlots[i])) {
-        return { ...progress, candidate, status: "conflict", conflict: { signature: id, slot: String(row.slot), reason: "changed-finalized-packet" } };
-      }
+      if (signerSlots[0] !== id || packet.slots.some(slot => !slot.some(Boolean))) throw new Error("unverified-history-packet");
       const wire = await inspectV0Transaction(encoded, { feePayer: original.signers[0], signers: original.signers,
         recentBlockhash: original.message.lifetimeToken });
       const status = await rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal: signal });
       const entry = status.value[0];
       if (status.value.length !== 1 || entry?.confirmationStatus !== "finalized" || entry.slot !== row.slot ||
-          !result.meta || JSON.stringify(entry.err) !== JSON.stringify(result.meta.err)) throw new Error("unverified-finality");
-      if (candidate && candidate.signature !== id) {
-        return { ...progress, candidate, status: "conflict", conflict: { signature: id, slot: String(row.slot), reason: "multiple-history-candidates" } };
+          !result.meta || cpiCommitment(entry.err) !== cpiCommitment(result.meta.err)) throw new Error("unverified-finality");
+      if (target.submittedSlots.some((slot, i) => slot !== null && slot !== signerSlots[i])) {
+        return { ...progress, candidate, status: "conflict",
+          conflict: { signature: id, slot: String(row.slot), reason: "changed-finalized-packet" } };
+      }
+      if (progress.reported?.status === "unrelated" && progress.reported.signature === id) {
+        return { ...progress, candidate, status: "conflict",
+          conflict: { signature: id, slot: String(row.slot), reason: "contradictory-reported-signature" } };
+      }
+      if (candidate && (candidate.signature !== id || candidate.slot !== String(row.slot))) {
+        return { ...progress, candidate, status: "conflict", conflict: { signature: id, slot: String(row.slot),
+          reason: candidate.signature !== id ? "multiple-history-candidates" : "changed-history-candidate-slot" } };
       }
       let economics: NonNullable<RecoveryProgress["candidate"]>["economics"] = "unverified";
       if (target.balanceEffectCommitment && result.meta.err === null) {
@@ -99,8 +106,8 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
     const tail = rows.at(-1);
     const scanned = rows.length < pageSize || (tail !== undefined && tail.slot < first);
     // “Scanned” ends this pass only. It cannot prove a transaction was absent.
-    return { ...progress, before: tail?.signature ?? progress.before, candidate, pages: (progress.pages ?? 0) + 1, attempts: 0, retryAt: 0,
-      status: scanned ? "scanned" : "searching" };
+    return { ...progress, before: tail?.signature ?? progress.before, candidate, pages: (progress.pages ?? 0) + 1,
+      attempts: 0, retryAt: scanned && !candidate ? now + emptyScanDelayMs : 0, status: scanned ? "scanned" : "searching" };
   } catch {
     // Keep the cursor at the prior page on missing history, rate limits, or partial failure.
     const attempts = progress.attempts + 1;
@@ -211,27 +218,23 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
       cpiCommitment(status.err) !== cpiCommitment(result.meta.err) ||
       cpiCommitment(status.err) !== cpiCommitment(parsed.meta.err)) throw new Error("unverified-finalized-execution");
   const slot = String(result.slot);
-  if (result.version !== 0 || parsed.version !== 0) {
-    if (result.version === parsed.version && String(parsed.transaction.signatures[0]) === id) {
-      throw new FinalizedMismatch("unrelated-finalized-version", slot, true);
-    }
-    throw new Error("unverified-finalized-version");
-  }
+  if (result.version !== 0 || parsed.version !== 0) throw new Error("unverified-finalized-version");
   const packet = decodeV0Transaction(result.transaction[0]);
   const slots = packet.slots.map(slot => base58.decode(slot));
   if (slots[0] !== id || packet.slots.some(slot => !slot.some(Boolean)) ||
       parsed.transaction.signatures.length !== slots.length ||
       parsed.transaction.signatures.some((slot, i) => slot !== slots[i])) throw new Error("unverified-finalized-packet");
   if (!Buffer.from(packet.messageBytes).equals(original.messageBytes)) {
+    await verifyV0Signatures(packet);
     throw new FinalizedMismatch("unrelated-finalized-message", slot, true);
-  }
-  if (target.submittedSlots.some((slot, i) => slot !== null && slot !== slots[i]) ||
-      result.slot < u64(target.firstSlot) || result.slot > u64(target.lastSlot)) {
-    throw new FinalizedMismatch("changed-finalized-packet", slot);
   }
   const wire = await inspectV0Transaction(result.transaction[0], {
     signers: original.signers, feePayer: original.signers[0], recentBlockhash: original.message.lifetimeToken,
   });
+  if (target.submittedSlots.some((slot, i) => slot !== null && slot !== slots[i]) ||
+      result.slot < u64(target.firstSlot) || result.slot > u64(target.lastSlot)) {
+    throw new FinalizedMismatch("changed-finalized-packet", slot);
+  }
   const effects = readFinalizedBalanceEffects(result.meta, wire);
   const parsedEffects = readFinalizedBalanceEffects(parsed.meta, wire);
   if (wire.messageCommitment !== target.messageCommitment) throw new Error("changed-finalized-message");
@@ -267,8 +270,12 @@ export async function advanceManagedRecovery(rpc: Rpc, target: SettlementTarget,
         if (progress.candidate.slot !== finalized.slot) return conflict(direct, "changed-history-candidate-slot", finalized.slot);
       }
       if (knownSignature || progress.status === "scanned" || !progress.candidate && !progress.pages) return { progress, finalized };
+      if (!progress.candidate) {
+        progress = { ...progress, candidate: { signature: direct, slot: finalized.slot,
+          economics: finalized.kind === "finalized-success" ? "matched-balances" : "unverified" } };
+      }
     } catch (error) {
-      if (error instanceof FinalizedMismatch && (knownSignature || !error.unrelated)) {
+      if (error instanceof FinalizedMismatch && (knownSignature || !error.unrelated || progress.candidate?.signature === direct)) {
         return conflict(direct, error.message, error.slot);
       }
       const attempts = (reported?.attempts ?? 0) + 1;
@@ -281,8 +288,14 @@ export async function advanceManagedRecovery(rpc: Rpc, target: SettlementTarget,
     return pending(progress);
   }
   if (progress.status === "searching") return pending(await discoverManagedOrder(rpc, history, progress, now));
-  if (!progress.candidate) return pending(progress);
+  if (!progress.candidate) {
+    if (now < progress.retryAt) return pending(progress);
+    // An empty finalized page may precede finality. Restart from the newest page,
+    // while keeping the cumulative page budget and the original slot window.
+    return pending(await discoverManagedOrder(rpc, history, { ...progress, before: null, status: "searching" }, now));
+  }
   const candidate = progress.candidate;
+  if (candidate.signature === direct) return pending(progress);
   try {
     const finalized = await reconcileManagedOrder(rpc, { ...target, lastSlot: history.lastSlot }, candidate.signature);
     if (finalized.slot !== candidate.slot) return conflict(candidate.signature, "changed-history-candidate-slot", finalized.slot);

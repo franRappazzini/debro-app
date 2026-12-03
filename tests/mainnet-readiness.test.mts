@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import vercel from "../vercel.json" with { type: "json" };
 import { getAddressEncoder, address, type createSolanaRpc } from "@solana/kit";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
@@ -36,6 +37,20 @@ test("canary uses explicit server configuration in a branch-scoped Preview and s
   for (const operation of ["approved", "approval", "reservation", "signing", "execution", "deposits", "withdrawals"] as const) {
     assert.equal(canaryPolicy[operation], false);
   }
+});
+
+test("the Preview branch allowlist preserves existing entries and defaults every canary capability off", () => {
+  assert.deepEqual(vercel.git.deploymentEnabled, {
+    "*": false, main: true, staging: true, development: true, gecko: true, "gecko-mainnet": true,
+  });
+  const config = { ...env(), DEBRO_CANARY_ENABLE_BALANCES: undefined };
+  assert.ok(Object.values(readCanaryConfiguration(config)!.capabilities).every(value => value === false));
+  for (const stage of ["APPROVAL", "RESERVATIONS", "SIGNING", "EXECUTION", "DEPOSITS", "WITHDRAWALS"]) {
+    assert.throws(() => readCanaryConfiguration({ ...config, [`DEBRO_CANARY_ENABLE_${stage}`]: "true" }),
+      /canary-financial-capability-unapproved/u);
+  }
+  assert.throws(() => readCanaryConfiguration({ ...config, NEXT_PUBLIC_PRIVY_CLIENT_ID: undefined }),
+    /missing-canary-configuration:NEXT_PUBLIC_PRIVY_CLIENT_ID/u);
 });
 
 test("unassociated, wrong-user, selected-wallet and expired sessions cannot reach balance RPC", async () => {

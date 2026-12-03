@@ -8,8 +8,9 @@ approval and funded tests have separate Owner gates.
 ## Vercel
 
 1. Review and manually integrate PR #141 into `gecko`. Record the exact integrated
-   SHA. Complete the protection, environment and database setup before the
-   separately authorized creation of `gecko-mainnet` from that SHA.
+   SHA. Configure Preview protection and stage the environment and database
+   settings before the separately authorized creation of `gecko-mainnet`
+   from that SHA. Keep builds skipped until branch settings are in place.
 2. In the isolated Preview project, require Vercel Authentication on every generated
    deployment URL and branch alias. Restrict project access to the Owner. Disable
    share links and protection bypasses. Verify both unauthenticated and non-Owner
@@ -20,8 +21,21 @@ approval and funded tests have separate Owner gates.
    the existing branch entries. In the dedicated project, set the production
    branch to a separate disabled ref. Configure the Ignored Build Step to allow
    the authorized branch and SHA once its settings are ready. Exit 1 allows a
-   build, exit 0 skips it. If branch-scoped variables require the branch to exist
-   first, keep its builds skipped until those settings are in place.
+   build, exit 0 skips it. Set `APPROVED_GECKO_MAINNET_SHA` to the integrated
+   SHA only after the isolated settings are ready. If branch-scoped variables
+   require the branch to exist first, leave this setting unset until configuration
+   is complete. Use this Ignored Build Step in the isolated project.
+
+   ```sh
+   if [ "$VERCEL_ENV" = preview ] &&
+      [ "$VERCEL_GIT_COMMIT_REF" = gecko-mainnet ] &&
+      [ -n "$APPROVED_GECKO_MAINNET_SHA" ] &&
+      [ "$VERCEL_GIT_COMMIT_SHA" = "$APPROVED_GECKO_MAINNET_SHA" ]; then
+     exit 1
+   fi
+   exit 0
+   ```
+
    [Vercel Git Configuration](https://vercel.com/docs/project-configuration/git-configuration#git.deploymentenabled) ·
    [Vercel Ignored Build Step](https://vercel.com/docs/project-configuration/project-settings#ignored-build-step)
 4. Attach the branch-scoped settings below. Expose Vercel system environment
@@ -42,6 +56,7 @@ approval and funded tests have separate Owner gates.
 | Setting | Classification and exact value |
 | --- | --- |
 | `VERCEL_ENV`, `VERCEL_GIT_COMMIT_REF` | Vercel-managed. Require `preview` and `gecko-mainnet`, respectively. |
+| `VERCEL_GIT_COMMIT_SHA`, `APPROVED_GECKO_MAINNET_SHA` | The Vercel commit SHA and the operator-pinned integrated SHA for the Ignored Build Step. |
 | `NEXT_PUBLIC_DEBRO_CANARY` | Public build-time flag. Set `true` on this Preview only. |
 | `NEXT_PUBLIC_PRIVY_APP_ID` | Public build-time ID of the isolated Privy app. Must equal the dedicated server ID. |
 | `NEXT_PUBLIC_PRIVY_CLIENT_ID` | Public build-time client ID belonging to that same app. |
@@ -188,12 +203,14 @@ credentials, wallet snapshots and session identifiers out of logs. The Owner
 can inspect the pending backlog with a read-only database session.
 
 ```sql
-SELECT id, status, reservation, submission_at_ms,
-       provider_outcome->>'signature' IS NOT NULL AS has_provider_signature,
-       status IN ('finalized', 'failed') AND signature IS NOT NULL AS has_final_signature
-FROM debro_transactions.intents
-WHERE canary_policy IS NOT NULL AND reservation = 'held'
-ORDER BY updated_at_ms;
+SELECT i.id, i.status, i.reservation, i.submission_at_ms,
+       i.provider_outcome->>'signature' IS NOT NULL AS has_provider_signature,
+       r.progress->>'status' AS recovery_status,
+       r.progress #>> '{conflict,reason}' AS conflict_reason
+FROM debro_transactions.intents i
+LEFT JOIN debro_transactions.canary_recovery r ON r.id = i.id AND r.environment = 'gecko-mainnet'
+WHERE i.canary_policy IS NOT NULL AND i.reservation = 'held'
+ORDER BY i.updated_at_ms;
 ```
 
 In an incident, block protected Preview access, disable approval, reservation,
@@ -211,9 +228,11 @@ verified final signature on settlement. A missing report, a finalized unrelated
 transaction, or three unavailable lookups with backoff triggers bounded finalized
 wallet-history recovery. Recovery compares the exact approved v0 message and
 all occupied submitted slots for the reviewed two- and three-signer layouts.
-The 1,024-slot discovery window and 64-page budget limit search work. Checkpoints
-preserve the scan cursor, candidate and conflict evidence across restarts.
-A scan can end while the operation remains pending. Final settlement requires
+The 1,024-slot discovery window and cumulative 64-page budget limit search
+work. A scan without a candidate can restart from the newest page after
+30 seconds to catch later finality. Checkpoints preserve the scan cursor,
+candidate and conflict evidence across restarts. An exhausted or conflicting
+scan leaves the operation pending. Final settlement requires
 the exact finalized v0 message and cryptographic signatures,
 indexed token and lamport changes, fee and matching parsed CPI. Standard RPC
 provides no atomic historical binary token account-state snapshots. The live

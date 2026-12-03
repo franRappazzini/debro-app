@@ -532,7 +532,7 @@ test("disposable PostgreSQL transaction journal", {
     }
   });
 
-  await t.test("canary approval and claim survive process restart, enforce campaign limits, and persist correlation before settlement", async () => {
+  await t.test("canary approval and claim survive process restart, enforce campaign limits, and persist correlation before settlement", async subtest => {
     const appId = "synthetic-canary";
     const storage = await openCanaryStorage(sql, appId, () => now);
     const data = await investmentFixture({ nonce: 250 });
@@ -584,7 +584,9 @@ test("disposable PostgreSQL transaction journal", {
       storage.claimSubmission(balance, review.operationId, review.commitment, slots),
     ]);
     assert.equal(claims.filter(claim => claim.status === "fulfilled").length, 1);
-    const restarted = await openCanaryStorage(sql, appId, () => now + 5000);
+    const restartedConnection = connect();
+    subtest.after(() => restartedConnection.end());
+    const restarted = await openCanaryStorage(restartedConnection, appId, () => now + 5000);
     const pending = await restarted.operation(balance, review.operationId);
     assert.equal(pending.status, "pending");
     assert.equal(pending.signature, null);
@@ -631,7 +633,9 @@ test("disposable PostgreSQL transaction journal", {
     assert.equal(reportedLookups, 2);
     assert.equal(historyPages, 1);
     await restarted.recordOutcome(review.operationId, pending.attempt_id!, { kind: "ambiguous", reason: "response", signature });
-    assert.equal((await restarted.operation(balance, review.operationId)).provider_signature, wrongSignature);
+    const afterDuplicate = await restarted.operation(balance, review.operationId);
+    assert.equal(afterDuplicate.provider_signature, wrongSignature);
+    assert.equal(afterDuplicate.signature, signature);
     assert.equal(await restarted.latestFinalizedSlot(wallet), BigInt(420));
     assert.equal(await restarted.heldAtoms({ ...account, observedAt: now + 6000 }), "0");
   });
@@ -1236,6 +1240,78 @@ test("finalized RPC evidence verifies exact indexed effects and CPI commitments 
     assert.equal((await advanceManagedRecovery(history, target, target, progress, wrong, null, time)).finalized?.signature, data.signature);
     const missing = await advanceManagedRecovery(history, target, target, initialRecoveryProgress, null, null, now);
     assert.equal(missing.progress.candidate?.signature, data.signature);
+    const previouslyUnrelated = { ...initialRecoveryProgress, reported: {
+      signature: data.signature, status: "unrelated" as const, slot: "400", reason: "unrelated-finalized-message",
+    } };
+    const contradictory = await advanceManagedRecovery(history, target, target, previouslyUnrelated, data.signature, null, now);
+    assert.equal(contradictory.progress.reported, previouslyUnrelated.reported);
+    assert.equal(contradictory.progress.conflict?.reason, "contradictory-reported-signature");
+    assert.equal(contradictory.finalized, null);
+  });
+
+  await t.test("an empty scan can discover later finality within the same cumulative page budget", async () => {
+    const rpc = rpcWith();
+    const cursors: (string | undefined)[] = [];
+    let landed = false;
+    const history = { ...rpc, getSignaturesForAddress: (_: string, opts: { before?: string }) => {
+      cursors.push(opts.before);
+      return send(landed ? [{ signature: data.signature, slot: BigInt(400), confirmationStatus: "finalized" }] : []);
+    } } as unknown as typeof rpc;
+    const first = await advanceManagedRecovery(history, target, target, initialRecoveryProgress, null, null, now);
+    assert.equal(first.progress.status, "scanned");
+    assert.equal(first.progress.pages, 1);
+    assert.equal(first.progress.candidate, null);
+    assert.ok(first.progress.retryAt > now);
+    landed = true;
+    const saved = JSON.parse(JSON.stringify(first.progress)) as typeof first.progress;
+    const coolingDown = await advanceManagedRecovery(history, target, target, saved, null, null, now);
+    assert.equal(coolingDown.progress, saved);
+    const rescanned = await advanceManagedRecovery(history, target, target, saved, null, null, saved.retryAt);
+    assert.deepEqual(cursors, [undefined, undefined]);
+    assert.equal(rescanned.progress.pages, 2);
+    assert.equal(rescanned.progress.candidate?.signature, data.signature);
+    const settled = await advanceManagedRecovery(history, target, target, rescanned.progress, null, null, saved.retryAt);
+    assert.equal(settled.finalized?.signature, data.signature);
+    const exhausted = await advanceManagedRecovery(history, target, target, { ...saved, pages: 64 }, null, null, saved.retryAt);
+    assert.equal(exhausted.progress.status, "incident");
+    assert.equal(exhausted.finalized, null);
+    assert.equal(cursors.length, 2);
+  });
+
+  await t.test("direct evidence survives pagination and a conflicting history slot holds settlement", async () => {
+    const rpc = rpcWith();
+    const cursor = getBase58Decoder().decode(Buffer.alloc(64, 99));
+    const progress = { ...initialRecoveryProgress, before: cursor, pages: 1 };
+    const emptyPage = { ...rpc, getSignaturesForAddress: () => send([]) } as unknown as typeof rpc;
+    const step = await advanceManagedRecovery(emptyPage, target, target, progress, data.signature, null, now);
+    assert.equal(step.finalized, null);
+    assert.deepEqual(step.progress.candidate, { signature: data.signature, slot: "400", economics: "matched-balances" });
+    assert.equal(step.progress.status, "scanned");
+    const resumed = await advanceManagedRecovery(rpc, target, target, structuredClone(step.progress), data.signature, null, now);
+    assert.equal(resumed.finalized?.signature, data.signature);
+    const differentSlot = { ...rpc,
+      getSignaturesForAddress: () => send([{ signature: data.signature, slot: BigInt(401), confirmationStatus: "finalized" }]),
+      getSignatureStatuses: () => send({ value: [{ slot: BigInt(401), confirmationStatus: "finalized", err: null }] }),
+      getTransaction: () => send({ version: 0, slot: BigInt(401), meta, transaction: [final, "base64"] }),
+    } as unknown as typeof rpc;
+    const conflict = await discoverManagedOrder(differentSlot, target, { ...step.progress, status: "searching" }, now);
+    assert.equal(conflict.status, "conflict");
+    assert.equal(conflict.candidate?.slot, "400");
+    assert.deepEqual(conflict.conflict, { signature: data.signature, slot: "401", reason: "changed-history-candidate-slot" });
+  });
+
+  await t.test("a broken RPC packet cannot establish that a reported signature belongs to an unrelated order", async () => {
+    const rpc = rpcWith();
+    const packet = decodeV0Transaction(final);
+    const changed = Buffer.from(getCompiledTransactionMessageEncoder().encode({ ...packet.message, lifetimeToken: maker }));
+    const corrupted = Buffer.concat([Buffer.from(final, "base64").subarray(0, 1 + 64 * signatures.length), changed]);
+    const untrustworthy = { ...rpc, getTransaction: (_: string, opts: { encoding: string }) => send({
+      version: 0, slot: BigInt(400), meta, transaction: opts.encoding === "base64" ?
+        [corrupted.toString("base64"), "base64"] : { signatures },
+    }) } as unknown as typeof rpc;
+    const step = await advanceManagedRecovery(untrustworthy, target, target, initialRecoveryProgress, data.signature, null, now);
+    assert.equal(step.finalized, null);
+    assert.equal(step.progress.reported?.status, "unavailable");
   });
 
   await t.test("matching packets with conflicting finalized economics retain durable conflict evidence", async () => {

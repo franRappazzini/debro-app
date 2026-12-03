@@ -71,6 +71,13 @@ async function verifySlot(signer: string, bytes: Uint8Array, message: Uint8Array
   }
 }
 
+/** Verify occupied slots without resolving instruction accounts or lookup tables. */
+export async function verifyV0Signatures({ signers, slots, messageBytes }: ReturnType<typeof decodeV0Transaction>) {
+  for (const [index, slot] of slots.entries()) {
+    if (slot.some(Boolean)) await verifySlot(signers[index], slot, messageBytes);
+  }
+}
+
 /** Resolve v0 accounts without changing the original wire message or signatures. */
 export async function resolveV0Transaction(
   parsed: ReturnType<typeof decodeV0Transaction>,
@@ -115,9 +122,7 @@ export async function resolveV0Transaction(
     return { program: keys[programAddressIndex], accounts: accountIndices.map(index => accounts[index]), data };
   });
 
-  for (const [index, slot] of slots.entries()) {
-    if (slot.some(Boolean)) await verifySlot(signers[index], slot, messageBytes);
-  }
+  await verifyV0Signatures(parsed);
   const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", messageBytes));
   const messageCommitment = Array.from(digest, byte => byte.toString(16).padStart(2, "0")).join("");
   return { version: Number(message.version), messageBytes, messageCommitment, accounts, instructions, signers,
