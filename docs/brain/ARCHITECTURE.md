@@ -19,6 +19,19 @@ Validate trusted Solana RPC cluster/genesis identity, exact token mint, decimals
 
 Development may test Solana-native modules and deterministic Jupiter response/transaction fixtures; **it cannot establish Jupiter real execution compatibility**. Live route coverage, signing and settlement must be approved and demonstrated separately on Mainnet staging with limited funds, monitoring and reconciliation.
 
+## Proposed hackathon Mainnet canary
+
+The Owner may create `gecko-mainnet` from reviewed and integrated `gecko` after C3 approval. C3.2 connects an isolated Mainnet Owner session, wallet, journal and read-only order review. Approvals, financial signing and execution require an independently approved campaign. The runtime requires matching Privy app identity, finalized RPC genesis and explicit database enrollment. See the [isolated environment runbook](../security/GECKO_MAINNET_RUNBOOK.md).
+
+## Investment lifecycle
+
+The transaction journal owns binding review commitments, durable approval,
+spend-account holds, submission claims and finalized reconciliation. The canary uses the same journal with its own policy and live evidence profile. Normal indicative screens continue to issue taker-free quotes.
+Independent wallet, network, price and security evidence must be verified
+server-side before future activation. The [C2 lifecycle record](../evidence/jupiter-spot-quotes/C2_TRANSACTION_LIFECYCLE.md)
+covers concurrent reservations and managed transactions whose first signature
+arrives after the taker signs.
+
 ## Approved identity direction — login-first broker
 
 Privy is mandatory and exclusive for authentication, sessions and wallets. Use

@@ -3,7 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { notFound, useSearchParams } from "next/navigation";
 import ResearchDetail from "./research-detail";
-import { Disclosure, IconButton, InvestmentTicket, KeyValueList, StateMessage, Surface, Tabs, type TradeSide } from "@/components/ui";
+import { Disclosure, IconButton, InvestmentTicket, KeyValueList, StateMessage, Surface, Tabs } from "@/components/ui";
 import { catalogOptions } from "@/lib/data/queries.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { endpoints, type Asset, type Catalog } from "@/lib/xstocks/catalog.mts";
@@ -45,8 +45,6 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
   const { t, date, number, currency } = getI18n();
   const [research, setResearch] = useState<"chart" | "about">("chart");
   const [source, setSource] = useState<"token" | "underlying">("token");
-  const [side, setSide] = useState<TradeSide>("buy");
-  const [unit, setUnit] = useState<"usd" | "units">("usd");
   const status = useSnapshotStatus(catalogSnapshot(catalog));
   const client = useQueryClient();
   const pending = useIsFetching({ queryKey: catalogOptions.queryKey }) > 0;
@@ -72,7 +70,8 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
       <Tabs label={t("detail.research")} value={research} onChange={setResearch} options={[{ value:"chart", label:t("detail.chart"), content:<ChartPanel details={catalogCharts(asset)} source={source} onSourceChange={setSource}/> }, { value:"about", label:t("detail.about"), content:about }]}/>
       <Disclosure label={t("detail.marketData")}><p>{t("broker.catalog.fresh")} · {t(`broker.catalog.${catalog.environment}`)}</p>{catalog.fetchedAt !== null && <p>{t("broker.catalog.checked")}: {date(new Date(catalog.fetchedAt), { dateStyle:"short", timeStyle:"short" })}</p>}<p>{t("detail.referenceNote")}</p></Disclosure>
     </Surface>
-    <DetailSide><InvestmentTicket logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>} ticker={asset.ticker} name={asset.name} side={side} onSideChange={setSide} unit={unit} onUnitChange={setUnit} labels={{ side:t("detail.side"), buy:t("broker.buy"), sell:t("broker.sell"), denomination:t("detail.denomination"), usd:t("detail.usd"), units:t("detail.units"), percentage:t("detail.percentage"), max:t("detail.max"), unavailable:t("detail.tradingUnavailable"), balance:t("detail.availableBalance"), balanceUnavailable:t("detail.balanceUnavailable") }}/>
+    <DetailSide><InvestmentTicket kind="unavailable" logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>}
+      ticker={asset.ticker} name={asset.name} notice={t("detail.tradingUnavailable")} />
     <Surface padding="md" className="detail-market" role="region" aria-label={t("detail.marketInfo")} tabIndex={0}><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[
       { label:t("detail.assetType"), value:asset.type ? t(`broker.type.${asset.type}`) : missing(t("detail.valueUnavailable")) }, { label:t("detail.underlyingSymbol"), value:value(asset.underlying, t("detail.valueUnavailable")) },
       { label:t("detail.exchange"), value:value(asset.exchange, t("detail.valueUnavailable")) }, { label:t("detail.issuer"), value:t("detail.xstocks") },

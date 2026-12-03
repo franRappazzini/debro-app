@@ -15,7 +15,7 @@ export type InvestedView =
   | { kind: "partial"; checkedAt: number | null }
   | { kind: "stale"; checkedAt: number | null };
 
-export type PositionRow = { asset: Asset; quantity: string; value: number | null };
+export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quantity: string; value: number | null };
 
 export type PositionsView =
   | { kind: "loading" }

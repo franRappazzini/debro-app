@@ -114,7 +114,7 @@ function load(name) {
   const compiled = { exports: {} };
   Object.defineProperty(compiled.exports, "__esModule", { value: true });
   modules.set(name, compiled.exports);
-  vm.runInNewContext(source, {
+  vm.runInNewContext(source, { process: { env: {} },
     exports: compiled.exports,
     module: compiled,
     require: (id) => {

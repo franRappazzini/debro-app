@@ -24,4 +24,4 @@ Bootstrap has no `package.json`: the quality job reports that code checks are no
 
 ## Temporary development dependency exception
 
-The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass normal development checks before expiry. Staging, main and dev3 retain strict high/critical auditing. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.
+The [Privy Zod exception](security/PRIVY_DEVELOPMENT_EXCEPTION.md) evaluates the complete npm audit report. Only the exact approved high findings may pass normal development checks before expiry. Staging, main and dev3 retain strict high/critical auditing. The exact same expiring exception is available only for the verified Owner-only protected gecko-mainnet Preview under the separate canary context in the deployment runbook. Audit errors and unrelated high/critical findings fail. Changes to the policy, checker and its tests require Human Owner review and manual merge.

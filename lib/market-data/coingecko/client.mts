@@ -1,7 +1,8 @@
 export class RateLimited extends Error { readonly retryAfter: string | null; constructor(retryAfter: string | null) { super("market_data_rate_limited"); this.retryAfter = retryAfter; } }
 const base="https://pro-api.coingecko.com/api/v3";
 export async function cgGet(path:string, fetcher:typeof fetch=fetch):Promise<unknown>{
-  const key=process.env.COINGECKO_API_KEY;
+  const key=process.env.DEBRO_ENVIRONMENT === "gecko-mainnet"
+    ? process.env.DEBRO_CANARY_COINGECKO_API_KEY : process.env.COINGECKO_API_KEY;
   if(!key) throw new Error("market_data_unavailable");
   for(let attempt=0;attempt<2;attempt++){
     let response:Response;

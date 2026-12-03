@@ -16,6 +16,7 @@ const env = {
   PRIVY_APP_SECRET: "synthetic-not-a-secret",
   XSTOCKS_ENVIRONMENT: "stage",
   COINGECKO_API_KEY: "",
+  JUPITER_API_KEY: "",
   DEBRO_OFFLINE_PUBLIC_JWK: JSON.stringify(publicJwk),
   NEXT_TELEMETRY_DISABLED: "1",
 };
@@ -34,6 +35,37 @@ if (!process.argv.includes("--skip-build")) await build();
 
 const port = 3199;
 const origin = `http://127.0.0.1:${port}`;
+async function assertCanaryStartupRejected() {
+  const invalid = spawn(process.execPath, [next, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+    env: { ...env, DEBRO_ENVIRONMENT: "gecko-mainnet", VERCEL_GIT_COMMIT_REF: "gecko-mainnet", VERCEL_ENV: "production" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  invalid.stdout.resume();
+  let stderr = "";
+  invalid.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-4096); });
+  const exited = new Promise(resolve => invalid.once("exit", resolve));
+  try {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (invalid.exitCode !== null) {
+        assert.ok(stderr.includes("invalid-canary-environment"), "Canary startup must fail on environment isolation");
+        return;
+      }
+      const response = await fetch(origin + "/api/portfolio", { signal: AbortSignal.timeout(1000) }).catch(() => null);
+      if (response) {
+        await response.body?.cancel();
+        assert.ok(response.status >= 500, "An invalid canary must refuse application traffic");
+        if (stderr.includes("invalid-canary-environment")) return;
+      }
+      await pause(100);
+    }
+    assert.fail("Invalid canary did not report an environment isolation result");
+  } finally {
+    if (invalid.exitCode === null) invalid.kill("SIGTERM");
+    await exited;
+  }
+}
+await assertCanaryStartupRejected();
+
 const server = spawn(process.execPath, ["--import", preload, next, "start", "--hostname", "127.0.0.1", "--port", String(port)], { env, stdio: ["ignore", "pipe", "pipe"] });
 // Deliberately do not print server logs, cookies or synthetic tokens.
 server.stdout.resume();
@@ -46,7 +78,7 @@ function token(claims = {}, key = keys.privateKey) {
   })}`;
   return `${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 }
-let passed = 0;
+let passed = 1; // Invalid canary startup above.
 try {
   let ready = false;
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -137,6 +169,47 @@ try {
   const market = await request("/api/assets/market-data", a);
   assert.equal(market.status, 200); assert.match(market.headers.get("cache-control"), /private.*no-store/u);
   assert.ok((await market.json()).assets.every(asset => asset.network === "solana-mainnet" && asset.indicativePriceUsd === null)); passed++;
+
+  const quotePath = "/api/trading/quote?assetId=aaplx&direction=buy&inputAtoms=10000000";
+  for (const value of bad) {
+    const response = await request(quotePath, value);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
+  assert.equal((await request(quotePath, a, { Authorization: "Bearer malformed" })).status, 401); passed++;
+  assert.equal((await request(quotePath + "&network=devnet", a)).status, 400); passed++;
+  const sellQuotePath = "/api/trading/quote?assetId=aaplx&direction=sell&inputQuantity=0.1";
+  assert.equal((await request(sellQuotePath)).status, 401); passed++;
+  for (const path of [sellQuotePath + "&inputAtoms=1", sellQuotePath.replace("direction=sell", "direction=buy"),
+    sellQuotePath.replace("0.1", "-1"), sellQuotePath.replace("0.1", "0"), sellQuotePath + "&network=devnet"]) {
+    const response = await request(path, a);
+    assert.equal(response.status, 400);
+    assert.match(response.headers.get("cache-control"), /no-store/u);
+    passed++;
+  }
+  const chartPage = await request("/assets/aaplx", a);
+  assert.doesNotMatch(await chartPage.text(), /embed-widget-advanced-chart\.js/u);
+  passed++;
+  for (const path of ["/api/trading/order", "/api/trading/approval", "/api/trading/execute", "/api/trading/reconcile"]) {
+    assert.equal((await request(path, a)).status, 404);
+    passed++;
+  }
+  assert.equal((await fetch(origin + quotePath, { method: "POST", headers: { Cookie: `privy-token=${a}` } })).status, 405);
+  passed++;
+  for (const path of ["/api/trading/canary-operation", "/api/trading/canary-review", "/api/trading/signing-harness"]) {
+    const response = await fetch(origin + path, { method: "POST", headers: {
+      Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
+    }, body: "{}" });
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
+  const missingJupiter = await request(quotePath, undefined, { Authorization: `Bearer ${b}` });
+  assert.equal(missingJupiter.status, 503);
+  assert.match(missingJupiter.headers.get("cache-control"), /private.*no-store/u);
+  assert.deepEqual(await missingJupiter.json(), { error: "quote_service_unavailable" });
+  passed++;
 
   for (const value of bad) {
     const response = await request("/api/portfolio", value);

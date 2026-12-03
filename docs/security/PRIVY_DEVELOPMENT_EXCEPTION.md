@@ -1,4 +1,4 @@
-# Temporary Privy development dependency exception
+# Temporary Privy dependency exception
 
 Status: Human Owner explicitly authorized the development-only Zod risk on
 2026-11-24. Activation requires Owner review and **manual merge** of the governance
@@ -31,7 +31,12 @@ Authentication implementation starts afterward on a fresh branch from updated
   development and normal CI targeting/running `gecko` on 2026-12-01. It also
   applies to normal CI targeting/running `development`. PR heads containing
   `dev3` remain strict for both base branches.
-  No staging, production, dev3, deployment, signing or financial authorization.
+- For C3.2, the Owner approved the same exact graph for the protected, Owner-only
+  `gecko-mainnet` Preview. The canary context checks the app environment,
+  Vercel Preview, exact Git ref and the deployment coordinator's protection
+  attestation. Confirm actual Vercel access protection separately before
+  setting the attestation. Staging, production, dev3 and participant access
+  retain strict auditing. This exception grants no signing or financial authority.
 - Owner: Human Owner. Removal: adopt supported patched dependencies, rerun the
   complete audit and integration checks, then remove the exception in a manual
   governance PR. Disappearing findings do not fail the checker or require keeping
@@ -42,7 +47,10 @@ Authentication implementation starts afterward on a fresh branch from updated
 `node scripts/security/audit.mjs` runs the complete `npm audit --json`, including
 development/optional dependencies. The default context is strict. Local approved
 development checks use `DEBRO_AUDIT_CONTEXT=development node scripts/security/audit.mjs`.
-CI assigns that context only to normal `development` and `gecko` checks. High/critical findings
+CI assigns that context only to normal `development` and `gecko` checks.
+The Owner-only build uses `DEBRO_AUDIT_CONTEXT=gecko-mainnet` and
+`DEBRO_CANARY_AUDIT_ACCESS=protected-owner-only` after completing the
+[runbook](GECKO_MAINNET_RUNBOOK.md). High/critical findings
 must match the reviewed policy; critical escalation, changed causes/paths/versions,
 audit failures or malformed reports fail closed. Lower severities remain reported,
 matching the existing high-severity threshold. Raw `npm audit --audit-level=high`

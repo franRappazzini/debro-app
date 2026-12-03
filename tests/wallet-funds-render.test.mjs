@@ -11,7 +11,7 @@ import * as view from "../lib/portfolio/funds-view.mts";
 
 const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-session.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
 const compiled = { exports: {} };
-vm.runInNewContext(source, { exports: compiled.exports, module: compiled, require: id => {
+vm.runInNewContext(source, { process: { env: {} }, exports: compiled.exports, module: compiled, require: id => {
   if (id === "react") return React;
   if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
   if (id === "@privy-io/react-auth/solana") return {};

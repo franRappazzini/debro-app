@@ -100,6 +100,10 @@ export function createI18n(requestedLocale: string, catalog: unknown) {
     number(value: number, options: Intl.NumberFormatOptions = {}): string {
       return new Intl.NumberFormat(locale, options).format(value);
     },
+    decimal(value: string, options: Intl.NumberFormatOptions = {}): string {
+      // Intl accepts exact decimal strings without converting them to binary64.
+      return new Intl.NumberFormat(locale, options).format(value as `${number}`);
+    },
     currency(value: number, currency = defaultCurrency): string {
       return new Intl.NumberFormat(locale, { style: "currency", currency }).format(value);
     },

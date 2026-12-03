@@ -17,7 +17,7 @@ interface MessageApproval {
 }
 
 /**
- * Unwired sign-only adapter. Association and approval must be supplied by trusted callers.
+ * Sign-only adapter. Callers obtain association and approval from the server.
  * An approval records the user's explicit consent to an independently reviewed message.
  */
 export async function signApprovedPrivyTransaction(input: {

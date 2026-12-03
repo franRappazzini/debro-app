@@ -11,7 +11,7 @@ import Button from "@/components/ui/Button";
 const currentTime = () => Date.now();
 
 type Wallet = { address: string; solLamports?: string; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
-type WalletContext = { wallets: Wallet[]; selected: Wallet | null; select: (address: string) => void; canCopy: boolean; copySelected: () => Promise<"copied" | "error">; canFund: boolean; openFunding: () => Promise<void>; state: "loading" | "unavailable" | "stale" | "noWallet" | "select" | "fresh" };
+type WalletContext = { investmentBalances?: NonNullable<import("@/lib/portfolio/holdings.mts").Portfolio["investmentBalances"]>; wallets: Wallet[]; selected: Wallet | null; select: (address: string) => void; canCopy: boolean; copySelected: () => Promise<"copied" | "error">; canFund: boolean; openFunding: () => Promise<void>; state: "loading" | "unavailable" | "stale" | "noWallet" | "select" | "fresh" };
 export const WalletSessionContext = createContext<WalletContext | null>(null);
 export const useWalletSession = () => useContext(WalletSessionContext);
 export function WalletSession({ children, sessionValid, expiresAt }: { children: ReactNode; sessionValid: boolean; expiresAt: number }) {
@@ -25,7 +25,9 @@ export function WalletSession({ children, sessionValid, expiresAt }: { children:
   const wallets = (query.data?.associatedWallets ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const address = selectedAddress(wallets, preference);
   const selected = wallets.find(wallet => wallet.address === address) ?? null;
-  const associationFresh = Boolean(query.data && fundsFresh(query.data.fetchedAt, now, query.isError));
+  const associationFresh = Boolean(query.data && (query.data.cluster === "mainnet"
+    ? !query.isError && now >= query.data.fetchedAt && now < (query.data.investmentBalances?.buy.validUntil ?? 0)
+    : fundsFresh(query.data.fetchedAt, now, query.isError)));
   const canCopy = associationFresh && selected !== null;
   const state = !query.data ? query.isError ? "unavailable" : "loading" : !associationFresh ? "stale" : query.data.walletCount === 0 ? "noWallet" : query.data.fundsStatus === "unavailable" ? "unavailable" : !selected ? "select" : selected.solLamports === undefined || selected.usdcAvailableAtoms === undefined ? "unavailable" : "fresh";
   if (query.data && preference && !wallets.some(wallet => wallet.address === preference)) setPreference(null);
@@ -34,7 +36,7 @@ export function WalletSession({ children, sessionValid, expiresAt }: { children:
     if (!selected || !query.data || !fundsFresh(query.data.fetchedAt, currentTime(), query.isError) || !query.data.associatedWallets?.includes(selected.address)) return "error" as const;
     return copyAddress(navigator.clipboard, selected.address);
   };
-  const fundingRequest = (time: number) => fundingPreviewRequest({
+  const fundingRequest = (time: number) => process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? null : fundingPreviewRequest({
     mode: process.env.NODE_ENV, flag: process.env.NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW,
     hostname: typeof window === "undefined" ? "" : window.location.hostname,
     sessionValid, expiresAt, selected: selected?.address ?? null,
@@ -47,13 +49,14 @@ export function WalletSession({ children, sessionValid, expiresAt }: { children:
     setFundingError(false);
     try { await fundWallet(request); } catch { setFundingError(true); }
   };
-  return <WalletSessionContext value={{ wallets, selected, select, canCopy, copySelected, canFund, openFunding, state }}>{children}{fundingError ? <p className="wallet-funding-error" role="alert">{getI18n().t("wallet.fundingError")}</p> : null}</WalletSessionContext>;
+  return <WalletSessionContext value={{ wallets, selected, select, canCopy, copySelected, canFund, openFunding, state,
+    investmentBalances: associationFresh ? query.data?.investmentBalances : undefined }}>{children}{fundingError ? <p className="wallet-funding-error" role="alert">{getI18n().t("wallet.fundingError")}</p> : null}</WalletSessionContext>;
 }
 export function WalletFunds() {
   const wallet = useWalletSession(); const { t } = getI18n();
   if (!wallet) return null;
   const messages = { loading: "wallet.loading", unavailable: "wallet.unavailable", stale: "wallet.stale", noWallet: "wallet.noWallet", select: "wallet.selectPrompt" } as const;
-  return <div className="wallet-funds"><p className="wallet-funds__label">{t("wallet.selectedFunds")}</p>
+  return <div className="wallet-funds"><p className="wallet-funds__label">{t(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? "wallet.selectedFundsMainnet" : "wallet.selectedFunds")}</p>
     {wallet.state === "fresh" && wallet.selected?.usdcAvailableAtoms !== undefined && wallet.selected.solLamports !== undefined ? <><p>{t("wallet.usdcAvailable")}: <strong>{formatAtoms(wallet.selected.usdcAvailableAtoms, 6)} USDC</strong></p><p>{t("wallet.sol")}: <strong>{formatAtoms(wallet.selected.solLamports, 9)} SOL</strong></p><p className="wallet-funds__note">{t("wallet.readOnly")}</p></> : <p role="status">{t(messages[wallet.state === "fresh" ? "unavailable" : wallet.state])}</p>}
     <Button variant="secondary" size="sm" disabled={!wallet.canFund} title={!wallet.canFund ? t("wallet.depositUnavailable") : undefined} onClick={() => void wallet.openFunding()}>{t("wallet.deposit.title")}</Button>
   </div>;

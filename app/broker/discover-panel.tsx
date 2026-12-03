@@ -246,7 +246,7 @@ export default function DiscoverPanel({
       ) : null}
 
       <Disclosure label={t("discover.disclosure.label")} className="discover-disclosure">
-        <p>{t("market.context")}</p><p>{t("market.note")}</p>
+        <p>{t(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? "market.contextCanary" : "market.context")}</p><p>{t("market.note")}</p>
       </Disclosure>
       <a className="discover-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
     </Surface>

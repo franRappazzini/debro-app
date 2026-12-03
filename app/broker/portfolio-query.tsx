@@ -18,10 +18,10 @@ export function usePortfolio() {
   }, []);
   const state = portfolioState(query.data, query.isError, now);
   const positions = query.data?.positions ?? [];
-  const prices = useReferencePrices(positions.map(position => position.asset));
+  const prices = useReferencePrices(query.data?.cluster === "mainnet" ? [] : positions.map(position => position.asset));
   const rows = positions.map(position => {
     const price = prices.get(position.asset.id) ?? null;
-    return { asset: { ...position.asset, priceUsd: price, change: null }, quantity: position.uiAmount,
+    return { asset: { ...position.asset, priceUsd: price, change: null }, quantity: position.uiAmount, network: query.data?.cluster,
       value: state === "stale" ? null : estimatedValue(position, price) };
   });
   return { query, state, rows, total: estimatedTotal(rows.map(row => row.value)) } as const;
