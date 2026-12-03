@@ -1,5 +1,5 @@
 import { blockhash, type createSolanaRpc, type Slot } from "@solana/kit";
-import { mintQuantityRatio } from "../xstocks/mint-amounts.mts";
+import { decimalAmount, mintQuantityRatio, rawAtomsToScaledUi } from "../xstocks/mint-amounts.mts";
 import { u64 } from "./amounts.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 import { createManagedJupiterExecute } from "./jupiter-adapter.mts";
@@ -64,22 +64,33 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       authorized();
       return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy);
     },
-    async continueInvestment(token: string, wallet: string, fundingId: string, key: string) {
+    async continueInvestment(token: string, wallet: string, fundingId: string, key: string, automatic = false) {
       authorized();
       if (!config.executionPolicy) throw new Error("investment-continuation-unavailable");
       const identity = await reader.authorize(token, wallet);
       const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet: config.wallet };
-      const continuation = await storage.continuation(owner, fundingId, config.executionPolicy);
-      const requestKey = `continue-${fundingId}-${key}`;
+      const requestKey = `continue_${fundingId}_${key}`;
       let review = await storage.getReviewByRequest(owner, requestKey);
       if (!review) {
-        const { remainingAtoms, ...link } = continuation;
+        const { remainingAtoms, ...link } = await storage.continuation(owner, fundingId, config.executionPolicy);
         const order = await reader.prepareExecutionOrder(token, wallet, "buy", remainingAtoms, config.executionPolicy, link);
         if (order.evidence.sessionId !== owner.sessionId) throw new Error("changed-canary-session");
         try { review = await storage.saveReview(order, requestKey); }
         catch (error) {
           review = await storage.getReviewByRequest(owner, requestKey);
           if (!review) throw error;
+        }
+      }
+      if (automatic) {
+        if (!canConfirm() || !config.executionPolicy.allowBoundedContinuation) throw new Error("canary-approval-disabled");
+        const exact = await fresh(token, wallet, review.operationId, review.commitment);
+        try {
+          const approval = await storage.reserveApproved(exact.owner, review.operationId, review.commitment,
+            exact.balance, authorizationUntil, config.executionPolicy, true);
+          return { ...review, ...approval, continuationApproved: approval.status === "prepared" || approval.status === "signing",
+            presentedAt: now(), canConfirm: canConfirm() };
+        } catch (error) {
+          if (!(error instanceof Error) || error.message !== "investment-continuation-unauthorized") throw error;
         }
       }
       return { ...review, presentedAt: now(), canConfirm: canConfirm() };
@@ -125,7 +136,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       const owner = { userId: identity.userId, wallet: config.wallet };
       const row = await storage.operation(owner, id);
       const leg = row.leg;
-      const state = (status: typeof row.status, recovery = false) => {
+      const state = async (status: typeof row.status, recovery = false, settlement = row.reconciliation) => {
         if (!leg) return { status };
         const stage = recovery ? "recovery-required" : status === "pending" ?
           (leg.kind === "funding" ? "funding-pending" : "investment-pending") :
@@ -134,7 +145,36 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
           leg.kind === "investment" && (status === "expired" || status === "failed") ? "partial-completion" :
           status === "prepared" || status === "signing" ?
             (leg.kind === "funding" ? "funding-authorization" : leg.kind === "investment" ? "refreshed-investment-review" : "reviewing-terms") : status;
-        return { status, stage, fundingId: leg.kind === "funding" ? id : leg.kind === "investment" ? leg.fundingId : null };
+        let result;
+        if (status === "finalized" && settlement?.inputDebitAtoms && settlement.outputCreditAtoms && leg.kind !== "funding") {
+          const { terms } = row.payload.order;
+          const buying = terms.direction === "buy";
+          const funding = leg.kind === "investment" ? await storage.operation(owner, leg.fundingId) : null;
+          const shares = buying ? settlement.outputCreditAtoms : settlement.inputDebitAtoms;
+          const snapshot = await reader.balance(token, wallet).catch(() => null);
+          let shareDisplay: string | undefined;
+          let available: string | undefined;
+          if (snapshot) {
+            try {
+              shareDisplay = rawAtomsToScaledUi(shares, snapshot.xstock.mint, now());
+              available = rawAtomsToScaledUi(snapshot.xstock.availableAtoms, snapshot.xstock.mint, now());
+            } catch { /* Use finalized raw units if scaled mint evidence is unavailable. */ }
+          }
+          const quantity = shareDisplay ?? decimalAmount(u64(shares), terms.assetDecimals);
+          const actualNative = settlement.userNetworkLamports !== undefined && settlement.userSetupLamports !== undefined
+            ? u64(settlement.userNetworkLamports) + u64(settlement.userSetupLamports) : null;
+          const costs = row.payload.execution?.presentation?.costs;
+          result = { direction: terms.direction, scaled: shareDisplay !== undefined, available,
+            input: buying ? decimalAmount(u64(settlement.inputDebitAtoms) + u64(funding?.reconciliation?.inputDebitAtoms ?? "0"), 6) : quantity,
+            output: buying ? quantity : decimalAmount(u64(settlement.outputCreditAtoms), 6),
+            additional: actualNative !== null && actualNative === u64(terms.costs.userPayableAdditionalLamports) ? costs?.additional ?? null : null,
+            sponsored: actualNative === BigInt(0) && costs?.sponsored === true };
+        }
+        return { status, stage, settlement: result, declined: leg.kind === "funding" && settlement?.partial === true,
+          uncertain: status === "pending" && (recovery || row.provider_kind === null || row.provider_kind === "ambiguous"),
+          expiredUnsubmitted: status === "expired" && row.attempt_id === null,
+          canResumeSigning: (status === "prepared" || status === "signing") && row.session_id === identity.sessionId,
+          fundingId: leg.kind === "funding" ? id : leg.kind === "investment" ? leg.fundingId : null };
       };
       if (row.status !== "pending" || !row.signer_slots || !row.attempt_id) return state(row.status);
       const inspection = row.payload.order?.inspection;
@@ -159,7 +199,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         revision++;
       }
       if (finalized && await storage.settle(id, row.attempt_id, row.signature, row.provider_signature, recovery, revision, finalized)) {
-        return state(finalized.kind === "finalized-success" ? "finalized" : "failed");
+        return state(finalized.kind === "finalized-success" ? "finalized" : "failed", false, finalized);
       }
       return state(row.status, ["conflict", "incident"].includes(progress.status));
     },

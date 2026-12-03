@@ -123,11 +123,11 @@ function prefer(a: Candidate, b: Candidate) {
   return a;
 }
 
-export async function planInvestment({ balance, direction, inputAtoms, alternativeInputAtoms, asset, rpc, orderGet, now, policy, selected, directOnly = false }: {
+export async function planInvestment({ balance, direction, inputAtoms, alternativeInputAtoms, asset, rpc, orderGet, now, policy, selected, directOnly = false, searchSponsored = false }: {
   balance: PlanningBalance; direction: "buy" | "sell"; inputAtoms: string; alternativeInputAtoms?: string;
   asset: TradeMint; rpc: Rpc; orderGet: ReturnType<typeof createJupiterDiagnosticOrderGet>;
   now: () => number; policy: InvestmentPlanningPolicy;
-  selected?: (order: VerifiedInvestmentOrder, fundingValuation?: ExactUsdc) => void; directOnly?: boolean;
+  searchSponsored?: boolean; selected?: (order: VerifiedInvestmentOrder, fundingValuation?: ExactUsdc) => void; directOnly?: boolean;
 }): Promise<InvestmentPlan> {
   if (typeof window !== "undefined") throw new Error("investment-server-only");
   const attempts: RouteAttempt[] = [];
@@ -461,9 +461,13 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
 
   const original = await candidates(input, output, budget, "investment");
   if (!fresh()) return unavailable("stale-evidence");
-  if (direction === "buy" && original?.costs.sponsorship !== "fully-sponsored" && alternativeInputAtoms !== undefined) {
-    const amount = u64(alternativeInputAtoms);
-    if (amount > zero && amount !== budget && amount <= u64(balance.usdc.availableAtoms) && amount <= u64(policy.maximumBuyAtoms)) {
+  if (direction === "buy" && original?.costs.sponsorship !== "fully-sponsored" &&
+      (alternativeInputAtoms !== undefined || searchSponsored && original)) {
+    const amount = alternativeInputAtoms !== undefined ? u64(alternativeInputAtoms) :
+      [budget * BigInt(2), u64(balance.usdc.availableAtoms), u64(policy.maximumBuyAtoms)]
+        .reduce((lowest, value) => value < lowest ? value : lowest);
+    if ((alternativeInputAtoms === undefined ? amount > budget : amount > zero && amount !== budget) &&
+        amount <= u64(balance.usdc.availableAtoms) && amount <= u64(policy.maximumBuyAtoms)) {
       const result = await inspect(input, output, amount, "alternative");
       if (result?.verification === "simulated" && result.costs.sponsorship === "fully-sponsored") alternative = result;
     }

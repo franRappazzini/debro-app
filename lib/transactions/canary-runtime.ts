@@ -25,10 +25,12 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     await assertRpcNetwork(rpc, walletNetworks.mainnet, AbortSignal.timeout(6000));
     const storage = await openCanaryStorage(sql, config.appId);
     const [schema] = await sql`SELECT to_regclass('debro_transactions.canary_one_unresolved') IS NOT NULL AS ready,
-      to_regclass('debro_transactions.canary_single_investment_continuation') IS NOT NULL AS general_ready`;
+      to_regclass('debro_transactions.canary_one_dispatchable_continuation') IS NOT NULL AS general_ready`;
     if (!schema?.ready || config.executionPolicy?.approved && !schema.general_ready) throw new Error("canary-journal-migration-required");
     const reader = createCanaryReader(config, storage.heldAtoms, { rpc, latestFinalizedSlot: storage.latestFinalizedSlot });
     const readPortfolio = createPortfolioReader(rpc, walletNetworks.mainnet);
+    const investment = createCanaryInvestment(config, reader, storage, rpc);
+    const { canConfirm } = investment;
     async function portfolio(token: string): Promise<Portfolio> {
       const balance = await reader.balance(token, config.wallet);
       const result = await readPortfolio([config.wallet], mainnetCatalog);
@@ -40,14 +42,14 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
         usdcAvailableAtoms: balance.usdc.availableAtoms,
         walletBalances: [{ address: balance.wallet, solLamports: result.solLamports!,
           usdcTotalAtoms: result.usdcTotalAtoms!, usdcAvailableAtoms: balance.usdc.availableAtoms }],
-        investmentBalances: { assetId: canaryAsset.assetId, planningAvailable: config.capabilities.orders,
+        investmentBalances: { assetId: canaryAsset.assetId, planningAvailable: config.capabilities.orders, confirmationAvailable: canConfirm(),
           buy: { ...evidence, mint: balance.usdc.mint.mint, availableAtoms: balance.usdc.availableAtoms },
           sell: { ...evidence, mint: mint.mint, availableAtoms: balance.xstock.availableAtoms,
             mintEvidence: { ...mint, clock: { ...clock, slot: String(clock.slot), unixTimestamp: String(clock.unixTimestamp) } } },
         },
       };
     }
-    return { config, rpc, storage, reader, portfolio, investment: createCanaryInvestment(config, reader, storage, rpc) };
+    return { config, rpc, storage, reader, portfolio, investment };
   } catch {
     await sql.end({ timeout: 1 });
     throw new Error("canary-runtime-verification-failed");

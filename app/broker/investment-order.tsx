@@ -3,10 +3,12 @@
 import { usePrivy } from "@privy-io/react-auth";
 import { useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { useQueryClient } from "@tanstack/react-query";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { Button, FinancialText, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
 import { portfolioOptions } from "@/lib/data/portfolio.mts";
 import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/transactions/canary-review-diagnostics.mts";
+import { investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
+import type { InvestmentPresentation } from "@/lib/transactions/investment-presentation.mts";
 import type { GeneralCanaryOrder } from "@/lib/transactions/mainnet-canary.mts";
 import type { IntentStatus } from "@/lib/transactions/intent.mts";
 import { signApprovedPrivyTransaction } from "@/lib/transactions/privy-signing.mts";
@@ -22,29 +24,41 @@ import { InvestmentPlanDiagnostics } from "./investment-plan-diagnostics";
 const readQuote = createInvestmentQuoteReader();
 const debounceMs = 500;
 const currentTime = () => Date.now();
+function rawInvestmentQuantity(input: string, mint: NonNullable<BalanceEvidence["mintEvidence"]>, now: number) {
+  try { return investmentUiToRawAtoms(input, mint, now); } catch { return undefined; }
+}
 
 type ReviewedQuote = InvestmentQuote & {
-  verifiedCosts?: { additionalFees: string; total: string };
+  verifiedCosts?: { total: string };
   approval?: { operationId: string; commitment: string; messageCommitment?: string };
   execution?: GeneralCanaryOrder["execution"]["display"];
   requestInputAtoms?: string;
+  costs?: InvestmentPresentation["costs"];
+  authorizationDeadline?: number;
 };
 
-function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment, messageCommitment, execution, requestInputAtoms }: {
+function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment, messageCommitment, execution, requestInputAtoms, presentation, authorization }: {
   terms: { inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string; expiresAt: number; display: GeneralCanaryOrder["display"] };
   presentedAt: number; canConfirm: boolean; operationId: string; commitment: string; messageCommitment?: string;
   execution?: ReviewedQuote["execution"]; requestInputAtoms?: string;
+  presentation?: InvestmentPresentation; authorization?: { deadline: number };
 }, assetId: string, direction: TradeSide, began: number): ReviewedQuote {
-  const { display } = terms;
+  const shown = presentation ?? terms;
+  const { display } = shown;
   const deadline = Math.min(terms.expiresAt, began + terms.expiresAt - presentedAt);
-  return { assetId, direction, inputAtoms: terms.inputAtoms, outputAtoms: terms.outputAtoms,
-    minimumAtoms: terms.minimumOutputAtoms, input: display.input, output: display.output, minimum: display.minimum,
+  return { assetId, direction, inputAtoms: terms.inputAtoms, outputAtoms: shown.outputAtoms,
+    minimumAtoms: shown.minimumOutputAtoms, input: display.input, output: display.output, minimum: display.minimum,
     price: display.orderPrice, tradingRate: display.tradingRate, presentedAt, quoteUntil: deadline, mintUntil: deadline,
-    ...(canConfirm ? { approval: { operationId, commitment, messageCommitment } } : {}), execution, requestInputAtoms,
+    ...(canConfirm ? { approval: { operationId, commitment, messageCommitment } } : {}), execution, requestInputAtoms, costs: presentation?.costs, authorizationDeadline: authorization?.deadline,
     ...(display.additionalFees === "0" && typeof display.totalSettlement === "string" ?
-      { verifiedCosts: { additionalFees: display.additionalFees, total: display.totalSettlement } } : {}) };
+      { verifiedCosts: { total: display.totalSettlement } } : {}) };
 }
 
+type Operation = {
+  id?: string; state: IntentStatus | "unavailable"; stage?: ExecutionStage; fundingId?: string;
+  expiredUnsubmitted?: boolean; canResumeSigning?: boolean; uncertain?: boolean; declined?: boolean;
+  settlement?: { input: string; output: string; direction: TradeSide; additional: string | null; sponsored: boolean; scaled: boolean; available?: string };
+};
 type ExecutionStage = "reviewing-terms" | "funding-authorization" | "funding-pending" | "funding-finalized" |
   "refreshed-investment-review" | "investment-pending" | "investment-finalized" | "partial-completion" | "recovery-required";
 
@@ -77,67 +91,51 @@ export default function InvestmentOrder(props: Props) {
     selectedWallet, balance?.cluster, balance?.wallet, balance?.mint, balance?.availableAtoms,
     balance?.mintEvidence?.multiplier, balance?.mintEvidence?.scaled])}
     {...props} wallet={selectedWallet} verifiedBuy={canaryBalances && { ...canaryBalances.buy, mintEvidence: undefined }}
-    verifiedSell={sell} planningAvailable={canaryBalances?.planningAvailable === true} />;
+    verifiedSell={sell} planningAvailable={canaryBalances?.planningAvailable === true}
+    confirmationAvailable={canaryBalances?.confirmationAvailable === true} />;
 }
 
-function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell, planningAvailable }: Props & {
-  wallet: string | null; verifiedBuy?: BalanceEvidence; verifiedSell?: BalanceEvidence; planningAvailable: boolean;
+function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable }: Props & {
+  wallet: string | null; verifiedBuy?: BalanceEvidence; verifiedSell?: BalanceEvidence; planningAvailable: boolean; confirmationAvailable: boolean;
 }) {
-  const { t, decimal, plural, number } = getI18n();
+  const { t, decimal, plural, number, date } = getI18n();
   const { user, authenticated } = usePrivy();
   const { wallets } = useWallets();
   const { signTransaction } = useSignTransaction();
   const queryClient = useQueryClient();
-  const [operation, setOperation] = useState<{ id?: string; state: IntentStatus | "unavailable"; stage?: ExecutionStage; fundingId?: string }>();
+  const [operation, setOperation] = useState<Operation>();
+  const [dismissedId, setDismissedId] = useState<string>();
   const confirming = useRef(false);
+  const activeFundingId = useRef<string | null>(null);
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; activeFundingId.current = null; };
+  }, []);
   const [signingInProgress, setSigningInProgress] = useState(false);
   const canary = (process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || Boolean(verifiedBuy)) && asset.assetId === "aaplx";
-  const operationId = operation?.id;
-  const operationState = operation?.state;
-  const operationStage = operation?.stage;
-  useEffect(() => {
-    if (!canary || !wallet || (operationState && !["prepared", "signing", "pending"].includes(operationState))) return;
-    let canceled = false;
-    let timeout: ReturnType<typeof setTimeout>;
-    async function check() {
-      try {
-        const result = operationId
-          ? await canaryAction(wallet!, "status", { operationId })
-          : await canaryAction(wallet!, "current");
-        if (canceled) return;
-        const id = operationId ?? result.operationId;
-        if (id && (result.status !== operationState || result.stage !== operationStage) && !confirming.current) {
-          setOperation({ id, state: result.status, stage: result.stage, fundingId: result.fundingId });
-          if (result.status === "finalized" || result.status === "expired") void queryClient.invalidateQueries({ queryKey: portfolioOptions.queryKey });
-        }
-      } catch {
-        // Keep the latest durable state visible during intermittent failures.
-      }
-      if (!canceled) timeout = setTimeout(check, 8_000);
-    }
-    timeout = setTimeout(check, operationId ? 1000 : 0);
-    return () => { canceled = true; clearTimeout(timeout); };
-  }, [canary, wallet, operationId, operationState, operationStage, queryClient]);
   const [side, setSide] = useState<TradeSide>("buy");
   const [amount, setAmount] = useState("");
   const [percent, setPercent] = useState<Percentage>();
   const [shortcut, setShortcut] = useState<string>();
-  const [preview, setPreview] = useState<InvestmentQuote>();
+  const [preview, setPreview] = useState<ReviewedQuote>();
   const [review, setReview] = useState<ReviewedQuote>();
   const [updated, setUpdated] = useState(false);
   const [diagnostic, setDiagnostic] = useState<CanaryReviewDiagnostic>();
   const [issue, setIssue] = useState<QuoteIssue>();
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
-  const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & { reviewWallet?: string }, signal) => {
-    if (!("inputAtoms" in request.input) || !request.reviewWallet) return readQuote(request, signal);
+  const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & { reviewWallet?: string; planWallet?: string; plannedInput?: string }, signal) => {
+    const rawInput = request.plannedInput ?? ("inputAtoms" in request.input ? request.input.inputAtoms : undefined);
+    const selected = request.reviewWallet ?? request.planWallet;
+    if (!rawInput || !selected) return readQuote(request, signal);
     const began = currentTime();
     try {
-      const response = await fetch("/api/trading/canary-review", {
+      const response = await fetch(request.reviewWallet ? "/api/trading/canary-review" : "/api/trading/investment-plan", {
         method: "POST", cache: "no-store", credentials: "same-origin", signal,
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ assetId: request.asset.assetId, wallet: request.reviewWallet, direction: request.direction,
-          inputAtoms: request.input.inputAtoms, key: crypto.randomUUID() }),
+        body: JSON.stringify({ assetId: request.asset.assetId, wallet: selected, direction: request.direction,
+          inputAtoms: rawInput, ...(request.reviewWallet ? { key: crypto.randomUUID() } : {}) }),
       });
       if (response.status === 401) return { issue: "sessionExpired" as const };
       if (!response.ok) {
@@ -146,7 +144,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         return { issue: response.status === 429 ? "rateLimited" as const :
           diagnostic?.code === "sale_native_funds_required" ? "nativeFundsRequired" as const : "orderUnavailable" as const, diagnostic };
       }
-      return { quote: reviewedQuote(await response.json(), asset.assetId, request.direction, began) };
+      const body = await response.json();
+      if (!body.terms) return { issue: body.reason === "sell-requires-existing-funds" ? "nativeFundsRequired" as const :
+        body.reason === "rate-limited" ? "rateLimited" as const : "orderUnavailable" as const };
+      return { quote: reviewedQuote(request.reviewWallet ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
+        request.asset.assetId, request.direction, began) };
     } catch {
       return { issue: "orderUnavailable" as const };
     }
@@ -184,7 +186,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     function tick() {
       const time = currentTime();
       setNow(time);
-      const deadlines = [displayed?.quoteUntil, displayed?.mintUntil, currentEvidence?.validUntil,
+      const deadlines = [displayed?.quoteUntil, displayed?.mintUntil, displayed?.costs?.alternative?.expiresAt, currentEvidence?.validUntil,
         currentEvidence?.mintEvidence?.validUntil].filter((deadline): deadline is number => deadline !== undefined && deadline > time);
       if (deadlines.length) timeout = setTimeout(tick, Math.min(1_000, Math.min(...deadlines) - time));
     }
@@ -210,12 +212,16 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     return { asset, direction, input: input.input };
   }
 
-  async function requestPrice(request: PreviewRequest, previous?: InvestmentQuote, requiresBalance = Boolean(shortcut)) {
+  async function requestPrice(request: PreviewRequest, previous?: ReviewedQuote, requiresBalance = Boolean(shortcut)) {
     if (document.hidden) return;
     setPending(true);
     setIssue(undefined);
     setDiagnostic(undefined);
-    const result = await requests.run({ ...request, reviewWallet: previous && canary ? wallet ?? undefined : undefined });
+    const sellMint = verifiedSell?.mintEvidence;
+    const plannedInput = "inputAtoms" in request.input ? request.input.inputAtoms : sellMint
+      ? rawInvestmentQuantity(request.input.inputQuantity, sellMint, currentTime()) : undefined;
+    const result = await requests.run({ ...request, plannedInput, planWallet: planningAvailable ? wallet ?? undefined : undefined,
+      reviewWallet: previous && confirmationAvailable ? wallet ?? undefined : undefined });
     if (!result) return;
     setPending(false);
     const time = currentTime();
@@ -252,7 +258,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setPreview(quote);
     setOperation(current => current && ["prepared", "signing", "pending"].includes(current.state) ? current : undefined);
     setReview(quote);
-    setUpdated(investmentTermsChanged(previous, quote));
+    setUpdated(investmentTermsChanged(previous, quote) ||
+      (JSON.stringify({ ...previous.costs, alternative: undefined }) !==
+        JSON.stringify({ ...quote.costs, alternative: undefined })));
   }
 
   function edit(text: string, direction: TradeSide, portion?: { percent: Percentage; atoms: string }) {
@@ -277,7 +285,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   function refresh() {
     if (review) {
       if (review.execution?.kind === "investment") {
-        void reviewAfterFunding();
+        void reviewAfterFunding(operation?.fundingId, "continue");
         return;
       }
       if (shortcut && !buildRequest(amount, side, shortcut)) {
@@ -298,70 +306,98 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       setNow(currentTime());
       return;
     }
-    void requestPrice(exactInputRequest(request, preview), preview);
+    if (preview.costs && !confirmationAvailable) {
+      focusNext.current = "review";
+      setReview(preview);
+      return;
+    }
+    void requestPrice(preview.requestInputAtoms ? { ...request, input: { inputAtoms: preview.requestInputAtoms } } : exactInputRequest(request, preview), preview);
   }
 
-  async function confirm() {
-    if (confirming.current || !authenticated || !user || !wallet || !review?.approval ||
-        !freshInvestmentQuote(review, currentTime())) return;
+  async function dispatch(id: string, approval?: ReviewedQuote["approval"]) {
+    if (confirming.current || !authenticated || !user || !wallet || !mounted.current) return;
     const connected = wallets.find(entry => entry.address === wallet);
-    if (!connected) { setOperation({ state: "unavailable" }); return; }
+    if (!connected) {
+      activeFundingId.current = null;
+      setOperation({ id, state: "unavailable" });
+      return;
+    }
     confirming.current = true;
     setSigningInProgress(true);
-    const approval = review.approval;
-    const params = { operationId: approval.operationId };
     let submitting = false;
-    let approved = false;
-    setOperation({ id: approval.operationId, state: "signing" });
+    let approved = !approval;
+    const params = { operationId: id };
     try {
-      const result = await canaryAction(wallet, "approve", approval);
-      approved = true;
-      if (result.status !== "prepared" && result.status !== "signing") {
-        setOperation({ id: approval.operationId, state: result.status });
-        return;
+      if (approval) {
+        const result = await canaryAction(wallet, "approve", approval);
+        approved = true;
+        if (result.status !== "prepared" && result.status !== "signing") {
+          setOperation({ id, state: "pending" });
+          return;
+        }
       }
+      if (!mounted.current) return;
       const packet = await canaryAction(wallet, "sign", params);
-      if (currentTime() >= packet.expiresAt || approval.messageCommitment && packet.messageCommitment !== approval.messageCommitment) {
+      if (!mounted.current || currentTime() >= packet.expiresAt ||
+          approval?.messageCommitment && packet.messageCommitment !== approval.messageCommitment) {
         throw new Error("expired-or-changed-canary-packet");
       }
       const chain = "solana:mainnet";
       const signed = await signApprovedPrivyTransaction({
         authenticatedUserId: user.id, verifiedAssociatedAddresses: [wallet], selectedAddress: wallet,
         wallet: { address: connected.address, standardWallet: connected.standardWallet,
-          signTransaction: input => signTransaction({ ...input, wallet: connected, options: { uiOptions: { showWalletUIs: false } } }) },
+          signTransaction: input => signTransaction({ ...input, wallet: connected }) },
         chain, encodedTransaction: packet.transaction, expected: { ...packet.expected,
           ...(packet.lookupTables ? { lookupTables: new Map(packet.lookupTables) } : {}) },
         approval: { userId: user.id, wallet, chain, messageCommitment: packet.messageCommitment },
       });
       submitting = true;
       await canaryAction(wallet, "submit", { ...params, signedTransaction: btoa(String.fromCharCode(...signed)) });
-      setOperation({ id: approval.operationId, state: "pending" });
+      if (mounted.current) {
+        setReview(undefined);
+        setOperation({ id, state: "pending" });
+      }
     } catch {
-      setOperation(submitting ? { id: approval.operationId, state: "pending" } :
-        approved ? { id: approval.operationId, state: "signing" } : { state: "unavailable" });
+      activeFundingId.current = null;
+      if (mounted.current) {
+        setOperation(approved ? { id, state: submitting ? "pending" : "signing" } : undefined);
+        if (!approved) setIssue("orderUnavailable");
+      }
     } finally {
       confirming.current = false;
-      setSigningInProgress(false);
+      if (mounted.current) setSigningInProgress(false);
     }
   }
 
-  async function reviewAfterFunding(decline = false) {
-    if (!wallet || !operation?.fundingId || pending) return;
+  function confirm() {
+    if (confirming.current || !review?.approval || !freshInvestmentQuote(review, currentTime())) return;
+    activeFundingId.current = review.authorizationDeadline === undefined ? null : review.approval.operationId;
+    void dispatch(review.approval.operationId, review.approval);
+  }
+
+  async function reviewAfterFunding(fundingId = operation?.fundingId, action = "continue-authorized") {
+    if (!wallet || !fundingId || pending || confirming.current) return;
     setPending(true);
     setIssue(undefined);
     try {
-      if (decline) {
-        await canaryAction(wallet, "decline", { operationId: operation.fundingId });
+      if (action === "decline") {
+        await canaryAction(wallet, "decline", { operationId: fundingId });
         setReview(undefined);
-        setOperation({ ...operation, stage: "partial-completion" });
+        setOperation({ id: fundingId, state: "finalized", stage: "partial-completion", fundingId, declined: true });
       } else {
         const began = currentTime();
-        const next = await canaryAction(wallet, "continue", { operationId: operation.fundingId, key: crypto.randomUUID() });
+        const next = await canaryAction(wallet, action, { operationId: fundingId, key: crypto.randomUUID() });
+        if (!mounted.current) return;
+        if (next.continuationApproved) {
+          await dispatch(next.operationId);
+          return;
+        }
         setSide("buy");
         setShortcut(undefined);
         setReview(reviewedQuote(next, asset.assetId, "buy", began));
-        setOperation({ ...operation, stage: "refreshed-investment-review" });
+        setUpdated(true);
         setNow(currentTime());
+        focusNext.current = "review";
       }
     } catch {
       setIssue("orderUnavailable");
@@ -370,13 +406,55 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     }
   }
 
-  const operationTitle = operation && (operation.stage ? t(`investment.execution.${operation.stage}`) :
+  const continueActiveFlow = useEffectEvent((fundingId: string) => {
+    if (activeFundingId.current === fundingId) {
+      activeFundingId.current = null;
+      void reviewAfterFunding(fundingId, "continue-authorized");
+    }
+  });
+  const operationId = operation?.id;
+  const operationState = operation?.state;
+  const operationStage = operation?.stage;
+  const operationUncertain = operation?.uncertain;
+  useEffect(() => {
+    if (!canary || !wallet || (operationState && !["prepared", "signing", "pending"].includes(operationState))) return;
+    let canceled = false;
+    let timeout: ReturnType<typeof setTimeout>;
+    async function check() {
+      try {
+        const result = operationId
+          ? await canaryAction(wallet!, "status", { operationId })
+          : await canaryAction(wallet!, "current");
+        if (canceled) return;
+        const id = operationId ?? result.operationId;
+        if (id && (result.status !== operationState || result.stage !== operationStage || result.uncertain !== operationUncertain) && !confirming.current) {
+          setOperation({ id, state: result.status, stage: result.stage, fundingId: result.fundingId,
+            expiredUnsubmitted: result.expiredUnsubmitted, uncertain: result.uncertain, declined: result.declined, canResumeSigning: result.canResumeSigning, settlement: result.settlement });
+          if (result.stage === "funding-finalized") continueActiveFlow(result.fundingId);
+          if (result.status === "finalized" || result.status === "expired") void queryClient.invalidateQueries({ queryKey: portfolioOptions.queryKey });
+        }
+      } catch {
+        // Keep the latest durable state visible during intermittent failures.
+      }
+      if (!canceled) timeout = setTimeout(check, 8_000);
+    }
+    timeout = setTimeout(check, operationId ? 1000 : 0);
+    return () => { canceled = true; clearTimeout(timeout); };
+  }, [canary, wallet, operationId, operationState, operationStage, operationUncertain, queryClient]);
+  const operationTitle = operation && (operation.declined ? t("investment.purchaseDeclined") :
+    operation.state === "failed" && operation.fundingId && operation.stage === "partial-completion"
+      ? t("investment.purchaseFailedAfterPreparation") : operation.uncertain ? t("investment.checkingSubmission") : operation.stage ? t(`investment.execution.${operation.stage}`) :
     t(investmentOperationState(operation.state).title));
-  const fundingActions = operation?.stage === "funding-finalized" || operation?.stage === "refreshed-investment-review" ? <>
-    {operation.stage === "funding-finalized" && <Button variant="secondary" size="sm" loading={pending}
-      onClick={() => void reviewAfterFunding()}>{t("investment.refreshPurchase")}</Button>}
-    <Button variant="secondary" size="sm" disabled={pending}
-      onClick={() => void reviewAfterFunding(true)}>{t("investment.declinePurchase")}</Button>
+  const canContinue = operation?.stage === "funding-finalized" || operation?.stage === "partial-completion" && operation.expiredUnsubmitted;
+  const fundingActions = canContinue || operation?.canResumeSigning ? <>
+    {!review && <Button variant="secondary" size="sm" loading={pending || signingInProgress} onClick={() => {
+      if (operation?.canResumeSigning && operation.id) {
+        activeFundingId.current = operation.stage === "funding-authorization" ? operation.id : null;
+        void dispatch(operation.id);
+      } else void reviewAfterFunding();
+    }}>{t("investment.resume")}</Button>}
+    {canContinue && <Button variant="secondary" size="sm" disabled={pending || signingInProgress}
+      onClick={() => void reviewAfterFunding(operation?.fundingId, "decline")}>{t("investment.declinePurchase")}</Button>}
   </> : null;
 
   function back() {
@@ -390,7 +468,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     focusNext.current = "input";
   }
 
-  const diagnosticDetails = canary && wallet && diagnostic && (
+  const diagnosticDetails = canary && planningAvailable && wallet && diagnostic && (
     <details className="ds-ticket__message">
       <summary>{t("investment.previewDiagnostics")}</summary>
       <code style={{ overflowWrap: "anywhere" }}>
@@ -430,56 +508,128 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   if (review) {
     const seconds = Math.max(1, Math.ceil((Math.min(review.quoteUntil, review.mintUntil) - now) / 1000));
     const fees = t("investment.feesUnconfirmed");
-    const fundingReview = review.execution?.kind === "funding";
-    const label = t(fundingReview ? "investment.authorizeFunding" : buying ? "investment.confirmBuy" : "investment.confirmSell");
+    const plan = review.costs;
+    const fundingReview = plan?.preparation != null;
+    const label = t(buying ? "investment.confirmBuy" : "investment.confirmSell");
     const busy = signingInProgress || operation?.state === "pending" ||
       (operation?.id !== review.approval?.operationId && operation && ["prepared", "signing"].includes(operation.state));
-    const costs = review.execution;
+    const estimatedCost = (value: string | null) => value === null ? t("investment.costUnknown") :
+      "≈ " + decimal(value, { minimumFractionDigits: 2, maximumFractionDigits: Number(value) >= 0.01 ? 2 : 6 }) + " USDC";
+    const disclosure = plan && <>
+      {fundingReview && <p>{t("investment.prepareExplanation")}</p>}
+      {fundingReview && <p>{t(review.approval ? "investment.twoTransactionConsent" : "investment.twoTransactionPlan")}</p>}
+      {fundingReview && review.authorizationDeadline && <p>{t("investment.authorizedUntil")} {
+        date(review.authorizationDeadline, { dateStyle: "short", timeStyle: "medium" })
+      } UTC</p>}
+      {!fundingReview && !plan.sponsored && <p>{t("investment.existingNetworkBalance")}</p>}
+      {!plan.sponsored && plan.alternative && now < plan.alternative.expiresAt && live &&
+        <p>{t("investment.sponsoredAt")} {format(plan.alternative.amount, true)}, {t("investment.sponsoredCovered")}</p>}
+      <details>
+        <summary>{t("investment.costDetails")}</summary>
+        <p>{t("investment.embeddedFee")} {decimal(plan.tradingRate, { style: "percent", maximumFractionDigits: 2 })}. {
+          t("investment.embeddedInQuote")}</p>
+        {plan.fundingTradingRate !== null && <p>{t("investment.preparationTradingFee")} {
+          decimal(plan.fundingTradingRate, { style: "percent", maximumFractionDigits: 2 })}.</p>}
+        {!plan.sponsored && <p>{t("investment.additionalNetworkFees")} {estimatedCost(plan.network)}</p>}
+        {plan.setupRequired && <p>{t("investment.accountDeposit")} {plan.setup === "0" ? t("investment.covered") : estimatedCost(plan.setup)}</p>}
+        {plan.sponsored && <p>{t("investment.sponsorshipScope")}</p>}
+        <p>{t("investment.costEstimateLimit")}</p>
+      </details>
+    </>;
+    const planRows = plan ? [
+      ...(plan.preparation === null ? [] : [
+        { label: t("investment.amountInvested"), value: financial(format(plan.invested, true)) },
+        { label: t("investment.balancePreparation"), value: financial(format(plan.preparation, true)) },
+      ]),
+      { label: t(fundingReview ? "investment.conditionalShares" : buying ? "investment.estimatedShares" : "investment.estimatedProceeds"),
+        value: financial(format(review.output, !buying)) },
+      { label: t(fundingReview ? "investment.conditionalMinimum" : buying ? "investment.verifiedMinimumShares" : "investment.verifiedMinimumProceeds"),
+        value: financial(format(review.minimum, !buying)) },
+      { label: t(plan.sponsored ? "investment.additionalFees" : "investment.additionalCosts"),
+        value: financial(plan.sponsored ? t("investment.free") : estimatedCost(plan.additional)) },
+      { label: t(fundingReview ? review.approval ? "investment.authorizedTotal" : "investment.budgetTotal" : buying ? "investment.usdcDebit" : "investment.expectedUsdcProceeds"),
+        value: financial(format(plan.total, true)) },
+    ] : null;
     const requested = !buying && !shortcut && parsed.kind === "valid" && "inputQuantity" in parsed.input &&
       parsed.input.inputQuantity !== review.input ? parsed.input.inputQuantity : undefined;
     return <InvestmentTicket {...shared} kind="review" title={t("investment.review")} headingId={headingId}
       back={{ label: t("investment.back"), run: back }} sideLabel={buyingLabel}
-      primaryLabel={fundingReview ? t("investment.conversionDebit") : amountLabel}
-      primary={formatAmount(review.input, buying)} denomination={denomination(buying)} rows={[
+      primaryLabel={fundingReview ? t("investment.investmentBudget") : amountLabel}
+      primary={formatAmount(fundingReview && plan ? plan.budget : review.input, buying)} denomination={denomination(buying)} rows={planRows ?? [
         ...(requested ? [{ label: t("investment.requestedQuantity"), value: financial(format(requested, false)) }] : []),
-        ...(fundingReview ? [
-          { label: t("investment.investmentBudget"), value: financial(format(costs!.budget, true)) },
-          { label: t("investment.fundingValue"), value: financial(format(review.minimum, true)) },
-        ] : estimatedRows),
-        ...(fundingReview || review.minimum === "0" ? [] : [{ label: t(review.verifiedCosts
+        ...estimatedRows,
+        ...(review.minimum === "0" ? [] : [{ label: t(review.verifiedCosts
           ? buying ? "investment.verifiedMinimumShares" : "investment.verifiedMinimumProceeds"
           : buying ? "investment.minimumShares" : "investment.minimumProceeds"),
           value: financial(format(review.minimum, !buying)) }]),
-        { label: t("investment.tradingCosts"), value: review.tradingRate ? <>
-          <FinancialText>{decimal(review.tradingRate, { style: "percent", maximumFractionDigits: 2 })}</FinancialText>
-          <span className="ds-ticket__qualifier">{t(review.verifiedCosts ? "investment.verifiedFeeRate" : "investment.indicativeFeeRate")}</span>
-        </> : fees },
-        ...(costs ? [
-          { label: t("investment.accountSetupEstimate"), value: financial(costs.accountSetup === null ? undefined : format(costs.accountSetup, true)) },
-          { label: t("investment.networkFeesEstimate"), value: financial(costs.networkFees === null ? undefined : format(costs.networkFees, true)) },
-          ...(costs.retainedFunds === null ? [] :
-            [{ label: t("investment.retainedFundsEstimate"), value: financial(format(costs.retainedFunds, true)) }]),
-        ] : [
-          { label: t("investment.additionalFees"), value: review.verifiedCosts ? financial(format(review.verifiedCosts.additionalFees, true)) : fees },
-          { label: t(buying ? "investment.totalBuy" : "investment.totalSell"), value: review.verifiedCosts ? financial(format(review.verifiedCosts.total, true)) : t("investment.totalUnconfirmed") },
-        ]),
+        { label: t("investment.additionalFees"), value: review.verifiedCosts ? t("investment.free") : fees },
+        { label: t(buying ? "investment.totalBuy" : "investment.totalSell"), value: review.verifiedCosts
+          ? financial(format(review.verifiedCosts.total, true)) : t("investment.totalUnconfirmed") },
       ]}
       validity={<>
-        {operationTitle && <p className="ds-ticket__message" role="status">{operationTitle}</p>}
+        {(operationTitle || signingInProgress) && <p className="ds-ticket__message" role="status">{
+          signingInProgress ? t(fundingReview ? "investment.execution.funding-pending" : "investment.orderProcessing") : operationTitle}</p>}
+        {signingInProgress && <p>{t("investment.progressSaved")}</p>}
         {fundingActions}
-        {live && !statusIssue && !pending && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}
+        {!plan && live && !statusIssue && !pending && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}
         {updated && live && !statusIssue && !pending && <p className="ds-ticket__message" role="status">{t("investment.updated")}</p>}
         {pending && <p className="ds-ticket__message" role="status">{t("investment.loading")}</p>}
         {statusIssue && <StateMessage kind={statusIssue === "expired" ? "stale" : "unavailable"}
           title={t(`investment.${statusIssue}`)}
           action={retry && <Button variant="secondary" size="sm" loading={pending} onClick={refresh}>{t("investment.refresh")}</Button>} />}
+        {disclosure}
+        {!plan && review.tradingRate && <details>
+          <summary>{t("investment.costDetails")}</summary>
+          <p>{decimal(review.tradingRate, { style: "percent", maximumFractionDigits: 2 })} {
+            t(review.verifiedCosts ? "investment.verifiedFeeRate" : "investment.indicativeFeeRate")}</p>
+        </details>}
         {diagnosticDetails}
       </>}
-      instrumentNote={t(fundingReview ? "investment.fundingSeparate" : "investment.instrumentNote")} notice={review.approval ? "" : t(review.verifiedCosts ? "investment.confirmationUnavailable" : "investment.tradingUnavailable")}
+      instrumentNote={t("investment.instrumentNote")} notice={review.approval ? "" : t(review.verifiedCosts ? "investment.confirmationUnavailable" : "investment.tradingUnavailable")}
       confirm={label}
       confirmation={review.approval ? { label,
         run: () => void confirm(), disabled: !live || Boolean(statusIssue) || pending || Boolean(busy) ||
           (operation?.id === review.approval.operationId && operation.state === "finalized") } : undefined} />;
+  }
+
+  const progress = signingInProgress || operation?.state === "pending" || pending && Boolean(operation?.fundingId);
+  const settlement = operation?.stage === "investment-finalized" ? operation.settlement : undefined;
+  const progressDetails = <>
+    {progress && <p>{t("investment.progressSaved")}</p>}
+    {operation?.fundingId && operation.stage !== "investment-finalized" && !progress &&
+      ["funding-finalized", "partial-completion", "refreshed-investment-review"].includes(operation.stage ?? "") &&
+      <p>{t("investment.fundsRemain")}</p>}
+    {settlement && <div className="ds-ticket__message">
+      <p>{t(settlement.direction === "buy" ? "investment.purchased" : "investment.sold")} {
+        format(settlement.direction === "buy" ? settlement.output : settlement.input, false)}{
+          !settlement.scaled && " (" + t("investment.unscaled") + ")"}</p>
+      <p>{t(settlement.direction === "buy" ? "investment.spent" : "investment.received")} {
+        format(settlement.direction === "buy" ? settlement.input : settlement.output, true)}</p>
+      <p>{t("investment.additionalCosts")} {settlement.sponsored ? t("investment.free") : settlement.additional !== null
+        ? "≈ " + format(settlement.additional, true) : t("investment.costUnknown")}</p>
+      {settlement.available !== undefined &&
+        <p>{t("investment.availableQuantity")} {format(settlement.available, false)}</p>}
+    </div>}
+  </>;
+
+  if (operation?.id && operation.id !== dismissedId) {
+    const purchasePending = operation.stage === "investment-pending" && operation.fundingId;
+    const dismissible = !progress && !canContinue && !operation.canResumeSigning &&
+      (operation.state === "expired" || operation.state === "failed" || operation.state === "finalized");
+    return <InvestmentTicket {...shared} kind="status"
+      title={progress ? t(operation.fundingId ? "investment.completing" : "investment.orderProcessing") :
+        t(settlement ? "investment.execution.investment-finalized" : "investment.orderStatus")}
+      content={<>
+        {!settlement && <p role="status">{
+          purchasePending && !operation.uncertain ? <>{t("investment.purchasing")} {asset.symbol}</> : operationTitle
+        }</p>}
+        {progressDetails}
+        {fundingActions}
+        {issue && <StateMessage kind="unavailable" title={t(`investment.${issue}`)} />}
+        {dismissible && <Button size="sm" variant="secondary" onClick={() => setDismissedId(operation.id)}>
+          {t("investment.backToOrder")}
+        </Button>}
+      </>} />;
   }
 
   const insufficient = Boolean(balance && parsed.kind === "valid" && parsed.input.inputAtoms !== undefined &&
@@ -507,7 +657,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       },
     }))}
     rows={[...estimatedRows, { label: t("investment.orderType"), value: t("investment.market") }]}
-    status={<><p className="ds-ticket__message" role="status">{operationTitle ?? message}</p>{fundingActions}{statusIssue && fundingActions && <p role="status">{message}</p>}{diagnosticDetails}
+    status={<><p className="ds-ticket__message" role="status">{message}</p>{diagnosticDetails}
       {canary && wallet && planningAvailable && buying &&
         <InvestmentPlanDiagnostics key={planAtoms ?? ""} wallet={wallet} inputAtoms={planAtoms} symbol={asset.symbol} />}
     </>}
