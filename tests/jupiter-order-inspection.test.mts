@@ -957,7 +957,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   } as Parameters<typeof createCanaryReader>[0];
   const makeReader = (held: Parameters<typeof createCanaryReader>[1]) => createCanaryReader(config, held, {
     rpc, now: () => timestamp,
-    verify: async () => ({ userId: config.ownerId, sessionId: "fixture", expiresAt: expiry / 1000 }),
+    verify: async () => ({ userId: config.ownerId, sessionId: "fixture", expiresAt: (expiry + 60_000) / 1000 }),
     associated: async () => [taker],
     orderGet: async (request, withTaker, only) => {
       const funding = request.outputMint === wrapped.mint;
@@ -1634,6 +1634,19 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(flow.dispatches(), 1);
   });
 
+  await t.test("direct user-funded managed buy records setup, fees and actual output", async () => {
+    const flow = await setup({ managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true });
+    const { fixture, review, service, storage, owner, walletToken } = flow;
+    assert.equal(review.execution?.kind, "direct");
+    const signed = await flow.signReview(review);
+    await fixture.land(signed.packet, signed.signed, BigInt(800));
+    assert.equal((await service.reconcile(walletToken, taker, review.operationId)).stage, "investment-finalized");
+    const row = await storage.operation(owner, review.operationId);
+    assert.match(JSON.stringify(row.reconciliation), /"userSetupLamports":"1559560"/u);
+    assert.match(JSON.stringify(row.reconciliation), /"userNetworkLamports":"5000"/u);
+    assert.equal(row.reconciliation?.outputCreditAtoms, "2799800");
+  });
+
   await t.test("direct user-funded managed order stays held when finalized credit is below the approved floor", async () => {
     const flow = await setup({ managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true });
     const { fixture, review, service, storage, owner, walletToken } = flow;
@@ -1670,12 +1683,14 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(result.reconciliation?.outputCreditAtoms, "2799100");
   });
 
-  await t.test("an unclaimed expired review creates no reservation or dispatch", async () => {
+  await t.test("an expired unclaimed approval releases its reservation and cannot dispatch", async () => {
     const flow = await setup({ existing: true });
     const { fixture, review, service, walletToken, storage } = flow;
+    await service.approve(walletToken, taker, review.operationId, review.commitment);
     fixture.advance(30_000);
-    await assert.rejects(service.approve(walletToken, taker, review.operationId, review.commitment), /inactive-canary-policy/u);
-    assert.equal(await storage.unresolved(flow.owner), null);
+    await assert.rejects(service.startSigning(walletToken, taker, review.operationId), /inactive-canary-policy/u);
+    assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "expired");
+    assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: input.ata, observedAt: fixture.now() }), "0");
     assert.equal(flow.dispatches(), 0);
   });
 

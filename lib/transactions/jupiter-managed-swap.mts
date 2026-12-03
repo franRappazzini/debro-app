@@ -6,7 +6,7 @@ import { u64 } from "./amounts.mts";
 import { slippageFloor } from "./jupiter-contract.mts";
 import { checkLoadedAddresses, EvidenceFailure, outputAccountLayout, requireEvidence, rpcInteger,
   snapshot, tokenRows, tokenSnapshot, type SimulationRpc } from "./jupiter-simulation.mts";
-import { cpiCommitment, readFinalizedBalanceEffects } from "./jupiter-recovery.mts";
+import { cpiCommitment, readFinalizedBalanceEffects } from "./jupiter-balance-effects.mts";
 import { decodeV0Transaction, type ResolvedTransaction } from "./wire.mts";
 
 export const JUPITER_SWAP_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";

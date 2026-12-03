@@ -12,7 +12,8 @@ import { validatedInvestmentDisplay } from "../lib/transactions/investment-previ
 import { signPersistedFixture } from "../lib/transactions/fixture-workflow.mts";
 import { TransactionRepository, type FixtureApproval } from "../lib/transactions/repository.mts";
 import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
-import { advanceManagedRecovery, balanceEffectCommitment, cpiCommitment, discoverManagedOrder, initialRecoveryProgress, readFinalizedBalanceEffects, reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
+import { advanceManagedRecovery, discoverManagedOrder, initialRecoveryProgress, reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
+import { balanceEffectCommitment, cpiCommitment, readFinalizedBalanceEffects } from "../lib/transactions/jupiter-balance-effects.mts";
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "../lib/transactions/wire.mts";

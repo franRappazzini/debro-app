@@ -34,7 +34,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       throw new Error("changed-canary-evidence");
     }
     if (reviewed.execution) {
-      await reader.revalidateExecutionOrder(reviewed.execution.verified, balance);
+      await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
     } else {
       const sponsor = "signers" in inspection ? inspection.signers : [];
       if (![2, 3].includes(wire.signers.length) || wire.signers.at(-1) !== wallet || wire.occupiedSignatureSlots[0] ||

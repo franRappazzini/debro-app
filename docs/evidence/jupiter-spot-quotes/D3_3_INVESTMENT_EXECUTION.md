@@ -145,9 +145,21 @@ from simulation, sale accounting, stale review and a declined continuation.
 The planner fixtures exercise different markets, rejected funding credit and
 unsupported packets. [Draft branch CI](https://github.com/franRappazzini/debro-app/actions/workflows/ci.yml?query=branch%3Ad3-3-investment-execution)
 
-The Owner's historical 10, 5 and 1 USDC simulations from merged #151 used
-Metis with Whirlpool and Byreal, independently verified setup rent and
-direct user funding. They were read-only and did not create a reservation.
+Local coverage passed with 368 unit tests and two PostgreSQL suites skipped in
+the default run, 74 tests in the disposable PostgreSQL run, and 137 built-app
+HTTP checks. Normal investment, protected Preview and post-funding continuation
+browser fixtures passed. Lint, typecheck, production build and a staged
+credential-pattern scan passed. The scoped audit passed under the temporary
+Privy exception with 12 covered high findings and zero critical findings.
+GitHub runs the exact draft head's documentation, lint, typecheck, unit,
+production build, HTTP and audit checks for the protected base.
+[Draft PR checks](https://github.com/franRappazzini/debro-app/pull/153/checks)
+
+The Owner's historical 10, 5 and 1 USDC simulations from merged #151 returned
+0.0288138, 0.01440596 and 0.00288082 scaled AAPLx, respectively. They used Metis
+with Whirlpool for the first two amounts and Byreal for the third. They were
+direct user-funded simulations with 100 bps automatic slippage and
+independently verified rent of 1,559,560 lamports. They created no reservations.
 D3.3 adds deterministic execution evidence. Live Jupiter signing, dispatch,
 finalized metadata compatibility and a real zero-native funding sequence
 remain unverified.

@@ -13,6 +13,7 @@ import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterNetworkCosts, jupiterRequestId } from "./jupiter-contract.mts";
 import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy, type VerifiedInvestmentOrder } from "./investment-plan.mts";
 import { checkExecutionOrder, proposedInvestmentPolicy, type InvestmentExecutionPolicy, type InvestmentLeg } from "./investment-execution-policy.mts";
+import type { ResolvedTransaction } from "./wire.mts";
 import { usdcEquivalent, type ExactUsdc } from "./investment-costs.mts";
 import { SOL_FEE_MINT } from "./jupiter-economics.mts";
 import { decimalAmount } from "../xstocks/mint-amounts.mts";
@@ -417,7 +418,8 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     };
   }
 
-  async function revalidateExecutionOrder(verified: VerifiedInvestmentOrder, evidence: Awaited<ReturnType<typeof balance>>) {
+  async function revalidateExecutionOrder(verified: VerifiedInvestmentOrder, evidence: Awaited<ReturnType<typeof balance>>,
+    loadedAddresses: ResolvedTransaction["loadedAddresses"]) {
     const { candidate, raw, settlement } = verified;
     const direction = candidate.inputMint === usdc.mint ? "buy" : "sell";
     const [input, output] = candidate.nativeOutput ? [usdc, { mint: SOL_FEE_MINT, tokenProgram: usdc.tokenProgram, decimals: 9 }] :
@@ -431,7 +433,8 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (!("messageCommitment" in inspected) || inspected.messageCommitment !== candidate.messageCommitment ||
         simulation?.status !== "verified" || !("effects" in simulation) ||
         simulation.effects.balanceEffectCommitment !== settlement.balanceEffectCommitment ||
-        (!settlement.managed && simulation.effects.cpiCommitment !== settlement.cpiCommitment) ||
+        (settlement.managed ? !("loadedAddresses" in inspected) || digest(inspected.loadedAddresses) !== digest(loadedAddresses) :
+          simulation.effects.cpiCommitment !== settlement.cpiCommitment) ||
         simulation.effects.inputAtomsBefore !== spend.atoms || u64(simulation.slot) < u64(evidence.slot) ||
         (!candidate.nativeOutput && !("mints" in inspected && inspected.mints.some(mint => mint.mint === evidence.xstock.mint.mint &&
           mint.multiplier === evidence.xstock.mint.multiplier)))) throw new Error("changed-execution-evidence");

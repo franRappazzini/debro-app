@@ -1,10 +1,10 @@
-import { createHash } from "node:crypto";
 import { address, getBase58Decoder, signature, type Slot, type createSolanaRpc } from "@solana/kit";
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { object } from "../xstocks/catalog.mts";
 import { integer, u64 } from "./amounts.mts";
 import { decodeV0Transaction, inspectV0Transaction, verifyV0Signatures, type LookupTableSnapshot, type ResolvedTransaction } from "./wire.mts";
 
+import { balanceEffectCommitment, cpiCommitment, readFinalizedBalanceEffects } from "./jupiter-balance-effects.mts";
 import { managedBalanceEffects, validateManagedTrace, type ManagedEffects } from "./jupiter-managed-swap.mts";
 
 type Rpc = Pick<ReturnType<typeof createSolanaRpc>, "getGenesisHash" | "getSignaturesForAddress" | "getTransaction" | "getSignatureStatuses">;
@@ -136,72 +136,6 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
     return { ...progress, candidate, attempts, retryAt: now + Math.min(60_000, 1000 * 2 ** attempts),
       status: attempts >= maxFailures ? "incident" : "searching" };
   }
-}
-
-/**
- * Native finalized metadata describes indexed balances and execution traces.
- * Historical binary account-state evidence must arrive through a separate source.
- */
-export function readFinalizedBalanceEffects(meta: unknown, wire: ResolvedTransaction) {
-  const row = object(meta);
-  if (row.err === undefined ||
-      !Array.isArray(row.innerInstructions) || row.innerInstructions.length > wire.instructions.length) {
-    throw new Error("incomplete-finalized-effects");
-  }
-  const count = wire.accounts.length;
-  const unsigned = (value: unknown) => u64(typeof value === "bigint" ? String(value) : String(integer(value, 0)));
-  function lamports(list: unknown) {
-    if (!Array.isArray(list) || list.length !== count) throw new Error("incomplete-finalized-effects");
-    return list.map(unsigned);
-  }
-  const before = lamports(row.preBalances);
-  const after = lamports(row.postBalances);
-  function tokenBalances(list: unknown) {
-    if (!Array.isArray(list) || list.length > count) throw new Error("incomplete-finalized-effects");
-    const balances = new Map<number, { mint: string; owner: string; program: string; atoms: string; decimals: number }>();
-    for (const value of list) {
-      const token = object(value);
-      const index = integer(typeof token.accountIndex === "bigint" ? Number(token.accountIndex) : token.accountIndex, 0, count - 1);
-      const amount = object(token.uiTokenAmount);
-      if (balances.has(index)) throw new Error("unexpected-finalized-token-account");
-      balances.set(index, { mint: address(String(token.mint)), owner: address(String(token.owner)),
-        program: address(String(token.programId)), atoms: String(u64(amount.amount)),
-        decimals: integer(typeof amount.decimals === "bigint" ? Number(amount.decimals) : amount.decimals, 0, 255) });
-    }
-    return balances;
-  }
-  const tokensBefore = tokenBalances(row.preTokenBalances);
-  const tokensAfter = tokenBalances(row.postTokenBalances);
-  return {
-    status: row.err === null ? "success" : "failure",
-    feeLamports: String(unsigned(row.fee)),
-    changes: wire.accounts.map(({ address }, i) => ({ address, lamports: String(after[i] - before[i]),
-      tokenBefore: tokensBefore.get(i) ?? null, tokenAfter: tokensAfter.get(i) ?? null })),
-    innerInstructions: row.innerInstructions, historicalAccountState: "unavailable", eligibleForSettlement: false,
-  } as const;
-}
-
-/** Commits to same-bank deltas and identities. CPI and binary state require separate evidence. */
-export function balanceEffectCommitment(effects: ReturnType<typeof readFinalizedBalanceEffects>) {
-  const changes = effects.changes.map(({ address, lamports, tokenBefore, tokenAfter }) => {
-    const identity = (token: typeof tokenBefore) => token ? [token.mint, token.owner, token.program, token.decimals] : null;
-    return [address, lamports, identity(tokenBefore), identity(tokenAfter),
-      String(u64(tokenAfter?.atoms ?? "0") - u64(tokenBefore?.atoms ?? "0"))];
-  });
-  return createHash("sha256").update(JSON.stringify([effects.status, effects.feeLamports, changes])).digest("hex");
-}
-
-/** The same parsed CPI fields must be present in simulation and finality. */
-export function cpiCommitment(value: unknown) {
-  function normalize(item: unknown): unknown {
-    if (typeof item === "bigint" || typeof item === "number") return String(item);
-    if (Array.isArray(item)) return item.map(normalize);
-    if (item && typeof item === "object") return Object.fromEntries(
-      Object.entries(item).toSorted(([a], [b]) => a.localeCompare(b)).map(([key, value]) => [key, normalize(value)]),
-    );
-    return item;
-  }
-  return createHash("sha256").update(JSON.stringify(normalize(value))).digest("hex");
 }
 
 type SettlementTarget = RecoveryTarget & {
