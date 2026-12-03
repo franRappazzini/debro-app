@@ -27,17 +27,17 @@ const configuration = { encoding: "base64", commitment: "confirmed", sigVerify: 
 const zero = BigInt(0);
 const extensionSizes = new Map([[7, 0], [15, 1], [27, 0]]); // ImmutableOwner, TransferHookAccount, PausableAccount
 
-class EvidenceFailure extends Error {}
-function requireEvidence(value: unknown, reason: string): asserts value {
+export class EvidenceFailure extends Error {}
+export function requireEvidence(value: unknown, reason: string): asserts value {
   if (!value) throw new EvidenceFailure(reason);
 }
 
-function rpcInteger(value: unknown): bigint {
+export function rpcInteger(value: unknown): bigint {
   requireEvidence(typeof value === "bigint" || typeof value === "number" && Number.isSafeInteger(value), "invalid-rpc-integer");
   return u64(String(value));
 }
 
-function snapshot(value: unknown) {
+export function snapshot(value: unknown) {
   if (value === null) return null;
   const row = object(value);
   requireEvidence(row.executable === false && typeof row.owner === "string" && Array.isArray(row.data) &&
@@ -49,7 +49,7 @@ function snapshot(value: unknown) {
 }
 
 type Snapshot = ReturnType<typeof snapshot>;
-function tokenSnapshot(row: Snapshot, leg: Pick<Leg, "mint" | "tokenProgram">, owner: string, native = false) {
+export function tokenSnapshot(row: Snapshot, leg: Pick<Leg, "mint" | "tokenProgram">, owner: string, native = false) {
   requireEvidence(row?.program === leg.tokenProgram, "unexpected-token-program");
   const b = row.bytes;
   const decoder = getAddressDecoder();
@@ -86,7 +86,7 @@ export function verifyInvestmentTokenSnapshot(data: string, leg: Pick<Leg, "mint
   return createHash("sha256").update(token.bytes.subarray(0, 64)).update(token.bytes.subarray(72)).digest("hex");
 }
 
-function tokenRows(rows: unknown, count: number) {
+export function tokenRows(rows: unknown, count: number) {
   requireEvidence(Array.isArray(rows) && rows.length <= count, "missing-native-token-balances");
   const entries = new Map<number, { mint: unknown; program: unknown; owner: unknown; atoms: bigint; decimals: bigint }>();
   for (const value of rows) {
@@ -108,7 +108,7 @@ function cpiInfo(value: unknown, program: string, type: string) {
   return object(parsed.info);
 }
 
-function outputAccountLayout(e: RfqSimulation) {
+export function outputAccountLayout(e: { output: { tokenProgram: string }; outputAccountExtensions: readonly number[] }) {
   const extensions = e.output.tokenProgram === tokenPrograms[1] ? [7, ...e.outputAccountExtensions].toSorted((a, b) => a - b) : [];
   const size = extensions.reduce((size, id) => size + 4 + extensionSizes.get(id)!, extensions.length ? 166 : 165);
   requireEvidence(Number.isSafeInteger(size), "unexpected-ata-allocation");
@@ -305,7 +305,7 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
   };
 }
 
-function checkLoadedAddresses(value: unknown, wire: ResolvedTransaction) {
+export function checkLoadedAddresses(value: unknown, wire: ResolvedTransaction) {
   if (value == null && wire.lookupTableAddresses.length === 0) return;
   const loaded = object(value);
   for (const kind of ["writable", "readonly"] as const) {

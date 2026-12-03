@@ -8,7 +8,8 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { object, tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
-import { jupiterExpiry, jupiterNetworkCosts, jupiterPayer, jupiterRequestId, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { jupiterExpiry, jupiterNetworkCosts, jupiterPayer, jupiterRequestId, normalizeJupiterAmounts, normalizeManagedAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { JUPITER_SWAP_PROGRAM, simulateManagedSwap } from "./jupiter-managed-swap.mts";
 import { SOL_FEE_MINT } from "./jupiter-economics.mts";
 import { simulateInspectedRfq, type SimulationRpc } from "./jupiter-simulation.mts";
 import { readReferencedLookupTables } from "./lookup-tables.mts";
@@ -16,7 +17,6 @@ import { decodeV0Transaction, resolveV0Transaction, type ResolvedTransaction } f
 
 const COMPUTE_KINDS = new Map([[1, "heap-frame"], [2, "compute-limit"], [3, "compute-price"], [4, "loaded-data-limit"]]);
 const COMPUTE_PROGRAM = "ComputeBudget111111111111111111111111111111";
-const JUPITER_SWAP_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
 const JUPITER_RFQ_PROGRAM = "61DFfeTKM7trxYcPQCM78bJ794ddZprZpAwAnLiwTpYH";
 const RFQ_FILL_DISCRIMINATOR = [168, 96, 183, 163, 92, 10, 40, 160];
 const JUPITER_GAS_WALLET = "gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB";
@@ -66,8 +66,8 @@ export function readOrderTokenAccount(value: unknown): TokenAccount | null {
 
 export { jupiterExpiry as diagnosticOrderExpiry };
 
-function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRequest, taker: string) {
-  const amounts = normalizeJupiterAmounts(raw);
+function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRequest, taker: string, managed: boolean) {
+  const amounts = managed ? normalizeManagedAmounts(raw) : normalizeJupiterAmounts(raw);
   if (raw.requestId != null) jupiterRequestId(raw.requestId);
   if (raw.taker !== taker || raw.swapMode !== "ExactIn" || amounts.inputMint !== request.inputMint ||
       amounts.outputMint !== request.outputMint || amounts.inputAtoms !== request.inputAtoms ||
@@ -92,7 +92,7 @@ function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRe
     if (platform.amount != null) u64(platform.amount);
   }
   return {
-    ...amounts, taker, feeBps, gasless: costs.gasless, maker: jupiterPayer(raw.maker),
+    ...amounts, taker, feeBps, slippageBps, gasless: costs.gasless, maker: jupiterPayer(raw.maker),
     signaturePayer: costs.signature.payer, priorityPayer: costs.priority.payer,
     rentPayer: costs.rent.payer,
     signatureFee: costs.signature.lamports, priorityFee: costs.priority.lamports,
@@ -104,7 +104,7 @@ function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRe
 
 type Order = ReturnType<typeof readOrderMetadata>;
 
-export function inspectOrderSigners(wire: ResolvedTransaction, order: Order) {
+export function inspectOrderSigners(wire: ResolvedTransaction, order: Order, managed = false) {
   const takerIndex = wire.signers.indexOf(address(order.taker));
   if (takerIndex < 0) throw new InspectionRejection("missing-taker-slot");
   if (wire.occupiedSignatureSlots[takerIndex]) throw new InspectionRejection("unexpected-existing-taker-signature");
@@ -117,7 +117,7 @@ export function inspectOrderSigners(wire: ResolvedTransaction, order: Order) {
     if (!order.maker || order.maker === order.taker || wire.feePayer !== order.maker) throw new InspectionRejection("unsupported-market-maker-payer");
     sponsorship = "market-maker";
     allowed.add(order.maker);
-  } else if (wire.feePayer === JUPITER_GAS_WALLET && order.router === "metis" && order.maker === null) {
+  } else if (wire.feePayer === JUPITER_GAS_WALLET && (managed || order.router === "metis") && order.maker === null) {
     sponsorship = "jupiter-automatic";
     allowed.add(JUPITER_GAS_WALLET);
   } else if (wire.feePayer === order.taker && order.maker === null) {
@@ -340,11 +340,11 @@ export function inspectMintAtSlot(value: unknown, mint: TradeMint, clock: Return
 }
 
 export async function inspectJupiterDiagnosticOrder({
-  rpc, raw, request, taker, input, output, observedAt, now = Date.now, simulationRpc, planning = false,
+  rpc, raw, request, taker, input, output, observedAt, now = Date.now, simulationRpc, managedRpc, planning = false,
 }: {
   rpc: Pick<ReturnType<typeof createSolanaRpc>, "getGenesisHash" | "getMultipleAccounts" | "isBlockhashValid" | "getEpochInfo">;
   raw: Record<string, unknown>; request: JupiterQuoteRequest; taker: string; input: TradeMint; output: TradeMint;
-  observedAt: number; now?: () => number; simulationRpc?: SimulationRpc; planning?: boolean;
+  observedAt: number; now?: () => number; simulationRpc?: SimulationRpc; managedRpc?: Parameters<typeof simulateManagedSwap>[0]; planning?: boolean;
 }) {
   if (raw.transaction == null || raw.transaction === "") return { status: "missing-transaction", eligibleForExecution: false } as const;
   let phase = "wire-decoding";
@@ -365,9 +365,9 @@ export async function inspectJupiterDiagnosticOrder({
     try {
       phase = "order-metadata";
       if (input.mint !== request.inputMint || output.mint !== request.outputMint) throw new InspectionRejection("order-intent-mismatch");
-      const order = readOrderMetadata(raw, request, address(taker));
+      const order = readOrderMetadata(raw, request, address(taker), managedRpc !== undefined);
       phase = "signer-policy";
-      const signers = inspectOrderSigners(wire, order);
+      const signers = inspectOrderSigners(wire, order, managedRpc !== undefined);
       const [inputAta, outputAta] = await Promise.all([takerTokenAddress(taker, input), takerTokenAddress(taker, output)]);
       const nativeOutput = planning && input.mint === network.usdcMint && output.mint === SOL_FEE_MINT &&
         output.tokenProgram === tokenPrograms[0] && output.decimals === 9 && order.maker
@@ -407,8 +407,7 @@ export async function inspectJupiterDiagnosticOrder({
         inspectMintAtSlot(accounts.value[keys.length + 1], output, mintClock)];
       phase = "token-account-evidence";
       const tokenEvidence = new Map(keys.map((key, i) => [key, readOrderTokenAccount(accounts.value[i])]));
-      phase = "instruction-policy";
-      const details = inspectOrderInstructions(wire, order, inputLeg, outputLeg, tokenEvidence, nativeOutput);
+
       phase = "blockhash-and-order-lifetime";
       const validity = await rpc.isBlockhashValid(blockhash(wire.recentBlockhash), {
         commitment: "confirmed", minContextSlot: accounts.context.slot,
@@ -418,13 +417,35 @@ export async function inspectJupiterDiagnosticOrder({
       validateOrderLifetime(order, observedAt, checkedAt, validity.value, epoch.blockHeight);
       const mintEvidenceValidUntil = Math.min(...mintEvidence.map(mint => mint.evidence.validUntil));
       if (checkedAt >= mintEvidenceValidUntil) throw new InspectionRejection("stale-mint-evidence");
+      const envelope = { ...wireSummary, ...signers, tokenAccountSlot: String(accounts.context.slot), mintEvidenceValidUntil,
+        mints: mintEvidence.map(mint => mint.mintFlags), blockhashSlot: String(validity.context.slot),
+        blockHeight: String(epoch.blockHeight), providerExpiresAt: order.providerExpiresAt,
+        providerLastValidBlockHeight: order.providerLastValidBlockHeight?.toString() ?? null, eligibleForExecution: false } as const;
+      phase = "instruction-policy";
+      if (managedRpc && order.router !== "jupiterz") {
+        if (output.mint === SOL_FEE_MINT) throw new InspectionRejection("unverified-managed-native-output");
+        const source = checkTakerAccount(tokenEvidence, inputLeg, taker);
+        const destination = checkTakerAccount(tokenEvidence, outputLeg, taker);
+        if (source?.unsupportedExtensions || destination?.unsupportedExtensions) throw new InspectionRejection("unsupported-taker-account-extension");
+        if (order.signatureFee === null || order.priorityFee === null || order.rent === null) {
+          throw new InspectionRejection("profile-missing-fee-metadata");
+        }
+        if (order.providerLastValidBlockHeight === null) throw new InspectionRejection("missing-managed-blockheight");
+        const managedSimulation = await simulateManagedSwap(managedRpc, { ...order,
+          signatureFee: order.signatureFee, priorityFee: order.priorityFee, encoded: raw.transaction, wire,
+          input: inputLeg, output: outputLeg, outputExists: !!destination, now,
+          minContextSlot: validity.context.slot, expiresAt: Math.min(observedAt + 30_000, order.providerExpiresAt ?? Infinity, mintEvidenceValidUntil),
+          outputAccountExtensions: mintEvidence[1].accountExtensions });
+        return { status: "inconclusive", ...envelope, managedSimulation, simulation: undefined } as const;
+      }
+      const details = inspectOrderInstructions(wire, order, inputLeg, outputLeg, tokenEvidence, nativeOutput);
       const createsOutput = !nativeOutput && !tokenEvidence.get(outputAta);
       const ataCount = details.instructions.filter(ix => ix.kind === "create-ata").length;
       const reviewedPair = (input.mint === network.usdcMint && output.tokenProgram === tokenPrograms[1]) ||
         (output.mint === network.usdcMint && input.tokenProgram === tokenPrograms[1]);
       function unsupportedSimulationProfile() {
         if (order.router !== "jupiterz" || signers.sponsorship !== "market-maker") return "profile-router-or-sponsor";
-        if (!reviewedPair && !nativeOutput) return "profile-token-pair";
+        if (!reviewedPair && !nativeOutput && !planning) return "profile-token-pair";
         if (wire.lookupTableAddresses.length) return "profile-lookup-tables";
         const finding = details.unsupported[0] ?? details.findings.find(code => code !== "unverified-rfq-cpi-and-economic-effects");
         if (finding) return finding;
@@ -460,11 +481,8 @@ export async function inspectJupiterDiagnosticOrder({
           minContextSlot: validity.context.slot, expiresAt: Math.min(observedAt + 30_000, order.providerExpiresAt!, mintEvidenceValidUntil),
           outputMintEvidence: mintEvidence[1].evidence, outputAccountExtensions: mintEvidence[1].accountExtensions, now,
         }) : { status: "not-attempted", reason: "unreviewed-simulation-profile", profileReason, eligibleForExecution: false });
-      return { status: details.unsupported.length ? "unsupported" : "inconclusive", ...wireSummary, ...signers, ...details,
-        ...(simulationRpc ? { simulation } : {}), tokenAccountSlot: String(accounts.context.slot), mintEvidenceValidUntil,
-        mints: mintEvidence.map(mint => mint.mintFlags), blockhashSlot: String(validity.context.slot),
-        blockHeight: String(epoch.blockHeight), providerExpiresAt: order.providerExpiresAt,
-        providerLastValidBlockHeight: order.providerLastValidBlockHeight?.toString() ?? null, eligibleForExecution: false } as const;
+      return { status: details.unsupported.length ? "unsupported" : "inconclusive", ...envelope, ...details,
+        ...(simulationRpc ? { simulation } : {}) } as const;
     } catch (error) {
       return { ...inspectionFailure(phase, error), ...wireSummary };
     }

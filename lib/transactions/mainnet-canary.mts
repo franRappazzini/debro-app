@@ -10,7 +10,7 @@ import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterNetworkCosts, jupiterRequestId } from "./jupiter-contract.mts";
-import { planCanaryInvestment } from "./investment-plan.mts";
+import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy } from "./investment-plan.mts";
 import { validatedInvestmentDisplay } from "./investment-preview.mts";
 import { verifyInvestmentTokenSnapshot } from "./jupiter-simulation.mts";
 
@@ -33,6 +33,15 @@ export const canaryPolicy = Object.freeze({
   asset: asset.mint, router: "jupiterz", maximumUnresolved: 1, maximumTakerSolDebitLamports: "0",
   approved: false, approval: false, reservation: false, signing: false, execution: false, deposits: false, withdrawals: false,
 } as const);
+
+const previewPlanningPolicy: InvestmentPlanningPolicy = Object.freeze({
+  maximumBuyAtoms: canaryPolicy.maximumBuyAtoms,
+  maximumSellOutputAtoms: String(BigInt(canaryPolicy.maximumSettledVolumeUsdcAtoms) - BigInt(canaryPolicy.campaignCapitalAtoms)),
+  maximumSlippageBps: 100, requoteSlippageBps: 50, maximumPriceImpactBps: canaryPolicy.maximumPriceImpactBps,
+  maximumTradingRateBps: canaryPolicy.maximumTradingRateBps, maximumNetworkLamports: canaryPolicy.maximumSponsorNetworkLamports,
+  maximumRentLamports: canaryPolicy.maximumRentLamports, freshnessMs: canaryPolicy.freshnessMs,
+  fundingCapAtoms: "250000", fundingMarginCapLamports: "50000",
+});
 
 export function readCanaryConfiguration(env: Readonly<Record<string, string | undefined>>) {
   if (env.DEBRO_ENVIRONMENT === undefined && env.VERCEL_GIT_COMMIT_REF !== "gecko-mainnet" &&
@@ -124,7 +133,7 @@ function routerReason(router: unknown) {
 }
 
 type Configuration = NonNullable<ReturnType<typeof readCanaryConfiguration>>;
-type CanaryRpc = Parameters<typeof planCanaryInvestment>[0]["rpc"];
+type CanaryRpc = Parameters<typeof planManagedInvestment>[0]["rpc"];
 type Reservations = (input: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) => Promise<string>;
 
 export function createCanaryReader(config: Configuration, heldAtoms: Reservations, {
@@ -334,8 +343,8 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       u64(inputAtoms);
       if (alternativeInputAtoms !== undefined) u64(alternativeInputAtoms);
     });
-    return planCanaryInvestment({ balance: await balance(token, selectedWallet), direction, inputAtoms, alternativeInputAtoms,
-      asset, rpc, orderGet, now, policy: canaryPolicy });
+    return planManagedInvestment({ balance: await balance(token, selectedWallet), direction, inputAtoms, alternativeInputAtoms,
+      asset, rpc, orderGet, now, policy: previewPlanningPolicy });
   }
 
   return { authorize, balance, prepareOrder, planInvestment };

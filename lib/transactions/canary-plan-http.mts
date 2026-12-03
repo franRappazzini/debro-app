@@ -19,8 +19,8 @@ function presentPlan(plan: InvestmentPlan, presentedAt: number) {
     totalUsdcBudgetAtoms: plan.totalUsdcBudgetAtoms,
     eligibleForExecution: false,
     presentedAt,
-    attempts: plan.attempts.map(({ router, stage, result, diagnostic }) => ({
-      router, stage, result, diagnostic: readCanaryReviewDiagnostic(diagnostic),
+    attempts: plan.attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps }) => ({
+      router, stage, result, route, requestedSlippageBps, returnedSlippageBps, diagnostic: readCanaryReviewDiagnostic(diagnostic),
     })),
     alternative: plan.optionalAlternative && plan.optionalAlternative.expiresAt > presentedAt ? {
       investmentUsdcAtoms: plan.optionalAlternative.inputAtoms,
@@ -33,9 +33,16 @@ function presentPlan(plan: InvestmentPlan, presentedAt: number) {
   const { investment, terms } = plan;
   const { tradingFee } = terms;
   return { ...summary, terms: {
-    router: "jupiterz" as const, profile: investment.profile, verification: investment.verification,
+    router: investment.router, route: investment.route, profile: investment.profile, verification: investment.verification,
     investmentUsdcAtoms: investment.inputAtoms, expectedOutputAtoms: investment.expectedOutputAtoms,
-    minimumOutputAtoms: investment.minimumOutputAtoms, quantityScale: terms.quantityScale,
+    minimumOutputAtoms: investment.minimumOutputAtoms, simulatedOutputAtoms: investment.simulatedOutputAtoms,
+    requestedSlippageBps: investment.requestedSlippageBps, returnedSlippageBps: investment.returnedSlippageBps,
+    observedAt: investment.observedAt,
+    nativeCosts: { signature: investment.costs.signature, priority: investment.costs.priority, setup: investment.costs.setup,
+      temporaryFunding: investment.costs.temporaryFunding, temporaryRefund: investment.costs.temporaryRefund,
+      reportedSetupLamports: investment.costs.reportedSetupLamports, upfrontLamports: investment.costs.upfrontLamports,
+      requiredLamports: investment.costs.nativeRequiredLamports, additionalLamports: investment.costs.additionalLamports },
+    quantityScale: terms.quantityScale,
     tradingFee: { rateBps: tradingFee.rateBps, feeMint: tradingFee.feeMint,
       platformRateBps: tradingFee.platformRateBps, platformAtoms: tradingFee.platformAtoms, totalAtoms: tradingFee.totalAtoms },
     sponsorship: terms.sponsorship, accountSetupPayer: investment.costs.setup.payer,
@@ -44,6 +51,8 @@ function presentPlan(plan: InvestmentPlan, presentedAt: number) {
     userNativeCostUsdcAtoms: terms.userNativeCostUsdcAtoms,
     userNativeCostLamports: investment.costs.netNativeConsumptionLamports,
     fundingConversionUsdcAtoms: plan.kind === "funding-required" ? plan.funding.inputAtoms : "0",
+    fundingRouter: plan.kind === "funding-required" ? plan.funding.router : null,
+    fundingMinimumLamports: plan.kind === "funding-required" ? plan.funding.minimumOutputAtoms : null,
     fundingVerification: plan.kind === "funding-required" ? plan.funding.verification : null,
     fundingTradingFeeBps: plan.kind === "funding-required" ? plan.funding.costs.tradingFee.rateBps : null,
     residualNetworkReserveUsdcAtoms: terms.residualNetworkReserveUsdcAtoms,

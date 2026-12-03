@@ -7,6 +7,7 @@ import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { createCanaryReader, canaryAsset, canaryPolicy, readCanaryConfiguration } from "../lib/transactions/mainnet-canary.mts";
 import { handleCanaryPlan } from "../lib/transactions/canary-plan-http.mts";
 import { canaryReviewFailure, readCanaryReviewDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
+import { JUPITER_SWAP_PROGRAM } from "../lib/transactions/jupiter-managed-swap.mts";
 import { investmentCosts } from "../lib/transactions/investment-costs.mts";
 import { SOL_FEE_MINT } from "../lib/transactions/jupiter-economics.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
@@ -111,7 +112,7 @@ const raw = {
   expireAt: String(expiry / 1000), transaction: "",
 };
 const order: Parameters<typeof inspectOrderSigners>[1] = {
-  ...request, outputAtoms: amountOut, minimumOutputAtoms: amountOut, router: "jupiterz", taker, maker,
+  ...request, outputAtoms: amountOut, minimumOutputAtoms: amountOut, slippageBps: 0, router: "jupiterz", taker, maker,
   gasless: true, feeBps: 119, signaturePayer: maker, priorityPayer: maker, rentPayer: gas, signatureFee: 15_000,
   priorityFee: 927, rent: 1_488_440, providerExpiresAt: expiry, providerLastValidBlockHeight: null,
 };
@@ -285,7 +286,13 @@ test("diagnostic HTTP GET is pinned to the order route, the supplied taker and e
   await get(request, true);
   await get(request, false);
   await get(request, true, "metis");
-  assert.equal(calls.length, 3);
+  await get(request, true, { slippageBps: 50 });
+  await get(request, false, { excludeRouter: "dflow" });
+  assert.equal(calls.length, 5);
+  assert.equal(calls[3].url.searchParams.get("slippageBps"), "50");
+  assert.equal(calls[3].url.searchParams.has("excludeRouters"), false);
+  assert.equal(calls[4].url.searchParams.get("excludeRouters"), "dflow");
+  assert.equal(calls[4].url.searchParams.has("taker"), false);
   assert.equal(calls[2].url.searchParams.get("excludeRouters"), "jupiterz,dflow,okx");
   for (const [{ url, method }, useTaker] of [[calls[0], true], [calls[1], false]] as const) {
     assert.equal(method, "GET");
@@ -293,6 +300,21 @@ test("diagnostic HTTP GET is pinned to the order route, the supplied taker and e
     assert.equal(url.searchParams.get("taker"), useTaker ? taker : null);
     assert.equal(url.searchParams.get("maxSupportedTransactionVersion"), "0");
     assert.equal(url.searchParams.size, useTaker ? 6 : 5);
+  }
+});
+
+test("managed order transport aborts on its five-second deadline and does not retry", { timeout: 7_000 }, async () => {
+  let requests = 0;
+  const keepNodeAlive = setTimeout(() => {}, 6500);
+  try {
+    const get = createJupiterDiagnosticOrderGet(taker, { apiKey: () => "fixture-key", fetcher: (_url, init) => {
+      requests++;
+      return new Promise((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal?.reason), { once: true }));
+    } });
+    assert.deepEqual(await get(request, true), { kind: "timeout" });
+    assert.equal(requests, 1);
+  } finally {
+    clearTimeout(keepNodeAlive);
   }
 });
 
@@ -737,15 +759,21 @@ function nativeFundingPacket(inputAtoms: string, outputAtoms: string, unwrap: bo
 function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupiterz", existing = false,
   badFunding = false, rejectFundingCpi = false, inconsistentNative = false, stale = false,
   alternativeSponsorship = false, reduceUnavailable = false, unknownInstruction = false,
-  rejectFirst = false, missingFee = false, sell = false, unwrap = true, fallbackSponsored = false,
-  valuationOverride = {}, worseFallback = false, reducedOnlyMetis = false, metisSetup = false,
+  rejectFirst = false, missingFee = false, sell = false, unwrap = true,
+  valuationOverride = {}, reducedOnlyMetis = false, metisSetup = false,
   metisSponsor = false, metisOutputReadonly = false, metisTransfer = false, metisSlippage = 100, reducedSponsored = false,
+  managed = false, withheldMinimum = false, dangerousCpi = false, simulationMismatch = false, nativeExtras = false,
+  returnedVersion = 0, managedRouter = "metis", unknownSigner = false, unsafeWritable = false,
+  split = false, sharedRoute = false, belowMinimum = false, stressRequests = false,
 }: { nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
-  unwrap?: boolean; fallbackSponsored?: boolean; valuationOverride?: Record<string, unknown>; worseFallback?: boolean;
+  unwrap?: boolean; valuationOverride?: Record<string, unknown>;
   reducedOnlyMetis?: boolean; metisSetup?: boolean; metisSponsor?: boolean; metisOutputReadonly?: boolean;
-  metisTransfer?: boolean; metisSlippage?: number; reducedSponsored?: boolean } = {}) {
+  metisTransfer?: boolean; metisSlippage?: number; reducedSponsored?: boolean;
+  managed?: boolean; withheldMinimum?: boolean; dangerousCpi?: boolean; simulationMismatch?: boolean; nativeExtras?: boolean;
+  returnedVersion?: number; managedRouter?: "metis" | "dflow" | "okx" | "future-router"; unknownSigner?: boolean; unsafeWritable?: boolean;
+  split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; stressRequests?: boolean } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
   const rent = 1_559_560;
   const walletRent = 650_240;
@@ -754,10 +782,14 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   const spendable = "10000000";
   let timestamp = now;
   let currentOrder: { transaction: string; inputMint: string; outputMint: string; inAmount: string; outAmount: string;
-    signatureFeeLamports: number; rentFeePayer: string | null };
-  const calls: { atoms: string; only: string | undefined; taker: boolean; funding: boolean }[] = [];
+    signatureFeeLamports: number; rentFeePayer: string | null; prioritizationFeeLamports?: number; router?: string };
+  const calls: { atoms: string; only: Parameters<ReturnType<typeof createJupiterDiagnosticOrderGet>>[2]; taker: boolean; funding: boolean }[] = [];
   const simulations: string[] = [];
   const metisTable = key(40);
+  const liquidityProgram = key(60);
+  const intermediateMint = key(61);
+  const event = address("D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
+  const lookupKeys = managed ? [input.ata, output.ata, input.makerAta, output.makerAta] : [input.ata, output.ata];
   const mintAccount = (leg: Parameters<typeof tokenRpc>[0]) => ({
     executable: false, owner: leg.tokenProgram, data: {
       program: leg.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 82,
@@ -774,7 +806,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   const parsed = new Map<string, unknown>([
     [input.ata, sell ? null : tokenRpc(input, taker, spendable)], [input.mint, mintAccount(inputMint)],
     [output.ata, existing || sell ? tokenRpc(output, taker, sell ? spendable : "1") : null], [output.mint, mintAccount(outputMint)],
-    [input.makerAta, tokenRpc(input, maker, "20000000")], [output.makerAta, tokenRpc(output, maker, "5000000")],
+    [input.makerAta, tokenRpc(input, unsafeWritable ? taker : maker, "20000000")], [output.makerAta, tokenRpc(output, maker, "5000000")],
     [wrapped.mint, mintAccount(wrapped)], [makerWrapped, tokenRpc(wrapped, maker, "6000000")], [clockAddress, clock],
   ]);
   const fundingLeg = { ...wrapped, ata: makerWrapped, makerAta: makerWrapped };
@@ -797,21 +829,24 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
     isBlockhashValid: () => ({ send: async () => ({ context: { slot }, value: true }) }),
     getMultipleAccounts: (keys: (typeof taker)[], options: { encoding: string; commitment: string }) => ({
       send: async () => ({ context: { slot }, value: keys.map(key => options.encoding === "jsonParsed" ? parsed.get(key) ?? null :
-        key === metisTable ? altAccount([input.ata, output.ata]) :
+        key === metisTable ? altAccount(lookupKeys) :
           key === taker && options.commitment === "confirmed" && inconsistentNative ? snapshot(system, nativeBalance + 1) : binary.get(key) ?? null) }),
     }),
     getMinimumBalanceForRentExemption: (space: bigint) => ({ send: async () =>
       BigInt(space === BigInt(179) ? rent : space === BigInt(165) ? rent165 : walletRent) }),
-    getFeeForMessage: () => ({ send: async () => ({ context: { slot }, value: BigInt(10_000 + priority) }) }),
-    simulateTransaction: (encoded: string) => ({ send: async () => {
+    getFeeForMessage: () => ({ send: async () => ({ context: { slot }, value: BigInt(currentOrder ? currentOrder.signatureFeeLamports + (currentOrder.prioritizationFeeLamports ?? priority) : 10_000 + priority) }) }),
+    simulateTransaction: (encoded: string, opts: { accounts: { addresses: string[] } }) => ({ send: async () => {
       assert.equal(encoded, currentOrder.transaction);
-      const wire = await resolveV0Transaction(decodeV0Transaction(encoded));
+      const decoded = decodeV0Transaction(encoded);
+      const managedPacket = !!decoded.message.addressTableLookups?.length;
+      const wire = await resolveV0Transaction(decoded, managedPacket ?
+        new Map([[metisTable, readLookupTable(altAccount(lookupKeys), slot)]]) : undefined);
       const funding = currentOrder.outputMint === wrapped.mint;
       simulations.push(funding ? "funding" : "investment");
       const creations = !funding && !existing;
-      const fee = BigInt(currentOrder.signatureFeeLamports + priority);
+      const fee = BigInt(currentOrder.signatureFeeLamports + (currentOrder.prioritizationFeeLamports ?? priority));
       const payer = currentOrder.rentFeePayer;
-      const receive = BigInt(currentOrder.outAmount);
+      const receive = BigInt(currentOrder.outAmount) - (managedPacket ? BigInt(belowMinimum ? 50_000 : 1000) : BigInt(0));
       const debit = BigInt(currentOrder.inAmount);
       const before = new Map(binary);
       if (inconsistentNative) before.set(taker, snapshot(system, nativeBalance + 1));
@@ -819,7 +854,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       const cpi = (programId: string, type: string, info: Record<string, unknown>) => ({
         programId, stackHeight: 2, parsed: { type, info },
       });
-      after.set(maker, snapshot(system, 10_000_000 - Number(fee)));
+      const feePayer = wire.feePayer;
+      after.set(feePayer, snapshot(system, Number(before.get(feePayer)?.lamports ?? 0) - Number(fee)));
       after.set(input.ata, token(input, taker, String(BigInt(spendable) - debit)));
       after.set(input.makerAta, token(input, maker, String(BigInt(20_000_000) + debit)));
       const innerInstructions = [];
@@ -836,9 +872,9 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         fill.push(cpi(system, "transfer", { source: maker, destination: taker, lamports: receive }));
       } else {
         if (creations && payer) {
-          const payerBefore = before.get(payer)?.lamports ?? BigInt(0);
+          const payerBefore = after.get(payer)?.lamports ?? BigInt(0);
           after.set(payer, snapshot(system, Number(payerBefore) - rent));
-          innerInstructions.push({ index: 2, instructions: [
+          innerInstructions.push({ index: managedPacket ? 0 : 2, instructions: [
             cpi(output.tokenProgram, "getAccountDataSize", { mint: output.mint }),
             cpi(system, "createAccount", { source: payer, newAccount: output.ata, owner: output.tokenProgram, space: 179, lamports: rent }),
             cpi(output.tokenProgram, "initializeImmutableOwner", { account: output.ata }),
@@ -850,7 +886,13 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         fill.push(cpi(output.tokenProgram, "transferChecked", { source: output.makerAta, destination: output.ata, authority: maker,
           mint: output.mint, tokenAmount: { amount: String(receive), decimals: 8 } }));
       }
-      innerInstructions.push({ index: creations ? 3 : 2, instructions: fill });
+      if (managedPacket) {
+        fill.unshift({ programId: liquidityProgram, stackHeight: 2, parsed: { type: "syntheticSwap", info: {} } });
+        if (dangerousCpi) fill.push(cpi(input.tokenProgram, "approve", { source: input.ata, owner: taker, delegate: maker }));
+        if (nativeExtras) fill.push(cpi(system, "transfer", { source: taker, destination: maker, lamports: 1 }));
+        if (simulationMismatch) after.set(taker, snapshot(system, Number(after.get(taker)?.lamports ?? 0) - 1));
+      }
+      innerInstructions.push({ index: managedPacket ? creations ? 1 : 0 : creations ? 3 : 2, instructions: fill });
       const tokenBalances = (accounts: typeof before) => wire.accounts.flatMap(({ address: account }, accountIndex) => {
         const row = accounts.get(account);
         if (!row || row.owner === system) return [];
@@ -860,7 +902,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
           uiTokenAmount: { amount: String(Buffer.from(row.data[0], "base64").readBigUInt64LE(64)), decimals: trade.decimals } }];
       });
       return { context: { slot }, value: { err: null, unitsConsumed: BigInt(22_000), fee, innerInstructions,
-        accounts: wire.accounts.filter(account => account.writable).map(({ address: key }) => after.get(key) ?? null),
+        ...(managedPacket ? { loadedAddresses: wire.loadedAddresses } : {}),
+        accounts: opts.accounts.addresses.map(key => after.get(key) ?? null),
         preBalances: wire.accounts.map(({ address: key }) => before.get(key)?.lamports ?? BigInt(0)),
         postBalances: wire.accounts.map(({ address: key }) => after.get(key)?.lamports ?? BigInt(0)),
         preTokenBalances: tokenBalances(before), postTokenBalances: tokenBalances(after),
@@ -877,6 +920,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
     associated: async () => [taker],
     orderGet: async (request, withTaker, only) => {
       const funding = request.outputMint === wrapped.mint;
+      const selectedSlippage = typeof only === "object" ? only.slippageBps : undefined;
+      const excludes = typeof only === "object" ? only.excludeRouter : undefined;
       calls.push({ atoms: request.inputAtoms, only, taker: withTaker, funding });
       if (stale) timestamp = expiry;
       if (def === "rate-limit") return { kind: "rate-limited", status: 429 };
@@ -885,8 +930,74 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         inAmount: request.inputAtoms, outAmount: "23393", otherAmountThreshold: "23300", slippageBps: 50,
         priceImpact: 0, taker: null, transaction: null, ...valuationOverride,
       } };
-      if (!funding && !sell && withTaker && ((!only && def === "metis") || reducedOnlyMetis && request.inputAtoms !== spendable)) {
-        if (only) return { kind: "response", status: 400, body: { error: "private raw provider failure" } };
+      if (stressRequests && funding && (withTaker ? only !== "jupiterz" : selectedSlippage === undefined)) {
+        return { kind: "response", status: 200, body: {
+          ...raw, ...request, transaction: withTaker ? "" : null, taker: withTaker ? taker : null,
+          router: "metis", inAmount: request.inputAtoms, outAmount: "3700000", otherAmountThreshold: "3506860",
+          slippageBps: selectedSlippage ?? 522, expireAt: null, priceImpact: 0,
+        } };
+      }
+      if (managed && reduceUnavailable && withTaker && !funding && excludes) return { kind: "response", status: 400, body: {} };
+      if (managed && withTaker && !funding && !excludes ) {
+        const aggregator = address(managedRouter === "okx" ? "proVF4pMXVaYqmy4NjniPh4pqKNfMmsihgd4wdkCX3u" :
+          managedRouter === "dflow" ? "DF1ow4tspfHX9JwWJsAb9epbkA8hmpSEAtxXy1V27QBH" : JUPITER_SWAP_PROGRAM);
+        const signers = metisSponsor ? [gas, taker] : [taker];
+        if (unknownSigner) signers.push(key(111));
+        const authority = key(62);
+        const staticAccounts = [...signers, aggregator, system, ASSOCIATED_TOKEN_PROGRAM_ADDRESS,
+          input.mint, output.mint, address(input.tokenProgram), address(output.tokenProgram), event, liquidityProgram,
+          ...(sharedRoute ? [authority] : [])];
+        const ix = (account: typeof taker) => staticAccounts.indexOf(account);
+        const takerIndex = signers.indexOf(taker);
+        const sourceIndex = staticAccounts.length;
+        const outputIndex = sourceIndex + 1;
+        const slippageBps = selectedSlippage ?? metisSlippage;
+        const data = Buffer.alloc((managedRouter === "okx" ? 38 : sharedRoute ? 35 : 34) + (split ? 15 : 5));
+        const offset = managedRouter === "okx" ? 16 : sharedRoute ? 9 : 8;
+        const vectorOffset = managedRouter === "okx" ? 34 : offset + 22;
+        data.set(Buffer.from(aggregator === JUPITER_SWAP_PROGRAM ? sharedRoute ? "d19853937cfed8e9" : "bb64facc31c4af14" : "f8c69e91e17587c8", "hex"));
+        data.writeBigUInt64LE(BigInt(request.inputAtoms), offset);
+        data.writeBigUInt64LE(BigInt(amountOut), offset + 8);
+        data.writeUInt16LE(withheldMinimum ? slippageBps + 1 : slippageBps, offset + 16);
+        data.writeUInt32LE(split ? 3 : 1, vectorOffset);
+        // Synthetic liquidity route bodies. The validator delegates their decoding to the router.
+        const routePlan = [
+          { swapInfo: { label: "Orca Whirlpool", inputMint: input.mint, outputMint: split ? intermediateMint : output.mint }, bps: split ? 6500 : 10000 },
+          ...(split ? [
+            { swapInfo: { label: "DEX missing from DeBro registry", inputMint: intermediateMint, outputMint: output.mint }, bps: 6500 },
+            { swapInfo: { label: "Meteora DLMM", inputMint: input.mint, outputMint: output.mint }, bps: 3500 },
+          ] : []),
+        ];
+        const routeAccounts = sharedRoute ?
+          [ix(authority), takerIndex, sourceIndex, sourceIndex + 2, sourceIndex + 3, outputIndex,
+            ix(input.mint), ix(output.mint), ix(address(input.tokenProgram)), ix(address(output.tokenProgram)), ix(event), ix(aggregator)] :
+          managedRouter === "okx" ?
+          [takerIndex, sourceIndex, outputIndex, ix(input.mint), ix(output.mint), ix(event), ix(aggregator)] :
+          [takerIndex, sourceIndex, outputIndex, ix(input.mint), ix(output.mint), ix(address(input.tokenProgram)),
+            ix(address(output.tokenProgram)), ix(aggregator), ix(event), ix(aggregator)];
+        const feePayer = signers[0];
+        const rentPayer = existing ? null : metisSetup ? taker : feePayer;
+        const transaction = packet({ ...baseMessage,
+          header: { numSignerAccounts: signers.length, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: sharedRoute ? 10 : 9 },
+          staticAccounts, addressTableLookups: [{ lookupTableAddress: metisTable, writableIndexes: metisOutputReadonly ? [0, 2, 3] : [0, 1, 2, 3],
+            readonlyIndexes: metisOutputReadonly ? [1] : [] }],
+          instructions: [
+            ...(!existing ? [{ programAddressIndex: ix(ASSOCIATED_TOKEN_PROGRAM_ADDRESS),
+              accountIndices: [signers.indexOf(rentPayer!), outputIndex, takerIndex, ix(output.mint), ix(system), ix(address(output.tokenProgram))], data: Uint8Array.of(1) }] : []),
+            { programAddressIndex: ix(aggregator), accountIndices: [...routeAccounts, sourceIndex + 2, sourceIndex + 3, ix(liquidityProgram)], data },
+          ],
+        });
+        const body = { ...raw, ...request, router: managedRouter, maker: null, priceImpact: -0.1, slippageBps,
+          inAmount: request.inputAtoms, requestId: "synthetic-managed", transaction, transactionVersion: returnedVersion,
+          expireAt: null, lastValidBlockHeight: String(slot + BigInt(10)), gasless: metisSponsor,
+          signatureFeePayer: feePayer, prioritizationFeePayer: null, prioritizationFeeLamports: 0,
+          signatureFeeLamports: 5000 * signers.length, rentFeePayer: rentPayer, rentFeeLamports: rentPayer ? rent165 : 0,
+          otherAmountThreshold: String(BigInt(amountOut) * BigInt(10_000 - slippageBps) / BigInt(10_000)), routePlan };
+        currentOrder = body;
+        return { kind: "response", status: 200, body };
+      }
+      if (!managed && !funding && !sell && withTaker && ((!excludes && def === "metis") || reducedOnlyMetis && request.inputAtoms !== spendable)) {
+        if (excludes) return { kind: "response", status: 400, body: { error: "private raw provider failure" } };
         const aggregator = address("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
         const signers = metisSponsor ? [gas, taker] : [taker];
         const staticAccounts = [...signers, aggregator, system, ASSOCIATED_TOKEN_PROGRAM_ADDRESS, output.mint, address(output.tokenProgram)];
@@ -910,7 +1021,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
           ...raw, ...request, router: "metis", expireAt: null, lastValidBlockHeight: String(slot + BigInt(10)),
           maker: null, gasless: metisSponsor, signatureFeePayer: signers[0], prioritizationFeePayer: null,
           signatureFeeLamports: signers.length * 5000, prioritizationFeeLamports: 0, rentFeePayer: metisSetup ? signers[0] : null,
-          rentFeeLamports: metisSetup ? rent165 : 0, priceImpact: 0, slippageBps: metisSlippage, requestId: "metis-fixture",
+          rentFeeLamports: metisSetup ? rent165 : 0, priceImpact: 0, slippageBps: selectedSlippage ?? metisSlippage, requestId: "metis-fixture",
           inAmount: request.inputAtoms, outAmount: amountOut, otherAmountThreshold: "2772000", transaction,
         } };
       }
@@ -918,12 +1029,12 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         return { kind: "response", status: 400, body: { error: "private raw provider failure" } };
       }
       const outputAtoms = funding ? String(badFunding && withTaker ? 1_750_000 : BigInt(request.inputAtoms) * BigInt(15)) :
-        worseFallback && only ? "2600000" : amountOut;
+        amountOut;
       if (!withTaker) return { kind: "response", status: 200, body: {
         ...raw, ...request, inAmount: request.inputAtoms, outAmount: outputAtoms, otherAmountThreshold: outputAtoms,
-        taker: null, transaction: null,
+        taker: null, transaction: null, priceImpact: 0,
       } };
-      const takerPaysRent = !existing && sponsorship === "taker" && !(fallbackSponsored && only) &&
+      const takerPaysRent = !existing && sponsorship === "taker" &&
         !(alternativeSponsorship && request.inputAtoms === "9000000") && !(reducedSponsored && request.inputAtoms !== spendable);
       let transaction = funding ? nativeFundingPacket(request.inputAtoms, outputAtoms, unwrap) :
         rfqPacket({ takerPaysRent, existing, inputAtoms: request.inputAtoms, outputAtoms });
@@ -950,7 +1061,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       };
       currentOrder = response;
       return { kind: "response", body: { ...response, ...(missingFee ? { signatureFeeLamports: null } : {}),
-        router: only || funding ? "jupiterz" : def }, status: 200 };
+        router: only === "jupiterz" || excludes === def || funding ? "jupiterz" : def }, status: 200 };
     },
   });
   return { calls, simulations, run: (atoms = spendable, alternative?: string) =>
@@ -982,9 +1093,9 @@ test("takes the actual rent from independent evidence and skips funding when exi
   assert.equal(plan.investment.costs.setup.lamports, "1559560");
   assert.equal(plan.investment.costs.reportedSetupLamports, "1488440");
   assert.equal(plan.investment.costs.residualLamports, "650240");
-  assert.deepEqual(fixture.calls.map(call => call.only), [undefined, "jupiterz", undefined]);
+  assert.deepEqual(fixture.calls.map(call => call.only), [undefined, { excludeRouter: "metis" }, undefined]);
   assert.deepEqual(fixture.calls.at(-1), { atoms: "1559560", only: undefined, taker: false, funding: false });
-  assert.equal(plan.attempts[0].result, "unsupported-router");
+  assert.equal(plan.attempts[0].result, "rejected");
   assert.equal(plan.terms.valuationSource, "sol-usdc-indicative-quote");
   assert.deepEqual(plan.terms.userNativeCostUsdcAtoms, { numerator: String(BigInt(1_559_560) * BigInt(23_300)), denominator: "1559560" });
   assert.deepEqual(plan.terms.additionalNetworkFundingUsdcAtoms, { numerator: "0", denominator: "1" });
@@ -996,23 +1107,23 @@ test("takes the actual rent from independent evidence and skips funding when exi
 test("direct plans leave valuation unavailable for expired, wrong-intent, or inconsistent quote references", async () => {
   for (const valuationOverride of [
     { expireAt: new Date(now).toISOString() }, { inputMint: input.mint }, { inAmount: "1" },
-    { slippageBps: 101 }, { otherAmountThreshold: "100" }, { router: "okx" },
+    { slippageBps: 101 }, { otherAmountThreshold: "100" }, { router: null },
     { transaction: "private-provider-packet" }, { priceImpact: 1.51 },
   ]) {
     const plan = await planningFixture({ nativeBalance: 3_000_000, valuationOverride }).run();
     assert.equal(plan.kind, "direct-user-funded");
     assert.equal(plan.terms.valuationSource, null);
     assert.equal(plan.terms.userNativeCostUsdcAtoms, null);
-    assert.equal(plan.attempts.at(-1)?.diagnostic?.code, "valuation_reference_unavailable");
+    assert.equal(plan.attempts.at(-1)?.result, "rejected");
   }
 });
 
 test("Metis observations can check ALT privileges, setup and signer metadata without treating the route as safe", async () => {
   for (const [settings, diagnostic] of [
-    [{ existing: true }, "unverified-swap-data-and-cpi"],
-    [{ metisSetup: true, metisSponsor: true }, "unverified-swap-data-and-cpi"],
-    [{ metisOutputReadonly: true }, "expected-taker-atas-not-writable"],
-    [{ metisTransfer: true }, "unexpected-native-sol-transfer"],
+    [{ existing: true }, "unverified-managed-entrypoint"],
+    [{ metisSetup: true, metisSponsor: true }, "unverified-managed-entrypoint"],
+    [{ metisOutputReadonly: true }, "unverified-managed-entrypoint"],
+    [{ metisTransfer: true }, "unverified-managed-entrypoint"],
     [{ metisSlippage: 101 }, "policy_slippage"],
   ] as const) {
     const fixture = planningFixture({ def: "metis", nativeBalance: 3_000_000, ...settings });
@@ -1025,6 +1136,72 @@ test("Metis observations can check ALT privileges, setup and signer metadata wit
   }
 });
 
+test("synthetic managed routes bind ExactIn amounts, ALT privileges, fees, actual rent and non-RFQ output", async () => {
+  for (const settings of [
+    { nativeBalance: 3_000_000, metisSlippage: 522 },
+    { metisSponsor: true, existing: true, split: true, sharedRoute: true },
+    { metisSponsor: true, nativeBalance: 3_000_000, metisSetup: true },
+    { managedRouter: "okx", nativeBalance: 3_000_000, existing: true },
+    { managedRouter: "future-router", nativeBalance: 3_000_000, existing: true },
+  ] as const) {
+    const fixture = planningFixture({ managed: true, ...settings });
+    const plan = await fixture.run();
+    assert.ok(plan.kind === "direct-user-funded" || plan.kind === "direct-sponsored", JSON.stringify({ settings, plan }));
+    assert.equal(plan.investment.router, "managedRouter" in settings ? settings.managedRouter === "okx" ? "okx" : "unknown" : "metis");
+    assert.equal(plan.investment.profile, "managed-swap-v0");
+    assert.equal(plan.investment.simulatedOutputAtoms, "2799000");
+    assert.equal(plan.investment.route.length, "split" in settings ? 3 : 1);
+    assert.equal(plan.investment.costs.setup.lamports, "existing" in settings ? "0" : "1559560");
+    assert.equal(plan.investment.costs.reportedSetupLamports, "existing" in settings ? "0" : "1488440");
+    assert.equal(plan.investment.costs.sponsorship, "metisSetup" in settings ? "partially-sponsored" :
+      "metisSponsor" in settings ? "fully-sponsored" : "user-funded");
+    assert.equal(fixture.calls[0].only, undefined);
+    if ("metisSlippage" in settings) {
+      assert.deepEqual(fixture.calls[1].only, { slippageBps: 50 });
+      assert.equal(plan.investment.requestedSlippageBps, 50);
+      assert.equal(plan.investment.minimumOutputAtoms, "2786000");
+    }
+  }
+});
+
+test("synthetic managed routes fail closed on unsafe permissions, costs, versions and inconsistent evidence", async () => {
+  for (const [settings, reason] of [
+    [{ withheldMinimum: true }, "unverified-managed-swap-bounds"],
+    [{ metisOutputReadonly: true, existing: true }, "unexpected-managed-route-accounts"],
+    [{ unknownSigner: true }, "unsupported-additional-signer-or-rent-payer"],
+    [{ unsafeWritable: true }, "unexpected-writable-accounts"],
+    [{ dangerousCpi: true }, "unexpected-wallet-cpi"],
+    [{ nativeExtras: true }, "unexpected-wallet-cpi"],
+    [{ simulationMismatch: true }, "lamport-snapshot-mismatch"],
+    [{ belowMinimum: true }, "unexpected-managed-swap-effects"],
+    [{ returnedVersion: 1 }, "unsupported-transaction-version"],
+    [{ managedRouter: "dflow" }, "managed-exact-input-unestablished"],
+  ] as const) {
+    const plan = await planningFixture({ managed: true, nativeBalance: 3_000_000, ...settings }).run();
+    assert.equal(plan.attempts[0].diagnostic?.reason, reason, JSON.stringify({ settings, plan }));
+  }
+});
+
+test("synthetic sponsored funding is debited from the original budget before a conditional managed buy", async () => {
+  const fixture = planningFixture({ managed: true, reduceUnavailable: true });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "funding-required", JSON.stringify(plan));
+  assert.equal(plan.funding.router, "jupiterz");
+  assert.equal(plan.investment.router, "metis");
+  assert.equal(plan.investment.verification, "conditional");
+  assert.equal(plan.investment.costs.signature.lamports, "5000");
+  assert.equal(BigInt(plan.funding.inputAtoms) + BigInt(plan.investment.inputAtoms), BigInt(plan.totalUsdcBudgetAtoms));
+  assert.equal(fixture.calls.find(call => call.funding && call.taker)?.only, undefined);
+});
+
+test("managed planning stays within the twelve-request budget across alternate orders and funding", async () => {
+  const fixture = planningFixture({ managed: true, reduceUnavailable: true, metisSlippage: 522, stressRequests: true });
+  const plan = await fixture.run(undefined, "9000000");
+  assert.equal(fixture.calls.length, 12, JSON.stringify(plan));
+  assert.equal(plan.kind, "funding-required", JSON.stringify(plan));
+  assert.equal(fixture.calls.filter(call => call.only === "jupiterz").length, 1);
+});
+
 test("zero-native wallet declines a funded plan when only unsupported Metis quotes the reduced budget", async () => {
   const fixture = planningFixture({ reducedOnlyMetis: true, metisSetup: true });
   const plan = await fixture.run();
@@ -1033,7 +1210,7 @@ test("zero-native wallet declines a funded plan when only unsupported Metis quot
   assert.ok(fixture.calls.some(call => call.atoms === "9849733"));
   assert.deepEqual(fixture.simulations, ["funding"]);
   assert.ok(plan.attempts.some(attempt => attempt.stage === "requote" && attempt.router === "metis" &&
-    attempt.result === "unsupported-router"));
+    attempt.result === "rejected"));
 });
 
 test("verifies a sponsored temporary-account funding conversion and requotes with the remaining budget", async () => {
@@ -1080,19 +1257,23 @@ test("supports a direct native funding transfer and preserves a valid native acc
   assert.ok(BigInt(plan.projectedResidualLamports) >= BigInt(650_240));
 });
 
-test("a fresh fully sponsored route supersedes a partially sponsored default at the same amount", async () => {
-  const fixture = planningFixture({ fallbackSponsored: true, nativeBalance: 3_000_000 });
+test("a usable direct investment does not repeat the order to search for sponsorship", async () => {
+  const fixture = planningFixture({ nativeBalance: 3_000_000 });
   const plan = await fixture.run();
-  assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
-  assert.equal(plan.investment.costs.setup.payer, "jupiter");
-  assert.equal(fixture.calls.length, 2);
-  assert.deepEqual(fixture.simulations, ["investment", "investment"]);
+  assert.equal(plan.kind, "direct-user-funded", JSON.stringify(plan));
+  assert.equal(plan.investment.minimumOutputAtoms, amountOut);
+  assert.equal(fixture.calls.filter(call => call.taker).length, 1);
+  assert.deepEqual(fixture.simulations, ["investment"]);
 });
 
-test("complete sponsorship does not outrank materially better protected output", async () => {
-  const plan = await planningFixture({ fallbackSponsored: true, worseFallback: true, nativeBalance: 3_000_000 }).run();
-  assert.equal(plan.kind, "direct-user-funded");
-  assert.equal(plan.investment.minimumOutputAtoms, amountOut);
+test("quote-only SOL valuation accepts all documented router contracts", async () => {
+  for (const router of ["jupiterz", "metis", "dflow", "okx"]) {
+    const plan = await planningFixture({ nativeBalance: 3_000_000, valuationOverride: router === "jupiterz" ?
+      { router, slippageBps: 0, otherAmountThreshold: "23393" } : { router } }).run();
+    assert.equal(plan.kind, "direct-user-funded");
+    assert.equal(plan.terms.valuationSource, "sol-usdc-indicative-quote");
+    assert.equal(plan.attempts.at(-1)?.router, router);
+  }
 });
 
 test("live plan HTTP requires the Owner and projects funding terms with no operation or packet", async () => {
@@ -1160,10 +1341,10 @@ test("fails closed on insufficient funding, unsafe refund, unsupported routers, 
     if ("def" in settings) assert.equal(fixture.calls.length, 1);
     if ("sell" in settings) assert.ok(fixture.calls.every(call => !call.funding));
   }
-  for (const def of ["dflow", "okx", "new-router"]) {
+  for (const def of ["dflow", "okx"]) {
     const plan = await planningFixture({ def, sponsorship: "jupiter" }).run();
     assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
-    assert.equal(plan.attempts[0].result, "unsupported-router");
+    assert.equal(plan.attempts[0].result, "rejected");
   }
 });
 
@@ -1173,7 +1354,7 @@ test("fresh alternatives require demonstrated complete sponsorship and wallet an
   assert.equal(plan.kind, "unavailable");
   assert.equal(plan.optionalAlternative?.inputAtoms, "9000000");
   assert.equal(plan.totalUsdcBudgetAtoms, "9850000");
-  assert.ok(fixture.calls[0].only === undefined && fixture.calls[1].only === "jupiterz");
+  assert.ok(fixture.calls[0].only === undefined && typeof fixture.calls[1].only === "object" && fixture.calls[1].only.slippageBps === 50);
   for (const [settings, alternative] of [
     [{ nativeBalance: 3_000_000 }, "9000000"],
     [{ nativeBalance: 3_000_000, alternativeSponsorship: true }, "10000001"],
