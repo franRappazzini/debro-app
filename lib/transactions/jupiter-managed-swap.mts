@@ -6,6 +6,7 @@ import { u64 } from "./amounts.mts";
 import { slippageFloor } from "./jupiter-contract.mts";
 import { checkLoadedAddresses, EvidenceFailure, outputAccountLayout, requireEvidence, rpcInteger,
   snapshot, tokenRows, tokenSnapshot, type SimulationRpc } from "./jupiter-simulation.mts";
+import { cpiCommitment, readFinalizedBalanceEffects } from "./jupiter-balance-effects.mts";
 import { decodeV0Transaction, type ResolvedTransaction } from "./wire.mts";
 
 export const JUPITER_SWAP_PROGRAM = "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4";
@@ -128,7 +129,7 @@ type Evidence = Terms & {
   minContextSlot: Slot; expiresAt: number; now: () => number;
 };
 
-export function validateManagedTrace(groups: unknown, plan: ReturnType<typeof inspectManagedInstructions>, e: Terms,
+export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer">, e: ManagedEffects["terms"],
   rent: bigint, size: number) {
   const { input, output, taker } = e;
   requireEvidence(Array.isArray(groups) && groups.length === (rent ? 2 : 1), "unsupported-cpi-groups");
@@ -187,6 +188,55 @@ export function validateManagedTrace(groups: unknown, plan: ReturnType<typeof in
   }
   requireEvidence(spent === u64(e.inputAtoms) && received >= u64(e.minimumOutputAtoms), "unexpected-managed-swap-effects");
   return received;
+}
+
+type ManagedEffects = {
+  terms: Pick<Terms, "input" | "output" | "taker" | "inputAtoms" | "minimumOutputAtoms">;
+  plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer">;
+  rentLamports: string;
+  size: number;
+  feeLamports: string;
+};
+
+export type { ManagedEffects };
+
+export function managedBalanceEffects(effects: ReturnType<typeof readFinalizedBalanceEffects>, evidence: ManagedEffects) {
+  const { terms, plan, feeLamports, rentLamports } = evidence;
+  const rent = u64(rentLamports);
+  requireEvidence(effects.status === "success" && effects.feeLamports === feeLamports, "unexpected-network-fee");
+  let outputCredit = zero;
+  const normalized = effects.changes.map((change, index) => {
+    const leg = change.address === terms.input.ata ? terms.input : change.address === terms.output.ata ? terms.output : null;
+    const before = change.tokenBefore;
+    const after = change.tokenAfter;
+    const lamports = (index === 0 ? -u64(feeLamports) : zero) -
+      (change.address === plan.setupPayer ? rent : zero) + (change.address === terms.output.ata ? rent : zero);
+    // The protected scope includes every signer through the verified payer/setup
+    // and the wallet/user token accounts. Pool balances can vary at settlement.
+    if (index === 0 || leg || [terms.taker, plan.setupPayer].includes(change.address)) {
+      requireEvidence(change.lamports === String(lamports), "unexpected-managed-native-cost");
+    }
+    if (!leg) {
+      requireEvidence(before?.owner !== terms.taker && after?.owner !== terms.taker, "unexpected-token-balance-accounts");
+      return null;
+    }
+    const matches = (token: typeof before) => token?.owner === terms.taker && token.mint === leg.mint &&
+      token.program === leg.tokenProgram && token.decimals === leg.decimals;
+    requireEvidence(matches(after) && (leg === terms.output && rent > zero ? !before : matches(before)),
+      "unexpected-managed-token-identity");
+    const delta = u64(after?.atoms ?? "0") - u64(before?.atoms ?? "0");
+    if (leg === terms.input) requireEvidence(delta === -u64(terms.inputAtoms), "unexpected-managed-input-debit");
+    else {
+      requireEvidence(delta >= u64(terms.minimumOutputAtoms), "managed-minimum-output-not-met");
+      outputCredit = delta;
+    }
+    return [change.address, leg.mint, leg.tokenProgram, leg.decimals, change.lamports, before !== null, leg === terms.input ? String(delta) : terms.minimumOutputAtoms];
+  });
+  requireEvidence(outputCredit > zero && normalized.filter(Boolean).length === 2, "incomplete-managed-token-effects");
+  return { commitment: cpiCommitment([feeLamports, terms.taker, normalized]), outputCreditAtoms: String(outputCredit),
+    inputDebitAtoms: terms.inputAtoms, accountSetupLamports: rentLamports,
+    userNetworkLamports: effects.changes[0].address === terms.taker ? feeLamports : "0",
+    userSetupLamports: plan.setupPayer === terms.taker ? rentLamports : "0" };
 }
 
 export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
@@ -313,10 +363,15 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
       postRows.delete(index);
     }
     requireEvidence([...preRows.values(), ...postRows.values()].every(row => row.owner !== taker), "unexpected-token-balance-accounts");
+    const managed: ManagedEffects = { terms: { taker, input, output, inputAtoms: e.inputAtoms, minimumOutputAtoms: e.minimumOutputAtoms },
+      plan: { routeIndex: plan.routeIndex, setupIndex: plan.setupIndex, setupPayer: plan.setupPayer },
+      rentLamports: String(rent), size, feeLamports: String(totalFee) };
+    const commitment = managedBalanceEffects(readFinalizedBalanceEffects(v, wire), managed);
     return { status: "verified" as const, slot: String(sim.context.slot), setupPayer: plan.setupPayer,
       effects: { inputAtomsBefore: String(startingInput.atoms), outputCreditAtoms: String(received),
         takerSolLamportsBefore: String(available), ata: { rentLamports: String(rent) },
-        balanceEffectCommitment: null, nativeOutput: false, temporaryFunding: "0", temporaryRefund: "0" } };
+        balanceEffectCommitment: commitment.commitment, cpiCommitment: cpiCommitment(v.innerInstructions),
+        feeLamports: String(totalFee), inputDebitAtoms: e.inputAtoms, managed, nativeOutput: false, temporaryFunding: "0", temporaryRefund: "0" } };
   } catch (error) {
     return { status: "inconclusive" as const, phase,
       reason: error instanceof EvidenceFailure ? error.message : "rpc-or-evidence-unavailable" };

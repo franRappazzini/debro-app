@@ -4,7 +4,8 @@ import type { Sql } from "postgres";
 import { walletNetworks } from "../portfolio/networks.mts";
 import { integer, u64 } from "./amounts.mts";
 import { type RecoveryProgress, type RecoveryTarget, initialRecoveryProgress } from "./jupiter-recovery.mts";
-import { canaryPolicy, liveCanaryProfile, type CanaryOrder, type CanaryBalance } from "./mainnet-canary.mts";
+import { canaryPolicy, liveCanaryProfile, type CanaryOrder, type CanaryBalance, type GeneralCanaryOrder } from "./mainnet-canary.mts";
+import { checkExecutionOrder, type InvestmentExecutionPolicy } from "./investment-execution-policy.mts";
 import type { IntentStatus } from "./intent.mts";
 import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction } from "./wire.mts";
@@ -25,12 +26,15 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
   type StoredReview = {
     id: string; wallet: string; commitment: string; expires_at_ms: string;
     payload: { order: OrderEvidence; terms: { direction: "buy" | "sell"; assetId: string; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
-      expiresAt: number; display: CanaryOrder["display"]; eligibleForExecution: false }; providerRequestId: string; transaction: string };
+      expiresAt: number; display: CanaryOrder["display"]; eligibleForExecution: false }; providerRequestId: string; transaction: string;
+      execution?: GeneralCanaryOrder["execution"] };
   };
-  type OrderEvidence = Pick<CanaryOrder, "terms" | "spendAccount" | "profile" | "policy" | "inspection">;
+  type OrderEvidence = Pick<CanaryOrder | GeneralCanaryOrder, "terms" | "spendAccount" | "profile" | "policy" | "inspection">;
   type Journal = { id: string; status: IntentStatus; reservation: string; signature: string | null;
     signer_slots: (string | null)[] | null; attempt_id: string | null; message_commitment: string;
-    direction: "buy" | "sell"; input_atoms: string; output_atoms: string; commitment: string };
+    direction: "buy" | "sell"; input_atoms: string; output_atoms: string; commitment: string;
+    reconciliation: { inputDebitAtoms?: string; outputCreditAtoms?: string; partial?: boolean; slot?: string } | null;
+    leg: GeneralCanaryOrder["execution"]["leg"] | null; user_native_atoms: string | null };
   const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
   async function loadReview(owner: Owner, operationId: string) {
     const [review] = await sql<StoredReview[]>`
@@ -41,8 +45,17 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     if (!review) throw new Error("unavailable-canary-review");
     return review;
   }
-  function evidence(review: StoredReview) {
+  function evidence(review: StoredReview, policy?: InvestmentExecutionPolicy | null) {
     const { order } = review.payload;
+    if (review.payload.execution) {
+      const { execution, providerRequestId, transaction } = review.payload;
+      if (!policy || policy.version !== order.policy || digest(policy) !== execution.policyCommitment ||
+          !("settlement" in order.inspection) || execution.verified.raw.requestId !== providerRequestId ||
+          execution.verified.raw.transaction !== transaction) throw new Error("changed-investment-policy");
+      checkExecutionOrder(policy, execution.verified, execution.leg);
+      return { ...order, inspection: order.inspection, effects: order.inspection.settlement };
+    }
+    if (policy) throw new Error("changed-investment-policy");
     if (order?.profile !== liveCanaryProfile || order.policy !== canaryPolicy.version ||
         !("messageCommitment" in order.inspection) || !("blockhashSlot" in order.inspection) ||
         !("simulation" in order.inspection) || !order.inspection.simulation ||
@@ -54,8 +67,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     return { ...order, inspection: order.inspection,
       effects: { ...effects, balanceEffectCommitment: effects.balanceEffectCommitment } };
   }
-  function authorizeFresh(owner: Owner, review: StoredReview, balance: CanaryBalance, authorizationUntil: number) {
-    const order = evidence(review);
+  function authorizeFresh(owner: Owner, review: StoredReview, balance: CanaryBalance, authorizationUntil: number, policy?: InvestmentExecutionPolicy | null) {
+    const order = evidence(review, policy);
     const at = now();
     const deadline = Math.min(Number(review.expires_at_ms), balance.expiresAt, authorizationUntil);
     const spend = order.terms.direction === "buy" ? balance.usdc : balance.xstock;
@@ -68,7 +81,10 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
   }
   const present = (row: StoredReview | undefined) => {
     if (!row || now() >= Number(row.expires_at_ms)) throw new CanaryReviewFailure("review_expired");
-    return { operationId: row.id, commitment: row.commitment, terms: row.payload.terms };
+    const execution = row.payload.execution;
+    return { operationId: row.id, commitment: row.commitment, terms: row.payload.terms,
+      ...(execution ? { execution: execution.display, messageCommitment: execution.verified.candidate.messageCommitment,
+        requestInputAtoms: execution.requestInputAtoms } : {}) };
   };
   return {
     async latestFinalizedSlot(wallet: string) {
@@ -88,7 +104,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       `;
       return held;
     },
-    async saveReview(order: CanaryOrder, idempotencyKey: string) {
+    async saveReview(order: CanaryOrder | GeneralCanaryOrder, idempotencyKey: string) {
       const { evidence, expiresAt, policy, inspection } = order;
       if (evidence.environment !== environment || evidence.network !== "mainnet" ||
           now() >= expiresAt || expiresAt > evidence.expiresAt || !/^[A-Za-z0-9_-]{1,128}$/u.test(idempotencyKey)) {
@@ -100,13 +116,17 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         wallet: evidence.wallet, policy, balanceSlot: evidence.slot, balanceObservedAt: evidence.observedAt,
         orderCosts: order.orderCosts, slippageBps: order.slippageBps, priceImpactPercent: order.priceImpactPercent,
         providerRequestId: order.providerRequestId, transaction: order.transaction,
-        order: { terms: order.terms, spendAccount: order.spendAccount, profile: order.profile, policy, inspection } };
-      const commitment = digest(payload);
+        order: { terms: order.terms, spendAccount: order.spendAccount, profile: order.profile, policy, inspection },
+        ...("execution" in order ? { execution: order.execution } : {}) };
+      const id = randomUUID();
+      // Financial consent binds the review ID even when two requested reviews
+      // happened to receive the same original order.
+      const commitmentFor = (reviewId: string) => "execution" in order ? digest({ reviewId, payload }) : digest(payload);
       const row = await sql.begin(async tx => {
         await tx`
           INSERT INTO debro_transactions.canary_reviews (id, environment, user_id, session_id, wallet, idempotency_key, expires_at_ms, commitment, payload)
-          VALUES (${randomUUID()}, ${environment}, ${evidence.userId}, ${evidence.sessionId}, ${evidence.wallet}, ${idempotencyKey},
-            ${expiresAt}, ${commitment}, ${tx.json(payload as JSONValue)})
+          VALUES (${id}, ${environment}, ${evidence.userId}, ${evidence.sessionId}, ${evidence.wallet}, ${idempotencyKey},
+            ${expiresAt}, ${commitmentFor(id)}, ${tx.json(payload as JSONValue)})
           ON CONFLICT (environment, user_id, session_id, wallet, idempotency_key) DO NOTHING
         `;
         const [stored] = await tx<StoredReview[]>`
@@ -114,7 +134,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           WHERE environment = ${environment} AND user_id = ${evidence.userId} AND session_id = ${evidence.sessionId}
             AND wallet = ${evidence.wallet} AND idempotency_key = ${idempotencyKey}
         `;
-        if (!stored || stored.commitment !== commitment) throw new CanaryReviewFailure("review_idempotency_conflict");
+        if (!stored || stored.commitment !== commitmentFor(stored.id)) throw new CanaryReviewFailure("review_idempotency_conflict");
         return stored;
       });
       return present(row);
@@ -130,7 +150,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     async getReview(owner: Owner, operationId: string) {
       return present(await loadReview(owner, operationId));
     },
-    async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: CanaryBalance, authorizationUntil: number) {
+    async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: CanaryBalance, authorizationUntil: number, policy?: InvestmentExecutionPolicy | null) {
       const review = await loadReview(owner, operationId);
       if (review.commitment !== commitment) throw new Error("changed-canary-review");
       return sql.begin(async tx => {
@@ -145,8 +165,9 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const prior = await tx<Journal[]>`
           SELECT id, status, reservation, approval->>'commitment' AS commitment,
             approval #>> '{terms,direction}' AS direction, spend_atoms::text AS input_atoms,
-            bounds->>'quotedOutputAtoms' AS output_atoms
-          FROM debro_transactions.intents WHERE wallet = ${owner.wallet} AND canary_policy = ${canaryPolicy.version}
+            bounds->>'quotedOutputAtoms' AS output_atoms, reconciliation, approval #> '{terms,leg}' AS leg,
+            approval #>> '{terms,costs,userPayableAdditionalLamports}' AS user_native_atoms
+          FROM debro_transactions.intents WHERE wallet = ${owner.wallet} AND canary_policy = ${policy?.version ?? canaryPolicy.version}
           ORDER BY created_at_ms, id
         `;
         const existing = prior.find(row => row.id === operationId);
@@ -154,11 +175,34 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           if (existing.commitment !== commitment) throw new Error("changed-canary-approval");
           return { operationId, status: existing.status };
         }
-        const { order, at, spend, deadline } = authorizeFresh(owner, review, balance, authorizationUntil);
+        const { order, at, spend, deadline } = authorizeFresh(owner, review, balance, authorizationUntil, policy);
         const { direction, inputAtoms, expectedOutputAtoms, minimumOutputAtoms } = order.terms;
         const counted = prior.filter(row => row.reservation !== "released");
         const buy = counted.find(row => row.direction === "buy" && row.status === "finalized");
-        if (counted.some(row => row.reservation === "held" || row.status === "failed") ||
+        const execution = review.payload.execution;
+        if (policy && execution) {
+          const { leg } = execution;
+          const funding = counted.find(row => row.leg?.kind === "funding" && row.status === "finalized");
+          const filledBuy = counted.find(row => row.direction === "buy" && row.leg?.kind !== "funding" && row.status === "finalized");
+          const fundingDebit = u64(funding?.reconciliation?.inputDebitAtoms ?? "0");
+          const buyDebit = u64(filledBuy?.reconciliation?.inputDebitAtoms ?? "0");
+          const hasContinuation = prior.some(row => row.leg?.kind === "investment");
+          const nativeAuthorized = counted.reduce((sum, row) => sum + u64(row.user_native_atoms ?? "0"),
+            u64(order.terms.costs.userPayableAdditionalLamports));
+          if (counted.some(row => row.reservation === "held" || row.status === "failed") || counted.length >= policy.maximumOrders ||
+              nativeAuthorized > u64(policy.maximumCampaignUserNativeLamports) ||
+              (direction === "buy" ? leg.kind === "investment"
+                ? !funding || funding.id !== leg.fundingId || funding.reconciliation?.partial || hasContinuation ||
+                  !fundingDebit || funding.leg?.totalBudgetAtoms !== leg.totalBudgetAtoms ||
+                  fundingDebit + u64(inputAtoms) !== u64(leg.totalBudgetAtoms)
+                : counted.length !== 0 || (leg.kind === "funding"
+                  ? u64(inputAtoms) >= u64(leg.totalBudgetAtoms) : inputAtoms !== leg.totalBudgetAtoms)
+                : leg.kind !== "direct" || counted.some(row => row.direction === "sell") ||
+                  policy.saleRequiresCampaignPurchase && (!filledBuy || u64(inputAtoms) > u64(filledBuy.reconciliation?.outputCreditAtoms ?? "0")) ||
+                  fundingDebit + buyDebit + u64(expectedOutputAtoms) > u64(policy.maximumQuotedVolumeUsdcAtoms))) {
+            throw new Error("investment-campaign-limit");
+          }
+        } else if (counted.some(row => row.reservation === "held" || row.status === "failed") ||
             counted.length >= canaryPolicy.maximumOrders ||
             (direction === "buy" ? counted.length !== 0 || u64(inputAtoms) > u64(canaryPolicy.campaignCapitalAtoms) :
               !buy || counted.length !== 1 || u64(inputAtoms) > u64(buy.output_atoms) ||
@@ -176,7 +220,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           throw new Error("canary-reservation-unavailable");
         }
         const decoded = decodeV0Transaction(review.payload.transaction);
-        const [inputMint, outputMint] = direction === "buy" ? [walletNetworks.mainnet.usdcMint, order.terms.assetMint] :
+        const [inputMint, outputMint] = execution ? [execution.verified.candidate.inputMint, execution.verified.candidate.outputMint] : direction === "buy" ? [walletNetworks.mainnet.usdcMint, order.terms.assetMint] :
           [order.terms.assetMint, walletNetworks.mainnet.usdcMint];
         const bounds = { inputMint, outputMint, inputAtoms, quotedOutputAtoms: expectedOutputAtoms, minimumOutputAtoms,
           blockhash: decoded.message.lifetimeToken, lastValidBlockHeight: order.inspection.providerLastValidBlockHeight };
@@ -184,7 +228,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const providerRequestId = review.payload.providerRequestId;
         const approval = { approvedAt: created, commitment, expiresAt: deadline, terms: { ...order.terms, operationId,
           userId: owner.userId, sessionId: owner.sessionId, wallet: owner.wallet, messageCommitment, providerRequestId,
-          policy: order.policy, profile: order.profile, signers: decoded.signers } };
+          policy: order.policy, profile: order.profile, signers: decoded.signers, inputMint, outputMint,
+          ...(execution ? { leg: execution.leg, policyCommitment: execution.policyCommitment } : {}) } };
         await tx`
           INSERT INTO debro_transactions.intents (id, user_id, wallet, network, idempotency_key, provider_request_id,
             payload_hash, message_commitment, account_commitment, effect_commitment, bounds, status, created_at_ms,
@@ -197,11 +242,11 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         return { operationId, status: "prepared" as const };
       });
     },
-    async getExecutionEvidence(owner: Owner, operationId: string, balance: CanaryBalance, authorizationUntil: number) {
+    async getExecutionEvidence(owner: Owner, operationId: string, balance: CanaryBalance, authorizationUntil: number, policy?: InvestmentExecutionPolicy | null) {
       const review = await loadReview(owner, operationId);
-      const { order, deadline } = authorizeFresh(owner, review, balance, authorizationUntil);
+      const { order, deadline } = authorizeFresh(owner, review, balance, authorizationUntil, policy);
       return { order, deadline, transaction: review.payload.transaction, providerRequestId: review.payload.providerRequestId,
-        commitment: review.commitment };
+        commitment: review.commitment, execution: review.payload.execution };
     },
     async startSigning(owner: Owner, operationId: string, commitment: string) {
       const at = now();
@@ -238,8 +283,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     async unresolved(owner: Pick<Owner, "userId" | "wallet">) {
       const [row] = await sql<{ id: string }[]>`
         SELECT id FROM debro_transactions.intents
-        WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND reservation = 'held'
-        ORDER BY created_at_ms DESC LIMIT 1
+        WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND (reservation = 'held' OR approval #> '{terms,leg}' IS NOT NULL)
+        ORDER BY created_at_ms DESC, id DESC LIMIT 1
       `;
       return row?.id ?? null;
     },
@@ -252,13 +297,56 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           AND status IN ('prepared', 'signing') AND attempt_id IS NULL AND expires_at_ms <= ${at}
       `;
       const [row] = await sql<(Journal & { provider_signature: string | null; payload: StoredReview["payload"] })[]>`
-        SELECT i.id, i.status, i.attempt_id, i.signature, i.signer_slots, i.message_commitment,
+        SELECT i.id, i.status, i.attempt_id, i.signature, i.signer_slots, i.message_commitment, i.reconciliation,
+          i.approval #> '{terms,leg}' AS leg,
           i.provider_outcome->>'signature' AS provider_signature, r.payload
         FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id
         WHERE i.id = ${operationId} AND i.user_id = ${owner.userId} AND i.wallet = ${owner.wallet}
       `;
       if (!row) throw new Error("canary-operation-unavailable");
       return row;
+    },
+    async continuation(owner: Pick<Owner, "userId" | "wallet">, fundingId: string, policy: InvestmentExecutionPolicy) {
+      const [row] = await sql<{ budget: string; debit: string; credit: string }[]>`
+        SELECT i.approval #>> '{terms,leg,totalBudgetAtoms}' AS budget, i.reconciliation->>'inputDebitAtoms' AS debit,
+          i.reconciliation->>'outputCreditAtoms' AS credit
+        FROM debro_transactions.intents i
+        WHERE i.id = ${fundingId} AND i.user_id = ${owner.userId} AND i.wallet = ${owner.wallet}
+          AND i.canary_policy = ${policy.version} AND i.approval #>> '{terms,leg,kind}' = 'funding'
+          AND i.approval #>> '{terms,policyCommitment}' = ${digest(policy)}
+          AND i.status = 'finalized' AND i.reconciliation->>'partial' IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM debro_transactions.intents child WHERE child.approval #>> '{terms,leg,fundingId}' = i.id::text
+          )
+      `;
+      if (!row || !u64(row.debit) || !u64(row.credit) || u64(row.debit) >= u64(row.budget)) throw new Error("investment-continuation-unavailable");
+      return { fundingId, totalBudgetAtoms: row.budget, remainingAtoms: String(u64(row.budget) - u64(row.debit)) };
+    },
+    async cancelContinuation(owner: Pick<Owner, "userId" | "wallet">, fundingId: string) {
+      return sql.begin(async tx => {
+        await tx`SELECT pg_advisory_xact_lock(38142097, hashtext(${owner.userId}))`;
+        const [funding] = await tx`
+          SELECT id FROM debro_transactions.intents WHERE id = ${fundingId} AND user_id = ${owner.userId}
+            AND wallet = ${owner.wallet} AND status = 'finalized' AND approval #>> '{terms,leg,kind}' = 'funding'
+        `;
+        if (!funding) throw new Error("investment-continuation-unavailable");
+        const [child] = await tx<{ id: string; status: IntentStatus }[]>`
+          SELECT id, status FROM debro_transactions.intents
+          WHERE approval #>> '{terms,leg,fundingId}' = ${fundingId} FOR UPDATE
+        `;
+        if (child && !["prepared", "signing", "expired"].includes(child.status)) throw new Error("investment-already-submitted");
+        const at = now();
+        if (child && child.status !== "expired") await tx`
+          UPDATE debro_transactions.intents SET status = 'expired', reservation = 'released',
+            updated_at_ms = greatest(updated_at_ms, ${at}), reconciliation = ${tx.json({ kind: "declined", observedAt: at })}
+          WHERE id = ${child.id}
+        `;
+        await tx`
+          UPDATE debro_transactions.intents SET reconciliation = reconciliation || '{"partial":true}'::jsonb
+          WHERE id = ${fundingId}
+        `;
+        return { status: "partial-completion" as const };
+      });
     },
     async settle(operationId: string, attemptId: string, priorSignature: string | null, reportedSignature: string | null,
       target: RecoveryTarget, revision: number,

@@ -12,6 +12,7 @@ assert.ok(page, "Pass the synthetic Orca page ID");
 const orca = process.env.ORCA_CLI_COMMAND || "orca";
 const origin = "http://127.0.0.1:3199";
 const canary = process.argv.includes("--canary");
+const execution = process.argv.includes("--execution");
 const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (canary ? "c3.2" : "c2");
 const asset = verifiedAssets.find(row => row.assetId === "aaplx");
 const usdc = walletNetworks.mainnet.usdcMint;
@@ -54,13 +55,13 @@ function layoutFits() {
   assert.equal(evaluate("document.documentElement.scrollWidth > innerWidth"), false);
   assert.equal(evaluate("document.querySelector('.ds-ticket').scrollWidth > document.querySelector('.ds-ticket').clientWidth"), false);
 }
-function quoteFixture(asset, usdc, canary) {
+function quoteFixture(asset, usdc, canary, execution) {
   function decimalAmount(atoms, decimals) {
     const digits = String(atoms).padStart(decimals + 1, "0");
     return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`.replace(/\.?0+$/u, "");
   }
   const nativeFetch = window.fetch.bind(window);
-  const fixture = { calls: [], duration: 15_000, outputDelta: BigInt(0), failureStatus: null };
+  const fixture = { calls: [], duration: 30_000, outputDelta: BigInt(0), failureStatus: null };
   window.investmentFixture = fixture;
   const wallet = "11111111111111111111111111111111"; // Synthetic browser display data.
   const validFor = 60_000;
@@ -92,7 +93,20 @@ function quoteFixture(asset, usdc, canary) {
     }
     if (!url.pathname.startsWith("/api/trading/")) return nativeFetch(input, options);
     fixture.calls.push({ query: Object.fromEntries(url.searchParams), method: options?.method ?? "GET", path: url.pathname });
-    if (canary && url.pathname === "/api/trading/canary-operation") return Promise.resolve(Response.json({ operationId: null }));
+    if (canary && url.pathname === "/api/trading/canary-operation") {
+      const body = JSON.parse(options.body);
+      Object.assign(fixture.calls.at(-1), { body });
+      if (execution && body.action === "continue") {
+        const presentedAt = Date.now(), expiresAt = presentedAt + 30_000;
+        return Promise.resolve(Response.json({ canConfirm: true, presentedAt,
+          operationId: "00000000-0000-4000-8000-000000000002", commitment: "a".repeat(64), messageCommitment: "b".repeat(64),
+          execution: { kind: "investment", budget: "10", accountSetup: "0.105", networkFees: "0.00055", retainedFunds: "0.045" },
+          terms: { inputAtoms: "9850000", outputAtoms: "2800000", minimumOutputAtoms: "2772000", expiresAt,
+            display: { input: "9.85", output: "0.028", minimum: "0.02772", orderPrice: "351.78", tradingRate: "0.001" } } }));
+      }
+      if (execution && body.action === "decline") return Promise.resolve(Response.json({ status: "partial-completion" }));
+      return Promise.resolve(Response.json(fixture.operation ?? { operationId: null }));
+    }
     if (canary && url.pathname === "/api/trading/canary-plan") {
       const body = JSON.parse(options.body);
       Object.assign(fixture.calls.at(-1), { body });
@@ -165,7 +179,7 @@ run("goto", ["--url", origin + "/assets/aaplx?network=mainnet"]);
 run("viewport", ["--width", "1440", "--height", "1000"]);
 await until("!!document.querySelector('.ds-ticket input')");
 assert.equal(evaluate("document.hidden"), false);
-act(`(${quoteFixture.toString()})(${JSON.stringify(asset)},${JSON.stringify(usdc)},${canary})`);
+act(`(${quoteFixture.toString()})(${JSON.stringify(asset)},${JSON.stringify(usdc)},${canary},${execution})`);
 if (canary) {
   act('document.querySelector(".detail-activity a[href=\'/portfolio\']").click()');
   await until('location.pathname === "/portfolio" && !!document.querySelector(".portfolio-refresh")');
@@ -173,6 +187,24 @@ if (canary) {
   await until('!document.querySelector(".portfolio-refresh").disabled');
   act('history.back()');
   await until('!!document.querySelector(".ds-ticket input") && document.querySelector(".ds-ticket__balance").textContent.includes("20.00 USDC")');
+}
+if (execution) {
+  act(`investmentFixture.operation = { operationId: "00000000-0000-4000-8000-000000000001",
+    status: "finalized", stage: "funding-finalized", fundingId: "00000000-0000-4000-8000-000000000001" }`);
+  await until(`!!${button("Review refreshed purchase")}`);
+  click("Review refreshed purchase");
+  await until(`!!${button("Confirm buy")}`);
+  assert.match(evaluate('document.querySelector(".ds-ticket").textContent'), /9\.85.*Account setup.*Network fees.*Retained funds/u);
+  assert.doesNotMatch(evaluate('document.querySelector(".ds-ticket").textContent'), /Jupiter|Metis|lamport/u);
+  assert.equal(evaluate('investmentFixture.calls.filter(call => call.body?.action === "continue").length'), 1);
+  assert.equal(evaluate('investmentFixture.calls.some(call => ["approve","sign","submit"].includes(call.body?.action))'), false);
+  click("Decline purchase");
+  await until('document.querySelector(".ds-ticket").textContent.includes("The converted funds remain in your wallet.")');
+  assert.equal(evaluate('investmentFixture.calls.filter(call => call.body?.action === "decline").length'), 1);
+  console.log("Passed: finalized funding, exact refreshed purchase review, separate estimated costs, and partial completion after decline.");
+  process.exit(0);
+}
+if (canary) {
   click("50%");
   await until(`!${button("Review order")}.disabled`);
   const details = label => `[...document.querySelectorAll(".ds-ticket details")].find(details => details.querySelector("summary").textContent === ${JSON.stringify(label)})`;

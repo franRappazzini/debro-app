@@ -436,7 +436,8 @@ export async function inspectJupiterDiagnosticOrder({
           input: inputLeg, output: outputLeg, outputExists: !!destination, now,
           minContextSlot: validity.context.slot, expiresAt: Math.min(observedAt + 30_000, order.providerExpiresAt ?? Infinity, mintEvidenceValidUntil),
           outputAccountExtensions: mintEvidence[1].accountExtensions });
-        return { status: "inconclusive", ...envelope, managedSimulation, simulation: undefined } as const;
+        return { status: "inconclusive", ...envelope, managedSimulation, lookupTables: [...lookups.tables],
+          loadedAddresses: wire.loadedAddresses, simulation: undefined } as const;
       }
       const details = inspectOrderInstructions(wire, order, inputLeg, outputLeg, tokenEvidence, nativeOutput);
       const createsOutput = !nativeOutput && !tokenEvidence.get(outputAta);

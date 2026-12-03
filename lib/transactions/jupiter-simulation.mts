@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { address, getAddressDecoder, type Base64EncodedWireTransaction, type createSolanaRpc, type Slot } from "@solana/kit";
 import { rawAtomsToScaledUi, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
 import { object, tokenPrograms } from "../xstocks/catalog.mts";
-import { balanceEffectCommitment, cpiCommitment, readFinalizedBalanceEffects } from "./jupiter-recovery.mts";
+import { balanceEffectCommitment, cpiCommitment, readFinalizedBalanceEffects } from "./jupiter-balance-effects.mts";
 import { u64 } from "./amounts.mts";
 import { decodeV0Transaction, type ResolvedTransaction } from "./wire.mts";
 

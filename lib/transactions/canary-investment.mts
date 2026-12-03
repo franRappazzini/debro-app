@@ -9,29 +9,40 @@ import { decodeTransactionBase64, decodeV0Transaction, inspectV0Transaction, val
 
 export function createCanaryInvestment(config: NonNullable<ReturnType<typeof readCanaryConfiguration>>,
   reader: ReturnType<typeof createCanaryReader>, storage: Awaited<ReturnType<typeof openCanaryStorage>>,
-  rpc: ReturnType<typeof createSolanaRpc>) {
-  const execute = createManagedJupiterExecute(config.jupiterApiKey);
+  rpc: ReturnType<typeof createSolanaRpc>, execute = createManagedJupiterExecute(config.jupiterApiKey), now = Date.now) {
+  const policy = config.executionPolicy ?? canaryPolicy;
   const { capabilities, authorizationFrom, authorizationUntil } = config;
   function authorized() {
-    const at = Date.now();
-    if (!canaryPolicy.approved || !(authorizationFrom <= at && at < authorizationUntil)) throw new Error("inactive-canary-policy");
+    const at = now();
+    if (!policy.approved || !(authorizationFrom <= at && at < authorizationUntil)) throw new Error("inactive-canary-policy");
   }
-  async function fresh(token: string, wallet: string, operationId: string) {
+  const canConfirm = () => policy.approved && capabilities.approval && capabilities.reservations && capabilities.signing &&
+    capabilities.execution && authorizationFrom <= now() && now() < authorizationUntil;
+  async function fresh(token: string, wallet: string, operationId: string, consent?: string) {
     const balance = await reader.balance(token, wallet);
     const owner = { userId: balance.userId, sessionId: balance.sessionId, wallet: balance.wallet };
-    const reviewed = await storage.getExecutionEvidence(owner, operationId, balance, authorizationUntil);
+    const reviewed = await storage.getExecutionEvidence(owner, operationId, balance, authorizationUntil, config.executionPolicy);
+    if (consent !== undefined && consent !== reviewed.commitment) throw new Error("changed-canary-review");
     const original = decodeV0Transaction(reviewed.transaction);
     const wire = await inspectV0Transaction(reviewed.transaction, { feePayer: original.signers[0], signers: original.signers,
-      recentBlockhash: original.message.lifetimeToken });
+      recentBlockhash: original.message.lifetimeToken, lookupTables: new Map(reviewed.execution?.verified.settlement.lookupTables) });
     const { order } = reviewed;
-    const sponsor = order.inspection.signers;
-    const scale = mintQuantityRatio("1", balance.xstock.mint, Date.now());
-    if (wire.messageCommitment !== order.inspection.messageCommitment || ![2, 3].includes(wire.signers.length) ||
-        wire.signers.at(-1) !== wallet || wire.occupiedSignatureSlots[0] || wire.occupiedSignatureSlots.at(-1) ||
-        sponsor.length !== wire.signers.length || sponsor.some((entry, i) => entry.address !== wire.signers[i] || entry.role !==
-          (i === 0 ? "market-maker" : i === sponsor.length - 1 ? "taker" : "jupiter-gas")) ||
+    const { inspection } = order;
+    const scale = mintQuantityRatio("1", balance.xstock.mint, now());
+    if (wire.messageCommitment !== inspection.messageCommitment || !wire.signers.some(signer => signer === wallet) ||
         order.terms.quantityScale.numerator !== String(scale.numerator) || order.terms.quantityScale.denominator !== String(scale.denominator)) {
       throw new Error("changed-canary-evidence");
+    }
+    if (reviewed.execution) {
+      await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
+    } else {
+      const sponsor = "signers" in inspection ? inspection.signers : [];
+      if (![2, 3].includes(wire.signers.length) || wire.signers.at(-1) !== wallet || wire.occupiedSignatureSlots[0] ||
+          wire.occupiedSignatureSlots.at(-1) || sponsor.length !== wire.signers.length ||
+          sponsor.some((entry, i) => entry.address !== wire.signers[i] ||
+            entry.role !== (i === 0 ? "market-maker" : i === sponsor.length - 1 ? "taker" : "jupiter-gas"))) {
+        throw new Error("changed-canary-signers");
+      }
     }
     const abortSignal = AbortSignal.timeout(5_000);
     const valid = await rpc.isBlockhashValid(blockhash(wire.recentBlockhash), {
@@ -40,20 +51,48 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
     const lastValid = order.inspection.providerLastValidBlockHeight;
     if (!valid.value || (lastValid !== null && (await rpc.getEpochInfo({
       commitment: "confirmed", minContextSlot: valid.context.slot,
-    }).send({ abortSignal })).blockHeight > u64(lastValid)) || Date.now() >= reviewed.deadline) {
+    }).send({ abortSignal })).blockHeight > u64(lastValid)) || now() >= reviewed.deadline) {
       throw new Error("expired-canary-order");
     }
     return { ...reviewed, owner, balance, wire };
   }
 
   return {
-    canConfirm: () => canaryPolicy.approved && capabilities.approval && capabilities.reservations && capabilities.signing &&
-      capabilities.execution && authorizationFrom <= Date.now() && Date.now() < authorizationUntil,
+    canConfirm,
+    async prepareReview(token: string, wallet: string, direction: "buy" | "sell", inputAtoms: string) {
+      if (!config.executionPolicy?.approved) return reader.prepareOrder(token, wallet, direction, inputAtoms);
+      authorized();
+      return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy);
+    },
+    async continueInvestment(token: string, wallet: string, fundingId: string, key: string) {
+      authorized();
+      if (!config.executionPolicy) throw new Error("investment-continuation-unavailable");
+      const identity = await reader.authorize(token, wallet);
+      const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet: config.wallet };
+      const continuation = await storage.continuation(owner, fundingId, config.executionPolicy);
+      const requestKey = `continue-${fundingId}-${key}`;
+      let review = await storage.getReviewByRequest(owner, requestKey);
+      if (!review) {
+        const { remainingAtoms, ...link } = continuation;
+        const order = await reader.prepareExecutionOrder(token, wallet, "buy", remainingAtoms, config.executionPolicy, link);
+        if (order.evidence.sessionId !== owner.sessionId) throw new Error("changed-canary-session");
+        try { review = await storage.saveReview(order, requestKey); }
+        catch (error) {
+          review = await storage.getReviewByRequest(owner, requestKey);
+          if (!review) throw error;
+        }
+      }
+      return { ...review, presentedAt: now(), canConfirm: canConfirm() };
+    },
+    async cancelInvestment(token: string, wallet: string, fundingId: string) {
+      const identity = await reader.authorize(token, wallet);
+      return storage.cancelContinuation({ userId: identity.userId, wallet: config.wallet }, fundingId);
+    },
     async approve(token: string, wallet: string, id: string, commitment: string) {
       authorized();
       if (!capabilities.approval || !capabilities.reservations) throw new Error("canary-approval-disabled");
-      const review = await fresh(token, wallet, id);
-      return storage.reserveApproved(review.owner, id, commitment, review.balance, authorizationUntil);
+      const review = await fresh(token, wallet, id, commitment);
+      return storage.reserveApproved(review.owner, id, commitment, review.balance, authorizationUntil, config.executionPolicy);
     },
     async startSigning(token: string, wallet: string, id: string) {
       authorized();
@@ -62,7 +101,8 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       await storage.startSigning(review.owner, id, review.commitment);
       const { wire } = review;
       return { transaction: review.transaction, expiresAt: review.deadline, messageCommitment: wire.messageCommitment,
-        expected: { feePayer: wire.feePayer, recentBlockhash: wire.recentBlockhash, signers: wire.signers } };
+        expected: { feePayer: wire.feePayer, recentBlockhash: wire.recentBlockhash, signers: wire.signers },
+        lookupTables: review.execution?.verified.settlement.lookupTables };
     },
     async submit(token: string, wallet: string, id: string, signedTransaction: string) {
       authorized();
@@ -70,12 +110,13 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       const review = await fresh(token, wallet, id);
       const slots = await validateWalletSignature(decodeTransactionBase64(review.transaction),
         decodeTransactionBase64(signedTransaction), wallet);
-      if (Date.now() >= review.deadline) throw new Error("expired-canary-order");
+      if (now() >= review.deadline) throw new Error("expired-canary-order");
       const attempt = await storage.claimSubmission(review.owner, id, review.commitment, slots);
-      if (Date.now() >= review.deadline) return { status: "pending" as const };
+      if (now() >= review.deadline) return { status: "pending" as const };
       const outcome = await execute({ requestId: review.providerRequestId, signedTransaction,
         lastValidBlockHeight: review.order.inspection.providerLastValidBlockHeight, inputAtoms: review.order.terms.inputAtoms,
-        outputAtoms: review.order.terms.expectedOutputAtoms });
+        outputAtoms: review.order.terms.expectedOutputAtoms,
+        ...(review.execution?.verified.settlement.managed ? { minimumOutputAtoms: review.order.terms.minimumOutputAtoms } : {}) });
       await storage.recordOutcome(id, attempt, outcome);
       return { status: "pending" as const };
     },
@@ -83,31 +124,44 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       const identity = await reader.authorize(token, wallet);
       const owner = { userId: identity.userId, wallet: config.wallet };
       const row = await storage.operation(owner, id);
-      if (row.status !== "pending" || !row.signer_slots || !row.attempt_id) return { status: row.status };
+      const leg = row.leg;
+      const state = (status: typeof row.status, recovery = false) => {
+        if (!leg) return { status };
+        const stage = recovery ? "recovery-required" : status === "pending" ?
+          (leg.kind === "funding" ? "funding-pending" : "investment-pending") :
+          status === "finalized" ? (leg.kind === "funding" ? row.reconciliation?.partial ? "partial-completion" : "funding-finalized" :
+            "investment-finalized") :
+          leg.kind === "investment" && (status === "expired" || status === "failed") ? "partial-completion" :
+          status === "prepared" || status === "signing" ?
+            (leg.kind === "funding" ? "funding-authorization" : leg.kind === "investment" ? "refreshed-investment-review" : "reviewing-terms") : status;
+        return { status, stage, fundingId: leg.kind === "funding" ? id : leg.kind === "investment" ? leg.fundingId : null };
+      };
+      if (row.status !== "pending" || !row.signer_slots || !row.attempt_id) return state(row.status);
       const inspection = row.payload.order?.inspection;
-      if (!inspection || !("blockhashSlot" in inspection) || !("simulation" in inspection) ||
-          !inspection.simulation || !("effects" in inspection.simulation) ||
-          !inspection.simulation.effects.balanceEffectCommitment) return { status: row.status };
-      const effects = inspection.simulation.effects;
+      if (!inspection || !("blockhashSlot" in inspection)) return state(row.status);
+      const effects = "settlement" in inspection ? inspection.settlement :
+        "simulation" in inspection && inspection.simulation && "effects" in inspection.simulation ? inspection.simulation.effects : null;
+      if (!effects?.balanceEffectCommitment) return state(row.status, true);
       const target = { wallet, originalTransaction: row.payload.transaction, submittedSlots: row.signer_slots,
         firstSlot: inspection.blockhashSlot, lastSlot: "18446744073709551615",
-        messageCommitment: row.message_commitment, balanceEffectCommitment: inspection.simulation.effects.balanceEffectCommitment,
-        cpiCommitment: effects.cpiCommitment, feeLamports: effects.feeLamports };
+        messageCommitment: row.message_commitment, balanceEffectCommitment: effects.balanceEffectCommitment,
+        cpiCommitment: effects.cpiCommitment, feeLamports: effects.feeLamports,
+        ...("settlement" in inspection ? inspection.settlement : {}) };
       // The legacy writer copied the provider report into pending rows with an empty first slot.
       const knownSignature = row.signer_slots[0] === null && row.signature === row.provider_signature ? null : row.signature;
       const recovery = { ...target, lastSlot: String(u64(target.firstSlot) + BigInt(1024)) };
       const stored = await storage.recoveryProgress(id, recovery);
       const { progress, finalized } = await advanceManagedRecovery(rpc, target, recovery, stored.progress,
-        row.provider_signature, knownSignature, Date.now());
+        row.provider_signature, knownSignature, now());
       let { revision } = stored;
       if (progress !== stored.progress) {
-        if (!(await storage.checkpointRecovery(id, recovery, revision, progress))) return { status: row.status };
+        if (!(await storage.checkpointRecovery(id, recovery, revision, progress))) return state(row.status);
         revision++;
       }
       if (finalized && await storage.settle(id, row.attempt_id, row.signature, row.provider_signature, recovery, revision, finalized)) {
-        return { status: finalized.kind === "finalized-success" ? "finalized" as const : "failed" as const };
+        return state(finalized.kind === "finalized-success" ? "finalized" : "failed");
       }
-      return { status: row.status };
+      return state(row.status, ["conflict", "incident"].includes(progress.status));
     },
   };
 }

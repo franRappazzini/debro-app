@@ -6,8 +6,9 @@ import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure }
 import { investmentCosts, usdcEquivalent, type ExactUsdc, type InvestmentCosts, type NativeCost } from "./investment-costs.mts";
 import { isJupiterRouter, jupiterExpiry, jupiterNetworkCosts, jupiterRequestId, jupiterRouteSummary, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 import { SOL_FEE_MINT } from "./jupiter-economics.mts";
-import { inspectJupiterDiagnosticOrder, type TradeMint } from "./jupiter-order-inspection.mts";
+import { inspectJupiterDiagnosticOrder, takerTokenAddress, type TradeMint } from "./jupiter-order-inspection.mts";
 import type { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
+import type { RecoveryTarget } from "./jupiter-recovery.mts";
 import type { SimulationRpc } from "./jupiter-simulation.mts";
 import { decodeV0Transaction } from "./wire.mts";
 import type { MintAmountEvidence } from "../xstocks/mint-amounts.mts";
@@ -71,6 +72,13 @@ type Candidate = {
   nativeOutput: boolean;
   eligibleForExecution: false;
 };
+export type VerifiedInvestmentOrder = {
+  candidate: Candidate;
+  raw: Record<string, unknown>;
+  settlement: Pick<RecoveryTarget, "managed" | "lookupTables" | "transfer"> & {
+    balanceEffectCommitment: string; cpiCommitment: string; feeLamports: string;
+  };
+};
 type Presentation = {
   amountAtoms: string;
   usdcAmountAtoms: string;
@@ -115,10 +123,11 @@ function prefer(a: Candidate, b: Candidate) {
   return a;
 }
 
-export async function planInvestment({ balance, direction, inputAtoms, alternativeInputAtoms, asset, rpc, orderGet, now, policy }: {
+export async function planInvestment({ balance, direction, inputAtoms, alternativeInputAtoms, asset, rpc, orderGet, now, policy, selected, directOnly = false }: {
   balance: PlanningBalance; direction: "buy" | "sell"; inputAtoms: string; alternativeInputAtoms?: string;
   asset: TradeMint; rpc: Rpc; orderGet: ReturnType<typeof createJupiterDiagnosticOrderGet>;
   now: () => number; policy: InvestmentPlanningPolicy;
+  selected?: (order: VerifiedInvestmentOrder, fundingValuation?: ExactUsdc) => void; directOnly?: boolean;
 }): Promise<InvestmentPlan> {
   if (typeof window !== "undefined") throw new Error("investment-server-only");
   const attempts: RouteAttempt[] = [];
@@ -129,6 +138,13 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
     return margin < maxMarginLamports ? margin : maxMarginLamports;
   }
   let alternative: Candidate | null = null;
+  const orders = new WeakMap<Candidate, VerifiedInvestmentOrder>();
+  function select(candidate: Candidate, fundingValuation?: ExactUsdc) {
+    if (!selected) return;
+    const verified = orders.get(candidate);
+    if (!verified) throw new Error("incomplete-execution-evidence");
+    selected(verified, fundingValuation);
+  }
   const shared = () => ({ ...disabled, direction, totalUsdcBudgetAtoms: direction === "buy" ? inputAtoms : "0", attempts,
     optionalAlternative: alternative && freshCandidate(alternative) ? { inputAtoms: alternative.inputAtoms,
       expectedOutputAtoms: alternative.expectedOutputAtoms, minimumOutputAtoms: alternative.minimumOutputAtoms,
@@ -254,7 +270,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
             instructionIndex: typeof error === "object" ? Number(error.instructionIndex) : undefined,
             programErrorCode: typeof error === "object" && "customCode" in error ? Number(error.customCode) : undefined } });
       }
-      if ((sim.status !== "verified" || !("effects" in sim) || (!managed && !sim.effects.balanceEffectCommitment)) &&
+      if ((sim.status !== "verified" || !("effects" in sim) || !sim.effects.balanceEffectCommitment) &&
           (sim.status !== "requires-funding" || !("available" in sim))) {
         throw new CanaryReviewFailure("simulation_evidence", { phase: "phase" in sim ? sim.phase : undefined,
           reason: "reason" in sim ? sim.reason : undefined });
@@ -317,6 +333,17 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
         messageCommitment: inspected.messageCommitment, balanceEffectCommitment: verified?.balanceEffectCommitment ?? null,
         blockhashSlot: inspected.blockhashSlot, providerLastValidBlockHeight: inspected.providerLastValidBlockHeight };
       if (!freshCandidate(candidate)) throw new CanaryReviewFailure("order_expired");
+      if (verified?.balanceEffectCommitment && selected) {
+        orders.set(candidate, { candidate, raw, settlement: {
+          balanceEffectCommitment: verified.balanceEffectCommitment, cpiCommitment: verified.cpiCommitment,
+          feeLamports: verified.feeLamports,
+          ...("managed" in verified && "lookupTables" in inspected
+            ? { managed: verified.managed, lookupTables: inspected.lookupTables }
+            : { transfer: { inputAccount: await takerTokenAddress(balance.wallet, inMint),
+              outputAccount: await takerTokenAddress(balance.wallet, outMint), nativeOutput: candidate.nativeOutput,
+              accountSetupLamports: rent, userSetupLamports: setupPayer === "taker" ? rent : "0" } }),
+        } });
+      }
       observation.result = verified ? "verified" : "conditional";
       return candidate;
     } catch (error) {
@@ -332,7 +359,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       (stage !== "funding" || candidate.verification === "simulated" && candidate.nativeOutput &&
         candidate.costs.sponsorship === "fully-sponsored") && freshCandidate(candidate);
     const first = await inspect(inMint, outMint, atoms, stage);
-    if (acceptable(first) && first.verification === "simulated") return first;
+    if (acceptable(first) && first.verification === "simulated") return compareSponsorship(first, inMint, outMint, atoms, stage);
     const initial = attempts.at(-1);
     // Explicit slippage is useful when RTSE is out of bounds. Other failures
     // get a distinct routing request without repeating the rejected order.
@@ -340,7 +367,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
     const needsRequote = slippage != null && slippage > policy.maximumSlippageBps ||
       !isJupiterRouter(initial?.router) && initial?.diagnostic?.code === "jupiter_http_rejection";
     const retry = needsRequote ? await inspect(inMint, outMint, atoms, stage, { slippageBps: policy.requoteSlippageBps }) : null;
-    if (acceptable(retry) && retry.verification === "simulated") return retry;
+    if (acceptable(retry) && retry.verification === "simulated") return compareSponsorship(retry, inMint, outMint, atoms, stage);
     const rejectedRouter = attempts.at(-1)?.router;
     const fallback = stage === "funding" && rejectedRouter !== "jupiterz" ? "jupiterz" :
       isJupiterRouter(rejectedRouter) ? { excludeRouter: rejectedRouter } : null;
@@ -373,6 +400,39 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       }
     }
     return null;
+  }
+
+  const nativeRates = new Map<string, Awaited<ReturnType<typeof indicative>>>();
+  async function nativeRate(order: Candidate) {
+    const cost = order.costs.netNativeConsumptionLamports;
+    if (cost === "0") return null;
+    if (!nativeRates.has(cost)) nativeRates.set(cost, await indicative({ inputMint: native.mint, outputMint: usdc.mint,
+      inputAtoms: cost }, "valuation"));
+    const result = nativeRates.get(cost);
+    return result && now() < result.expiresAt ? result : null;
+  }
+
+  async function compareSponsorship(first: Candidate, inMint: TradeMint, outMint: TradeMint, atoms: bigint, stage: RouteAttempt["stage"]) {
+    if (stage === "funding" || first.costs.sponsorship === "fully-sponsored" ||
+        first.costs.netNativeConsumptionLamports === "0" || rateLimited) return first;
+    const other = await inspect(inMint, outMint, atoms, stage,
+      isJupiterRouter(first.router) ? { excludeRouter: first.router } : "jupiterz");
+    if (!other || other.verification !== "simulated" || other.costs.sponsorship !== "fully-sponsored") return first;
+    if (!freshCandidate(first)) return other;
+    const pairs = [[u64(first.minimumOutputAtoms), u64(other.minimumOutputAtoms)],
+      [u64(first.expectedOutputAtoms), u64(other.expectedOutputAtoms)]];
+    if (pairs.every(([a, b]) => b >= a)) return other;
+    // The protected and expected output can each fall by at most 1%, and
+    // only when the independently valued saving covers both differences.
+    if (pairs.some(([a, b]) => b * BigInt(100) < a * BigInt(99))) return first;
+    const reference = await nativeRate(first);
+    if (!freshCandidate(other)) return first;
+    if (!freshCandidate(first)) return other;
+    if (!reference) return first;
+    const value = direction === "buy" ? atoms : u64(first.expectedOutputAtoms);
+    const base = direction === "buy" ? u64(first.expectedOutputAtoms) : value;
+    return pairs.every(([a, b]) => (a - b) * value * u64(reference.rate.denominator) <=
+      base * u64(first.costs.netNativeConsumptionLamports) * u64(reference.rate.numerator)) ? other : first;
   }
 
   function terms(order: Candidate, funding: Candidate | null, residual: string | null, rateReference?: ExactUsdc): Presentation {
@@ -411,9 +471,9 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   if (!original) return unavailable(rateLimited ? "rate-limited" : "no-supported-route");
   if (!freshCandidate(original)) return unavailable("stale-evidence");
   if (original.verification === "simulated") {
-    const reference = original.costs.sponsorship === "fully-sponsored" ? null : original.costs.netNativeConsumptionLamports === "0" ? null :
-      await indicative({ inputMint: native.mint, outputMint: usdc.mint, inputAtoms: original.costs.netNativeConsumptionLamports }, "valuation");
+    const reference = await nativeRate(original);
     if (!freshCandidate(original)) return unavailable("stale-evidence");
+    select(original);
     return { ...shared(), kind: original.costs.sponsorship === "fully-sponsored" ? "direct-sponsored" : "direct-user-funded",
       investment: { ...original, verification: "simulated" },
       terms: terms(original, null, original.costs.residualLamports, reference?.rate),
@@ -421,6 +481,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   }
   if (direction === "sell") return unavailable("sell-requires-existing-funds");
   if (rateLimited) return unavailable("rate-limited");
+  if (directOnly) return unavailable("investment-requote-unavailable");
 
   const cap = budget > maxFundingAtoms ? maxFundingAtoms : budget - BigInt(1);
   if (!cap) return unavailable("funding-unavailable");
@@ -442,9 +503,9 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   if (!reduced) return unavailable(rateLimited ? "rate-limited" : "investment-requote-unavailable");
   if (reduced.verification === "simulated") {
     // The new order needs no conversion. Present it as a fresh alternative.
-    const reference = reduced.costs.netNativeConsumptionLamports === "0" ? null :
-      await indicative({ inputMint: native.mint, outputMint: usdc.mint, inputAtoms: reduced.costs.netNativeConsumptionLamports }, "valuation");
+    const reference = await nativeRate(reduced);
     if (!freshCandidate(reduced)) return unavailable("stale-evidence");
+    select(reduced);
     return { ...shared(), kind: reduced.costs.sponsorship === "fully-sponsored" ? "direct-sponsored" : "direct-user-funded", investment: { ...reduced, verification: "simulated" }, terms: terms(reduced, null, reduced.costs.residualLamports, reference?.rate),
       expiresAt: Math.min(reduced.expiresAt, reference?.expiresAt ?? Infinity) };
   }
@@ -452,8 +513,12 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   const revisedMargin = fundingMargin(revisedShortfall);
   if (credited < revisedShortfall + revisedMargin) return unavailable("insufficient-funding-output");
   const residual = String(nativeBalance + credited - u64(reduced.costs.netNativeConsumptionLamports));
+  const reference = selected ? await indicative({ inputMint: native.mint, outputMint: usdc.mint,
+    inputAtoms: funding.minimumOutputAtoms }, "valuation") : null;
+  if (!freshCandidate(funding) || !freshCandidate(reduced)) return unavailable("stale-evidence");
+  select(funding, reference?.rate);
   return { ...shared(), kind: "funding-required", investment: { ...reduced, verification: "conditional" },
     funding: { ...funding, verification: "simulated" }, marginLamports: String(revisedMargin), projectedResidualLamports: residual,
     terms: terms(reduced, funding, residual),
-    expiresAt: Math.min(reduced.expiresAt, funding.expiresAt) };
+    expiresAt: Math.min(reduced.expiresAt, funding.expiresAt, reference?.expiresAt ?? Infinity) };
 }

@@ -12,7 +12,8 @@ import { validatedInvestmentDisplay } from "../lib/transactions/investment-previ
 import { signPersistedFixture } from "../lib/transactions/fixture-workflow.mts";
 import { TransactionRepository, type FixtureApproval } from "../lib/transactions/repository.mts";
 import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
-import { advanceManagedRecovery, balanceEffectCommitment, cpiCommitment, discoverManagedOrder, initialRecoveryProgress, readFinalizedBalanceEffects, reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
+import { advanceManagedRecovery, discoverManagedOrder, initialRecoveryProgress, reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
+import { balanceEffectCommitment, cpiCommitment, readFinalizedBalanceEffects } from "../lib/transactions/jupiter-balance-effects.mts";
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "../lib/transactions/wire.mts";
@@ -483,7 +484,7 @@ test("disposable PostgreSQL transaction journal", {
   t.after(() => sql.end());
   const migration = await sql.reserve();
   try {
-    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql", "0003_mainnet_readiness.sql", "0004_canary_investment_lifecycle.sql"]) {
+    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql", "0003_mainnet_readiness.sql", "0004_canary_investment_lifecycle.sql", "0005_general_canary_execution.sql"]) {
       await migration.unsafe(await readFile(new URL("../db/migrations/" + filename, import.meta.url), "utf8"));
     }
   } finally {

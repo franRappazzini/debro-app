@@ -1,7 +1,7 @@
 const codes = [
   "runtime_unavailable", "authentication_required", "authentication_failed", "wallet_selection_mismatch",
   "wallet_association_unavailable", "wallet_not_associated", "session_changed", "session_expired",
-  "review_rate_limited", "orders_disabled", "invalid_order_input", "insufficient_balance",
+  "review_rate_limited", "orders_disabled", "invalid_order_input", "sale_native_funds_required", "insufficient_balance",
   "balance_network", "balance_accounts", "balance_stale", "mint_evidence", "mint_scale_changed",
   "db_balance_slot", "db_balance_holds", "db_review_lookup", "db_review_save", "db_review_recovery",
   "review_expired", "review_idempotency_conflict", "review_terms_mismatch",
