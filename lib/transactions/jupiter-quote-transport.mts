@@ -71,7 +71,7 @@ export function createJupiterQuoteTransport(options?: Parameters<typeof createOr
   return (request: JupiterQuoteRequest) => get(request);
 }
 
-// Only the explicitly invoked development diagnostic supplies this wallet.
+// Only server-side diagnostic and canary readers supply a taker.
 export function createJupiterDiagnosticOrderGet(taker: string, options?: Parameters<typeof createOrderGet>[0]) {
   const wallet = address(taker);
   const get = createOrderGet(options);

@@ -234,8 +234,8 @@ export function createInvestmentQuoteReader(fetchQuote: typeof fetch = (...args)
 }
 
 /** One request can publish at a time, even when a transport ignores cancellation. */
-export function createLatestInvestmentRequest<Request extends PreviewRequest>(
-  read: (request: Request, signal: AbortSignal) => Promise<QuoteResult>,
+export function createLatestInvestmentRequest<Request extends PreviewRequest, Result extends QuoteResult>(
+  read: (request: Request, signal: AbortSignal) => Promise<Result>,
 ) {
   let active: AbortController | undefined;
   return {

@@ -5,6 +5,7 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
+import { CanaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
@@ -101,6 +102,26 @@ export function availableInvestmentAtoms(balance: string, reserved: string, perc
   return String((available < BigInt(0) ? BigInt(0) : available) * BigInt(integer(percentage, 0, 100)) / BigInt(100));
 }
 
+function checked<T>(code: CanaryReviewDiagnostic["code"], read: () => T): T {
+  try { return read(); } catch { throw new CanaryReviewFailure(code); }
+}
+
+function policyFailure(code: CanaryReviewDiagnostic["code"], actual: number | bigint, limit: number | bigint) {
+  return new CanaryReviewFailure(code, { metadata: { actual: Number(actual), limit: Number(limit) } });
+}
+
+function numeric(value: unknown) {
+  return typeof value === "number" ? value : undefined;
+}
+
+function payerIsTaker(payer: unknown, taker: string) {
+  return typeof payer === "string" ? Number(payer === taker) : undefined;
+}
+
+function routerReason(router: unknown) {
+  return router === "metis" || router === "jupiterz" || router === "dflow" || router === "okx" ? router : undefined;
+}
+
 type Configuration = NonNullable<ReturnType<typeof readCanaryConfiguration>>;
 type CanaryRpc = Parameters<typeof inspectJupiterDiagnosticOrder>[0]["rpc"] & NonNullable<Parameters<typeof inspectJupiterDiagnosticOrder>[0]["simulationRpc"]>;
 type Reservations = (input: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) => Promise<string>;
@@ -121,12 +142,14 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
   if (typeof window !== "undefined") throw new Error("canary-server-only");
   async function authorize(token: string, selectedWallet: string) {
     const observedAt = now();
-    const identity = await verify(token);
-    if (!identity?.sessionId || identity.userId !== config.ownerId || selectedWallet !== config.wallet ||
-        !Number.isSafeInteger(identity.expiresAt) || identity.expiresAt * 1000 <= observedAt || !(await associated(identity.userId)).includes(config.wallet)) {
-      throw new Error("canary-wallet-unavailable");
-    }
-    if (identity.expiresAt * 1000 <= now()) throw new Error("expired-canary-session");
+    const identity = await verify(token).catch(() => null);
+    if (!identity?.sessionId || identity.userId !== config.ownerId ||
+        !Number.isSafeInteger(identity.expiresAt)) throw new CanaryReviewFailure("authentication_failed");
+    if (identity.expiresAt * 1000 <= observedAt) throw new CanaryReviewFailure("session_expired");
+    if (selectedWallet !== config.wallet) throw new CanaryReviewFailure("wallet_selection_mismatch");
+    const wallets = await associated(identity.userId).catch(() => { throw new CanaryReviewFailure("wallet_association_unavailable"); });
+    if (!wallets.includes(config.wallet)) throw new CanaryReviewFailure("wallet_not_associated");
+    if (identity.expiresAt * 1000 <= now()) throw new CanaryReviewFailure("session_expired");
     return identity;
   }
   async function balance(token: string, selectedWallet: string) {
@@ -134,74 +157,132 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     const observedAt = now();
     const identity = await authorize(token, selectedWallet);
     const abortSignal = AbortSignal.timeout(6000);
-    await assertRpcNetwork(rpc, network, abortSignal);
-    const minContextSlot = await latestFinalizedSlot(config.wallet);
+    await assertRpcNetwork(rpc, network, abortSignal).catch(() => { throw new CanaryReviewFailure("balance_network"); });
+    const minContextSlot = await latestFinalizedSlot(config.wallet).catch(() => { throw new CanaryReviewFailure("db_balance_slot"); });
     const legs = [usdc, asset];
     const atas = await Promise.all(legs.map(leg => takerTokenAddress(config.wallet, leg)));
     const parsed = await rpc.getMultipleAccounts([...atas, ...legs.map(leg => address(leg.mint)), address(clockAddress)],
-      { encoding: "jsonParsed", commitment: "finalized", minContextSlot: minContextSlot ?? undefined }).send({ abortSignal });
-    if (parsed.value.length !== 5 || (minContextSlot !== null && parsed.context.slot < minContextSlot)) throw new Error("incomplete-canary-balance");
-    const clock = readMintClock(parsed.value[4], parsed.context.slot, now());
-    const binary = await rpc.getMultipleAccounts(atas, { encoding: "base64", commitment: "finalized", minContextSlot: parsed.context.slot }).send({ abortSignal });
-    if (binary.value.length !== 2 || binary.context.slot < parsed.context.slot) throw new Error("incomplete-canary-balance");
+      { encoding: "jsonParsed", commitment: "finalized", minContextSlot: minContextSlot ?? undefined }).send({ abortSignal })
+      .catch(() => { throw new CanaryReviewFailure("balance_accounts"); });
+    if (parsed.value.length !== 5 || (minContextSlot !== null && parsed.context.slot < minContextSlot)) throw new CanaryReviewFailure("balance_accounts");
+    const clock = checked("mint_evidence", () => readMintClock(parsed.value[4], parsed.context.slot, now()));
+    const binary = await rpc.getMultipleAccounts(atas, { encoding: "base64", commitment: "finalized", minContextSlot: parsed.context.slot }).send({ abortSignal })
+      .catch(() => { throw new CanaryReviewFailure("balance_accounts"); });
+    if (binary.value.length !== 2 || binary.context.slot < parsed.context.slot) throw new CanaryReviewFailure("balance_accounts");
     const balances = await Promise.all(legs.map(async (leg, i) => {
-      const mint = inspectMintAtSlot(parsed.value[i + 2], leg, clock);
-      const account = readOrderTokenAccount(parsed.value[i]);
+      const mint = checked("mint_evidence", () => inspectMintAtSlot(parsed.value[i + 2], leg, clock));
+      const account = checked("balance_accounts", () => readOrderTokenAccount(parsed.value[i]));
       const raw = binary.value[i];
       if (raw !== null || account !== null) {
         if (!raw || !account || raw.executable || raw.owner !== leg.tokenProgram || raw.data[1] !== "base64" ||
             account.mint !== leg.mint || account.program !== leg.tokenProgram || account.owner !== config.wallet ||
             account.decimals !== leg.decimals || !account.initialized || account.delegated || account.unsupportedExtensions) {
-          throw new Error("invalid-canary-spend-account");
+          throw new CanaryReviewFailure("balance_accounts");
         }
-        verifyInvestmentTokenSnapshot(raw.data[0], leg, config.wallet, String(account.atoms),
-          leg.tokenProgram === tokenPrograms[1] ? [7, ...mint.accountExtensions] : []);
+        checked("balance_accounts", () => verifyInvestmentTokenSnapshot(raw.data[0], leg, config.wallet, String(account.atoms),
+          leg.tokenProgram === tokenPrograms[1] ? [7, ...mint.accountExtensions] : []));
       }
-      const reserved = await heldAtoms({ environment: config.environment, network: config.network, account: atas[i], observedAt });
+      const reserved = await heldAtoms({ environment: config.environment, network: config.network, account: atas[i], observedAt })
+        .catch(() => { throw new CanaryReviewFailure("db_balance_holds"); });
       const atoms = String(account?.atoms ?? 0);
-      return { account: atas[i], atoms, availableAtoms: availableInvestmentAtoms(atoms, reserved), mint: mint.evidence };
+      return { account: atas[i], atoms, availableAtoms: checked("db_balance_holds", () => availableInvestmentAtoms(atoms, reserved)), mint: mint.evidence };
     }));
     const expiresAt = Math.min(observedAt + 30_000, identity.expiresAt * 1000, ...balances.map(leg => leg.mint.validUntil));
-    if (now() < observedAt || now() >= expiresAt) throw new Error("stale-canary-balance");
+    if (now() < observedAt || now() >= expiresAt) throw new CanaryReviewFailure("balance_stale");
     return { environment: config.environment, network: config.network, userId: identity.userId, sessionId: identity.sessionId,
       wallet: config.wallet, observedAt, expiresAt, slot: String(parsed.context.slot), usdc: balances[0], xstock: balances[1],
       eligibleForExecution: false as const };
   }
   async function prepareOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string) {
-    if (!config.capabilities.orders) throw new Error("canary-orders-disabled");
-    if (direction !== "buy" && direction !== "sell") throw new Error("unsupported-canary-direction");
+    if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
+    if (direction !== "buy" && direction !== "sell") throw new CanaryReviewFailure("invalid_order_input");
+    const amount = checked("invalid_order_input", () => u64(inputAtoms));
+    if (!amount) throw new CanaryReviewFailure("invalid_order_input");
     const evidence = await balance(token, selectedWallet);
     const [input, output] = direction === "buy" ? [usdc, asset] : [asset, usdc];
     const spend = direction === "buy" ? evidence.usdc : evidence.xstock;
-    if (!u64(inputAtoms) || u64(inputAtoms) > u64(spend.availableAtoms) ||
-        (direction === "buy" && u64(inputAtoms) > u64(canaryPolicy.maximumBuyAtoms))) throw new Error("insufficient-canary-balance");
+    if (direction === "buy" && amount > u64(canaryPolicy.maximumBuyAtoms)) {
+      throw policyFailure("policy_buy_amount", amount, u64(canaryPolicy.maximumBuyAtoms));
+    }
+    if (amount > u64(spend.availableAtoms)) throw new CanaryReviewFailure("insufficient_balance");
     const request = { inputMint: input.mint, outputMint: output.mint, inputAtoms };
     const requestedAt = now();
-    const response = await orderGet(request, true, "jupiterz");
-    if (response.kind !== "response" || response.status !== 200 || !response.body || typeof response.body !== "object") {
-      throw new Error("canary-order-unavailable");
+    const response = await orderGet(request, true, "jupiterz").catch(() => { throw new CanaryReviewFailure("jupiter_provider_failure"); });
+    if (response.kind !== "response") {
+      const codes = {
+        "missing-credentials": "jupiter_missing_credentials", timeout: "jupiter_timeout",
+        "rate-limited": "jupiter_rate_limited", "provider-failure": "jupiter_provider_failure",
+        "malformed-response": "jupiter_malformed_response",
+      } as const;
+      throw new CanaryReviewFailure(codes[response.kind], { metadata: { httpStatus: "status" in response ? response.status : undefined } });
     }
-    const raw = response.body as Record<string, unknown>;
-    if (raw.router !== "jupiterz" || typeof raw.transaction !== "string") throw new Error("unsupported-canary-route");
-    const providerRequestId = jupiterRequestId(raw.requestId);
+    const raw = response.body as Record<string, unknown> | null;
+    const metadata: NonNullable<CanaryReviewDiagnostic["metadata"]> = { httpStatus: response.status,
+      providerErrorCode: numeric(raw?.errorCode) };
+    if (response.status !== 200) throw new CanaryReviewFailure("jupiter_http_rejection", { metadata });
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new CanaryReviewFailure("jupiter_malformed_response", { metadata });
+    if (raw.errorCode != null || raw.error != null || raw.errorMessage != null) {
+      throw new CanaryReviewFailure("jupiter_order_unavailable", { reason: routerReason(raw.router), metadata });
+    }
+    if (raw.router !== "jupiterz") throw new CanaryReviewFailure("jupiter_router_mismatch", { reason: routerReason(raw.router), metadata });
+    if (raw.transaction == null || raw.transaction === "") throw new CanaryReviewFailure("jupiter_missing_transaction", { metadata });
+    if (typeof raw.transaction !== "string") {
+      throw new CanaryReviewFailure("inspection_failed", { phase: "wire-decoding", reason: "invalid-order-transaction", metadata });
+    }
+    const providerRequestId = checked("jupiter_invalid_request_id", () => jupiterRequestId(raw.requestId));
     const inspection = await inspectJupiterDiagnosticOrder({ rpc, simulationRpc: rpc, raw, request,
       taker: config.wallet, input, output, observedAt: requestedAt, now });
-    if (!("simulation" in inspection) || inspection.simulation?.status !== "verified" || !("effects" in inspection.simulation) ||
-        !("providerExpiresAt" in inspection) || !inspection.providerExpiresAt ||
-        inspection.lookupTableCount !== 0 || !("mints" in inspection)) {
-      throw new Error("unverified-canary-order");
+    Object.assign(metadata, {
+      transactionVersion: numeric(raw.transactionVersion),
+      gasless: typeof raw.gasless === "boolean" ? Number(raw.gasless) : undefined,
+      takerFeePayer: payerIsTaker(raw.signatureFeePayer, config.wallet),
+      takerRentPayer: payerIsTaker(raw.rentFeePayer, config.wallet),
+      takerPriorityPayer: payerIsTaker(raw.prioritizationFeePayer, config.wallet),
+      makerFeePayer: typeof raw.maker === "string" && "feePayer" in inspection ? Number(inspection.feePayer === raw.maker) : undefined,
+      signatureFeeLamports: numeric(raw.signatureFeeLamports), priorityFeeLamports: numeric(raw.prioritizationFeeLamports),
+      reportedRentLamports: numeric(raw.rentFeeLamports), slippageBps: numeric(raw.slippageBps), tradingFeeBps: numeric(raw.feeBps),
+      ...("signatureSlots" in inspection ? {
+        signerCount: inspection.signatureSlots.length, lookupTableCount: inspection.lookupTableCount,
+        takerSignerIndex: inspection.signatureSlots.findIndex(slot => slot.signer === config.wallet),
+      } : {}),
+    });
+    if ("phase" in inspection) {
+      throw new CanaryReviewFailure("inspection_failed", { phase: inspection.phase, reason: inspection.reason, metadata });
+    }
+    if (!("providerExpiresAt" in inspection) || !inspection.providerExpiresAt) {
+      throw new CanaryReviewFailure("provider_expiry_missing", { phase: "blockhash-and-order-lifetime", metadata });
+    }
+    const { simulation } = inspection;
+    if (simulation?.status === "not-attempted") {
+      throw new CanaryReviewFailure("simulation_profile", {
+        phase: "simulation-profile", reason: simulation.reason, profileReason: simulation.profileReason ?? undefined, metadata,
+      });
+    }
+    if (simulation?.status === "simulation-error" && "error" in simulation) {
+      const error = simulation.error;
+      const reason = typeof error === "string" ? error : "cause" in error ? error.cause : "instruction-error";
+      throw new CanaryReviewFailure("simulation_rpc_error", { phase: simulation.phase, reason, metadata: {
+        ...metadata, insufficientLamports: Number(simulation.insufficientLamports),
+        instructionIndex: typeof error === "object" ? Number(error.instructionIndex) : undefined,
+        programErrorCode: typeof error === "object" && "customCode" in error ? Number(error.customCode) : undefined,
+      } });
+    }
+    if (simulation?.status !== "verified" || !("effects" in simulation) || inspection.lookupTableCount !== 0) {
+      throw new CanaryReviewFailure("simulation_evidence", {
+        phase: simulation && "phase" in simulation ? simulation.phase : "simulation",
+        reason: simulation && "reason" in simulation ? simulation.reason : undefined, metadata });
     }
     const expiresAt = Math.min(evidence.expiresAt, inspection.providerExpiresAt, inspection.mintEvidenceValidUntil, requestedAt + 30_000);
-    if (now() >= expiresAt) throw new Error("expired-canary-order");
+    if (now() >= expiresAt) throw new CanaryReviewFailure("order_expired", { metadata });
     const outputAtoms = String(u64(raw.outAmount));
     const minimumOutputAtoms = String(u64(raw.otherAmountThreshold));
     const mint = evidence.xstock.mint;
     const checkedAt = now();
-    const scale = mintQuantityRatio("1", mint, checkedAt);
+    const scale = checked("mint_evidence", () => mintQuantityRatio("1", mint, checkedAt));
     if (!inspection.mints.some(row => row.mint === mint.mint && row.multiplier === mint.multiplier)) {
-      throw new Error("changed-canary-mint-scale");
+      throw new CanaryReviewFailure("mint_scale_changed");
     }
-    const shares = mintQuantityRatio(direction === "buy" ? outputAtoms : inputAtoms, mint, checkedAt);
+    const shares = checked("mint_evidence", () => mintQuantityRatio(direction === "buy" ? outputAtoms : inputAtoms, mint, checkedAt));
     const cash = u64(direction === "buy" ? inputAtoms : outputAtoms);
     const terms = { network: config.network, assetMint: mint.mint, assetDecimals: mint.decimals, direction, inputAtoms,
       expectedOutputAtoms: outputAtoms, minimumOutputAtoms,
@@ -210,20 +291,38 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
         denominator: String(shares.numerator * BigInt(10) ** BigInt(usdc.decimals)) },
       costs: { tradingRateBps: integer(raw.feeBps, 0, 10_000), userPayableAdditionalLamports: "0" },
     };
-    if (typeof raw.priceImpact !== "number" || !Number.isFinite(raw.priceImpact) ||
-        Math.ceil(Math.abs(raw.priceImpact) * 100) > canaryPolicy.maximumPriceImpactBps ||
-        integer(raw.slippageBps, 0, 10_000) > canaryPolicy.maximumSlippageBps ||
-        outputAtoms !== minimumOutputAtoms || terms.costs.tradingRateBps > canaryPolicy.maximumTradingRateBps ||
-        u64(inspection.simulation.effects.feeLamports) > BigInt(canaryPolicy.maximumSponsorNetworkLamports) ||
-        u64(inspection.simulation.effects.ata.rentLamports) > BigInt(canaryPolicy.maximumRentLamports) ||
-        (direction === "sell" && u64(outputAtoms) > u64(canaryPolicy.maximumSettledVolumeUsdcAtoms) - u64(canaryPolicy.campaignCapitalAtoms))) {
-      throw new Error("canary-order-outside-policy");
+    if (typeof raw.priceImpact !== "number" || !Number.isFinite(raw.priceImpact)) {
+      throw new CanaryReviewFailure("policy_price_impact_invalid");
+    }
+    const priceImpactBps = Math.ceil(Math.abs(raw.priceImpact) * 100);
+    const slippageBps = integer(raw.slippageBps, 0, 10_000);
+    if (priceImpactBps > canaryPolicy.maximumPriceImpactBps) {
+      throw policyFailure("policy_price_impact", priceImpactBps, canaryPolicy.maximumPriceImpactBps);
+    }
+    if (slippageBps > canaryPolicy.maximumSlippageBps) {
+      throw policyFailure("policy_slippage", slippageBps, canaryPolicy.maximumSlippageBps);
+    }
+    if (outputAtoms !== minimumOutputAtoms) throw new CanaryReviewFailure("policy_minimum_output");
+    if (terms.costs.tradingRateBps > canaryPolicy.maximumTradingRateBps) {
+      throw policyFailure("policy_trading_fee", terms.costs.tradingRateBps, canaryPolicy.maximumTradingRateBps);
+    }
+    const fee = u64(simulation.effects.feeLamports);
+    if (fee > BigInt(canaryPolicy.maximumSponsorNetworkLamports)) {
+      throw policyFailure("policy_network_fee", fee, canaryPolicy.maximumSponsorNetworkLamports);
+    }
+    const rent = u64(simulation.effects.ata.rentLamports);
+    if (rent > BigInt(canaryPolicy.maximumRentLamports)) {
+      throw policyFailure("policy_rent", rent, canaryPolicy.maximumRentLamports);
+    }
+    const remainingVolume = u64(canaryPolicy.maximumSettledVolumeUsdcAtoms) - u64(canaryPolicy.campaignCapitalAtoms);
+    if (direction === "sell" && u64(outputAtoms) > remainingVolume) {
+      throw policyFailure("policy_sell_volume", u64(outputAtoms), remainingVolume);
     }
     // Server-only diagnostic handoff. HTTP quote responses never call this reader.
     return { evidence, expiresAt, direction, assetId: asset.assetId, inputAtoms, outputAtoms, minimumOutputAtoms,
-      display: validatedInvestmentDisplay({ terms, expiresAt }, mint, checkedAt),
-      orderCosts: jupiterNetworkCosts(raw), slippageBps: integer(raw.slippageBps, 0, 10_000), priceImpactPercent: raw.priceImpact,
-      terms, spendAccount: spend.account, providerRequestId, transaction: raw.transaction, inspection,
+      display: checked("order_presentation", () => validatedInvestmentDisplay({ terms, expiresAt }, mint, checkedAt)),
+      orderCosts: jupiterNetworkCosts(raw), slippageBps, priceImpactPercent: raw.priceImpact,
+      terms, spendAccount: spend.account, providerRequestId, transaction: raw.transaction, inspection: { ...inspection, simulation },
       profile: liveCanaryProfile, policy: canaryPolicy.version, eligibleForExecution: false as const };
   }
   return { authorize, balance, prepareOrder };

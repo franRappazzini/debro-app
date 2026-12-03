@@ -1,0 +1,89 @@
+import type { Address } from "@solana/kit";
+import { createRequestLimit, privateHeaders } from "../portfolio/api.mts";
+import { canaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { canaryAsset, type createCanaryReader } from "./mainnet-canary.mts";
+import type { openCanaryStorage } from "./canary-storage.mts";
+
+const allow = createRequestLimit();
+
+type ReviewRuntime = {
+  config: { wallet: Address; capabilities: { orders: boolean } };
+  reader: Pick<ReturnType<typeof createCanaryReader>, "authorize" | "prepareOrder">;
+  storage: Pick<Awaited<ReturnType<typeof openCanaryStorage>>, "getReviewByRequest" | "saveReview">;
+  investment: { canConfirm: () => boolean };
+};
+
+export async function handleCanaryReview(
+  request: Request, token: string | undefined, load: () => Promise<ReviewRuntime | null> | null,
+) {
+  const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
+  const failure = (error: string, status: number, diagnostic: CanaryReviewDiagnostic, ownerVerified = false) => {
+    console.warn(JSON.stringify({ event: "canary_review_failed", ...diagnostic }));
+    return json(ownerVerified ? { error, diagnostic } : { error }, status);
+  };
+  let runtime;
+  try {
+    runtime = await load();
+  } catch {
+    return failure("unavailable", 503, { code: "runtime_unavailable" });
+  }
+  if (!runtime?.config.capabilities.orders) return json({ error: "unavailable" }, 404);
+  // This read-only operation can make an upstream request. Use same-origin
+  // browser authorization and reject cross-origin form or script requests.
+  if (request.headers.get("sec-fetch-site") !== "same-origin" ||
+      request.headers.get("content-type") !== "application/json") return json({ error: "invalid_request" }, 400);
+  if (!token) return failure("unauthorized", 401, { code: "authentication_required" });
+  const length = Number(request.headers.get("content-length"));
+  if (!Number.isSafeInteger(length) || length <= 0 || length > 1024) return json({ error: "invalid_request" }, 400);
+  let body;
+  try { body = await request.json(); } catch { return json({ error: "invalid_request" }, 400); }
+  const { wallet, assetId, direction, inputAtoms, key } = body ?? {};
+  if (typeof wallet !== "string" || assetId !== canaryAsset.assetId || (direction !== "buy" && direction !== "sell") ||
+      typeof inputAtoms !== "string" || !/^[1-9][0-9]{0,19}$/u.test(inputAtoms) ||
+      typeof key !== "string" || !/^[a-z0-9-]{1,64}$/u.test(key)) return json({ error: "invalid_request" }, 400);
+  let identity;
+  try {
+    identity = await runtime.reader.authorize(token, wallet);
+  } catch (error) {
+    return failure("unauthorized", 401, canaryReviewFailure(error, "authentication_failed"));
+  }
+  if (!allow(identity.userId)) return failure("rate_limited", 429, { code: "review_rate_limited" }, true);
+  const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet: runtime.config.wallet };
+  const orderFailure = (diagnostic: CanaryReviewDiagnostic) => {
+    const unauthorized = diagnostic.code === "authentication_failed" || diagnostic.code === "session_expired" ||
+      diagnostic.code === "session_changed" || diagnostic.code === "wallet_not_associated" ||
+      diagnostic.code === "wallet_association_unavailable" || diagnostic.code === "wallet_selection_mismatch";
+    return failure(unauthorized ? "unauthorized" : "order_unavailable", unauthorized ? 401 : 422, diagnostic, !unauthorized);
+  };
+  let review;
+  try {
+    review = await runtime.storage.getReviewByRequest(owner, key);
+  } catch (error) {
+    return orderFailure(canaryReviewFailure(error, "db_review_lookup"));
+  }
+  if (!review) {
+    let order;
+    try {
+      order = await runtime.reader.prepareOrder(token, wallet, direction, inputAtoms);
+    } catch (error) {
+      return orderFailure(canaryReviewFailure(error, "unexpected_review_failure"));
+    }
+    if (order.evidence.sessionId !== owner.sessionId) return orderFailure({ code: "session_changed" });
+    try {
+      review = await runtime.storage.saveReview(order, key);
+    } catch (error) {
+      const diagnostic = canaryReviewFailure(error, "db_review_save");
+      try {
+        // A concurrent request might have committed this key during inspection.
+        review = await runtime.storage.getReviewByRequest(owner, key);
+      } catch (recoveryError) {
+        return orderFailure(canaryReviewFailure(recoveryError, "db_review_recovery"));
+      }
+      if (!review) return orderFailure(diagnostic);
+    }
+  }
+  if (review.terms.direction !== direction || review.terms.inputAtoms !== inputAtoms) {
+    return orderFailure({ code: "review_terms_mismatch" });
+  }
+  return json({ ...review, presentedAt: Date.now(), canConfirm: runtime.investment.canConfirm() }, 200);
+}

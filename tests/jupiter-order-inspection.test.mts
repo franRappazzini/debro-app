@@ -4,6 +4,8 @@ import {
   address, createSolanaRpc, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder, type Slot,
 } from "@solana/kit";
 import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
+import { createCanaryReader, canaryAsset } from "../lib/transactions/mainnet-canary.mts";
+import { canaryReviewFailure, readCanaryReviewDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { clockAddress, readMintAmountEvidence, readMintClock } from "../lib/xstocks/mint-amounts.mts";
 import { tokenPrograms } from "../lib/xstocks/catalog.mts";
@@ -24,8 +26,8 @@ const blockhash = key(6);
 const compute = address("ComputeBudget111111111111111111111111111111");
 const rfq = address("61DFfeTKM7trxYcPQCM78bJ794ddZprZpAwAnLiwTpYH");
 const system = address("11111111111111111111111111111111");
-const inputMint = { mint: key(4), tokenProgram: tokenPrograms[0], decimals: 6 };
-const outputMint = { mint: key(5), tokenProgram: tokenPrograms[1], decimals: 8 };
+const inputMint = { mint: address(walletNetworks.mainnet.usdcMint), tokenProgram: tokenPrograms[0], decimals: 6 };
+const outputMint = { mint: address(canaryAsset.mint), tokenProgram: tokenPrograms[1], decimals: canaryAsset.decimals };
 const input = { ...inputMint, ata: await takerTokenAddress(taker, inputMint), makerAta: await takerTokenAddress(maker, inputMint) };
 const output = { ...outputMint, ata: await takerTokenAddress(taker, outputMint), makerAta: await takerTokenAddress(maker, outputMint) };
 const now = Date.parse("2026-12-02T19:37:00Z");
@@ -111,19 +113,19 @@ const order: Parameters<typeof inspectOrderSigners>[1] = {
   priorityFee: 927, rent: 1_488_440, providerExpiresAt: expiry, providerLastValidBlockHeight: null,
 };
 
-function rfqPacket() {
+function rfqPacket({ takerPaysRent = false, feeBps = 119 } = {}) {
   const data = Buffer.alloc(37);
   data.set([168, 96, 183, 163, 92, 10, 40, 160]);
   data.writeBigUInt64LE(BigInt(amountIn), 8);
   data.writeBigUInt64LE(BigInt(amountOut), 16);
   data.writeBigInt64LE(BigInt(expiry / 1000), 24);
-  data.writeUInt16LE(119, 32);
+  data.writeUInt16LE(feeBps, 32);
   const keys = [maker, gas, taker, input.ata, input.makerAta, output.ata, output.makerAta, input.mint, input.tokenProgram,
     output.mint, output.tokenProgram, system, compute, ASSOCIATED_TOKEN_PROGRAM_ADDRESS, rfq].map(address);
   const price = Buffer.alloc(9);
   price[0] = 3;
   price.writeBigUInt64LE(BigInt(4632), 1);
-  return packet({
+  const message = {
     ...baseMessage,
     header: { numSignerAccounts: 3, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: 8 },
     staticAccounts: keys,
@@ -133,6 +135,14 @@ function rfqPacket() {
       { programAddressIndex: 13, accountIndices: [1, 5, 2, 9, 11, 10], data: Uint8Array.of(1) },
       { programAddressIndex: 14, accountIndices: [2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11], data },
     ],
+  };
+  if (!takerPaysRent) return packet(message);
+  const remap = (index: number) => index > 1 ? index - 1 : index === 1 ? 1 : 0;
+  return packet({ ...message,
+    header: { ...message.header, numSignerAccounts: 2 },
+    staticAccounts: keys.filter(key => key !== gas),
+    instructions: message.instructions.map(ix => ({ ...ix, programAddressIndex: remap(ix.programAddressIndex),
+      accountIndices: ix.accountIndices?.map(remap) })),
   });
 }
 
@@ -297,6 +307,7 @@ const rfqSimulation: RfqSimulation = {
 };
 
 function fundedSimulationFixture() {
+  let expectedPacket = rfqSimulation.encoded;
   const addresses = wire.accounts.filter(account => account.writable).map(account => String(account.address));
   const rent = 1_559_560;
   const fee = 15927;
@@ -370,7 +381,7 @@ function fundedSimulationFixture() {
         return { context: { slot }, value: pre };
       }
       if (method === "simulateTransaction") {
-        assert.equal(args[0], rfqSimulation.encoded);
+        assert.equal(args[0], expectedPacket);
         assert.deepEqual(args[1], { encoding: "base64", commitment: "confirmed", sigVerify: false, replaceRecentBlockhash: false,
           innerInstructions: true, minContextSlot: slot, accounts: { addresses, encoding: "base64" } });
         return { context: simulationContext, value };
@@ -382,8 +393,112 @@ function fundedSimulationFixture() {
       throw new Error("Unexpected RPC method");
     } });
   } });
-  return { rpc, value, token, calls, simulationContext, pre, native, snapshot };
+  return { rpc, value, token, calls, simulationContext, pre, native, snapshot,
+    expectPacket: (packet: string) => { expectedPacket = packet; } };
 }
+
+test("Owner review prepares a sponsored live-profile fixture with positive SOL and reports the first rejected gate", async () => {
+  const fixture = fundedSimulationFixture();
+  const { pre, value, snapshot } = fixture;
+  pre[2] = value.accounts[2] = snapshot(system, 42);
+  value.preBalances[2] = value.postBalances[2] = BigInt(42);
+  const mint = (leg: typeof inputMint | typeof outputMint) => ({ executable: false, owner: leg.tokenProgram, data: {
+    program: leg.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 82,
+    parsed: { type: "mint", info: { isInitialized: true, decimals: leg.decimals, ...(leg.tokenProgram === tokenPrograms[1] ? {
+      extensions: [{ extension: "transferHook", state: { programId: null } }, { extension: "pausableConfig", state: { paused: false } }],
+    } : {}) } },
+  } });
+  const clock = { owner: "Sysvar1111111111111111111111111111111111111", executable: false,
+    data: { parsed: { type: "clock", info: { slot, unixTimestamp: now / 1000 } } } };
+  const config = {
+    environment: "gecko-mainnet", network: "mainnet", wallet: taker, ownerId: "did:privy:fixture",
+    appId: "fixture", appSecret: "synthetic", rpcUrl: "https://rpc.example.invalid",
+    capabilities: { balances: true, orders: true },
+  } as Parameters<typeof createCanaryReader>[0];
+  let validBlockhash = true;
+  let mintEvidence = mint(output);
+  const parsed = new Map<string, unknown>([
+    [input.ata, source], [output.ata, null], [input.makerAta, makerSource], [output.makerAta, makerDestination],
+    [input.mint, mint(input)], [clockAddress, clock],
+  ]);
+  const rpc = {
+    getGenesisHash: () => ({ send: async () => walletNetworks.mainnet.genesis }),
+    getEpochInfo: () => ({ send: async () => ({ blockHeight: slot }) }),
+    isBlockhashValid: () => ({ send: async () => ({ context: { slot }, value: validBlockhash }) }),
+    getMultipleAccounts: (keys: string[], options: { encoding: string; commitment: string }) => {
+      if (options.encoding === "base64" && options.commitment === "confirmed") {
+        return fixture.rpc.getMultipleAccounts(keys.map(address), { encoding: "base64", commitment: "confirmed" });
+      }
+      return { send: async () => ({ context: { slot }, value: options.encoding === "base64" ? [pre[3], null] :
+        keys.map(key => key === output.mint ? mintEvidence : parsed.get(key)) }) };
+    },
+    simulateTransaction: fixture.rpc.simulateTransaction,
+    getMinimumBalanceForRentExemption: fixture.rpc.getMinimumBalanceForRentExemption,
+  } as unknown as ReturnType<typeof createSolanaRpc>;
+  const good = { ...raw, priceImpact: -0.1, requestId: "fixture-order", transaction: rfqPacket() };
+  const reader = (order: unknown = good, status: 200 | 400 = 200) => createCanaryReader(config, async () => "0", {
+    rpc, now: () => now,
+    verify: async () => ({ userId: config.ownerId, sessionId: "fixture-session", expiresAt: expiry / 1000 }),
+    associated: async () => [config.wallet],
+    orderGet: async (_request, withTaker, only) => {
+      assert.equal(withTaker, true);
+      assert.equal(only, "jupiterz");
+      return { kind: "response", body: order, status };
+    },
+  });
+  const review = (order?: unknown, status?: 200 | 400, atoms = amountIn) => reader(order, status).prepareOrder("fixture-token", taker, "buy", atoms);
+  const result = await review();
+  assert.equal(result.eligibleForExecution, false);
+  assert.equal(result.display.input, "10");
+  assert.equal(result.inspection.simulation.effects.takerSolLamportsAfter, "42");
+
+  async function rejected(promise: Promise<unknown>, code: string, phase?: string, reason?: string, profileReason?: string) {
+    await assert.rejects(promise, error => {
+      const diagnostic = canaryReviewFailure(error, "unexpected_review_failure");
+      assert.equal(diagnostic.code, code);
+      assert.equal(diagnostic.phase, phase);
+      assert.equal(diagnostic.reason, reason);
+      assert.equal(diagnostic.profileReason, profileReason);
+      assert.doesNotMatch(JSON.stringify(diagnostic), new RegExp([taker, maker, "fixture-token", "private-provider-text"].join("|")));
+      return true;
+    });
+  }
+
+  await rejected(review(good, 200, "10000001"), "policy_buy_amount");
+  await rejected(review({ error: "private-provider-text", errorCode: 3 }, 400), "jupiter_http_rejection");
+  await rejected(review({ ...good, transaction: "", errorCode: 2 }), "jupiter_order_unavailable", undefined, "jupiterz");
+  await rejected(review({ ...good, router: "metis" }), "jupiter_router_mismatch", undefined, "metis");
+  await rejected(review({ ...good, transaction: "broken" }), "inspection_failed", "wire-decoding", "invalid-transaction-encoding");
+  await rejected(review({ ...good, signatureFeePayer: taker }), "inspection_failed", "signer-policy", "fee-payer-mismatch");
+  await rejected(review({ ...good, rentFeePayer: taker, transaction: rfqPacket({ takerPaysRent: true }) }),
+    "simulation_profile", "simulation-profile", "unreviewed-simulation-profile", "profile-taker-rent-payer");
+  await rejected(review({ ...good, prioritizationFeeLamports: 928 }), "inspection_failed", "instruction-policy", "fee-compute-price-mismatch");
+  await rejected(review({ ...good, expireAt: null }), "inspection_failed", "instruction-policy", "missing-provider-expiry");
+  validBlockhash = false;
+  await rejected(review(), "inspection_failed", "blockhash-and-order-lifetime", "expired-order-blockhash");
+  validBlockhash = true;
+  value.err = { InstructionError: [3, { Custom: 42 }] };
+  await rejected(review(), "simulation_rpc_error", "simulation-rpc", "instruction-error");
+  value.err = null;
+  value.postBalances[2] += BigInt(1);
+  await rejected(review(), "simulation_evidence", "simulation-effects", "unexpected-taker-sol-change");
+  value.postBalances[2] -= BigInt(1);
+  await rejected(review({ ...good, priceImpact: -2 }), "policy_price_impact");
+  await rejected(review({ ...good, slippageBps: 1 }), "policy_slippage");
+  fixture.expectPacket(rfqPacket({ feeBps: 126 }));
+  await rejected(review({ ...good, feeBps: 126, transaction: rfqPacket({ feeBps: 126 }) }), "policy_trading_fee");
+  mintEvidence = { ...mintEvidence, executable: true };
+  await rejected(review(), "mint_evidence");
+});
+
+test("review telemetry drops unknown fields, arbitrary strings and out-of-range numbers", () => {
+  assert.deepEqual(readCanaryReviewDiagnostic({
+    code: "inspection_failed", phase: "wire-decoding", reason: "session-secret", transaction: rfqPacket(),
+    metadata: { httpStatus: 200, gasless: 2, programErrorCode: 42, slippageBps: "10", rpcUrl: "secret", actual: Infinity },
+  }), { code: "inspection_failed", phase: "wire-decoding", metadata: { httpStatus: 200, programErrorCode: 42 } });
+  assert.equal(readCanaryReviewDiagnostic({ code: "private-provider-text" }), undefined);
+  assert.deepEqual(canaryReviewFailure(new Error("postgres connection password"), "db_review_save"), { code: "db_review_save" });
+});
 
 test("unsigned funded simulation reconciles same-bank deltas, CPI, exact original packet, fees and ATA rent", async () => {
   const { rpc, calls } = fundedSimulationFixture();

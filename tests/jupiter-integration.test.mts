@@ -512,7 +512,7 @@ test("disposable PostgreSQL transaction journal", {
       assert.deepEqual(await restarted.getReview(evidence, review.operationId), review);
       assert.deepEqual(await restarted.getReviewByRequest(evidence, "same-order"), review);
       await assert.rejects(restarted.getReview({ ...evidence, sessionId: "other" }, review.operationId), /unavailable-canary-review/);
-      await assert.rejects(restarted.saveReview({ ...order, outputAtoms: "1" }, "same-order"), /idempotency-conflict/);
+      await assert.rejects(restarted.saveReview({ ...order, outputAtoms: "1" }, "same-order"), /review_idempotency_conflict/);
       const target = { wallet, originalTransaction: data.raw.transaction, submittedSlots: [null, null, null],
         firstSlot: "100", lastSlot: "200" };
       const checkpoint = await restarted.recoveryProgress(review.operationId, target);
@@ -526,7 +526,8 @@ test("disposable PostgreSQL transaction journal", {
       const [counts] = await sql`SELECT count(*)::int AS intents FROM debro_transactions.intents`;
       assert.equal(counts.intents, 0);
       time += 1000;
-      await assert.rejects(restarted.getReview(evidence, review.operationId), /unavailable-canary-review/);
+      await assert.rejects(restarted.getReview(evidence, review.operationId), /review_expired/);
+      await assert.rejects(restarted.getReviewByRequest(evidence, "same-order"), /review_expired/);
     } finally {
       await connection.end();
     }

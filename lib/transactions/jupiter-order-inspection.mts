@@ -25,7 +25,7 @@ class InspectionRejection extends Error {}
 // These exact identifiers come from the shared wire, amount and ALT parsers.
 const parserFailures = new Set([
   "deactivating-lookup-table", "expired-order", "incomplete-lookup-tables", "invalid-amount",
-  "invalid-expiry", "invalid-payer-metadata", "invalid-gasless", "invalid-request-id", "invalid-instruction-index", "invalid-integer", "invalid-lookup-account",
+  "invalid-expiry", "invalid-field", "invalid-minimum-output", "invalid-payer-metadata", "invalid-gasless", "invalid-request-id", "invalid-instruction-index", "invalid-integer", "invalid-lookup-account",
   "invalid-lookup-data", "invalid-lookup-meta", "invalid-lookup-references", "invalid-lookup-table",
   "invalid-signature-slots", "invalid-transaction-accounts", "invalid-transaction-encoding",
   "invalid-transaction-message", "invalid-transaction-signature", "invalid-transaction-size",
@@ -257,8 +257,9 @@ export function inspectOrderInstructions(wire: ResolvedTransaction, order: Order
         throw new InspectionRejection("unexpected-rfq-accounts");
       }
       const fill = decodeRfqFill(bytes);
+      if (order.providerExpiresAt === null) throw new InspectionRejection("missing-provider-expiry");
       if (fill.inputAtoms !== order.inputAtoms || fill.outputAtoms !== order.outputAtoms ||
-          order.providerExpiresAt === null || BigInt(fill.expiryUnixSeconds) * BigInt(1000) !== BigInt(order.providerExpiresAt) ||
+          BigInt(fill.expiryUnixSeconds) * BigInt(1000) !== BigInt(order.providerExpiresAt) ||
           (fill.flags !== null && (fill.flags & ~2) !== 0) || (fill.integratorFeeBps !== null && fill.integratorFeeBps !== 0)) {
         throw new InspectionRejection("unexpected-rfq-fill-terms");
       }
@@ -387,9 +388,11 @@ export async function inspectJupiterDiagnosticOrder({
         commitment: "confirmed", encoding: "jsonParsed", minContextSlot: lookups.slot,
       }).send({ abortSignal });
       if (accounts.value.length !== keys.length + 3) throw new InspectionRejection("incomplete-token-accounts");
+      phase = "mint-evidence";
       const mintClock = readMintClock(accounts.value[keys.length + 2], accounts.context.slot, now());
       const mintEvidence = [inspectMintAtSlot(accounts.value[keys.length], input, mintClock),
         inspectMintAtSlot(accounts.value[keys.length + 1], output, mintClock)];
+      phase = "token-account-evidence";
       const tokenEvidence = new Map(keys.map((key, i) => [key, readOrderTokenAccount(accounts.value[i])]));
       phase = "instruction-policy";
       const details = inspectOrderInstructions(wire, order, inputLeg, outputLeg, tokenEvidence);
@@ -406,19 +409,31 @@ export async function inspectJupiterDiagnosticOrder({
       const ataCount = details.instructions.filter(ix => ix.kind === "create-ata").length;
       const reviewedPair = (input.mint === network.usdcMint && output.tokenProgram === tokenPrograms[1]) ||
         (output.mint === network.usdcMint && input.tokenProgram === tokenPrograms[1]);
-      const simulationAllowed = order.router === "jupiterz" && signers.sponsorship === "market-maker" &&
-        reviewedPair && wire.lookupTableAddresses.length === 0 &&
-        details.unsupported.length === 0 && details.findings.length === 1 &&
-        details.findings[0] === "unverified-rfq-cpi-and-economic-effects" &&
-        !!order.maker && order.signatureFee !== null && order.priorityFee !== null && order.rent !== null &&
-        !wire.occupiedSignatureSlots[0] && !wire.occupiedSignatureSlots[signers.takerIndex] &&
-        (createsOutput
-          ? order.rentPayer === JUPITER_GAS_WALLET &&
-            wire.signers.length === 3 && wire.signers[1] === JUPITER_GAS_WALLET && signers.takerIndex === 2 && ataCount === 1
-          : order.rent === 0 && wire.signers.length === 2 && signers.takerIndex === 1 && ataCount === 0) &&
-        details.instructions.filter(ix => ix.kind === "jupiter-rfq-fill").length === 1 &&
-        details.instructions.every(ix => ["compute-price", "compute-limit", "create-ata", "jupiter-rfq-fill"].includes(ix.kind));
-      const simulation = simulationRpc && (simulationAllowed && inputLeg.makerAta && outputLeg.makerAta
+      function unsupportedSimulationProfile() {
+        if (order.router !== "jupiterz" || signers.sponsorship !== "market-maker") return "profile-router-or-sponsor";
+        if (!reviewedPair) return "profile-token-pair";
+        if (wire.lookupTableAddresses.length) return "profile-lookup-tables";
+        const finding = details.unsupported[0] ?? details.findings.find(code => code !== "unverified-rfq-cpi-and-economic-effects");
+        if (finding) return finding;
+        if (details.findings.length !== 1 ||
+            details.findings[0] !== "unverified-rfq-cpi-and-economic-effects" ||
+            details.instructions.filter(ix => ix.kind === "jupiter-rfq-fill").length !== 1 ||
+            details.instructions.some(ix => !["compute-price", "compute-limit", "create-ata", "jupiter-rfq-fill"].includes(ix.kind))) {
+          return "profile-instructions";
+        }
+        if (!order.maker || !inputLeg.makerAta || !outputLeg.makerAta) return "profile-maker-token-accounts";
+        if (order.signatureFee === null || order.priorityFee === null || order.rent === null) return "profile-missing-fee-metadata";
+        if (wire.occupiedSignatureSlots[0] || wire.occupiedSignatureSlots[signers.takerIndex]) return "profile-occupied-signature-slot";
+        if (createsOutput && order.rentPayer === taker) return "profile-taker-rent-payer";
+        if (createsOutput ? order.rentPayer !== JUPITER_GAS_WALLET : order.rent !== 0) return "profile-rent-sponsor";
+        if (createsOutput
+          ? wire.signers.length !== 3 || wire.signers[1] !== JUPITER_GAS_WALLET || signers.takerIndex !== 2
+          : wire.signers.length !== 2 || signers.takerIndex !== 1) return "profile-signer-layout";
+        if (ataCount !== (createsOutput ? 1 : 0)) return "profile-ata-layout";
+        return null;
+      }
+      const profileReason = unsupportedSimulationProfile();
+      const simulation = simulationRpc && (!profileReason && inputLeg.makerAta && outputLeg.makerAta
         ? await simulateInspectedRfq(simulationRpc, {
           createsOutput, encoded: raw.transaction, wire, taker, maker: order.maker!, rentPayer: order.rentPayer ?? wire.feePayer,
           input: { ...inputLeg, makerAta: inputLeg.makerAta }, output: { ...outputLeg, makerAta: outputLeg.makerAta },
@@ -426,7 +441,7 @@ export async function inspectJupiterDiagnosticOrder({
           feeLamports: BigInt(order.signatureFee!) + BigInt(order.priorityFee!), rentLamports: order.rent,
           minContextSlot: validity.context.slot, expiresAt: Math.min(observedAt + 30_000, order.providerExpiresAt!, mintEvidenceValidUntil),
           outputMintEvidence: mintEvidence[1].evidence, outputAccountExtensions: mintEvidence[1].accountExtensions, now,
-        }) : { status: "not-attempted", reason: "unreviewed-simulation-profile", eligibleForExecution: false });
+        }) : { status: "not-attempted", reason: "unreviewed-simulation-profile", profileReason, eligibleForExecution: false });
       return { status: details.unsupported.length ? "unsupported" : "inconclusive", ...wireSummary, ...signers, ...details,
         ...(simulationRpc ? { simulation } : {}), tokenAccountSlot: String(accounts.context.slot), mintEvidenceValidUntil,
         mints: mintEvidence.map(mint => mint.mintFlags), blockhashSlot: String(validity.context.slot),

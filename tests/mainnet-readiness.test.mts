@@ -64,10 +64,10 @@ test("unassociated, wrong-user, selected-wallet and expired sessions cannot reac
     { verify: async () => ({ ...await verify(), sessionId: "" }) },
     { verify: async () => ({ ...await verify(), expiresAt: now / 1000 }) }]) {
     const reader = createCanaryReader(config, held, { ...opts, ...patch });
-    await assert.rejects(reader.balance("synthetic-session", config.wallet), /canary-wallet-unavailable/);
+    await assert.rejects(reader.balance("synthetic-session", config.wallet), /wallet_not_associated|authentication_failed|session_expired/);
   }
   const reader = createCanaryReader(config, held, opts);
-  await assert.rejects(reader.balance("synthetic-session", cash.usdcMint), /canary-wallet-unavailable/);
+  await assert.rejects(reader.balance("synthetic-session", cash.usdcMint), /wallet_selection_mismatch/);
 });
 
 test("Devnet cannot satisfy Mainnet balance evidence and reservations preserve exact Sell Max", async () => {
@@ -77,7 +77,7 @@ test("Devnet cannot satisfy Mainnet balance evidence and reservations preserve e
   const reader = createCanaryReader(config, async () => "0", { rpc,
     verify: async () => ({ userId: config.ownerId, sessionId: "fixture", expiresAt: now / 1000 + 10 }),
     associated: async () => [config.wallet], now: () => now });
-  await assert.rejects(reader.balance("synthetic-session", config.wallet), /Wrong cluster/);
+  await assert.rejects(reader.balance("synthetic-session", config.wallet), /balance_network/);
   assert.equal(availableInvestmentAtoms("18446744073709551615", "2"), "18446744073709551613");
   assert.equal(availableInvestmentAtoms("101", "2", 50), "49");
   assert.equal(availableInvestmentAtoms("10", "11"), "0");
@@ -146,5 +146,5 @@ test("selected-wallet raw balance verifies matching parsed and binary accounts a
   assert.equal(result.xstock.availableAtoms, "0");
   assert.equal(result.eligibleForExecution, false);
   token.data.parsed.info.mint = walletNetworks.devnet.usdcMint;
-  await assert.rejects(reader.balance("synthetic-session", config.wallet), /invalid-canary-spend-account/);
+  await assert.rejects(reader.balance("synthetic-session", config.wallet), /balance_accounts/);
 });
