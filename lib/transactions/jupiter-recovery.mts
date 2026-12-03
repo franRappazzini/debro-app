@@ -18,6 +18,9 @@ export type RecoveryProgress = {
   attempts: number;
   retryAt: number;
   status: "searching" | "scanned" | "conflict" | "incident";
+  reported?: { signature: string; attempts: number; retryAt: number; status: "unavailable" }
+    | { signature: string; status: "unrelated"; slot: string; reason: string };
+  conflict?: { signature: string; slot?: string; reason: string };
 };
 export const initialRecoveryProgress: RecoveryProgress = {
   before: null, candidate: null, attempts: 0, retryAt: 0, status: "searching",
@@ -72,7 +75,7 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
       const signerSlots = packet.slots.map(slot => base58.decode(slot));
       if (signerSlots[0] !== id || packet.slots.some(slot => !slot.some(Boolean)) ||
           target.submittedSlots.some((slot, i) => slot !== null && slot !== signerSlots[i])) {
-        return { ...progress, candidate, status: "conflict" };
+        return { ...progress, candidate, status: "conflict", conflict: { signature: id, slot: String(row.slot), reason: "changed-finalized-packet" } };
       }
       const wire = await inspectV0Transaction(encoded, { feePayer: original.signers[0], signers: original.signers,
         recentBlockhash: original.message.lifetimeToken });
@@ -80,11 +83,15 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
       const entry = status.value[0];
       if (status.value.length !== 1 || entry?.confirmationStatus !== "finalized" || entry.slot !== row.slot ||
           !result.meta || JSON.stringify(entry.err) !== JSON.stringify(result.meta.err)) throw new Error("unverified-finality");
-      if (candidate && candidate.signature !== id) return { ...progress, candidate, status: "conflict" };
+      if (candidate && candidate.signature !== id) {
+        return { ...progress, candidate, status: "conflict", conflict: { signature: id, slot: String(row.slot), reason: "multiple-history-candidates" } };
+      }
       let economics: NonNullable<RecoveryProgress["candidate"]>["economics"] = "unverified";
       if (target.balanceEffectCommitment && result.meta.err === null) {
         const commitment = balanceEffectCommitment(readFinalizedBalanceEffects(result.meta, wire));
-        if (commitment !== target.balanceEffectCommitment) return { ...progress, candidate, status: "conflict" };
+        if (commitment !== target.balanceEffectCommitment) {
+          return { ...progress, candidate, status: "conflict", conflict: { signature: id, slot: String(row.slot), reason: "unexpected-finalized-effects" } };
+        }
         economics = "matched-balances";
       }
       candidate = { signature: id, slot: String(row.slot), economics };
@@ -92,7 +99,7 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
     const tail = rows.at(-1);
     const scanned = rows.length < pageSize || (tail !== undefined && tail.slot < first);
     // “Scanned” ends this pass only. It cannot prove a transaction was absent.
-    return { before: tail?.signature ?? progress.before, candidate, pages: (progress.pages ?? 0) + 1, attempts: 0, retryAt: 0,
+    return { ...progress, before: tail?.signature ?? progress.before, candidate, pages: (progress.pages ?? 0) + 1, attempts: 0, retryAt: 0,
       status: scanned ? "scanned" : "searching" };
   } catch {
     // Keep the cursor at the prior page on missing history, rate limits, or partial failure.
@@ -168,9 +175,22 @@ export function cpiCommitment(value: unknown) {
   return createHash("sha256").update(JSON.stringify(normalize(value))).digest("hex");
 }
 
-export async function reconcileManagedOrder(rpc: Rpc, target: RecoveryTarget & {
+type SettlementTarget = RecoveryTarget & {
   messageCommitment: string; balanceEffectCommitment: string; cpiCommitment: string; feeLamports?: string;
-}, finalSignature: string) {
+};
+
+class FinalizedMismatch extends Error {
+  readonly slot: string;
+  readonly unrelated: boolean;
+
+  constructor(reason: string, slot: string, unrelated = false) {
+    super(reason);
+    this.slot = slot;
+    this.unrelated = unrelated;
+  }
+}
+
+export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, finalSignature: string) {
   const id = signature(finalSignature);
   const original = decodeV0Transaction(target.originalTransaction);
   const takerIndex = original.signers.length - 1;
@@ -185,19 +205,30 @@ export async function reconcileManagedOrder(rpc: Rpc, target: RecoveryTarget & {
     rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal }),
   ]);
   const status = statuses.value[0];
-  if (!result || !parsed || result.version !== 0 || parsed.version !== 0 ||
-      result.transaction[1] !== "base64" || result.slot !== parsed.slot || result.slot < u64(target.firstSlot) ||
-      result.slot > u64(target.lastSlot) || statuses.value.length !== 1 || !status ||
+  if (!result || !parsed || result.transaction[1] !== "base64" || result.slot !== parsed.slot ||
+      statuses.value.length !== 1 || !status ||
       status.confirmationStatus !== "finalized" || status.slot !== result.slot || !result.meta || !parsed.meta ||
       cpiCommitment(status.err) !== cpiCommitment(result.meta.err) ||
       cpiCommitment(status.err) !== cpiCommitment(parsed.meta.err)) throw new Error("unverified-finalized-execution");
+  const slot = String(result.slot);
+  if (result.version !== 0 || parsed.version !== 0) {
+    if (result.version === parsed.version && String(parsed.transaction.signatures[0]) === id) {
+      throw new FinalizedMismatch("unrelated-finalized-version", slot, true);
+    }
+    throw new Error("unverified-finalized-version");
+  }
   const packet = decodeV0Transaction(result.transaction[0]);
   const slots = packet.slots.map(slot => base58.decode(slot));
-  if (!Buffer.from(packet.messageBytes).equals(original.messageBytes) || slots[0] !== id ||
-      packet.slots.some(slot => !slot.some(Boolean)) ||
-      target.submittedSlots.some((slot, i) => slot !== null && slot !== slots[i]) ||
+  if (slots[0] !== id || packet.slots.some(slot => !slot.some(Boolean)) ||
       parsed.transaction.signatures.length !== slots.length ||
-      parsed.transaction.signatures.some((slot, i) => slot !== slots[i])) throw new Error("changed-finalized-packet");
+      parsed.transaction.signatures.some((slot, i) => slot !== slots[i])) throw new Error("unverified-finalized-packet");
+  if (!Buffer.from(packet.messageBytes).equals(original.messageBytes)) {
+    throw new FinalizedMismatch("unrelated-finalized-message", slot, true);
+  }
+  if (target.submittedSlots.some((slot, i) => slot !== null && slot !== slots[i]) ||
+      result.slot < u64(target.firstSlot) || result.slot > u64(target.lastSlot)) {
+    throw new FinalizedMismatch("changed-finalized-packet", slot);
+  }
   const wire = await inspectV0Transaction(result.transaction[0], {
     signers: original.signers, feePayer: original.signers[0], recentBlockhash: original.message.lifetimeToken,
   });
@@ -209,11 +240,55 @@ export async function reconcileManagedOrder(rpc: Rpc, target: RecoveryTarget & {
       value.innerInstructions.length === 0 && value.changes.every((change, i) =>
         change.lamports === (i === 0 ? String(-u64(value.feeLamports)) : "0") &&
         JSON.stringify(change.tokenBefore) === JSON.stringify(change.tokenAfter));
-    if (!feeOnly(effects) || !feeOnly(parsedEffects)) throw new Error("unverified-finalized-failure");
+    if (!feeOnly(effects) || !feeOnly(parsedEffects)) throw new FinalizedMismatch("unexpected-finalized-failure-effects", slot);
     return { kind: "finalized-failure", signature: id, slot: String(result.slot) } as const;
   }
   if (balanceEffectCommitment(effects) !== target.balanceEffectCommitment ||
       balanceEffectCommitment(parsedEffects) !== target.balanceEffectCommitment ||
-      cpiCommitment(parsedEffects.innerInstructions) !== target.cpiCommitment) throw new Error("unexpected-finalized-effects");
+      cpiCommitment(parsedEffects.innerInstructions) !== target.cpiCommitment) throw new FinalizedMismatch("unexpected-finalized-effects", slot);
   return { kind: "finalized-success", signature: id, slot: String(result.slot) } as const;
+}
+
+/** Advance one bounded recovery step. The caller persists progress before settling. */
+export async function advanceManagedRecovery(rpc: Rpc, target: SettlementTarget, history: RecoveryTarget,
+  progress: RecoveryProgress, reportedSignature: string | null, knownSignature: string | null, now: number) {
+  const pending = (next: RecoveryProgress) => ({ progress: next, finalized: null });
+  const conflict = (signature: string, reason: string, slot?: string) =>
+    pending({ ...progress, status: "conflict", conflict: { signature, reason, ...(slot === undefined ? {} : { slot }) } });
+  if (progress.status === "conflict" || progress.status === "incident") return pending(progress);
+
+  const direct = knownSignature ?? reportedSignature;
+  let reported = progress.reported?.signature === direct ? progress.reported : undefined;
+  if (direct && reported?.status !== "unrelated" && (!reported || now >= reported.retryAt)) {
+    try {
+      const finalized = await reconcileManagedOrder(rpc, target, direct);
+      if (progress.candidate) {
+        if (progress.candidate.signature !== direct) return conflict(direct, "multiple-finalized-candidates", finalized.slot);
+        if (progress.candidate.slot !== finalized.slot) return conflict(direct, "changed-history-candidate-slot", finalized.slot);
+      }
+      if (knownSignature || progress.status === "scanned" || !progress.candidate && !progress.pages) return { progress, finalized };
+    } catch (error) {
+      if (error instanceof FinalizedMismatch && (knownSignature || !error.unrelated)) {
+        return conflict(direct, error.message, error.slot);
+      }
+      const attempts = (reported?.attempts ?? 0) + 1;
+      reported = error instanceof FinalizedMismatch ? { signature: direct, status: "unrelated", slot: error.slot, reason: error.message } :
+        { signature: direct, attempts, retryAt: now + Math.min(60_000, 1000 * 2 ** attempts), status: "unavailable" };
+      progress = { ...progress, reported };
+    }
+  }
+  if (knownSignature || direct && reported?.status !== "unrelated" && (reported?.attempts ?? 0) < 3 && !progress.pages) {
+    return pending(progress);
+  }
+  if (progress.status === "searching") return pending(await discoverManagedOrder(rpc, history, progress, now));
+  if (!progress.candidate) return pending(progress);
+  const candidate = progress.candidate;
+  try {
+    const finalized = await reconcileManagedOrder(rpc, { ...target, lastSlot: history.lastSlot }, candidate.signature);
+    if (finalized.slot !== candidate.slot) return conflict(candidate.signature, "changed-history-candidate-slot", finalized.slot);
+    return { progress, finalized };
+  } catch (error) {
+    if (error instanceof FinalizedMismatch) return conflict(candidate.signature, error.message, error.slot);
+    return pending(progress);
+  }
 }

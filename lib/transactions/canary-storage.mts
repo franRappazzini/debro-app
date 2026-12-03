@@ -228,13 +228,10 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       return attemptId;
     },
     async recordOutcome(operationId: string, attemptId: string, outcome: ExecuteResult) {
-      const signature = "signature" in outcome ? outcome.signature ?? null : null;
       await sql`
-        UPDATE debro_transactions.intents SET provider_outcome = ${sql.json(outcome)},
-          signature = coalesce(signature, ${signature}), updated_at_ms = greatest(updated_at_ms, ${now()})
+        UPDATE debro_transactions.intents SET provider_outcome = ${sql.json(outcome)}
         WHERE id = ${operationId} AND attempt_id = ${attemptId} AND canary_policy IS NOT NULL
-          AND status = 'pending' AND provider_outcome IS NULL
-          AND (signature IS NULL OR ${signature}::text IS NULL OR signature = ${signature})
+          AND status IN ('pending', 'finalized', 'failed') AND provider_outcome IS NULL
       `;
     },
     async unresolved(owner: Pick<Owner, "userId" | "wallet">) {
@@ -253,26 +250,45 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
           AND status IN ('prepared', 'signing') AND attempt_id IS NULL AND expires_at_ms <= ${at}
       `;
-      const [row] = await sql<(Journal & { payload: StoredReview["payload"] })[]>`
-        SELECT i.id, i.status, i.attempt_id, i.signature, i.signer_slots, i.message_commitment, r.payload
+      const [row] = await sql<(Journal & { provider_signature: string | null; payload: StoredReview["payload"] })[]>`
+        SELECT i.id, i.status, i.attempt_id, i.signature, i.signer_slots, i.message_commitment,
+          i.provider_outcome->>'signature' AS provider_signature, r.payload
         FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id
         WHERE i.id = ${operationId} AND i.user_id = ${owner.userId} AND i.wallet = ${owner.wallet}
       `;
       if (!row) throw new Error("canary-operation-unavailable");
       return row;
     },
-    async settle(operationId: string, attemptId: string, priorSignature: string | null,
+    async settle(operationId: string, attemptId: string, priorSignature: string | null, reportedSignature: string | null,
+      target: RecoveryTarget, revision: number,
       reconciliation: { kind: "finalized-success" | "finalized-failure"; signature: string; slot: string }) {
       const at = now();
-      const [updated] = await sql`
-        UPDATE debro_transactions.intents SET status = ${reconciliation.kind === "finalized-success" ? "finalized" : "failed"},
-          reservation = 'settled', settled_day = ${isoDay(at)},
-          signature = ${reconciliation.signature}, reconciliation = ${sql.json(reconciliation)}, updated_at_ms = greatest(updated_at_ms, ${at})
-        WHERE id = ${operationId} AND attempt_id = ${attemptId} AND canary_policy IS NOT NULL AND status = 'pending'
-          AND signature IS NOT DISTINCT FROM ${priorSignature}::text
-        RETURNING id
-      `;
-      return Boolean(updated);
+      return sql.begin(async tx => {
+        const [checkpoint] = await tx`
+          SELECT revision FROM debro_transactions.canary_recovery
+          WHERE environment = ${environment} AND id = ${operationId} AND target_commitment = ${digest(target)}
+            AND revision = ${revision} AND progress->>'status' IN ('searching', 'scanned')
+          FOR UPDATE
+        `;
+        if (!checkpoint) return false;
+        const [updated] = await tx`
+          UPDATE debro_transactions.intents SET status = ${reconciliation.kind === "finalized-success" ? "finalized" : "failed"},
+            reservation = 'settled', settled_day = ${isoDay(at)},
+            signature = ${reconciliation.signature}, reconciliation = ${tx.json(reconciliation)}, updated_at_ms = greatest(updated_at_ms, ${at})
+          WHERE id = ${operationId} AND attempt_id = ${attemptId} AND canary_policy IS NOT NULL AND status = 'pending'
+            AND signature IS NOT DISTINCT FROM ${priorSignature}::text
+            AND (provider_outcome->>'signature') IS NOT DISTINCT FROM ${reportedSignature}::text
+            AND (signature IS NULL OR signature = ${reconciliation.signature}
+              OR (signer_slots->>0 IS NULL AND reconciliation IS NULL AND signature = provider_outcome->>'signature'))
+          RETURNING id
+        `;
+        if (!updated) return false;
+        await tx`
+          UPDATE debro_transactions.canary_recovery SET revision = revision + 1
+          WHERE environment = ${environment} AND id = ${operationId}
+        `;
+        return true;
+      });
     },
     async recoveryProgress(id: string, target: RecoveryTarget) {
       const commitment = digest(target);

@@ -3,7 +3,7 @@ import { mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { u64 } from "./amounts.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 import { createManagedJupiterExecute } from "./jupiter-adapter.mts";
-import { discoverManagedOrder, reconcileManagedOrder } from "./jupiter-recovery.mts";
+import { advanceManagedRecovery } from "./jupiter-recovery.mts";
 import { canaryPolicy, type createCanaryReader, type readCanaryConfiguration } from "./mainnet-canary.mts";
 import { decodeTransactionBase64, decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "./wire.mts";
 
@@ -93,21 +93,20 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         firstSlot: inspection.blockhashSlot, lastSlot: "18446744073709551615",
         messageCommitment: row.message_commitment, balanceEffectCommitment: inspection.simulation.effects.balanceEffectCommitment,
         cpiCommitment: effects.cpiCommitment, feeLamports: effects.feeLamports };
-      let candidate = row.signature;
-      if (!candidate) {
-        // This search window bounds work and cannot establish absence.
-        const recovery = { ...target, lastSlot: String(u64(target.firstSlot) + BigInt(1024)) };
-        const stored = await storage.recoveryProgress(id, recovery);
-        const progress = await discoverManagedOrder(rpc, recovery, stored.progress, Date.now());
-        if (progress !== stored.progress && !(await storage.checkpointRecovery(id, recovery, stored.revision, progress))) {
-          return { status: row.status };
-        }
-        if (progress.status === "conflict" || progress.status === "incident") return { status: row.status };
-        candidate = progress.candidate?.signature ?? null;
+      // The legacy writer copied the provider report into pending rows with an empty first slot.
+      const knownSignature = row.signer_slots[0] === null && row.signature === row.provider_signature ? null : row.signature;
+      const recovery = { ...target, lastSlot: String(u64(target.firstSlot) + BigInt(1024)) };
+      const stored = await storage.recoveryProgress(id, recovery);
+      const { progress, finalized } = await advanceManagedRecovery(rpc, target, recovery, stored.progress,
+        row.provider_signature, knownSignature, Date.now());
+      let { revision } = stored;
+      if (progress !== stored.progress) {
+        if (!(await storage.checkpointRecovery(id, recovery, revision, progress))) return { status: row.status };
+        revision++;
       }
-      if (!candidate) return { status: row.status };
-      const finalized = await reconcileManagedOrder(rpc, target, candidate).catch(() => null);
-      if (finalized && await storage.settle(id, row.attempt_id, row.signature, finalized)) return { status: finalized.kind === "finalized-success" ? "finalized" as const : "failed" as const };
+      if (finalized && await storage.settle(id, row.attempt_id, row.signature, row.provider_signature, recovery, revision, finalized)) {
+        return { status: finalized.kind === "finalized-success" ? "finalized" as const : "failed" as const };
+      }
       return { status: row.status };
     },
   };

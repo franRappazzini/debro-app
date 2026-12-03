@@ -6,7 +6,8 @@
       "main": true,
       "staging": true,
       "development": true,
-      "gecko": true
+      "gecko": true,
+      "gecko-mainnet": true
     }
   }
 }

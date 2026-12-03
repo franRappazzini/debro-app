@@ -12,7 +12,8 @@ import { validatedInvestmentDisplay } from "../lib/transactions/investment-previ
 import { signPersistedFixture } from "../lib/transactions/fixture-workflow.mts";
 import { TransactionRepository, type FixtureApproval } from "../lib/transactions/repository.mts";
 import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
-import { balanceEffectCommitment, cpiCommitment, discoverManagedOrder, initialRecoveryProgress, readFinalizedBalanceEffects, reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
+import { advanceManagedRecovery, balanceEffectCommitment, cpiCommitment, discoverManagedOrder, initialRecoveryProgress, readFinalizedBalanceEffects, reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
+import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "../lib/transactions/wire.mts";
 import { canaryPolicy, liveCanaryProfile, type CanaryOrder } from "../lib/transactions/mainnet-canary.mts";
@@ -548,6 +549,11 @@ test("disposable PostgreSQL transaction journal", {
     sign(null, message, fixtureKey(21)).copy(final, 1);
     const signature = getBase58Decoder().decode(final.subarray(1, 65));
     const slots = await validateWalletSignature(packet, signed, wallet);
+    const wire = await inspectV0Transaction(final.toString("base64"), {
+      feePayer: twoSigners[0], signers: twoSigners, recentBlockhash: original.message.lifetimeToken,
+    });
+    const meta = { err: null, fee: 10000, innerInstructions: [], preBalances: [20000, 0], postBalances: [10000, 0],
+      preTokenBalances: [], postTokenBalances: [] };
     const balance = { environment: "gecko-mainnet", network: "mainnet", userId: "canary-owner", sessionId: "isolated-session",
       wallet, observedAt: now, expiresAt: now + 1000, usdc: { account: source, atoms: "10000000" } } as unknown as CanaryOrder["evidence"];
     const order = {
@@ -557,7 +563,10 @@ test("disposable PostgreSQL transaction journal", {
         network: "mainnet" },
       providerRequestId: "live-profile-fixture", transaction: packet.toString("base64"), expiresAt: now + 1000,
       inspection: { messageCommitment: createHash("sha256").update(message).digest("hex"), blockhashSlot: "400",
-        simulation: { status: "verified", effects: { balanceEffectCommitment: "a".repeat(64), cpiCommitment: "b".repeat(64) } },
+        simulation: { status: "verified", effects: {
+          balanceEffectCommitment: balanceEffectCommitment(readFinalizedBalanceEffects(meta, wire)),
+          cpiCommitment: cpiCommitment(meta.innerInstructions), feeLamports: "10000",
+        } },
         providerLastValidBlockHeight: null },
     } as unknown as CanaryOrder;
     const review = await storage.saveReview(order, "new-order");
@@ -580,11 +589,49 @@ test("disposable PostgreSQL transaction journal", {
     assert.equal(pending.status, "pending");
     assert.equal(pending.signature, null);
     assert.deepEqual(pending.signer_slots, slots);
-    await restarted.recordOutcome(review.operationId, pending.attempt_id!, { kind: "ambiguous", reason: "response", signature });
-    assert.equal((await restarted.operation(balance, review.operationId)).signature, signature);
+    const unrelated = await investmentFixture({ nonce: 251 });
+    assert.equal(unrelated.finalEvidence.kind, "transaction");
+    const wrong = unrelated.finalEvidence.signedTransaction;
+    const wrongSignature = unrelated.signature;
+    await restarted.recordOutcome(review.operationId, pending.attempt_id!, { kind: "ambiguous", reason: "response", signature: wrongSignature });
+    const reported = await restarted.operation(balance, review.operationId);
+    assert.equal(reported.signature, null);
+    assert.equal(reported.provider_signature, wrongSignature);
+    // Emulate a pending row written by the prior deployment.
+    await sql`UPDATE debro_transactions.intents SET signature = ${wrongSignature} WHERE id = ${review.operationId}`;
     assert.equal(await restarted.heldAtoms(account), "10000000");
-    assert.equal(await restarted.settle(review.operationId, pending.attempt_id!, signature, { kind: "finalized-success", signature, slot: "420" }), true);
-    assert.equal((await restarted.operation(balance, review.operationId)).status, "finalized");
+    const status = { slot: BigInt(420), confirmationStatus: "finalized", err: null };
+    const send = <T,>(value: T) => ({ send: async () => value });
+    let reportedLookups = 0;
+    let historyPages = 0;
+    const rpc = {
+      getGenesisHash: () => send(walletNetworks.mainnet.genesis),
+      getSignaturesForAddress: () => { historyPages++; return send([{ ...status, signature }]); },
+      getSignatureStatuses: () => send({ value: [status] }),
+      getTransaction: (id: string, options: { encoding: string }) => {
+        if (id === wrongSignature) reportedLookups++;
+        else assert.equal(id, signature);
+        const encoded = id === wrongSignature ? wrong : final.toString("base64");
+        const signatures = decodeV0Transaction(encoded).slots.map(slot => getBase58Decoder().decode(slot));
+        return send({ version: 0, slot: status.slot, meta, transaction: options.encoding === "base64" ?
+          [encoded, "base64"] : { signatures } });
+      },
+    } as unknown as Parameters<typeof createCanaryInvestment>[3];
+    const config = { wallet, capabilities: {} } as Parameters<typeof createCanaryInvestment>[0];
+    const reader = { authorize: async () => balance } as unknown as Parameters<typeof createCanaryInvestment>[1];
+    const first = createCanaryInvestment(config, reader, storage, rpc);
+    assert.deepEqual(await first.reconcile("fixture", wallet, review.operationId), { status: "pending" });
+    assert.equal(await restarted.heldAtoms(account), "10000000");
+    const resumed = createCanaryInvestment(config, reader, restarted, rpc);
+    await Promise.all([resumed.reconcile("fixture", wallet, review.operationId), resumed.reconcile("fixture", wallet, review.operationId)]);
+    const settled = await restarted.operation(balance, review.operationId);
+    assert.equal(settled.status, "finalized");
+    assert.equal(settled.signature, signature);
+    assert.equal(settled.provider_signature, wrongSignature);
+    assert.equal(reportedLookups, 2);
+    assert.equal(historyPages, 1);
+    await restarted.recordOutcome(review.operationId, pending.attempt_id!, { kind: "ambiguous", reason: "response", signature });
+    assert.equal((await restarted.operation(balance, review.operationId)).provider_signature, wrongSignature);
     assert.equal(await restarted.latestFinalizedSlot(wallet), BigInt(420));
     assert.equal(await restarted.heldAtoms({ ...account, observedAt: now + 6000 }), "0");
   });
@@ -1106,7 +1153,7 @@ test("history pagination advances only through complete pages and stops at the p
   assert.equal((await discoverManagedOrder(rpc, target, { ...first, pages: 64 }, now)).status, "incident");
 });
 
-test("finalized RPC evidence verifies exact indexed effects and CPI commitments separately from Jupiter", async () => {
+test("finalized RPC evidence verifies exact indexed effects and CPI commitments separately from Jupiter", async t => {
   const data = await investmentFixture({ create: true });
   assert.equal(data.finalEvidence.kind, "transaction");
   const final = data.finalEvidence.signedTransaction;
@@ -1146,4 +1193,57 @@ test("finalized RPC evidence verifies exact indexed effects and CPI commitments 
     await assert.rejects(reconcileManagedOrder(rpcWith(patch), target, data.signature));
   }
   await assert.rejects(reconcileManagedOrder(rpcWith({}, walletNetworks.devnet.genesis), target, data.signature), /Wrong cluster/);
+
+  await t.test("a temporarily unavailable report is retried before history fallback", async () => {
+    const rpc = rpcWith();
+    const unavailable = { ...rpc, getTransaction: () => ({ send: async () => null }) } as unknown as typeof rpc;
+    const first = await advanceManagedRecovery(unavailable, target, target, initialRecoveryProgress, data.signature, null, now);
+    assert.equal(first.finalized, null);
+    const report = first.progress.reported;
+    assert.equal(report?.status, "unavailable");
+    assert.equal(report.attempts, 1);
+    assert.equal((await advanceManagedRecovery(rpc, target, target, first.progress, data.signature, null, now)).progress, first.progress);
+    const resumed = await advanceManagedRecovery(rpc, target, target, first.progress, data.signature, null, report.retryAt);
+    assert.equal(resumed.finalized?.signature, data.signature);
+  });
+
+  await t.test("missing and persistently unavailable reports use bounded history for three signers", async () => {
+    const rpc = rpcWith();
+    const wrong = getBase58Decoder().decode(Buffer.alloc(64, 86));
+    let historyPages = 0;
+    const history = {
+      ...rpc,
+      getSignaturesForAddress: () => {
+        historyPages++;
+        return { send: async () => [{ signature: data.signature, slot: BigInt(400), confirmationStatus: "finalized" }] };
+      },
+      getTransaction: (...args: Parameters<typeof rpc.getTransaction>) =>
+        args[0] === wrong ? { send: async () => null } : rpc.getTransaction(...args),
+    } as unknown as typeof rpc;
+    let progress = initialRecoveryProgress;
+    let time = now;
+    for (let attempts = 1; attempts <= 3; attempts++) {
+      const step = await advanceManagedRecovery(history, target, target, progress, wrong, null, time);
+      assert.equal(step.finalized, null);
+      progress = step.progress;
+      assert.equal(progress.reported?.status, "unavailable");
+      assert.equal(progress.reported.attempts, attempts);
+      time = progress.reported.retryAt;
+      assert.equal(historyPages, attempts === 3 ? 1 : 0);
+    }
+    assert.equal(progress.status, "scanned");
+    assert.equal(progress.candidate?.signature, data.signature);
+    assert.equal((await advanceManagedRecovery(history, target, target, progress, wrong, null, time)).finalized?.signature, data.signature);
+    const missing = await advanceManagedRecovery(history, target, target, initialRecoveryProgress, null, null, now);
+    assert.equal(missing.progress.candidate?.signature, data.signature);
+  });
+
+  await t.test("matching packets with conflicting finalized economics retain durable conflict evidence", async () => {
+    const rpc = rpcWith({ innerInstructions: [] });
+    const step = await advanceManagedRecovery(rpc, target, target, initialRecoveryProgress, data.signature, null, now);
+    assert.equal(step.finalized, null);
+    assert.equal(step.progress.status, "conflict");
+    assert.deepEqual(step.progress.conflict, { signature: data.signature, slot: "400", reason: "unexpected-finalized-effects" });
+    assert.equal((await advanceManagedRecovery(rpcWith(), target, target, step.progress, data.signature, null, now)).finalized, null);
+  });
 });
