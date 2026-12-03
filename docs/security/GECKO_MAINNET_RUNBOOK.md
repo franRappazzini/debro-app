@@ -47,8 +47,9 @@ approval and funded tests have separate Owner gates.
    instrumentation starts without an isolation error. Startup checks Preview
    metadata, public/server Privy app ID equality, Mainnet RPC genesis, database
    enrollment, and the migration 0004 unresolved-operation index. Open the Owner
-   login, obtain an approved Privy cookie, and verify
-   `GET /api/auth/session` returns the expected Owner. A token from another
+   login, obtain an approved Privy cookie, and verify a successful
+   `GET /api/auth/session` returns the expected Owner. An isolation failure can
+   refuse HTTP requests even after Next.js reports Ready. A token from another
    Privy app or another user must receive 401. Before balance activation,
    `GET /api/portfolio` reports Mainnet with unavailable funds and positions.
    The review and signing-harness APIs are unavailable when their flags are off.

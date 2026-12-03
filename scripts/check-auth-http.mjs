@@ -35,6 +35,37 @@ if (!process.argv.includes("--skip-build")) await build();
 
 const port = 3199;
 const origin = `http://127.0.0.1:${port}`;
+async function assertCanaryStartupRejected() {
+  const invalid = spawn(process.execPath, [next, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+    env: { ...env, DEBRO_ENVIRONMENT: "gecko-mainnet", VERCEL_GIT_COMMIT_REF: "gecko-mainnet", VERCEL_ENV: "production" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  invalid.stdout.resume();
+  let stderr = "";
+  invalid.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-4096); });
+  const exited = new Promise(resolve => invalid.once("exit", resolve));
+  try {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (invalid.exitCode !== null) {
+        assert.ok(stderr.includes("invalid-canary-environment"), "Canary startup must fail on environment isolation");
+        return;
+      }
+      const response = await fetch(origin + "/api/portfolio", { signal: AbortSignal.timeout(1000) }).catch(() => null);
+      if (response) {
+        await response.body?.cancel();
+        assert.ok(response.status >= 500, "An invalid canary must refuse application traffic");
+        if (stderr.includes("invalid-canary-environment")) return;
+      }
+      await pause(100);
+    }
+    assert.fail("Invalid canary did not report an environment isolation result");
+  } finally {
+    if (invalid.exitCode === null) invalid.kill("SIGTERM");
+    await exited;
+  }
+}
+await assertCanaryStartupRejected();
+
 const server = spawn(process.execPath, ["--import", preload, next, "start", "--hostname", "127.0.0.1", "--port", String(port)], { env, stdio: ["ignore", "pipe", "pipe"] });
 // Deliberately do not print server logs, cookies or synthetic tokens.
 server.stdout.resume();
@@ -47,7 +78,7 @@ function token(claims = {}, key = keys.privateKey) {
   })}`;
   return `${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 }
-let passed = 0;
+let passed = 1; // Invalid canary startup above.
 try {
   let ready = false;
   for (let attempt = 0; attempt < 100; attempt++) {
