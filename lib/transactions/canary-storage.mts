@@ -118,12 +118,15 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         providerRequestId: order.providerRequestId, transaction: order.transaction,
         order: { terms: order.terms, spendAccount: order.spendAccount, profile: order.profile, policy, inspection },
         ...("execution" in order ? { execution: order.execution } : {}) };
-      const commitment = digest(payload);
+      const id = randomUUID();
+      // Financial consent binds the review ID even when two requested reviews
+      // happened to receive the same original order.
+      const commitmentFor = (reviewId: string) => "execution" in order ? digest({ reviewId, payload }) : digest(payload);
       const row = await sql.begin(async tx => {
         await tx`
           INSERT INTO debro_transactions.canary_reviews (id, environment, user_id, session_id, wallet, idempotency_key, expires_at_ms, commitment, payload)
-          VALUES (${randomUUID()}, ${environment}, ${evidence.userId}, ${evidence.sessionId}, ${evidence.wallet}, ${idempotencyKey},
-            ${expiresAt}, ${commitment}, ${tx.json(payload as JSONValue)})
+          VALUES (${id}, ${environment}, ${evidence.userId}, ${evidence.sessionId}, ${evidence.wallet}, ${idempotencyKey},
+            ${expiresAt}, ${commitmentFor(id)}, ${tx.json(payload as JSONValue)})
           ON CONFLICT (environment, user_id, session_id, wallet, idempotency_key) DO NOTHING
         `;
         const [stored] = await tx<StoredReview[]>`
@@ -131,7 +134,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           WHERE environment = ${environment} AND user_id = ${evidence.userId} AND session_id = ${evidence.sessionId}
             AND wallet = ${evidence.wallet} AND idempotency_key = ${idempotencyKey}
         `;
-        if (!stored || stored.commitment !== commitment) throw new CanaryReviewFailure("review_idempotency_conflict");
+        if (!stored || stored.commitment !== commitmentFor(stored.id)) throw new CanaryReviewFailure("review_idempotency_conflict");
         return stored;
       });
       return present(row);

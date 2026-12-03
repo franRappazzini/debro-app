@@ -1580,6 +1580,8 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal((await storage.operation(owner, review.operationId)).status, "pending");
     await assert.rejects(service.continueInvestment(walletToken, taker, review.operationId, "pending"), /continuation-unavailable/u);
     const competing = await storage.saveReview(flow.order, "duplicate-funding");
+    assert.notEqual(competing.commitment, review.commitment);
+    await assert.rejects(service.approve(walletToken, taker, competing.operationId, review.commitment), /changed-canary-review/u);
     await assert.rejects(service.approve(walletToken, taker, competing.operationId, competing.commitment), /investment-campaign-limit/u);
     const secondConnection = connect();
     sub.after(() => secondConnection.end());

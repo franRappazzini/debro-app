@@ -164,8 +164,12 @@ D3.3 adds deterministic execution evidence. Live Jupiter signing, dispatch,
 finalized metadata compatibility and a real zero-native funding sequence
 remain unverified.
 
-D3.4 can consume the existing review, operation status, continuation review and
-decline endpoints. Use the distinct leg stages and USDC cost fields to present
+D3.4 can use `POST /api/trading/canary-review` for an initial financial review
+and `POST /api/trading/canary-operation` with `current` or `status` to restore
+progress. Use `continue` with the finalized funding ID to review the fresh
+purchase and `decline` with that ID to finish with partial completion. Each
+confirmed review retains its own `approve`, `sign` and `submit` sequence.
+Use the distinct leg stages and USDC cost fields to present
 the funding decision, post-funding review and partial completion. Preserve the
 original and refreshed amounts and the separate consent barrier. Review the
 expired and ambiguous journeys with the fixture browser before final ticket
