@@ -46,7 +46,7 @@ const reasons = new Set([
   "token-pre-snapshot-mismatch", "too-many-token-accounts", "unexpected-ata-create",
   "unexpected-ata-creation-cpi", "unexpected-ata-rent", "unexpected-blockhash",
   "unexpected-existing-output-ata", "unexpected-existing-taker-signature", "unexpected-lamport-effects",
-  "unexpected-native-sol-transfer", "unexpected-network-fee", "unexpected-rfq-accounts", "unexpected-rfq-fill",
+  "unexpected-native-sol-transfer", "unexpected-native-output-cpi", "unexpected-native-token-backing", "unexpected-temporary-account", "unexpected-network-fee", "unexpected-rfq-accounts", "unexpected-rfq-fill",
   "unexpected-rfq-fill-terms", "unexpected-signer-account-state", "unexpected-taker-input-balance",
   "unexpected-taker-sol-change", "unexpected-taker-token-account", "unexpected-token-amount",
   "unexpected-token-authority-change", "unexpected-token-authority-or-state",

@@ -10,7 +10,8 @@ export type SimulationRpc = Pick<ReturnType<typeof createSolanaRpc>,
   "getMultipleAccounts" | "simulateTransaction" | "getMinimumBalanceForRentExemption">;
 type Leg = { mint: string; tokenProgram: string; decimals: number; ata: string; makerAta: string };
 export type RfqSimulation = {
-  createsOutput?: boolean;
+  createsOutput?: boolean; planning?: boolean;
+  nativeOutput?: { temporary: string | null };
   encoded: string; wire: ResolvedTransaction; taker: string; maker: string; rentPayer: string;
   input: Leg; output: Leg; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
   feeLamports: bigint; rentLamports: number | null; minContextSlot: Slot;
@@ -48,14 +49,16 @@ function snapshot(value: unknown) {
 }
 
 type Snapshot = ReturnType<typeof snapshot>;
-function tokenSnapshot(row: Snapshot, leg: Pick<Leg, "mint" | "tokenProgram">, owner: string) {
+function tokenSnapshot(row: Snapshot, leg: Pick<Leg, "mint" | "tokenProgram">, owner: string, native = false) {
   requireEvidence(row?.program === leg.tokenProgram, "unexpected-token-program");
   const b = row.bytes;
   const decoder = getAddressDecoder();
   requireEvidence(b.length >= 165 && decoder.decode(b, 0) === leg.mint && decoder.decode(b, 32) === owner,
     "unexpected-token-owner-or-mint");
-  requireEvidence(b[108] === 1 && b.readUInt32LE(72) === 0 && b.readUInt32LE(109) === 0 &&
+  requireEvidence(b[108] === 1 && b.readUInt32LE(72) === 0 && b.readUInt32LE(109) === (native ? 1 : 0) &&
     b.readBigUInt64LE(121) === zero && b.readUInt32LE(129) === 0, "unexpected-token-authority-or-state");
+  if (native) requireEvidence(b.length === 165 && b.readBigUInt64LE(113) > zero &&
+    row.lamports === b.readBigUInt64LE(113) + b.readBigUInt64LE(64), "unexpected-native-token-backing");
   const extensions: number[] = [];
   if (b.length !== 165) {
     requireEvidence(leg.tokenProgram === tokenPrograms[1] && b[165] === 2, "unexpected-token-layout");
@@ -97,20 +100,30 @@ function tokenRows(rows: unknown, count: number) {
   return entries;
 }
 
-function checkedCpi(groups: unknown, e: RfqSimulation, rent: bigint, size: number, credit: bigint) {
+function cpiInfo(value: unknown, program: string, type: string) {
+  const ix = object(value);
+  const parsed = object(ix.parsed);
+  requireEvidence(ix.programId === program && parsed.type === type && rpcInteger(ix.stackHeight) === BigInt(2),
+    "unsupported-cpi-instruction");
+  return object(parsed.info);
+}
+
+function outputAccountLayout(e: RfqSimulation) {
+  const extensions = e.output.tokenProgram === tokenPrograms[1] ? [7, ...e.outputAccountExtensions].toSorted((a, b) => a - b) : [];
+  const size = extensions.reduce((size, id) => size + 4 + extensionSizes.get(id)!, extensions.length ? 166 : 165);
+  requireEvidence(Number.isSafeInteger(size), "unexpected-ata-allocation");
+  return { extensions, size };
+}
+
+function checkedCpi(groups: unknown, e: RfqSimulation, rent: bigint, size: number, credit: bigint, temporaryRent: bigint) {
   const creates = e.createsOutput !== false;
   requireEvidence(Array.isArray(groups) && groups.length === (creates ? 2 : 1), "unsupported-cpi-groups");
   const fillIndex = e.wire.instructions.findIndex(ix => ix.program === rfqProgram);
   const fill = object(groups.at(-1));
+  const temp = e.nativeOutput?.temporary;
   requireEvidence(rpcInteger(fill.index) === BigInt(fillIndex) &&
-    Array.isArray(fill.instructions) && fill.instructions.length === 2, "unsupported-cpi-groups");
-  function read(value: unknown, program: string, type: string) {
-    const ix = object(value);
-    const parsed = object(ix.parsed);
-    requireEvidence(ix.programId === program && parsed.type === type && rpcInteger(ix.stackHeight) === BigInt(2),
-      "unsupported-cpi-instruction");
-    return object(parsed.info);
-  }
+    Array.isArray(fill.instructions) && fill.instructions.length === (temp ? 6 : 2), "unsupported-cpi-groups");
+  const read = cpiInfo;
   const creation = [];
   if (creates) {
     const ata = object(groups[0]);
@@ -130,9 +143,9 @@ function checkedCpi(groups: unknown, e: RfqSimulation, rent: bigint, size: numbe
   const fillInstructions = fill.instructions;
   const transfers = [
     { leg: e.input, source: e.input.ata, destination: e.input.makerAta, authority: e.taker, atoms: u64(e.inputAtoms) },
-    { leg: e.output, source: e.output.makerAta, destination: e.output.ata, authority: e.maker, atoms: credit },
+    ...(!e.nativeOutput ? [{ leg: e.output, source: e.output.makerAta, destination: e.output.ata, authority: e.maker, atoms: credit }] : []),
   ];
-  const rfqFill = transfers.map(({ leg, source, destination, authority, atoms }, i) => {
+  const rfqFill: string[] = transfers.map(({ leg, source, destination, authority, atoms }, i) => {
     const checked = leg.tokenProgram === tokenPrograms[1];
     const ix = read(fillInstructions[i], leg.tokenProgram, checked ? "transferChecked" : "transfer");
     const amount = checked ? object(ix.tokenAmount) : { amount: ix.amount };
@@ -141,6 +154,25 @@ function checkedCpi(groups: unknown, e: RfqSimulation, rent: bigint, size: numbe
     "unexpected-rfq-transfer-cpi");
     return checked ? "token-2022:transferChecked" : "spl-token:transfer";
   });
+  if (e.nativeOutput) {
+    if (temp) {
+      const create = read(fillInstructions[1], system, "createAccount");
+      const initialize = read(fillInstructions[2], e.output.tokenProgram, "initializeAccount3");
+      const transfer = read(fillInstructions[3], e.output.tokenProgram, "transfer");
+      const close = read(fillInstructions[4], e.output.tokenProgram, "closeAccount");
+      requireEvidence(create.source === e.maker && create.newAccount === temp && create.owner === e.output.tokenProgram &&
+        rpcInteger(create.space) === BigInt(165) && rpcInteger(create.lamports) === temporaryRent &&
+        initialize.account === temp && initialize.mint === e.output.mint && initialize.owner === e.maker &&
+        transfer.source === e.output.makerAta && transfer.destination === temp && transfer.authority === e.maker &&
+        u64(transfer.amount) === credit && close.account === temp && close.destination === e.maker && close.owner === e.maker,
+      "unexpected-native-output-cpi");
+      rfqFill.push("system:createAccount", "spl-token:initializeAccount3", "spl-token:transfer", "spl-token:closeAccount");
+    }
+    const transfer = read(fillInstructions.at(-1), system, "transfer");
+    requireEvidence(transfer.source === e.maker && transfer.destination === e.taker && rpcInteger(transfer.lamports) === credit,
+      "unexpected-native-output-cpi");
+    rfqFill.push("system:transfer");
+  }
   return { ata: creation, rfqFill };
 }
 
@@ -168,7 +200,8 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
   const pre = new Map(keys.map((key, i) => [key, snapshot(preValues[i])]));
   const legs = [
     { key: e.input.ata, leg: e.input, owner: e.taker }, { key: e.input.makerAta, leg: e.input, owner: e.maker },
-    { key: e.output.ata, leg: e.output, owner: e.taker }, { key: e.output.makerAta, leg: e.output, owner: e.maker },
+    ...(!e.nativeOutput ? [{ key: e.output.ata, leg: e.output, owner: e.taker }, { key: e.output.makerAta, leg: e.output, owner: e.maker }]
+      : e.nativeOutput.temporary ? [{ key: e.output.makerAta, leg: e.output, owner: e.maker }] : []),
   ];
   requireEvidence(Array.isArray(v.preBalances) && Array.isArray(v.postBalances), "missing-native-lamport-balances");
   requireEvidence(v.preBalances.length === all.length && v.postBalances.length === all.length, "invalid-native-lamport-balances");
@@ -177,10 +210,11 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
   const tokenBefore = tokenRows(v.preTokenBalances, all.length);
   const tokenAfter = tokenRows(v.postTokenBalances, all.length);
   const atoms: bigint[] = [];
-  const output = tokenSnapshot(post.get(e.output.ata) ?? null, e.output, e.taker);
+  const output = e.nativeOutput ? null : tokenSnapshot(post.get(e.output.ata) ?? null, e.output, e.taker);
   for (const { key, leg, owner } of legs) {
     const idx = all.indexOf(key);
-    const after = tokenSnapshot(post.get(key) ?? null, leg, owner);
+    const native = !!e.nativeOutput && leg === e.output;
+    const after = tokenSnapshot(post.get(key) ?? null, leg, owner, native);
     const afterNative = tokenAfter.get(idx);
     const beforeNative = tokenBefore.get(idx);
     requireEvidence(afterNative?.owner === owner && afterNative.mint === leg.mint && afterNative.program === leg.tokenProgram &&
@@ -189,7 +223,7 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
       requireEvidence(!pre.get(key) && !beforeNative && lamportsBefore[idx] === zero, "unexpected-existing-output-ata");
       atoms.push(after.atoms);
     } else {
-      const before = tokenSnapshot(pre.get(key) ?? null, leg, owner);
+      const before = tokenSnapshot(pre.get(key) ?? null, leg, owner, native);
       requireEvidence(beforeNative?.owner === owner && beforeNative.mint === leg.mint && beforeNative.program === leg.tokenProgram &&
         beforeNative.decimals === BigInt(leg.decimals) && beforeNative.atoms === before.atoms, "token-pre-snapshot-mismatch");
       requireEvidence(before.bytes.subarray(0, 64).equals(after.bytes.subarray(0, 64)) &&
@@ -200,7 +234,11 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
     tokenAfter.delete(idx);
   }
   requireEvidence(tokenBefore.size === 0 && tokenAfter.size === 0, "unexpected-token-balance-accounts");
-  const [input, makerInput, credit, makerOutput] = atoms;
+  const [input, makerInput] = atoms;
+  const takerIndex = all.indexOf(e.taker);
+  const nativeDelta = lamportsAfter[takerIndex] - lamportsBefore[takerIndex];
+  const credit = e.nativeOutput ? nativeDelta : atoms[2];
+  const makerOutput = e.nativeOutput ? (e.nativeOutput.temporary ? atoms[2] : -credit) : atoms[3];
   const inputBefore = tokenSnapshot(pre.get(e.input.ata) ?? null, e.input, e.taker).atoms;
   requireEvidence(inputBefore >= u64(e.inputAtoms), "unexpected-taker-input-balance");
   requireEvidence(input === -u64(e.inputAtoms) && makerInput === -input, "unexpected-usdc-debit");
@@ -210,13 +248,20 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
   const rent = e.createsOutput === false ? zero : lamportsAfter[idxOut];
   const fee = rpcInteger(v.fee);
   requireEvidence(fee === e.feeLamports && e.taker !== e.wire.feePayer, "unexpected-network-fee");
-  const takerIndex = all.indexOf(e.taker);
-  requireEvidence(lamportsBefore[takerIndex] === lamportsAfter[takerIndex], "unexpected-taker-sol-change");
+  const takerRent = e.planning && e.rentPayer === e.taker ? rent : zero;
+  requireEvidence(nativeDelta === (e.nativeOutput ? credit : -takerRent), "unexpected-taker-sol-change");
+  const temporary = e.nativeOutput?.temporary;
+  const temporaryRent = temporary ? rpcInteger(await rpc.getMinimumBalanceForRentExemption(BigInt(165),
+    { commitment: "confirmed" }).send({ abortSignal })) : zero;
+  if (temporary) requireEvidence(temporaryRent > zero && pre.get(temporary) === null && post.get(temporary) === null,
+    "unexpected-temporary-account");
   const changes = all.map((key, i) => {
     let expected = zero;
     if (key === e.wire.feePayer) expected -= fee;
     if (key === e.rentPayer) expected -= rent;
     if (key === e.output.ata) expected += rent;
+    if (e.nativeOutput && key === e.taker) expected += credit;
+    if (e.nativeOutput && key === (temporary ? e.output.makerAta : e.maker)) expected -= credit;
     const difference = lamportsAfter[i] - lamportsBefore[i];
     requireEvidence(difference === expected, "unexpected-lamport-effects");
     if (post.has(key)) {
@@ -230,29 +275,30 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
     }
     return { key, difference };
   });
-  const extensions = e.output.tokenProgram === tokenPrograms[1] ? [7, ...e.outputAccountExtensions].toSorted((a, b) => a - b) : [];
-  const expectedSize = extensions.reduce((size, id) => size + 4 + (extensionSizes.get(id) ?? 0), extensions.length ? 166 : 165);
-  requireEvidence(output.size === expectedSize && output.extensions.toSorted((a,b) => a-b).join(",") === extensions.join(","),
+  const { extensions, size: expectedSize } = outputAccountLayout(e);
+  if (output) requireEvidence(output.size === expectedSize && output.extensions.toSorted((a,b) => a-b).join(",") === extensions.join(","),
     "unexpected-ata-allocation");
-  const cpi = checkedCpi(v.innerInstructions, e, rent, output.size, credit);
+  const cpi = checkedCpi(v.innerInstructions, e, rent, output?.size ?? 0, credit, temporaryRent);
   const minRent = e.createsOutput === false ? zero :
     await rpc.getMinimumBalanceForRentExemption(BigInt(expectedSize), { commitment: "confirmed" }).send({ abortSignal });
   requireEvidence(minRent === rent, "unexpected-ata-rent");
-  requireEvidence(e.rentLamports !== null && (rent === BigInt(e.rentLamports) ||
+  requireEvidence(e.rentLamports !== null && (e.planning ? rent > zero || e.rentLamports === 0 : rent === BigInt(e.rentLamports) ||
     (e.output.tokenProgram === tokenPrograms[1] && expectedSize === 179 && rent - BigInt(e.rentLamports) === BigInt(71_120))),
   "unverified-reported-rent");
-  const buy = e.input.tokenProgram === tokenPrograms[0];
+  const buy = !e.nativeOutput && e.input.tokenProgram === tokenPrograms[0];
   return {
     balanceEffectCommitment: e.wire.lookupTableAddresses.length ? null : balanceEffectCommitment(readFinalizedBalanceEffects(v, e.wire)),
     cpiCommitment: cpiCommitment(v.innerInstructions),
     inputAtomsBefore: String(inputBefore), inputDebitAtoms: String(-input), outputCreditAtoms: String(credit),
     ...(buy ? { usdcAtomsBefore: String(inputBefore), usdcAtomsAfter: String(inputBefore + input), usdcDebitAtoms: String(-input),
-    xstockAtomsBefore: String(output.atoms - credit), xstockCreditAtoms: String(credit), xstockScaled: rawAtomsToScaledUi(String(credit), e.outputMintEvidence, e.now()) } : {}),
+    xstockAtomsBefore: String(output!.atoms - credit), xstockCreditAtoms: String(credit), xstockScaled: rawAtomsToScaledUi(String(credit), e.outputMintEvidence, e.now()) } : {}),
     takerSolLamportsBefore: String(lamportsBefore[takerIndex]), takerSolLamportsAfter: String(lamportsAfter[takerIndex]), feeLamports: String(fee),
     lamportChanges: changes.filter(item => item.difference !== zero).map(({key, difference}) => ({
       role: key === e.output.ata ? "output-ata" : key === e.wire.feePayer ? "market-maker" : "rent-payer", delta: String(difference),
     })),
-    ata: { address: e.output.ata, expectedSize, actualSize: output.size, extensionIds: output.extensions,
+    ...(e.planning ? { nativeOutput: !!e.nativeOutput,
+      temporaryFunding: String(temporaryRent), temporaryRefund: String(temporaryRent) } : {}),
+    ata: { address: e.output.ata, expectedSize, actualSize: output?.size ?? null, extensionIds: output?.extensions ?? [],
       rentLamports: String(rent), rentExemptionLamports: String(minRent), payer: e.rentPayer, reportedRentLamports: e.rentLamports,
       reportedDifferenceLamports: e.rentLamports === null ? null : String(rent - BigInt(e.rentLamports)) },
     cpi,
@@ -280,7 +326,9 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
       Buffer.from(parsed.messageBytes).equals(wire.messageBytes),
       "packet-changed-or-signed");
     requireEvidence(now() < expiresAt, "stale-order-evidence");
-    const allowed = new Set([e.taker, e.maker, e.input.ata, e.input.makerAta, e.output.ata, e.output.makerAta,
+    const temporary = e.nativeOutput?.temporary;
+    const allowed = new Set([e.taker, e.maker, e.input.ata, e.input.makerAta,
+      ...(!e.nativeOutput ? [e.output.ata, e.output.makerAta] : temporary ? [e.output.makerAta, temporary] : []),
       ...(e.createsOutput === false ? [] : [e.rentPayer])]);
     const keys = wire.accounts.filter(account => account.writable).map(account => address(account.address));
     requireEvidence(keys.length === allowed.size && keys.every(key => allowed.has(key)), "unexpected-writable-accounts");
@@ -288,6 +336,22 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
     phase = "simulation-pre-accounts";
     const pre = await rpc.getMultipleAccounts(keys, { encoding: "base64", commitment: "confirmed", minContextSlot }).send({ abortSignal });
     requireEvidence(pre.context.slot >= minContextSlot && now() < expiresAt, "stale-before-simulation");
+    if (e.planning && e.createsOutput && e.rentPayer === e.taker) {
+      requireEvidence(pre.value.length === keys.length && pre.value[keys.indexOf(address(e.output.ata))] === null,
+        "unexpected-existing-output-ata");
+      const payer = snapshot(pre.value[keys.indexOf(address(e.taker))]);
+      requireEvidence(!payer || payer.program === system && payer.bytes.length === 0, "unexpected-signer-account-state");
+      const size = outputAccountLayout(e).size;
+      const [rent, residual] = await Promise.all([size, 0].map(space =>
+        rpc.getMinimumBalanceForRentExemption(BigInt(space), { commitment: "confirmed" }).send({ abortSignal })));
+      const available = payer?.lamports ?? zero;
+      const input = tokenSnapshot(snapshot(pre.value[keys.indexOf(address(e.input.ata))]), e.input, e.taker);
+      requireEvidence(input.atoms >= u64(e.inputAtoms), "unexpected-taker-input-balance");
+      requireEvidence(rpcInteger(rent) > zero && rpcInteger(residual) > zero && now() < expiresAt, "stale-simulation-evidence");
+      if (available < rent + residual) return { ...safe, status: "requires-funding" as const,
+        slot: String(pre.context.slot), inputAtomsBefore: String(input.atoms),
+        available: String(available), rent: String(rent), residual: String(residual) };
+    }
     phase = "simulation-rpc";
     const sim = await rpc.simulateTransaction(encoded as Base64EncodedWireTransaction, {
       ...configuration, minContextSlot: pre.context.slot, accounts: { addresses: keys, encoding: "base64" },
