@@ -207,6 +207,15 @@ try {
     assert.match(response.headers.get("cache-control"), /private.*no-store/u);
     passed++;
   }
+  for (const action of ["approve", "sign", "submit", "continue", "decline", "status", "current"]) {
+    const response = await fetch(origin + "/api/trading/canary-operation", { method: "POST", headers: {
+      Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
+    }, body: JSON.stringify({ action, wallet: "11111111111111111111111111111111",
+      operationId: "00000000-0000-4000-8000-000000000001", key: "offline-review" }) });
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: "unavailable" });
+    passed++;
+  }
   const missingJupiter = await request(quotePath, undefined, { Authorization: `Bearer ${b}` });
   assert.equal(missingJupiter.status, 503);
   assert.match(missingJupiter.headers.get("cache-control"), /private.*no-store/u);

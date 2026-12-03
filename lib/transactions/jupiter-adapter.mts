@@ -261,7 +261,7 @@ export function createManagedJupiterExecute(apiKey: string, fetcher: typeof fetc
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
   return async (input: {
     requestId: string; signedTransaction: string; lastValidBlockHeight: string | null;
-    inputAtoms: string; outputAtoms: string;
+    inputAtoms: string; outputAtoms: string; minimumOutputAtoms?: string;
   }): Promise<ExecuteResult> => {
     const requestId = jupiterRequestId(input.requestId);
     const fields = input.lastValidBlockHeight === null ? {} : { lastValidBlockHeight: String(u64(input.lastValidBlockHeight)) };
@@ -280,9 +280,10 @@ export function createManagedJupiterExecute(apiKey: string, fetcher: typeof fetc
       const raw = jupiterResponseObject(await readJupiterJson(response));
       if (typeof raw.signature === "string" && raw.signature.length <= 88) reportedSignature = signature(raw.signature);
       if (response.status === 200 && raw.status === "Success" && raw.code === 0 && reportedSignature &&
-          u64(raw.totalInputAmount) === u64(input.inputAtoms) && u64(raw.totalOutputAmount) === u64(input.outputAtoms)) {
+          u64(raw.totalInputAmount) === u64(input.inputAtoms) && (input.minimumOutputAtoms === undefined
+            ? u64(raw.totalOutputAmount) === u64(input.outputAtoms) : u64(raw.totalOutputAmount) >= u64(input.minimumOutputAtoms))) {
         return { kind: "reported-success", signature: reportedSignature, slot: String(u64(raw.slot)),
-          inputAtoms: input.inputAtoms, outputAtoms: input.outputAtoms };
+          inputAtoms: input.inputAtoms, outputAtoms: String(u64(raw.totalOutputAmount)) };
       }
     } catch {
       // A missing or malformed response can follow a successful dispatch.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
-for tool in initdb pg_ctl postgres node; do
+for tool in initdb pg_ctl postgres createdb node; do
   command -v "$tool" >/dev/null || { echo "Missing required local tool: $tool" >&2; exit 1; }
 done
 if [[ "$(id -u)" == 0 ]]; then
@@ -16,4 +16,5 @@ cleanup() {
 trap cleanup EXIT
 initdb --no-locale -A trust -U debro_fixture -D "$cluster_dir/data" >/dev/null
 pg_ctl -D "$cluster_dir/data" -l "$cluster_dir/postgres.log" -o "-h '' -k $cluster_dir -p 5432" -w start >/dev/null
-DEBRO_TEST_POSTGRES_SOCKET="$cluster_dir" node --test tests/jupiter-integration.test.mts
+createdb -h "$cluster_dir" -p 5432 -U debro_fixture debro_execution_fixture
+DEBRO_TEST_POSTGRES_SOCKET="$cluster_dir" node --test tests/jupiter-integration.test.mts tests/jupiter-order-inspection.test.mts

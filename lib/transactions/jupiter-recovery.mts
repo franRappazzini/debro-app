@@ -3,13 +3,20 @@ import { address, getBase58Decoder, signature, type Slot, type createSolanaRpc }
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { object } from "../xstocks/catalog.mts";
 import { integer, u64 } from "./amounts.mts";
-import { decodeV0Transaction, inspectV0Transaction, verifyV0Signatures, type ResolvedTransaction } from "./wire.mts";
+import { decodeV0Transaction, inspectV0Transaction, verifyV0Signatures, type LookupTableSnapshot, type ResolvedTransaction } from "./wire.mts";
+
+import { managedBalanceEffects, validateManagedTrace, type ManagedEffects } from "./jupiter-managed-swap.mts";
 
 type Rpc = Pick<ReturnType<typeof createSolanaRpc>, "getGenesisHash" | "getSignaturesForAddress" | "getTransaction" | "getSignatureStatuses">;
 export type RecoveryTarget = {
   wallet: string; originalTransaction: string; submittedSlots: readonly (string | null)[];
   firstSlot: string; lastSlot: string;
   balanceEffectCommitment?: string;
+  managed?: ManagedEffects;
+  lookupTables?: readonly (readonly [string, LookupTableSnapshot])[];
+  transfer?: { inputAccount: string; outputAccount: string; nativeOutput: boolean;
+    accountSetupLamports: string; userSetupLamports: string;
+  };
 };
 export type RecoveryProgress = {
   before: string | null;
@@ -31,6 +38,25 @@ const maxFailures = 6;
 const emptyScanDelayMs = 30_000;
 const base58 = getBase58Decoder();
 
+function validateRecoverySigners(target: RecoveryTarget, original: ReturnType<typeof decodeV0Transaction>) {
+  const index = original.signers.indexOf(address(target.wallet));
+  if (target.submittedSlots.length !== original.signers.length || index < 0 || !target.submittedSlots[index] ||
+      (!target.managed && (![2, 3].includes(original.signers.length) || index !== original.signers.length - 1 ||
+        original.message.addressTableLookups?.length)) || (target.managed && ![1, 2].includes(original.signers.length))) {
+    throw new Error("unsupported-recovery-target");
+  }
+}
+
+function verifyLoaded(value: unknown, wire: ResolvedTransaction) {
+  if (!wire.lookupTableAddresses.length && value == null) return;
+  const loaded = object(value);
+  for (const kind of ["writable", "readonly"] as const) {
+    const keys = loaded[kind];
+    if (!Array.isArray(keys) || keys.length !== wire.loadedAddresses[kind].length ||
+        keys.some((key, i) => key !== wire.loadedAddresses[kind][i])) throw new Error("changed-finalized-lookups");
+  }
+}
+
 /** One bounded finalized history page. Persist the result with compare-and-swap before another page. */
 export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, progress: RecoveryProgress, now: number): Promise<RecoveryProgress> {
   integer(now, 0);
@@ -40,12 +66,8 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
   const last = u64(target.lastSlot);
   const original = decodeV0Transaction(target.originalTransaction);
   const wallet = address(target.wallet);
-  const takerIndex = original.signers.length - 1;
-  if (first > last || ![2, 3].includes(original.signers.length) || original.signers[takerIndex] !== wallet ||
-      original.message.addressTableLookups?.length || target.submittedSlots.length !== original.signers.length ||
-      !target.submittedSlots[takerIndex]) {
-    throw new Error("unsupported-recovery-target");
-  }
+  validateRecoverySigners(target, original);
+  if (first > last) throw new Error("unsupported-recovery-target");
   for (const value of target.submittedSlots) if (value !== null) signature(value);
   const signal = AbortSignal.timeout(8000);
   let candidate = progress.candidate;
@@ -76,7 +98,7 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
       const signerSlots = packet.slots.map(slot => base58.decode(slot));
       if (signerSlots[0] !== id || packet.slots.some(slot => !slot.some(Boolean))) throw new Error("unverified-history-packet");
       const wire = await inspectV0Transaction(encoded, { feePayer: original.signers[0], signers: original.signers,
-        recentBlockhash: original.message.lifetimeToken });
+        recentBlockhash: original.message.lifetimeToken, lookupTables: new Map(target.lookupTables) });
       const status = await rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal: signal });
       const entry = status.value[0];
       if (status.value.length !== 1 || entry?.confirmationStatus !== "finalized" || entry.slot !== row.slot ||
@@ -94,7 +116,7 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
           reason: candidate.signature !== id ? "multiple-history-candidates" : "changed-history-candidate-slot" } };
       }
       let economics: NonNullable<RecoveryProgress["candidate"]>["economics"] = "unverified";
-      if (target.balanceEffectCommitment && result.meta.err === null) {
+      if (!target.managed && target.balanceEffectCommitment && result.meta.err === null) {
         const commitment = balanceEffectCommitment(readFinalizedBalanceEffects(result.meta, wire));
         if (commitment !== target.balanceEffectCommitment) {
           return { ...progress, candidate, status: "conflict", conflict: { signature: id, slot: String(row.slot), reason: "unexpected-finalized-effects" } };
@@ -122,7 +144,7 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
  */
 export function readFinalizedBalanceEffects(meta: unknown, wire: ResolvedTransaction) {
   const row = object(meta);
-  if (wire.lookupTableAddresses.length || row.err === undefined ||
+  if (row.err === undefined ||
       !Array.isArray(row.innerInstructions) || row.innerInstructions.length > wire.instructions.length) {
     throw new Error("incomplete-finalized-effects");
   }
@@ -141,7 +163,7 @@ export function readFinalizedBalanceEffects(meta: unknown, wire: ResolvedTransac
       const token = object(value);
       const index = integer(typeof token.accountIndex === "bigint" ? Number(token.accountIndex) : token.accountIndex, 0, count - 1);
       const amount = object(token.uiTokenAmount);
-      if (balances.has(index) || !wire.accounts[index].writable) throw new Error("unexpected-finalized-token-account");
+      if (balances.has(index)) throw new Error("unexpected-finalized-token-account");
       balances.set(index, { mint: address(String(token.mint)), owner: address(String(token.owner)),
         program: address(String(token.programId)), atoms: String(u64(amount.amount)),
         decimals: integer(typeof amount.decimals === "bigint" ? Number(amount.decimals) : amount.decimals, 0, 255) });
@@ -200,10 +222,7 @@ class FinalizedMismatch extends Error {
 export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, finalSignature: string) {
   const id = signature(finalSignature);
   const original = decodeV0Transaction(target.originalTransaction);
-  const takerIndex = original.signers.length - 1;
-  if (![2, 3].includes(original.signers.length) || original.signers[takerIndex] !== target.wallet ||
-      original.message.addressTableLookups?.length || target.submittedSlots.length !== original.signers.length ||
-      !target.submittedSlots[takerIndex]) throw new Error("unsupported-reconciliation-profile");
+  validateRecoverySigners(target, original);
   const abortSignal = AbortSignal.timeout(8_000);
   await assertRpcNetwork(rpc, walletNetworks.mainnet, abortSignal);
   const [result, parsed, statuses] = await Promise.all([
@@ -230,10 +249,19 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
   }
   const wire = await inspectV0Transaction(result.transaction[0], {
     signers: original.signers, feePayer: original.signers[0], recentBlockhash: original.message.lifetimeToken,
+    lookupTables: new Map(target.lookupTables),
   });
   if (target.submittedSlots.some((slot, i) => slot !== null && slot !== slots[i]) ||
       result.slot < u64(target.firstSlot) || result.slot > u64(target.lastSlot)) {
     throw new FinalizedMismatch("changed-finalized-packet", slot);
+  }
+  if (target.managed) {
+    verifyLoaded(object(result.meta).loadedAddresses, wire);
+    const keys = parsed.transaction.message.accountKeys;
+    if (keys.length !== wire.accounts.length || keys.some((key, i) => key.pubkey !== wire.accounts[i].address ||
+        key.signer !== wire.accounts[i].signer || key.writable !== wire.accounts[i].writable)) {
+      throw new FinalizedMismatch("changed-finalized-lookups", slot);
+    }
   }
   const effects = readFinalizedBalanceEffects(result.meta, wire);
   const parsedEffects = readFinalizedBalanceEffects(parsed.meta, wire);
@@ -244,11 +272,42 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
         change.lamports === (i === 0 ? String(-u64(value.feeLamports)) : "0") &&
         JSON.stringify(change.tokenBefore) === JSON.stringify(change.tokenAfter));
     if (!feeOnly(effects) || !feeOnly(parsedEffects)) throw new FinalizedMismatch("unexpected-finalized-failure-effects", slot);
-    return { kind: "finalized-failure", signature: id, slot: String(result.slot) } as const;
+    return { kind: "finalized-failure", signature: id, slot,
+      ...(target.managed || target.transfer ? { feeLamports: effects.feeLamports,
+        userNetworkLamports: wire.feePayer === target.wallet ? effects.feeLamports : "0" } : {}) } as const;
+  }
+  if (target.managed) {
+    try {
+      const actual = managedBalanceEffects(effects, target.managed);
+      const parsedActual = managedBalanceEffects(parsedEffects, target.managed);
+      const credit = validateManagedTrace(parsedEffects.innerInstructions, target.managed.plan, target.managed.terms,
+        u64(target.managed.rentLamports), target.managed.size);
+      if (actual.commitment !== target.balanceEffectCommitment || parsedActual.commitment !== actual.commitment ||
+          actual.outputCreditAtoms !== parsedActual.outputCreditAtoms || String(credit) !== actual.outputCreditAtoms) throw new Error("unexpected-managed-settlement");
+      return { kind: "finalized-success", signature: id, slot, ...actual } as const;
+    } catch {
+      throw new FinalizedMismatch("unexpected-finalized-managed-effects", slot);
+    }
   }
   if (balanceEffectCommitment(effects) !== target.balanceEffectCommitment ||
       balanceEffectCommitment(parsedEffects) !== target.balanceEffectCommitment ||
       cpiCommitment(parsedEffects.innerInstructions) !== target.cpiCommitment) throw new FinalizedMismatch("unexpected-finalized-effects", slot);
+  if (target.transfer) {
+    const delta = (account: string) => {
+      const change = effects.changes.find(row => row.address === account);
+      if (!change) throw new FinalizedMismatch("incomplete-finalized-transfer", slot);
+      return u64(change.tokenAfter?.atoms ?? "0") - u64(change.tokenBefore?.atoms ?? "0");
+    };
+    const output = target.transfer.nativeOutput ? BigInt(effects.changes.find(change => change.address === target.wallet)!.lamports) :
+      delta(target.transfer.outputAccount);
+    const input = -delta(target.transfer.inputAccount);
+    if (input <= BigInt(0) || output <= BigInt(0)) {
+      throw new FinalizedMismatch("unexpected-finalized-transfer", slot);
+    }
+    return { kind: "finalized-success", signature: id, slot, inputDebitAtoms: String(input), outputCreditAtoms: String(output),
+      feeLamports: effects.feeLamports, userNetworkLamports: wire.feePayer === target.wallet ? effects.feeLamports : "0",
+      accountSetupLamports: target.transfer.accountSetupLamports, userSetupLamports: target.transfer.userSetupLamports } as const;
+  }
   return { kind: "finalized-success", signature: id, slot: String(result.slot) } as const;
 }
 

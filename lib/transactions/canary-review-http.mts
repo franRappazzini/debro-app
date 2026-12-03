@@ -10,7 +10,7 @@ type ReviewRuntime = {
   config: { wallet: Address; capabilities: { orders: boolean } };
   reader: Pick<ReturnType<typeof createCanaryReader>, "authorize" | "prepareOrder">;
   storage: Pick<Awaited<ReturnType<typeof openCanaryStorage>>, "getReviewByRequest" | "saveReview">;
-  investment: { canConfirm: () => boolean };
+  investment: { canConfirm: () => boolean; prepareReview?: ReturnType<typeof import("./canary-investment.mts").createCanaryInvestment>["prepareReview"] };
 };
 
 export async function handleCanaryReview(
@@ -64,7 +64,7 @@ export async function handleCanaryReview(
   if (!review) {
     let order;
     try {
-      order = await runtime.reader.prepareOrder(token, wallet, direction, inputAtoms);
+      order = await (runtime.investment.prepareReview ?? runtime.reader.prepareOrder)(token, wallet, direction, inputAtoms);
     } catch (error) {
       return orderFailure(canaryReviewFailure(error, "unexpected_review_failure"));
     }
@@ -82,7 +82,7 @@ export async function handleCanaryReview(
       if (!review) return orderFailure(diagnostic);
     }
   }
-  if (review.terms.direction !== direction || review.terms.inputAtoms !== inputAtoms) {
+  if (review.terms.direction !== direction || (review.requestInputAtoms ?? review.terms.inputAtoms) !== inputAtoms) {
     return orderFailure({ code: "review_terms_mismatch" });
   }
   return json({ ...review, presentedAt: Date.now(), canConfirm: runtime.investment.canConfirm() }, 200);

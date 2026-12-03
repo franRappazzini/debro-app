@@ -24,8 +24,9 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
   try {
     await assertRpcNetwork(rpc, walletNetworks.mainnet, AbortSignal.timeout(6000));
     const storage = await openCanaryStorage(sql, config.appId);
-    const [schema] = await sql`SELECT to_regclass('debro_transactions.canary_one_unresolved') IS NOT NULL AS ready`;
-    if (!schema?.ready) throw new Error("canary-journal-migration-required");
+    const [schema] = await sql`SELECT to_regclass('debro_transactions.canary_one_unresolved') IS NOT NULL AS ready,
+      to_regclass('debro_transactions.canary_single_investment_continuation') IS NOT NULL AS general_ready`;
+    if (!schema?.ready || config.executionPolicy?.approved && !schema.general_ready) throw new Error("canary-journal-migration-required");
     const reader = createCanaryReader(config, storage.heldAtoms, { rpc, latestFinalizedSlot: storage.latestFinalizedSlot });
     const readPortfolio = createPortfolioReader(rpc, walletNetworks.mainnet);
     async function portfolio(token: string): Promise<Portfolio> {

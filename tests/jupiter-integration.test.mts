@@ -483,7 +483,7 @@ test("disposable PostgreSQL transaction journal", {
   t.after(() => sql.end());
   const migration = await sql.reserve();
   try {
-    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql", "0003_mainnet_readiness.sql", "0004_canary_investment_lifecycle.sql"]) {
+    for (const filename of ["0001_transaction_journal.sql", "0002_offline_investment_lifecycle.sql", "0003_mainnet_readiness.sql", "0004_canary_investment_lifecycle.sql", "0005_general_canary_execution.sql"]) {
       await migration.unsafe(await readFile(new URL("../db/migrations/" + filename, import.meta.url), "utf8"));
     }
   } finally {

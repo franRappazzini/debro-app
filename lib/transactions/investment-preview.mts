@@ -198,7 +198,7 @@ export function exactInputRequest(request: PreviewRequest, quote: InvestmentQuot
   return { ...request, input: { inputAtoms: quote.inputAtoms } };
 }
 
-export type QuoteIssue = "sessionExpired" | "rateLimited" | "orderUnavailable" | "providerFailure" | "quoteUnavailable" | "invalidAmount" | "insufficientFunds" | "insufficientQuantity" | "balanceExpired" | "expired";
+export type QuoteIssue = "sessionExpired" | "rateLimited" | "orderUnavailable" | "nativeFundsRequired" | "providerFailure" | "quoteUnavailable" | "invalidAmount" | "insufficientFunds" | "insufficientQuantity" | "balanceExpired" | "expired";
 export type QuoteResult = { quote: InvestmentQuote } | { issue: QuoteIssue };
 
 export function createInvestmentQuoteReader(fetchQuote: typeof fetch = (...args) => fetch(...args), now = Date.now) {

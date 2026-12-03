@@ -6,11 +6,16 @@ import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
 import { CanaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { digest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterNetworkCosts, jupiterRequestId } from "./jupiter-contract.mts";
-import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy } from "./investment-plan.mts";
+import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy, type VerifiedInvestmentOrder } from "./investment-plan.mts";
+import { checkExecutionOrder, proposedInvestmentPolicy, type InvestmentExecutionPolicy, type InvestmentLeg } from "./investment-execution-policy.mts";
+import { usdcEquivalent, type ExactUsdc } from "./investment-costs.mts";
+import { SOL_FEE_MINT } from "./jupiter-economics.mts";
+import { decimalAmount } from "../xstocks/mint-amounts.mts";
 import { validatedInvestmentDisplay } from "./investment-preview.mts";
 import { verifyInvestmentTokenSnapshot } from "./jupiter-simulation.mts";
 
@@ -81,14 +86,16 @@ export function readCanaryConfiguration(env: Readonly<Record<string, string | un
   const financial = capabilities.approval || capabilities.reservations || capabilities.signing || capabilities.execution;
   const authorizationFrom = Date.parse(env.DEBRO_CANARY_AUTHORIZATION_FROM ?? "");
   const authorizationUntil = Date.parse(env.DEBRO_CANARY_AUTHORIZATION_UNTIL ?? "");
+  const executionPolicy = env.DEBRO_CANARY_POLICY_VERSION === proposedInvestmentPolicy.version ? proposedInvestmentPolicy : null;
+  const activePolicy = executionPolicy ?? canaryPolicy;
   if (capabilities.deposits || capabilities.withdrawals || (financial &&
-      (!canaryPolicy.approved || env.DEBRO_CANARY_READ_ONLY !== "false" ||
-        env.DEBRO_CANARY_POLICY_VERSION !== canaryPolicy.version || !capabilities.balances ||
+      (!activePolicy.approved || env.DEBRO_CANARY_READ_ONLY !== "false" ||
+        env.DEBRO_CANARY_POLICY_VERSION !== activePolicy.version || !capabilities.balances ||
         !Number.isFinite(authorizationFrom) || !Number.isFinite(authorizationUntil) ||
-        authorizationUntil <= authorizationFrom || authorizationUntil - authorizationFrom > canaryPolicy.maximumAuthorizationMs))) {
+        authorizationUntil <= authorizationFrom || authorizationUntil - authorizationFrom > activePolicy.maximumAuthorizationMs))) {
     throw new Error("canary-financial-capability-unapproved");
   }
-  if (!canaryPolicy.approved && env.DEBRO_CANARY_READ_ONLY !== "true") throw new Error("canary-read-only-required");
+  if (!activePolicy.approved && env.DEBRO_CANARY_READ_ONLY !== "true") throw new Error("canary-read-only-required");
   if (capabilities.orders && !capabilities.balances) throw new Error("canary-balances-required");
   const appSecret = required("DEBRO_CANARY_PRIVY_APP_SECRET");
   const jupiterApiKey = required("DEBRO_CANARY_JUPITER_API_KEY");
@@ -104,7 +111,7 @@ export function readCanaryConfiguration(env: Readonly<Record<string, string | un
   const wallet = address(required("DEBRO_CANARY_WALLET"));
   if (!/^did:privy:[a-z0-9]+$/u.test(ownerId) || wallet === diagnosticWallet) throw new Error("invalid-canary-identity");
   return { environment: "gecko-mainnet", network: "mainnet", ownerId, wallet, appId, appSecret, clientId, capabilities, authorizationFrom, authorizationUntil,
-    rpcUrl, databaseUrl, jupiterApiKey, coinGeckoApiKey } as const;
+    rpcUrl, databaseUrl, jupiterApiKey, coinGeckoApiKey, executionPolicy } as const;
 }
 
 export function availableInvestmentAtoms(balance: string, reserved: string, percentage = 100) {
@@ -347,9 +354,94 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       asset, rpc, orderGet, now, policy: previewPlanningPolicy });
   }
 
-  return { authorize, balance, prepareOrder, planInvestment };
+  async function prepareExecutionOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,
+    policy: InvestmentExecutionPolicy, continuation?: { fundingId: string; totalBudgetAtoms: string }) {
+    if (!config.capabilities.orders || !policy.approved) throw new Error("investment-execution-unavailable");
+    const evidence = await balance(token, selectedWallet);
+    let verified: VerifiedInvestmentOrder | undefined;
+    let fundingValuation: ExactUsdc | undefined;
+    const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms, asset, rpc, orderGet, now,
+      policy, directOnly: continuation !== undefined, selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
+    if (plan.kind === "unavailable") {
+      const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
+      if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance");
+      if (plan.reason === "sell-requires-existing-funds") throw new CanaryReviewFailure("sale_native_funds_required");
+      throw new CanaryReviewFailure(diagnostic?.code ?? "simulation_evidence", diagnostic);
+    }
+    if (!verified) throw new CanaryReviewFailure("simulation_evidence");
+    const { candidate, settlement, raw } = verified;
+    const isFunding = plan.kind === "funding-required";
+    const leg: InvestmentLeg = continuation ? { kind: "investment", ...continuation } :
+      { kind: isFunding ? "funding" : "direct", totalBudgetAtoms: plan.totalUsdcBudgetAtoms };
+    checkExecutionOrder(policy, verified, leg);
+    if (direction === "buy" && !isFunding && candidate.inputAtoms !== inputAtoms) {
+      throw new Error("investment-budget-changed");
+    }
+    const mint = evidence.xstock.mint;
+    const { quantityScale, expectedUsdcAtomsPerShare } = plan.terms;
+    const { minimumOutputAtoms, expectedOutputAtoms: outputAtoms } = candidate;
+    const terms = { network: config.network, direction, assetMint: mint.mint, assetDecimals: mint.decimals,
+      inputAtoms: candidate.inputAtoms, expectedOutputAtoms: outputAtoms, minimumOutputAtoms, quantityScale,
+      effectivePrice: { numerator: expectedUsdcAtomsPerShare.numerator,
+        denominator: String(BigInt(expectedUsdcAtomsPerShare.denominator) * BigInt(1_000_000)) },
+      costs: { tradingRateBps: candidate.costs.tradingFee.rateBps, userPayableAdditionalLamports: candidate.costs.netNativeConsumptionLamports },
+    };
+    const expiresAt = Math.min(candidate.expiresAt, plan.expiresAt, config.authorizationUntil);
+    if (!Number.isFinite(expiresAt) || now() >= expiresAt) throw new CanaryReviewFailure("order_expired");
+    const usdcDisplay = (value: typeof plan.terms.accountSetupUsdcAtoms) => value === null ? null :
+      decimalAmount((BigInt(value.numerator) + BigInt(value.denominator) - BigInt(1)) / BigInt(value.denominator), 6);
+    if (isFunding && !fundingValuation || !isFunding && candidate.costs.netNativeConsumptionLamports !== "0" &&
+      plan.terms.userNativeCostUsdcAtoms === null) throw new CanaryReviewFailure("simulation_evidence");
+    const fundingValue = (atoms: string) => {
+      const value = usdcEquivalent(atoms, fundingValuation ?? null);
+      return value === null ? "" : decimalAmount(BigInt(value.numerator) / BigInt(value.denominator), 6);
+    };
+    const display = isFunding ? {
+      input: decimalAmount(u64(terms.inputAtoms), 6), output: fundingValue(outputAtoms),
+      minimum: fundingValue(minimumOutputAtoms), orderPrice: "0", additionalFees: "0",
+      tradingRate: decimalAmount(BigInt(candidate.costs.tradingFee.rateBps), 4),
+      totalSettlement: decimalAmount(u64(terms.inputAtoms), 6), expiresAt,
+    } : validatedInvestmentDisplay({ terms, expiresAt }, mint, now());
+    return { evidence, expiresAt, direction, assetId: asset.assetId, inputAtoms: candidate.inputAtoms, outputAtoms, minimumOutputAtoms,
+      display, terms, spendAccount: (direction === "buy" ? evidence.usdc : evidence.xstock).account,
+      providerRequestId: jupiterRequestId(raw.requestId), transaction: String(raw.transaction), profile: candidate.profile,
+      policy: policy.version, slippageBps: candidate.returnedSlippageBps, priceImpactPercent: Number(raw.priceImpact),
+      orderCosts: candidate.costs, eligibleForExecution: false as const,
+      execution: { leg, verified, policyCommitment: digest(policy), requestInputAtoms: inputAtoms,
+        display: { kind: leg.kind, budget: decimalAmount(u64(leg.totalBudgetAtoms), 6),
+          accountSetup: isFunding || candidate.costs.setup.payer !== "taker" ? "0" : usdcDisplay(plan.terms.accountSetupUsdcAtoms),
+          networkFees: isFunding ? "0" : usdcDisplay(plan.terms.additionalNetworkCostUsdcAtoms),
+          retainedFunds: isFunding ? null : usdcDisplay(plan.terms.residualNetworkReserveUsdcAtoms) } },
+      inspection: { messageCommitment: candidate.messageCommitment, blockhashSlot: candidate.blockhashSlot,
+        providerLastValidBlockHeight: candidate.providerLastValidBlockHeight, settlement },
+    };
+  }
+
+  async function revalidateExecutionOrder(verified: VerifiedInvestmentOrder, evidence: Awaited<ReturnType<typeof balance>>) {
+    const { candidate, raw, settlement } = verified;
+    const direction = candidate.inputMint === usdc.mint ? "buy" : "sell";
+    const [input, output] = candidate.nativeOutput ? [usdc, { mint: SOL_FEE_MINT, tokenProgram: usdc.tokenProgram, decimals: 9 }] :
+      direction === "buy" ? [usdc, asset] : [asset, usdc];
+    const inspected = await inspectJupiterDiagnosticOrder({ rpc, simulationRpc: rpc, managedRpc: rpc, raw,
+      request: { inputMint: input.mint, outputMint: output.mint, inputAtoms: candidate.inputAtoms },
+      taker: evidence.wallet, input, output, observedAt: candidate.observedAt, now, planning: true });
+    const simulation = ("managedSimulation" in inspected ? inspected.managedSimulation : undefined) ??
+      ("simulation" in inspected ? inspected.simulation : undefined);
+    const spend = direction === "buy" ? evidence.usdc : evidence.xstock;
+    if (!("messageCommitment" in inspected) || inspected.messageCommitment !== candidate.messageCommitment ||
+        simulation?.status !== "verified" || !("effects" in simulation) ||
+        simulation.effects.balanceEffectCommitment !== settlement.balanceEffectCommitment ||
+        (!settlement.managed && simulation.effects.cpiCommitment !== settlement.cpiCommitment) ||
+        simulation.effects.inputAtomsBefore !== spend.atoms || u64(simulation.slot) < u64(evidence.slot) ||
+        (!candidate.nativeOutput && !("mints" in inspected && inspected.mints.some(mint => mint.mint === evidence.xstock.mint.mint &&
+          mint.multiplier === evidence.xstock.mint.multiplier)))) throw new Error("changed-execution-evidence");
+  }
+
+  return { authorize, balance, prepareOrder, planInvestment, prepareExecutionOrder, revalidateExecutionOrder };
 }
 
 export type CanaryOrder = Awaited<ReturnType<ReturnType<typeof createCanaryReader>["prepareOrder"]>>;
 
 export type CanaryBalance = Awaited<ReturnType<ReturnType<typeof createCanaryReader>["balance"]>>;
+
+export type GeneralCanaryOrder = Awaited<ReturnType<ReturnType<typeof createCanaryReader>["prepareExecutionOrder"]>>;
