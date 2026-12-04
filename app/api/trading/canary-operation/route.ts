@@ -16,7 +16,10 @@ export async function POST(request: NextRequest) {
   if (!Number.isSafeInteger(length) || length <= 0 || length > 3000) return json({ error: "invalid_request" }, 400);
   let body;
   try { body = await request.json(); } catch { return json({ error: "invalid_request" }, 400); }
-  const { action, wallet, operationId, commitment, signedTransaction, key } = body ?? {};
+  const { action, wallet: selectedWallet, operationId, commitment, signedTransaction, key } = body ?? {};
+  // Read recovery remains usable when balance reads and wallet selection are disabled.
+  const wallet = selectedWallet === null && (action === "current" || action === "status")
+    ? runtime.config.wallet : selectedWallet;
   if (typeof wallet !== "string" || (action !== "current" &&
       (typeof operationId !== "string" || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u.test(operationId)))) {
     return json({ error: "invalid_request" }, 400);

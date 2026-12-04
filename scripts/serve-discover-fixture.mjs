@@ -3,9 +3,11 @@
 // fixtures. Application code never imports this file and has no test bypass.
 // Usage: node scripts/serve-discover-fixture.mjs
 import { generateKeyPairSync, sign } from "node:crypto";
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { writeFileSync, unlinkSync } from "node:fs";
+import { constants, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync, unlinkSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
 import { setTimeout as pause } from "node:timers/promises";
 
 const appId = "coffline00000000000000000";
@@ -20,13 +22,45 @@ const env = {
   DEBRO_OFFLINE_PUBLIC_JWK: JSON.stringify(publicJwk),
   NEXT_TELEMETRY_DISABLED: "1",
 };
-const next = fileURLToPath(new URL("../node_modules/next/dist/bin/next", import.meta.url));
+const root = fileURLToPath(new URL("..", import.meta.url));
+const signing = process.argv.includes("--signing");
+const cwd = signing ? mkdtempSync(join(tmpdir(), "debro-signing-browser-")) : root;
+if (signing) {
+  process.on("exit", () => rmSync(cwd, { recursive: true, force: true }));
+  for (const path of ["app", "components", "lib", "public", "node_modules", "package.json", "package-lock.json", "tsconfig.json",
+    "next.config.ts", "proxy.ts", "scripts/auth-fixtures/offline-privy-client.mjs"]) {
+    cpSync(join(root, path), join(cwd, path), { recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true });
+  }
+  const config = join(cwd, "next.config.ts");
+  writeFileSync(config, readFileSync(config, "utf8").replace("turbopack: {", `turbopack: {
+    resolveAlias: {
+      "@privy-io/react-auth": "./scripts/auth-fixtures/offline-privy-client.mjs",
+      "@privy-io/react-auth/solana": "./scripts/auth-fixtures/offline-privy-client.mjs",
+    },`));
+  for (const name of Object.keys(env)) {
+    if (name.startsWith("DEBRO_CANARY_")) delete env[name];
+  }
+  Object.assign(env, {
+    NEXT_PUBLIC_DEBRO_CANARY: "true",
+    NEXT_PUBLIC_PRIVY_CLIENT_ID: "synthetic-browser-client",
+    DEBRO_ENVIRONMENT: "gecko-mainnet", VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "gecko-mainnet",
+    DEBRO_CANARY_NETWORK: "mainnet", DEBRO_CANARY_READ_ONLY: "true",
+    DEBRO_CANARY_OWNER_ID: "did:privy:offline", DEBRO_CANARY_WALLET: "SysvarRent111111111111111111111111111111111",
+    DEBRO_CANARY_PRIVY_APP_ID: appId, DEBRO_CANARY_PRIVY_APP_SECRET: "synthetic-canary-secret",
+    DEBRO_CANARY_JUPITER_API_KEY: "offline-jupiter", DEBRO_CANARY_COINGECKO_API_KEY: "offline-coingecko",
+    DEBRO_CANARY_RPC_URL: "https://rpc.invalid", DEBRO_CANARY_DATABASE_URL: "postgresql://fixture:fixture@127.0.0.1:1/offline?sslmode=require",
+  });
+  const build = spawnSync(process.execPath, [join(cwd, "node_modules/next/dist/bin/next"), "build"], { cwd, env, stdio: "inherit" });
+  if (build.status !== 0) process.exit(1);
+}
+const next = join(cwd, "node_modules/next/dist/bin/next");
 const preload = fileURLToPath(new URL("./auth-fixtures/offline-jwks.mjs", import.meta.url));
 
 const port = 3199;
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(process.execPath, ["--import", preload, next, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
   env,
+  cwd,
   stdio: ["ignore", "pipe", "pipe"],
 });
 // Deliberately do not print server logs, cookies or synthetic tokens.
@@ -38,7 +72,7 @@ const encode = (value) => Buffer.from(JSON.stringify(value)).toString("base64url
 const input = `${encode({ alg: "ES256", typ: "JWT", kid: "offline" })}.${encode({
   aud: appId,
   iss: "privy.io",
-  sub: "did:privy:offline-a",
+  sub: signing ? env.DEBRO_CANARY_OWNER_ID : "did:privy:offline-a",
   sid: "offline-a",
   iat: now,
   exp: now + 300,

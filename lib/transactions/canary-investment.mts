@@ -64,10 +64,10 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
 
   return {
     canConfirm,
-    async prepareReview(token: string, wallet: string, direction: "buy" | "sell", inputAtoms: string) {
-      if (!config.executionPolicy?.approved || !financialCapabilities) return reader.prepareOrder(token, wallet, direction, inputAtoms);
+    async prepareReview(token: string, wallet: string, direction: "buy" | "sell", inputAtoms: string, requestSignal?: AbortSignal) {
+      if (!config.executionPolicy?.approved || !financialCapabilities) return reader.prepareOrder(token, wallet, direction, inputAtoms, requestSignal);
       authorized();
-      return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy);
+      return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy, undefined, requestSignal);
     },
     async continueInvestment(token: string, wallet: string, fundingId: string, key: string, automatic = false) {
       authorized();
@@ -92,7 +92,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         try {
           const approval = await storage.reserveApproved(exact.owner, review.operationId, review.commitment,
             exact.balance, authorizationUntil, config.executionPolicy, true);
-          return { ...review, ...approval, continuationApproved: approval.status === "prepared" || approval.status === "signing",
+          return { ...review, ...approval, continuationApproved: approval.status === "prepared",
             presentedAt: now(), canConfirm: canConfirm() };
         } catch (error) {
           if (!(error instanceof Error) || error.message !== "investment-continuation-unauthorized") throw error;
@@ -142,14 +142,15 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       const row = await storage.operation(owner, id);
       const leg = row.leg;
       const state = async (status: typeof row.status, recovery = false, settlement = row.reconciliation) => {
-        if (!leg) return { status };
+        const expiredUnsubmitted = status === "expired" && row.attempt_id === null;
+        if (!leg) return expiredUnsubmitted ? { status, expiredUnsubmitted } : { status };
         const stage = recovery ? "recovery-required" : status === "pending" ?
           (leg.kind === "funding" ? "funding-pending" : "investment-pending") :
           status === "finalized" ? (leg.kind === "funding" ? row.reconciliation?.partial ? "partial-completion" : "funding-finalized" :
             "investment-finalized") :
           leg.kind === "investment" && (status === "expired" || status === "failed") ? "partial-completion" :
           status === "prepared" || status === "signing" ?
-            (leg.kind === "funding" ? "funding-authorization" : leg.kind === "investment" ? "refreshed-investment-review" : "reviewing-terms") : status;
+            (leg.kind === "funding" ? "funding-authorization" : leg.kind === "investment" ? "refreshed-investment-review" : "reviewing-terms") : undefined;
         let result;
         if (status === "finalized" && settlement?.inputDebitAtoms && settlement.outputCreditAtoms && leg.kind !== "funding") {
           const { terms } = row.payload.order;
@@ -177,8 +178,8 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         }
         return { status, stage, settlement: result, declined: leg.kind === "funding" && settlement?.partial === true,
           uncertain: status === "pending" && (recovery || row.provider_kind === null || row.provider_kind === "ambiguous"),
-          expiredUnsubmitted: status === "expired" && row.attempt_id === null,
-          canResumeSigning: (status === "prepared" || status === "signing") && row.session_id === identity.sessionId,
+          expiredUnsubmitted,
+          canResumeSigning: status === "prepared" && canConfirm() && row.session_id === identity.sessionId,
           fundingId: leg.kind === "funding" ? id : leg.kind === "investment" ? leg.fundingId : null };
       };
       if (row.status !== "pending" || !row.signer_slots || !row.attempt_id) return state(row.status);

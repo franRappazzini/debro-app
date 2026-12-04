@@ -1,4 +1,4 @@
-import type { ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
+import type { ConnectedStandardSolanaWallet, useSignTransaction } from "@privy-io/react-auth/solana";
 import { assertWalletEligible } from "./wallet.mts";
 import { decodeTransactionBase64, inspectV0Transaction, validateWalletSignature, type WireExpectations } from "./wire.mts";
 
@@ -8,6 +8,58 @@ type PrivySigningWallet = Pick<ConnectedStandardSolanaWallet, "address" | "stand
   // Expose only the single-transaction form of the SDK's overloaded method.
   signTransaction(input: Parameters<PrivySign>[number]): Promise<Awaited<ReturnType<PrivySign>>[number]>;
 };
+
+export class PrivySigningFailure extends Error {
+  readonly reason: "cancelled" | "timeout" | "unmounted" | "sdk_rejected";
+  constructor(reason: PrivySigningFailure["reason"]) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
+export function isPrivySigningCancellation(error: unknown) {
+  if (error instanceof PrivySigningFailure) return error.reason === "cancelled";
+  if (!error || typeof error !== "object") return false;
+  const code = "code" in error ? error.code : undefined;
+  const message = "message" in error ? error.message : undefined;
+  return code === 4001 || code === "4001" || code === "ACTION_REJECTED" || code === "user_rejected" ||
+    code === "user_rejected_request" || code === "modal_closed" || (typeof message === "string" &&
+      /^(User rejected (the )?request\.?|User exited the modal before submitting the transaction)$/iu.test(message));
+}
+
+/** Use Privy's embedded sign-only path after app consent. External wallets keep their own prompts. */
+export function privySigningWallet(wallet: ConnectedStandardSolanaWallet,
+  signTransaction: ReturnType<typeof useSignTransaction>["signTransaction"], options: {
+    embedded: boolean; timeoutMs: number; expiresAt?: number; signal?: AbortSignal;
+  }): PrivySigningWallet {
+  return { address: wallet.address, standardWallet: wallet.standardWallet, async signTransaction(input) {
+    const { signal, embedded } = options;
+    const timeoutMs = Math.min(options.timeoutMs, (options.expiresAt ?? Infinity) - Date.now());
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let abort = () => {};
+    try {
+      if (signal?.aborted) throw new PrivySigningFailure("unmounted");
+      if (timeoutMs <= 0) throw new PrivySigningFailure("timeout");
+      const stopped = new Promise<never>((_, reject) => {
+        abort = () => reject(new PrivySigningFailure("unmounted"));
+        signal?.addEventListener("abort", abort, { once: true });
+        timer = setTimeout(() => reject(new PrivySigningFailure("timeout")), timeoutMs);
+      });
+      const signing = Promise.resolve().then(() => {
+        if (signal?.aborted) throw new PrivySigningFailure("unmounted");
+        return signTransaction({ ...input, wallet,
+          ...(embedded ? { options: { uiOptions: { showWalletUIs: false } } } : {}) });
+      });
+      return await Promise.race([signing, stopped]);
+    } catch (error) {
+      if (error instanceof PrivySigningFailure) throw error;
+      throw new PrivySigningFailure(isPrivySigningCancellation(error) ? "cancelled" : "sdk_rejected");
+    } finally {
+      clearTimeout(timer);
+      signal?.removeEventListener("abort", abort);
+    }
+  } };
+}
 
 interface MessageApproval {
   readonly userId: string;

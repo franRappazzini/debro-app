@@ -198,8 +198,8 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   const [input, output] = direction === "buy" ? [usdc, asset] : [asset, usdc];
   let rateLimited = false;
   const seenPackets = new Set<string>();
-  const temporaryRoute = new Set(["jupiter_no_route", "jupiter_missing_transaction", "jupiter_order_unavailable",
-    "order_expired", "inspection_failed", "simulation_evidence", "simulation_profile", "simulation_rpc_error"]);
+  const retryableRoute = new Set(["jupiter_no_route", "jupiter_missing_transaction", "jupiter_route_build_unavailable", "order_expired"]);
+  const compatibleFallback = new Set([...retryableRoute, "inspection_failed", "simulation_evidence", "simulation_profile", "simulation_rpc_error"]);
   const outOfTime = () => now() >= deadline || signal.aborted;
   function markTemporary() { retryAt ??= now() + 450; }
   function freshCandidate(candidate: Candidate) {
@@ -228,9 +228,26 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
     const raw = response.body;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new CanaryReviewFailure("jupiter_malformed_response");
     const body = raw as Record<string, unknown>;
-    if (jupiterNoRoute(body)) throw new CanaryReviewFailure("jupiter_no_route");
-    if (response.status !== 200) throw new CanaryReviewFailure("jupiter_http_rejection", { metadata: { httpStatus: response.status } });
-    return { raw: body, observedAt };
+    return { raw: body, observedAt, status: response.status };
+  }
+
+  function validateOrderResponse(raw: Record<string, unknown>, status: number) {
+    const providerErrorCode = typeof raw.errorCode === "number" ? raw.errorCode : undefined;
+    const details = { metadata: { httpStatus: status, providerErrorCode } };
+    if (isJupiterRouter(raw.router) && raw.transaction === "") {
+      if (providerErrorCode === 1) throw new CanaryReviewFailure("insufficient_balance", details);
+      if (raw.router === "jupiterz" && providerErrorCode === 3) {
+        throw new CanaryReviewFailure("jupiter_route_build_unavailable", details);
+      }
+      if (providerErrorCode === 2 || providerErrorCode === 3) {
+        throw new CanaryReviewFailure("jupiter_wallet_requirement", details);
+      }
+    }
+    if (raw.errorCode == null && jupiterNoRoute(raw)) throw new CanaryReviewFailure("jupiter_no_route", details);
+    if (status !== 200) throw new CanaryReviewFailure("jupiter_http_rejection", details);
+    if (raw.errorCode != null || raw.error != null || raw.errorMessage != null) {
+      throw new CanaryReviewFailure("jupiter_order_unavailable", details);
+    }
   }
 
   function attempt(stage: RouteAttempt["stage"], options?: Requote | "jupiterz"): RouteAttempt {
@@ -264,12 +281,10 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
     try {
       const response = await get(request, true, options, optional);
       if (!response) return null;
-      const { raw, observedAt } = response;
-      recordRoute(observation, raw);
-      if (isJupiterRouter(raw.router) && raw.errorCode === 1) throw new CanaryReviewFailure("insufficient_balance");
-      if (raw.errorCode != null || raw.error != null || raw.errorMessage != null) {
-        throw new CanaryReviewFailure("jupiter_order_unavailable", { metadata: { providerErrorCode: typeof raw.errorCode === "number" ? raw.errorCode : undefined } });
-      }
+      const { raw, observedAt, status } = response;
+      if (isJupiterRouter(raw.router)) recordRoute(observation, raw);
+      validateOrderResponse(raw, status);
+      if (observation.router === null) recordRoute(observation, raw);
       if (typeof raw.transaction !== "string" || !raw.transaction) throw new CanaryReviewFailure("jupiter_missing_transaction");
       try {
         jupiterRequestId(raw.requestId);
@@ -421,15 +436,16 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
         options = { slippageBps: policy.requoteSlippageBps, ...(typeof options === "object" ? options : {}) };
         continue;
       }
-      if (code === "jupiter_router_mismatch" || code === "jupiter_duplicate_packet") {
+      if (code === "jupiter_duplicate_packet") {
         markTemporary();
         break;
       }
-      if (code && (!temporaryRoute.has(code) || row.diagnostic?.reason === "order-intent-mismatch")) {
+      const walletRequirement = code === "jupiter_wallet_requirement" && isJupiterRouter(row.router);
+      if (code && (!compatibleFallback.has(code) && !walletRequirement || row.diagnostic?.reason === "order-intent-mismatch")) {
         if (!["jupiter_rate_limited", "jupiter_timeout", "jupiter_provider_failure"].includes(code)) retryAt = previousRetry;
         break;
       }
-      if (code) markTemporary();
+      if (code && retryableRoute.has(code)) markTemporary();
       if (isJupiterRouter(row.router) && code !== "order_expired" && !row.diagnostic?.reason?.startsWith("expired-")) {
         if (excluded.has(row.router)) break;
         excluded.add(row.router);
@@ -456,8 +472,9 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       try {
         const response = await get(request, false, options);
         if (!response) return null;
-        const { raw, observedAt } = response;
+        const { raw, observedAt, status } = response;
         recordRoute(observation, raw);
+        validateOrderResponse(raw, status);
         const quote = validateQuote(raw, request, null, options?.slippageBps);
         const expiresAt = Math.min(balance.expiresAt, observedAt + policy.freshnessMs,
           raw.expireAt == null ? Infinity : jupiterExpiry(raw.expireAt, quote.router));

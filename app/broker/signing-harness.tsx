@@ -6,6 +6,7 @@ import { useRef, useState } from "react";
 import { Button, StateMessage, Surface } from "@/components/ui";
 import { HarnessFailure, isCompatibilityProfile, runSigningHarness, type CompatibilityProfile, type HarnessResult } from "@/lib/transactions/privy-harness.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
+import { PrivySigningFailure, privySigningWallet } from "@/lib/transactions/privy-signing.mts";
 
 export default function SigningHarness({ userId }: { userId: string }) {
   const { getAccessToken, user, authenticated } = usePrivy();
@@ -41,20 +42,14 @@ export default function SigningHarness({ userId }: { userId: string }) {
     if (!wallet || !authenticated || user?.id !== userId || running.current) return;
     running.current = true;
     try {
+      const signer = privySigningWallet(wallet, signTransaction, { embedded: true, timeoutMs: 45_000 });
       await runSigningHarness({ userId, profile, request, report: setResult,
-        wallet: { address: wallet.address, standardWallet: wallet.standardWallet, signTransaction: async input => {
-          // Only the explicitly approved synthetic diagnostic uses this option.
-          // Expire the diagnostic if the SDK never settles. Reload before retrying.
-          let timer: ReturnType<typeof setTimeout> | undefined;
+        wallet: { ...signer, signTransaction: async input => {
           try {
-            return await Promise.race([
-              signTransaction({ ...input, wallet, options: { uiOptions: { showWalletUIs: false } } }),
-              new Promise<never>((_, reject) => {
-                timer = setTimeout(() => reject(new HarnessFailure("refresh")), 45_000);
-              }),
-            ]);
-          } finally {
-            clearTimeout(timer);
+            return await signer.signTransaction(input);
+          } catch (error) {
+            if (error instanceof PrivySigningFailure && error.reason === "timeout") throw new HarnessFailure("refresh");
+            throw error;
           }
         } },
       });

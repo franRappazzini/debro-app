@@ -11,7 +11,7 @@ import { investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
 import type { InvestmentPresentation } from "@/lib/transactions/investment-presentation.mts";
 import type { GeneralCanaryOrder } from "@/lib/transactions/mainnet-canary.mts";
 import type { IntentStatus } from "@/lib/transactions/intent.mts";
-import { signApprovedPrivyTransaction } from "@/lib/transactions/privy-signing.mts";
+import { PrivySigningFailure, privySigningWallet, signApprovedPrivyTransaction } from "@/lib/transactions/privy-signing.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import {
   createInvestmentQuoteReader, createLatestInvestmentRequest, exactInputRequest, freshInvestmentQuote,
@@ -62,9 +62,10 @@ type Operation = {
 type ExecutionStage = "reviewing-terms" | "funding-authorization" | "funding-pending" | "funding-finalized" |
   "refreshed-investment-review" | "investment-pending" | "investment-finalized" | "partial-completion" | "recovery-required";
 
-async function canaryAction(wallet: string, action: string, input: object = {}) {
+async function canaryAction(wallet: string | null, action: string, input: object = {}, signal?: AbortSignal) {
   const response = await fetch("/api/trading/canary-operation", {
     method: "POST", credentials: "same-origin", cache: "no-store",
+    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
     headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet, action, ...input }),
   });
   if (!response.ok) throw new Error("canary-operation-unavailable");
@@ -106,13 +107,15 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [operation, setOperation] = useState<Operation>();
   const [dismissedId, setDismissedId] = useState<string>();
   const confirming = useRef(false);
+  const signingAttempt = useRef<AbortController | null>(null);
   const activeFundingId = useRef<string | null>(null);
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;
-    return () => { mounted.current = false; activeFundingId.current = null; };
-  }, []);
+    return () => { mounted.current = false; activeFundingId.current = null; signingAttempt.current?.abort(); };
+  }, [authenticated, user?.id]);
   const [signingInProgress, setSigningInProgress] = useState(false);
+  const [signingIssue, setSigningIssue] = useState<"signingCancelled" | "signingTimedOut" | "signingUnavailable">();
   const canary = (process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || Boolean(verifiedBuy)) && asset.assetId === "aaplx";
   const [side, setSide] = useState<TradeSide>("buy");
   const [amount, setAmount] = useState("");
@@ -125,24 +128,36 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [issue, setIssue] = useState<QuoteIssue>();
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
-  const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & { reviewWallet?: string; planWallet?: string; plannedInput?: string }, signal) => {
+  const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & {
+    executable?: { wallet: string; key: string }; planWallet?: string; plannedInput?: string;
+  }, signal) => {
     const rawInput = request.plannedInput ?? ("inputAtoms" in request.input ? request.input.inputAtoms : undefined);
-    const selected = request.reviewWallet ?? request.planWallet;
+    const { executable } = request;
+    const selected = executable?.wallet ?? request.planWallet;
     if (!rawInput || !selected) return readQuote(request, signal);
     const began = currentTime();
     try {
-      const response = await fetch(request.reviewWallet ? "/api/trading/canary-review" : "/api/trading/investment-plan", {
+      const response = await fetch(executable ? "/api/trading/canary-review" : "/api/trading/investment-plan", {
         method: "POST", cache: "no-store", credentials: "same-origin", signal,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ assetId: request.asset.assetId, wallet: selected, direction: request.direction,
-          inputAtoms: rawInput, ...(request.reviewWallet ? { key: crypto.randomUUID() } : {}) }),
+          inputAtoms: rawInput, ...(executable ? { key: executable.key } : {}) }),
       });
       if (response.status === 401) return { issue: "sessionExpired" as const };
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         const diagnostic = readCanaryReviewDiagnostic(body?.diagnostic);
+        if (executable && diagnostic?.code === "review_expired" && body?.recovery?.newReviewKey === true) {
+          executable.key = crypto.randomUUID();
+        }
         return { issue: response.status === 429 ? "rateLimited" as const :
-          diagnostic?.code === "sale_native_funds_required" ? "nativeFundsRequired" as const : "orderUnavailable" as const, diagnostic };
+          diagnostic?.code === "sale_native_funds_required" ? "nativeFundsRequired" as const :
+          diagnostic?.code === "invalid_order_input" || diagnostic?.code === "policy_buy_amount" ? "invalidAmount" as const :
+          diagnostic?.code === "insufficient_balance" ? request.direction === "buy" ? "insufficientFunds" as const : "insufficientQuantity" as const :
+          diagnostic?.code === "review_expired" ? "expired" as const : "orderUnavailable" as const,
+          retryAfterMs: typeof body?.recovery?.retryAfterMs === "number" ? body.recovery.retryAfterMs :
+            executable && !diagnostic && [502, 503, 504].includes(response.status) ? 450 : undefined,
+          diagnostic };
       }
       const body = await response.json();
       if (!body.terms) return {
@@ -152,17 +167,19 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           body.reason === "rate-limited" ? "rateLimited" as const : "orderUnavailable" as const,
         retryAfterMs: typeof body.retryAfterMs === "number" ? Number(body.retryAfterMs) : undefined,
       };
-      const quote = reviewedQuote(request.reviewWallet ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
+      const quote = reviewedQuote(executable ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
         request.asset.assetId, request.direction, began);
-      if (!request.reviewWallet && !freshInvestmentQuote(quote, currentTime())) {
+      if (!freshInvestmentQuote(quote, currentTime())) {
+        if (executable) executable.key = crypto.randomUUID();
         return { issue: "expired" as const, retryAfterMs: 250 };
       }
       return { quote };
     } catch {
-      return { issue: "orderUnavailable" as const, retryAfterMs: request.reviewWallet ? undefined : 450 };
+      return { issue: "orderUnavailable" as const, retryAfterMs: 450 };
     }
   }));
   const refreshedExpiry = useRef(false);
+  const executableTarget = useRef<{ request: PreviewRequest; previous: ReviewedQuote; requiresBalance: boolean } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const headingId = useId();
   const inputId = useId();
@@ -230,9 +247,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const sellMint = verifiedSell?.mintEvidence;
     const plannedInput = "inputAtoms" in request.input ? request.input.inputAtoms : sellMint
       ? rawInvestmentQuantity(request.input.inputQuantity, sellMint, currentTime()) : undefined;
-    const reviewWallet = previous && confirmationAvailable ? wallet ?? undefined : undefined;
+    const executable = previous && confirmationAvailable && wallet ? { wallet, key: crypto.randomUUID() } : undefined;
+    if (executable && previous) executableTarget.current = { request, previous, requiresBalance };
     const result = await requests.run({ ...request, plannedInput, planWallet: planningAvailable ? wallet ?? undefined : undefined,
-      reviewWallet }, !reviewWallet);
+      executable }, true);
     if (!result) return;
     setPending(false);
     const time = currentTime();
@@ -241,6 +259,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       setIssue(result.issue);
       if ("diagnostic" in result) setDiagnostic(result.diagnostic);
       if (result.issue === "sessionExpired") {
+        executableTarget.current = null;
         setReview(undefined);
         setPreview(undefined);
         setUpdated(false);
@@ -266,6 +285,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       return;
     }
     if (!review) focusNext.current = "review";
+    executableTarget.current = null;
     setPreview(quote);
     setOperation(current => current && ["prepared", "signing", "pending"].includes(current.state) ? current : undefined);
     setReview(quote);
@@ -277,6 +297,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   function edit(text: string, direction: TradeSide, portion?: { percent: Percentage; atoms: string }) {
     clearTimeout(timer.current);
     requests.cancel();
+    executableTarget.current = null;
     refreshedExpiry.current = false;
     setPending(false);
     setIssue(undefined);
@@ -305,6 +326,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         return;
       }
       void requestPrice({ asset, direction: side, input: { inputAtoms: review.requestInputAtoms ?? review.inputAtoms } }, review);
+      return;
+    }
+    if (executableTarget.current) {
+      const { request, previous, requiresBalance } = executableTarget.current;
+      void requestPrice(request, previous, requiresBalance);
       return;
     }
     const request = buildRequest(amount, side, shortcut);
@@ -347,51 +373,63 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const connected = wallets.find(entry => entry.address === wallet);
     if (!connected) {
       activeFundingId.current = null;
-      setOperation({ id, state: "unavailable" });
+      setSigningIssue("signingUnavailable");
+      console.warn("investment_signing_failed", { stage: "wallet", reason: "wallet_unavailable" });
       return;
     }
     confirming.current = true;
+    const attempt = new AbortController();
+    signingAttempt.current = attempt;
+    setSigningIssue(undefined);
     setSigningInProgress(true);
-    let submitting = false;
-    let approved = !approval;
+    let stage: "approval" | "packet" | "validation" | "requesting" | "signature" | "submission" = "approval";
     const params = { operationId: id };
     try {
       if (approval) {
-        const result = await canaryAction(wallet, "approve", approval);
-        approved = true;
-        if (result.status !== "prepared" && result.status !== "signing") {
-          setOperation({ id, state: "pending" });
-          return;
-        }
+        const result = await canaryAction(wallet, "approve", approval, attempt.signal);
+        if (result.status !== "prepared") throw new Error("investment-already-started");
       }
-      if (!mounted.current) return;
-      const packet = await canaryAction(wallet, "sign", params);
-      if (!mounted.current || currentTime() >= packet.expiresAt ||
+      attempt.signal.throwIfAborted();
+      stage = "packet";
+      const packet = await canaryAction(wallet, "sign", params, attempt.signal);
+      if (!Number.isFinite(packet.expiresAt) || currentTime() >= packet.expiresAt ||
           approval?.messageCommitment && packet.messageCommitment !== approval.messageCommitment) {
         throw new Error("expired-or-changed-canary-packet");
       }
       const chain = "solana:mainnet";
+      stage = "validation";
       const signed = await signApprovedPrivyTransaction({
         authenticatedUserId: user.id, verifiedAssociatedAddresses: [wallet], selectedAddress: wallet,
-        wallet: { address: connected.address, standardWallet: connected.standardWallet,
-          signTransaction: input => signTransaction({ ...input, wallet: connected }) },
+        wallet: privySigningWallet(connected, signTransaction, {
+          embedded: user.linkedAccounts.some(account => account.type === "wallet" && account.chainType === "solana" &&
+            account.walletClientType === "privy" && account.address === wallet),
+          timeoutMs: 45_000, expiresAt: packet.expiresAt, signal: attempt.signal,
+        }),
         chain, encodedTransaction: packet.transaction, expected: { ...packet.expected,
           ...(packet.lookupTables ? { lookupTables: new Map(packet.lookupTables) } : {}) },
         approval: { userId: user.id, wallet, chain, messageCommitment: packet.messageCommitment },
+        onStage: value => { stage = value; },
       });
-      submitting = true;
-      await canaryAction(wallet, "submit", { ...params, signedTransaction: btoa(String.fromCharCode(...signed)) });
+      attempt.signal.throwIfAborted();
+      if (currentTime() >= packet.expiresAt) throw new PrivySigningFailure("timeout");
+      stage = "submission";
+      await canaryAction(wallet, "submit", { ...params, signedTransaction: btoa(String.fromCharCode(...signed)) }, attempt.signal);
       if (mounted.current) {
         setReview(undefined);
         setOperation({ id, state: "pending" });
       }
-    } catch {
+    } catch (error) {
       activeFundingId.current = null;
-      if (mounted.current) {
-        setOperation(approved ? { id, state: submitting ? "pending" : "signing" } : undefined);
-        if (!approved) setIssue("orderUnavailable");
+      const reason = attempt.signal.aborted ? "unmounted" : error instanceof PrivySigningFailure ? error.reason :
+        error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "failed";
+      console.warn("investment_signing_failed", { stage, reason });
+      if (mounted.current && !attempt.signal.aborted) {
+        setReview(undefined);
+        setOperation(undefined);
+        setSigningIssue(reason === "cancelled" ? "signingCancelled" : reason === "timeout" ? "signingTimedOut" : "signingUnavailable");
       }
     } finally {
+      signingAttempt.current = null;
       confirming.current = false;
       if (mounted.current) setSigningInProgress(false);
     }
@@ -444,18 +482,21 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const operationState = operation?.state;
   const operationStage = operation?.stage;
   const operationUncertain = operation?.uncertain;
+  const operationCanResume = operation?.canResumeSigning;
   useEffect(() => {
-    if (!canary || !wallet || (operationState && !["prepared", "signing", "pending"].includes(operationState))) return;
-    let canceled = false;
+    // Recovery reads use the verified server session even while the wallet SDK is initializing.
+    if (!canary || (operationState && !["prepared", "signing", "pending"].includes(operationState))) return;
+    const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout>;
     async function check() {
       try {
         const result = operationId
-          ? await canaryAction(wallet!, "status", { operationId })
-          : await canaryAction(wallet!, "current");
-        if (canceled) return;
+          ? await canaryAction(wallet, "status", { operationId }, controller.signal)
+          : await canaryAction(wallet, "current", {}, controller.signal);
+        if (controller.signal.aborted) return;
         const id = operationId ?? result.operationId;
-        if (id && (result.status !== operationState || result.stage !== operationStage || result.uncertain !== operationUncertain) && !confirming.current) {
+        if (id && id !== dismissedId && (result.status !== operationState || result.stage !== operationStage || result.uncertain !== operationUncertain ||
+            result.canResumeSigning !== operationCanResume) && !confirming.current) {
           setOperation({ id, state: result.status, stage: result.stage, fundingId: result.fundingId,
             expiredUnsubmitted: result.expiredUnsubmitted, uncertain: result.uncertain, declined: result.declined, canResumeSigning: result.canResumeSigning, settlement: result.settlement });
           if (result.stage === "funding-finalized") continueActiveFlow(result.fundingId);
@@ -464,29 +505,34 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       } catch {
         // Keep the latest durable state visible during intermittent failures.
       }
-      if (!canceled) timeout = setTimeout(check, 8_000);
+      if (!controller.signal.aborted) timeout = setTimeout(check, 8_000);
     }
     timeout = setTimeout(check, operationId ? 1000 : 0);
-    return () => { canceled = true; clearTimeout(timeout); };
-  }, [canary, wallet, operationId, operationState, operationStage, operationUncertain, queryClient]);
+    return () => { controller.abort(); clearTimeout(timeout); };
+  }, [canary, wallet, operationId, operationState, operationStage, operationUncertain, operationCanResume,
+    dismissedId, queryClient, signingIssue]);
   const operationTitle = operation && (operation.declined ? t("investment.purchaseDeclined") :
     operation.state === "failed" && operation.fundingId && operation.stage === "partial-completion"
       ? t("investment.purchaseFailedAfterPreparation") : operation.uncertain ? t("investment.checkingSubmission") : operation.stage ? t(`investment.execution.${operation.stage}`) :
     t(investmentOperationState(operation.state).title));
-  const canContinue = operation?.stage === "funding-finalized" || operation?.stage === "partial-completion" && operation.expiredUnsubmitted;
-  const fundingActions = canContinue || operation?.canResumeSigning ? <>
-    {!review && <Button variant="secondary" size="sm" loading={pending || signingInProgress} onClick={() => {
+  const canDecline = operation?.stage === "funding-finalized" ||
+    operation?.stage === "partial-completion" && operation.expiredUnsubmitted;
+  const canContinue = confirmationAvailable && canDecline;
+  const signingStatus = signingIssue && <p className="ds-ticket__message" role="status">{t(`investment.${signingIssue}`)}</p>;
+  const fundingActions = canDecline || operation?.canResumeSigning ? <>
+    {!review && (canContinue || operation?.canResumeSigning) && <Button variant="secondary" size="sm" loading={pending || signingInProgress} onClick={() => {
       if (operation?.canResumeSigning && operation.id) {
         activeFundingId.current = operation.stage === "funding-authorization" ? operation.id : null;
         void dispatch(operation.id);
       } else void reviewAfterFunding();
     }}>{t("investment.resume")}</Button>}
-    {canContinue && <Button variant="secondary" size="sm" disabled={pending || signingInProgress}
+    {canDecline && <Button variant="secondary" size="sm" disabled={pending || signingInProgress}
       onClick={() => void reviewAfterFunding(operation?.fundingId, "decline")}>{t("investment.declinePurchase")}</Button>}
   </> : null;
 
   function back() {
     requests.cancel();
+    executableTarget.current = null;
     setPending(false);
     setIssue(undefined);
     setDiagnostic(undefined);
@@ -599,6 +645,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         {(operationTitle || signingInProgress) && <p className="ds-ticket__message" role="status">{
           signingInProgress ? t(fundingReview ? "investment.execution.funding-pending" : "investment.orderProcessing") : operationTitle}</p>}
         {signingInProgress && <p>{t("investment.progressSaved")}</p>}
+        {signingStatus}
         {fundingActions}
         {!plan && live && !statusIssue && !pending && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}
         {updated && live && !statusIssue && !pending && <p className="ds-ticket__message" role="status">{t("investment.updated")}</p>}
@@ -643,19 +690,25 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   if (operation?.id && operation.id !== dismissedId) {
     const purchasePending = operation.stage === "investment-pending" && operation.fundingId;
-    const dismissible = !progress && !canContinue && !operation.canResumeSigning &&
+    const dismissible = !progress && !canDecline && !operation.canResumeSigning &&
       (operation.state === "expired" || operation.state === "failed" || operation.state === "finalized");
     return <InvestmentTicket {...shared} kind="status"
       title={progress ? t(operation.fundingId ? "investment.completing" : "investment.orderProcessing") :
         t(settlement ? "investment.execution.investment-finalized" : "investment.orderStatus")}
       content={<>
         {!settlement && <p role="status">{
+          operation.expiredUnsubmitted ? t("investment.expiredUnsubmitted") :
+          operation.state === "signing" ? t("investment.signingAwaitingExpiry") :
           purchasePending && !operation.uncertain ? <>{t("investment.purchasing")} {asset.symbol}</> : operationTitle
         }</p>}
+        {signingStatus}
         {progressDetails}
         {fundingActions}
         {issue && <StateMessage kind="unavailable" title={t(`investment.${issue}`)} />}
-        {dismissible && <Button size="sm" variant="secondary" onClick={() => setDismissedId(operation.id)}>
+        {dismissible && <Button size="sm" variant="secondary" onClick={() => {
+          setDismissedId(operation.id);
+          setSigningIssue(undefined);
+        }}>
           {t("investment.backToOrder")}
         </Button>}
       </>} />;
@@ -686,7 +739,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       },
     }))}
     rows={[...estimatedRows, { label: t("investment.orderType"), value: t("investment.market") }]}
-    status={<><p className="ds-ticket__message" role="status">{message}</p>{diagnosticDetails}
+    status={<><p className="ds-ticket__message" role="status">{message}</p>{signingStatus}{diagnosticDetails}
       {canary && wallet && planningAvailable && buying &&
         <InvestmentPlanDiagnostics key={planAtoms ?? ""} wallet={wallet} inputAtoms={planAtoms} symbol={asset.symbol} />}
     </>}

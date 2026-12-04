@@ -1,4 +1,4 @@
-import { signApprovedPrivyTransaction } from "./privy-signing.mts";
+import { isPrivySigningCancellation, signApprovedPrivyTransaction } from "./privy-signing.mts";
 import { decodeV0Transaction } from "./wire.mts";
 
 export const compatibilityProgram = "SysvarC1ock11111111111111111111111111111111";
@@ -23,15 +23,6 @@ export class HarnessFailure extends Error {
     super(reason);
     this.reason = reason;
   }
-}
-
-function isCancellation(error: unknown) {
-  if (!error || typeof error !== "object") return false;
-  const code = "code" in error ? error.code : undefined;
-  const message = "message" in error ? error.message : undefined;
-  return code === 4001 || code === "ACTION_REJECTED" || code === "user_rejected" ||
-    code === "user_rejected_request" || (typeof message === "string" &&
-      /^(User rejected (the )?request\.?|User exited the modal before submitting the transaction)$/iu.test(message));
 }
 
 function reviewPacket(packet: unknown, wallet: string, profile: CompatibilityProfile, now: number) {
@@ -98,7 +89,7 @@ export async function runSigningHarness({ userId, wallet, profile, request, repo
     }
     report({ kind: "verified" });
   } catch (error) {
-    const reason = error instanceof HarnessFailure ? error.reason : isCancellation(error) ? "cancelled" : undefined;
+    const reason = error instanceof HarnessFailure ? error.reason : isPrivySigningCancellation(error) ? "cancelled" : undefined;
     report({ kind: "failed", stage, ...(reason ? { reason } : {}) });
   }
 }
