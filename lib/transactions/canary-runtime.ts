@@ -2,6 +2,7 @@ import "server-only";
 import { createSolanaRpc } from "@solana/kit";
 import postgres from "postgres";
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
+import { createCanaryPortfolioLoader } from "../portfolio/api.mts";
 import { createCoinGeckoWalletReader } from "../portfolio/coingecko-wallet.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import type { Asset } from "../xstocks/catalog.mts";
@@ -40,10 +41,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const readPortfolio = createCoinGeckoWalletReader(rpc, mainnetCatalog.assets);
     const investment = createCanaryInvestment(config, reader, storage, rpc);
     const { canConfirm } = investment;
-    async function portfolio(token: string) {
-      await reader.authorize(token, config.wallet);
-      return readPortfolio(config.wallet);
-    }
+    const portfolio = createCanaryPortfolioLoader({ wallet: config.wallet, authorize: reader.authorize, read: readPortfolio });
     async function investmentBalances(token: string) {
       const balance = await reader.balance(token, config.wallet);
       if (Date.now() >= balance.expiresAt) throw new Error("stale-balance-evidence");

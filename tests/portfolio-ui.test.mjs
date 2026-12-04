@@ -117,7 +117,7 @@ test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified 
   const disabled = show({ data: { ...mainnet, fundsStatus: "disabled", positionsStatus: "unavailable", walletCount: 0 } });
   assert.match(disabled, /Mainnet balance reads are disabled/u);
   assert.doesNotMatch(disabled, /Wallet unavailable|No investments yet|\$0\.00/u);
-  const stale = show({ data: mainnet }, 61_001);
+  const stale = show({ data: mainnet }, 121_001);
   assert.match(stale, /Showing older holdings/u);
   assert.doesNotMatch(stale, /Mainnet checked|\$0\.00/u);
   assert.match(show({ data: mainnet }), /CoinGecko wallet data/u);
@@ -139,6 +139,12 @@ test("Mainnet shared portfolio query presents CoinGecko xStock valuation and ret
   const activation = render({ data }, new Map(), "portfolio-table", { now: 55_000, mainnet: true });
   assert.match(activation.html, /Showing older holdings/u);
   assert.equal(activation.tables[0].rows[0].value, null);
-  const staleProvider = render({ data: { ...data, fetchedAt: 60_001 } }, new Map(), "portfolio-table", { now: 61_000, mainnet: true });
+  const staleProvider = render({ data: { ...data, fetchedAt: 180_000 } }, new Map(), "portfolio-table", { now: 181_000, mainnet: true });
   assert.match(staleProvider.html, /Showing older holdings/u);
+});
+test("a missing provider observation and unavailable initial read never render an empty-wallet zero", () => {
+  const missing = { ...empty, cluster: "mainnet", fetchedAt: 1000, indexedAt: null, positionsStatus: "unavailable", fundsStatus: "unavailable", positions: [] };
+  const output = render({ data: missing }, new Map(), "portfolio-table", { now: 1000, mainnet: true }).html;
+  assert.match(output, /Holdings unavailable/u);
+  assert.doesNotMatch(output, /\$0\.00|No investments yet|No supported xStocks/u);
 });

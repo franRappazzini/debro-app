@@ -1,3 +1,4 @@
+import { indexedFundsFresh } from "./funds-view.mts";
 import type { Portfolio, Position } from "./holdings.mts";
 export const portfolioFreshMs = 60_000;
 export function portfolioState(data: Portfolio | undefined, failed: boolean, now: number) {
@@ -5,8 +6,8 @@ export function portfolioState(data: Portfolio | undefined, failed: boolean, now
   if (data.fundsStatus === "disabled") return failed || now - data.fetchedAt >= portfolioFreshMs ? "unavailable" : "disabled";
   if (data.positionsStatus === "stale") return "stale";
   if (data.cluster === "mainnet" && data.positionsStatus !== "fresh") return "unavailable";
-  if (failed || now - data.fetchedAt >= portfolioFreshMs ||
-      (data.cluster === "mainnet" && (data.indexedAt == null || now - data.indexedAt >= portfolioFreshMs))) return "stale";
+  if (data.cluster === "mainnet" ? !indexedFundsFresh(data.fetchedAt, data.indexedAt, now, failed)
+    : failed || now - data.fetchedAt >= portfolioFreshMs) return "stale";
   if (data.positionsStatus === "unavailable" || data.fundsStatus === "unavailable") return "unavailable";
   if (!data.walletCount) return "noWallet";
   return data.positions.length ? "holdings" : "empty";

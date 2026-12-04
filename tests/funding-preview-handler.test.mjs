@@ -10,9 +10,9 @@ const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-ses
 function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding = false, portfolio = {} } = {}) {
   let callback, calls = [], invalidations = [], state = [];
   const react = { createContext: () => ({}), useContext: () => null, useEffect: () => {}, useState: initial => { const value = typeof initial === "function" ? initial() : initial; return [value, next => state.push(next)]; } };
-  const query = { data: { associatedWallets: ["owned"], walletBalances: [{ address: "owned", solLamports: "1", usdcAvailableAtoms: "0" }], walletCount: 1, fetchedAt: 1000, ...portfolio }, isError: false };
+  const query = { data: { associatedWallets: ["owned"], walletBalances: [{ address: "owned", solLamports: "1", usdcAvailableAtoms: "0" }], walletCount: 1, fetchedAt: 1000, associationVerifiedAt: 1000, ...portfolio }, isError: false };
   const compiled = { exports: {} };
-  vm.runInNewContext(source, { exports: compiled.exports, module: compiled, process: { env: { NODE_ENV: mode, NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: flag } }, Date: { now: () => 1000 }, window: { location: { hostname: "localhost" } }, require: id => {
+  vm.runInNewContext(source, { exports: compiled.exports, module: compiled, process: { env: { NODE_ENV: mode, NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: flag } }, Date: { now: () => 1000 }, navigator: { clipboard: { writeText: async value => { calls.push({ copied: value }); } } }, window: { location: { hostname: "localhost" } }, require: id => {
     if (id === "react") return react;
     if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
     if (id === "@tanstack/react-query") return { useQuery: () => query, useQueryClient: () => ({ invalidateQueries: value => { invalidations.push(value); return Promise.resolve(); } }) };
@@ -45,10 +45,39 @@ test("SDK errors are contained and removed wallet association cannot open fundin
   await removed.wallet.openFunding(); assert.equal(removed.calls.length, 0);
 });
 
-test("Mainnet wallet balances reflect provider observation age independently of retrieval", () => {
-  assert.equal(harness({ portfolio: { cluster: "mainnet", indexedAt: 999 } }).wallet.state, "fresh");
-  const stale = harness({ portfolio: { cluster: "mainnet", indexedAt: -59_000 } }).wallet;
+test("stale indexed balances do not disable copying an independently verified wallet", async () => {
+  const stale = harness({ portfolio: { cluster: "mainnet", indexedAt: -179_000 } }).wallet;
   assert.equal(stale.state, "stale");
   assert.equal(stale.selected.address, "owned");
-  assert.equal(harness({ portfolio: { cluster: "mainnet", indexedAt: null } }).wallet.state, "stale");
+  assert.equal(stale.canCopy, true);
+  assert.equal(await stale.copySelected(), "copied");
+  assert.equal(harness({ portfolio: { cluster: "mainnet", indexedAt: null } }).wallet.canCopy, true);
+  const unavailable = harness({ portfolio: { cluster: "mainnet", fundsStatus: "unavailable", walletBalances: [] } }).wallet;
+  assert.equal(unavailable.state, "unavailable");
+  assert.equal(unavailable.selected.address, "owned");
+  assert.equal(unavailable.canCopy, true);
+  assert.equal(harness({ sessionValid: false, portfolio: { cluster: "mainnet", indexedAt: null } }).wallet.canCopy, false);
+  assert.equal(harness({ portfolio: { cluster: "mainnet", associationVerifiedAt: -119_000 } }).wallet.canCopy, false);
+});
+
+test("ticket requests independent RPC balance evidence when the indexer is unavailable", async () => {
+  const wallet = harness({ portfolio: { cluster: "mainnet", fundsStatus: "unavailable", walletBalances: [] } }).wallet;
+  const source = ts.transpileModule(readFileSync(new URL("../app/broker/investment-order.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
+  const compiled = { exports: {} };
+  let query, requested;
+  vm.runInNewContext(source, { exports: compiled.exports, module: compiled,
+    process: { env: { NEXT_PUBLIC_DEBRO_CANARY: "true" } },
+    require: id => {
+      if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
+      if (id === "@tanstack/react-query") return { useQuery: options => { query = options; return {}; } };
+      if (id === "./wallet-session") return { useWalletSession: () => wallet };
+      if (id.includes("data/queries")) return { privateJson: async path => { requested = path; return {}; } };
+      if (id.includes("investment-preview")) return { createInvestmentQuoteReader: () => () => {} };
+      return {};
+    },
+  });
+  compiled.exports.default({ asset: { assetId: "aaplx", mint: "mint", tokenProgram: "program", decimals: 8 }, logo: null });
+  assert.equal(query.enabled, true);
+  await query.queryFn({ signal: new AbortController().signal });
+  assert.equal(requested, "/api/trading/canary-balance");
 });

@@ -69,11 +69,16 @@ test("provider timestamps are validated and the oldest page observation is retai
   };
   const result = await createCoinGeckoWalletReader(rpc, [asset], get)(wallet);
   assert.equal(result.indexedAt, Date.parse(old));
-  for (const timestamp of ["invalid", new Date(Date.now() + 60_000).toISOString()]) {
+  for (const timestamp of ["invalid", "2026-02-30T00:00:00Z", new Date(Date.now() + 60_000).toISOString()]) {
     const bad = async () => ({ data: { attributes: { wallet_address: wallet, total_holdings: 3,
       networks: [{ network: "solana", last_updated_at: timestamp }], balances: rows } } });
     await assert.rejects(createCoinGeckoWalletReader(rpc, [asset], bad)(wallet));
   }
   const empty = async () => ({ data: { attributes: { wallet_address: wallet, total_holdings: 0, networks: [], balances: [] } } });
-  assert.equal((await createCoinGeckoWalletReader(rpc, [asset], empty)(wallet)).indexedAt, null);
+  await assert.rejects(createCoinGeckoWalletReader(rpc, [asset], empty)(wallet));
+  const observedEmpty = async () => ({ data: { attributes: { wallet_address: wallet, total_holdings: 0, networks, balances: [] } } });
+  const resultEmpty = await createCoinGeckoWalletReader(rpc, [asset], observedEmpty)(wallet);
+  assert.equal(resultEmpty.indexedAt, Date.parse(observedAt));
+  assert.equal(resultEmpty.solLamports, "0");
+  assert.deepEqual(resultEmpty.positions, []);
 });

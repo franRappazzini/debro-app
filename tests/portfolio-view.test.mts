@@ -83,11 +83,16 @@ test("Portfolio transport uses private request policy and rejects authorization 
   } finally { globalThis.fetch = original; }
 });
 
-test("Mainnet freshness follows provider observation as well as retrieval time", () => {
+test("Mainnet display allows indexing delay and request latency across refresh cycles but remains bounded", () => {
   const data: Portfolio = { ...empty, cluster: "mainnet", positionsStatus: "fresh", indexedAt: 1_000, fetchedAt: 50_000 };
-  assert.equal(portfolioState(data, false, 60_999), "empty");
-  assert.equal(portfolioState(data, false, 61_000), "stale");
+  assert.equal(portfolioState(data, false, 169_999), "empty");
+  assert.equal(portfolioState(data, false, 170_000), "stale");
   assert.equal(portfolioState({ ...data, indexedAt: null }, false, 50_000), "stale");
-  assert.equal(portfolioState({ ...data, indexedAt: 59_999, fetchedAt: 60_000 }, false, 90_001), "empty");
-  assert.equal(portfolioState({ ...data, indexedAt: 119_999, fetchedAt: 120_000 }, false, 150_001), "empty");
+  const lagged: Portfolio = { ...data, indexedAt: 90_000, fetchedAt: 150_000 };
+  assert.equal(portfolioState(lagged, false, 209_999), "empty");
+  assert.equal(portfolioState(lagged, false, 215_000), "empty");
+  const refreshed = { ...lagged, indexedAt: 150_000, fetchedAt: 215_000 };
+  assert.equal(portfolioState(refreshed, false, 274_999), "empty");
+  assert.equal(portfolioState(refreshed, false, 330_000), "stale");
+  assert.equal(portfolioState({ ...refreshed, fetchedAt: 260_000 }, false, 330_000), "stale");
 });

@@ -16,3 +16,11 @@ export async function copyAddress(clipboard: Pick<Clipboard, "writeText"> | unde
   if (!clipboard) return "error";
   try { await clipboard.writeText(address); return "copied"; } catch { return "error"; }
 }
+
+// Display policy: one missed refresh plus request latency, and up to one minute of indexing lag.
+export const indexedRetrievalFreshMs = 120_000;
+export const indexedObservationFreshMs = 180_000;
+export function indexedFundsFresh(fetchedAt: number, indexedAt: number | null | undefined, now: number, failed: boolean) {
+  return !failed && indexedAt != null && Number.isFinite(indexedAt) && Number.isFinite(fetchedAt) &&
+    now - fetchedAt < indexedRetrievalFreshMs && now - indexedAt < indexedObservationFreshMs;
+}

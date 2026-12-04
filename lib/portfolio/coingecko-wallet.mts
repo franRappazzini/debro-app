@@ -18,6 +18,21 @@ function positive(value: unknown) {
   return Number.isFinite(n) && n > 0 ? n : null;
 }
 function close(a: number, b: number) { return Math.abs(a - b) <= Math.max(1e-10, Math.abs(a) * 0.00001, Math.abs(b) * 0.00001); }
+function observationTime(value: unknown, now: number) {
+  if (typeof value !== "string") throw new Error("invalid-wallet-timestamp");
+  const parts = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?(Z|[+-]\d{2}:\d{2})$/u.exec(value);
+  if (!parts) throw new Error("invalid-wallet-timestamp");
+  const [, year, month, day, hour, minute, second, zone] = parts;
+  const date = new Date(0);
+  date.setUTCFullYear(Number(year), Number(month) - 1, Number(day));
+  date.setUTCHours(Number(hour), Number(minute), Number(second), 0);
+  if (date.getUTCFullYear() !== Number(year) || date.getUTCMonth() + 1 !== Number(month) || date.getUTCDate() !== Number(day) ||
+      date.getUTCHours() !== Number(hour) || date.getUTCMinutes() !== Number(minute) || date.getUTCSeconds() !== Number(second) ||
+      (zone !== "Z" && (Number(zone.slice(1, 3)) > 23 || Number(zone.slice(4, 6)) > 59))) throw new Error("invalid-wallet-timestamp");
+  const timestamp = Date.parse(value);
+  if (!Number.isFinite(timestamp) || timestamp > now + 5_000) throw new Error("invalid-wallet-timestamp");
+  return timestamp;
+}
 
 export function createCoinGeckoWalletReader(rpc: ReturnType<typeof createSolanaRpc>, assets: readonly Asset[], get = cgGet) {
   const byMint = new Map(assets.filter(a => a.verification === "verified" && a.mint).map(a => [a.mint!, a]));
@@ -36,13 +51,10 @@ export function createCoinGeckoWalletReader(rpc: ReturnType<typeof createSolanaR
       expected = Number(attributes.total_holdings);
       if (!Array.isArray(attributes.networks)) throw new Error("invalid-wallet-networks");
       const networks = attributes.networks.map(object).filter(network => network.network === "solana");
-      if (networks.length > 1 || (expected > 0 && networks.length !== 1)) throw new Error("invalid-wallet-networks");
+      if (networks.length !== 1) throw new Error("invalid-wallet-networks");
       let observed: number | null = null;
       if (networks.length) {
-        const timestamp = networks[0].last_updated_at;
-        if (typeof timestamp !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(timestamp)) throw new Error("invalid-wallet-timestamp");
-        observed = Date.parse(timestamp);
-        if (!Number.isFinite(observed) || observed > Date.now() + 5_000) throw new Error("invalid-wallet-timestamp");
+        observed = observationTime(networks[0].last_updated_at, fetchedAt);
       }
       indexedAt = indexedAt === undefined ? observed : indexedAt === null || observed === null ? null : Math.min(indexedAt, observed);
       entries.push(...attributes.balances.map(object));
