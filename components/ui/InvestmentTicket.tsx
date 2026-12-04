@@ -4,6 +4,7 @@ import Button from "./Button";
 import CompactControl, { CompactControlGroup } from "./CompactControl";
 import FinancialText from "./FinancialText";
 import Input from "./Input";
+import Icon from "./Icon";
 import KeyValueList, { type KeyValueItem } from "./KeyValueList";
 import Surface from "./Surface";
 import type { TradeSide } from "./buy-sell.mts";
@@ -42,7 +43,16 @@ type Review = {
   confirmation?: Action;
 };
 
-export type InvestmentTicketProps = Identity & (Edit | Review | { kind: "unavailable"; notice: string } | { kind: "status"; title: string; content: ReactNode });
+type Status = {
+  kind: "status";
+  title: string;
+  state: "processing" | "checking" | "success" | "notice";
+  description?: string;
+  rows?: readonly KeyValueItem[];
+  actions?: ReactNode;
+};
+
+export type InvestmentTicketProps = Identity & (Edit | Review | Status | { kind: "unavailable"; notice: string });
 
 export default function InvestmentTicket(props: InvestmentTicketProps) {
   const identity = <div className="ds-ticket__identity">
@@ -70,10 +80,18 @@ export default function InvestmentTicket(props: InvestmentTicketProps) {
         loading={props.confirmation?.loading} onClick={props.confirmation?.run}>{props.confirm}</Button>
       {props.notice && <p className="ds-ticket__message">{props.notice}</p>}
     </> : identity}
-    {props.kind === "status" && <div className="ds-ticket__quoteStatus">
-      <h2 className="ds-ticket__message">{props.title}</h2>
-      {props.content}
-    </div>}
+    {props.kind === "status" && <>
+      <div className="ds-ticket__outcome" data-state={props.state} role="status" aria-atomic="true">
+        <div className="ds-ticket__reviewHeader">
+          {props.state !== "notice" && <Icon name={props.state === "success" ? "check" : props.state === "checking" ? "clock" : "loader"}
+            className="ds-ticket__outcomeIcon" size={20} />}
+          <h2>{props.title}</h2>
+        </div>
+        {props.description && <p className="ds-ticket__message">{props.description}</p>}
+      </div>
+      {!!props.rows?.length && <KeyValueList items={props.rows} />}
+      {props.actions}
+    </>}
     {props.kind === "unavailable" && <Button size="lg" fullWidth disabled>{props.notice}</Button>}
     {props.kind === "edit" && <>
       <BuySellSelector value={props.side} onChange={props.changeSide} label={props.sideLabel}

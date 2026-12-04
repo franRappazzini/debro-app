@@ -31,6 +31,19 @@ if (signing) {
     "next.config.ts", "proxy.ts", "scripts/auth-fixtures/offline-privy-client.mjs"]) {
     cpSync(join(root, path), join(cwd, path), { recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true });
   }
+  const browserCheck = readFileSync(join(root, "scripts/check-investment-browser.mjs"), "utf8");
+  const fixtureStart = browserCheck.indexOf("function quoteFixture(");
+  const fixtureEnd = browserCheck.indexOf("\nmkdirSync(directory", fixtureStart);
+  const browserFixture = browserCheck.slice(fixtureStart, fixtureEnd);
+  const offlineClient = join(cwd, "scripts/auth-fixtures/offline-privy-client.mjs");
+  writeFileSync(offlineClient, readFileSync(offlineClient, "utf8") + `
+
+${browserFixture}
+if (typeof window !== "undefined") {
+  const setup = sessionStorage.getItem("debro-browser-fixture");
+  if (setup) quoteFixture(...JSON.parse(setup));
+}
+`);
   const config = join(cwd, "next.config.ts");
   writeFileSync(config, readFileSync(config, "utf8").replace("turbopack: {", `turbopack: {
     resolveAlias: {

@@ -145,7 +145,7 @@ function createOrderGet({
         attempts++;
       }
       admissions++;
-      if (!("retryAt" in result) || result.retryAt === undefined || optional || attempts >= 2) return result;
+      if (!("retryAt" in result) || result.retryAt === undefined || optional && !deferred || attempts >= 2) return result;
       const retryAt = Math.max(result.retryAt, now() + (deferred ? 25 : 250 * 2 ** (attempts - 1))) + jitter();
       result = { ...result, retryAt };
       // Sleep only for short waits and leave time for another network attempt.
@@ -159,8 +159,8 @@ function createOrderGet({
 export function createJupiterQuoteTransport(options?: Parameters<typeof createOrderGet>[0]) {
   const get = createOrderGet(options);
   // Extra caller properties or arguments cannot turn a public quote into an order.
-  return (request: JupiterQuoteRequest, signal?: AbortSignal) =>
-    get(request, undefined, undefined, { budget: { remaining: 2, deadline: Infinity, signal } });
+  return (request: JupiterQuoteRequest, signal?: AbortSignal, optional = false) =>
+    get(request, undefined, undefined, { optional, budget: { remaining: optional ? 1 : 2, deadline: Infinity, signal } });
 }
 
 // Only server-side diagnostic and canary readers supply a taker.

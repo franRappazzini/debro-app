@@ -1,5 +1,5 @@
 import { blockhash, type createSolanaRpc, type Slot } from "@solana/kit";
-import { decimalAmount, mintQuantityRatio, rawAtomsToScaledUi } from "../xstocks/mint-amounts.mts";
+import { decimalAmount, mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { u64 } from "./amounts.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 import { createManagedJupiterExecute } from "./jupiter-adapter.mts";
@@ -157,26 +157,26 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
           const buying = terms.direction === "buy";
           const funding = leg.kind === "investment" ? await storage.operation(owner, leg.fundingId) : null;
           const shares = buying ? settlement.outputCreditAtoms : settlement.inputDebitAtoms;
-          const snapshot = await reader.balance(token, wallet).catch(() => null);
-          let shareDisplay: string | undefined;
-          let available: string | undefined;
-          if (snapshot) {
-            try {
-              shareDisplay = rawAtomsToScaledUi(shares, snapshot.xstock.mint, now());
-              available = rawAtomsToScaledUi(snapshot.xstock.availableAtoms, snapshot.xstock.mint, now());
-            } catch { /* Use finalized raw units if scaled mint evidence is unavailable. */ }
-          }
-          const quantity = shareDisplay ?? decimalAmount(u64(shares), terms.assetDecimals);
+          const factor = BigInt(10) ** BigInt(terms.assetDecimals);
+          const scale = terms.quantityScale;
+          const quantity = decimalAmount(u64(shares) * BigInt(scale.numerator) * factor /
+            BigInt(scale.denominator), terms.assetDecimals);
           const actualNative = settlement.userNetworkLamports !== undefined && settlement.userSetupLamports !== undefined
             ? u64(settlement.userNetworkLamports) + u64(settlement.userSetupLamports) : null;
           const costs = row.payload.execution?.presentation?.costs;
-          result = { direction: terms.direction, scaled: shareDisplay !== undefined, available,
+          result = { direction: terms.direction, scaled: true,
+            nativeCosts: actualNative === null ? undefined : decimalAmount(actualNative, 9),
             input: buying ? decimalAmount(u64(settlement.inputDebitAtoms) + u64(funding?.reconciliation?.inputDebitAtoms ?? "0"), 6) : quantity,
             output: buying ? quantity : decimalAmount(u64(settlement.outputCreditAtoms), 6),
             additional: actualNative !== null && actualNative === u64(terms.costs.userPayableAdditionalLamports) ? costs?.additional ?? null : null,
             sponsored: actualNative === BigInt(0) && costs?.sponsored === true };
         }
-        return { status, stage, settlement: result, declined: leg.kind === "funding" && settlement?.partial === true,
+        const terms = row.payload.order.terms;
+        return { status, stage, settlement: result,
+          submittedAt: row.submission_at_ms == null ? null : Number(row.submission_at_ms),
+          summary: leg.kind === "funding" || !row.payload.terms.display ? undefined : {
+            direction: terms.direction, input: row.payload.terms.display.input, output: row.payload.terms.display.output,
+          }, declined: leg.kind === "funding" && settlement?.partial === true,
           uncertain: status === "pending" && (recovery || row.provider_kind === null || row.provider_kind === "ambiguous"),
           expiredUnsubmitted,
           canResumeSigning: status === "prepared" && canConfirm() && row.session_id === identity.sessionId,
@@ -201,11 +201,18 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         row.provider_signature, knownSignature, now());
       let { revision } = stored;
       if (progress !== stored.progress) {
-        if (!(await storage.checkpointRecovery(id, recovery, revision, progress))) return state(row.status);
+        if (!(await storage.checkpointRecovery(id, recovery, revision, progress))) {
+          const latest = await storage.operation(owner, id);
+          return state(latest.status, false, latest.reconciliation);
+        }
         revision++;
       }
-      if (finalized && await storage.settle(id, row.attempt_id, row.signature, row.provider_signature, recovery, revision, finalized)) {
-        return state(finalized.kind === "finalized-success" ? "finalized" : "failed", false, finalized);
+      if (finalized) {
+        if (await storage.settle(id, row.attempt_id, row.signature, row.provider_signature, recovery, revision, finalized)) {
+          return state(finalized.kind === "finalized-success" ? "finalized" : "failed", false, finalized);
+        }
+        const latest = await storage.operation(owner, id);
+        return state(latest.status, false, latest.reconciliation);
       }
       return state(row.status, ["conflict", "incident"].includes(progress.status));
     },

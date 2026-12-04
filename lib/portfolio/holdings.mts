@@ -4,13 +4,13 @@ import { clockAddress, decimalAmount, rawAtomsToScaledUi, readMintAmountEvidence
 import type { BalanceEvidence } from "../transactions/investment-preview.mts";
 import { activeWalletNetwork, assertRpcNetwork, type WalletNetworkConfig } from "./networks.mts";
 
-export type Position = { asset: Asset; rawAmount: string; decimals: number; baseAmount: string; uiAmount: string; multiplier: number; scaled: boolean; accounts: number };
+export type Position = { asset: Asset; rawAmount: string; decimals: number; baseAmount: string; uiAmount: string; multiplier: number; scaled: boolean; accounts: number; quantityValidUntil?: number };
 type WireBalanceEvidence = Omit<BalanceEvidence, "mintEvidence"> & {
   mintEvidence?: Omit<NonNullable<BalanceEvidence["mintEvidence"]>, "clock"> & {
     clock: Omit<NonNullable<BalanceEvidence["mintEvidence"]>["clock"], "slot" | "unixTimestamp"> & { slot: string; unixTimestamp: string };
   };
 };
-export type Portfolio = { investmentBalances?: { assetId: string; planningAvailable: boolean; confirmationAvailable?: boolean; buy: WireBalanceEvidence; sell: WireBalanceEvidence }; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "unavailable"; fundsStatus?: "fresh" | "unavailable" | "disabled"; associatedWallets?: string[]; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
+export type Portfolio = { investmentBalances?: { assetId: string; planningAvailable: boolean; confirmationAvailable?: boolean; buy: WireBalanceEvidence; sell: WireBalanceEvidence }; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; status: "fresh"; positionsStatus?: "fresh" | "stale" | "unavailable"; positionsFetchedAt?: number; fundsStatus?: "fresh" | "stale" | "unavailable" | "disabled"; associatedWallets?: string[]; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
   return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null): Promise<Portfolio> => {
     const unique = [...new Set(wallets)];
@@ -95,7 +95,7 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
         const rawAmount = amount.raw.toString();
         positions.push({ asset, rawAmount, decimals: evidence.decimals, baseAmount: decimalAmount(amount.raw, evidence.decimals),
           uiAmount: rawAtomsToScaledUi(rawAmount, evidence, Date.now()), multiplier: evidence.multiplier,
-          scaled: evidence.scaled, accounts: amount.accounts });
+          scaled: evidence.scaled, accounts: amount.accounts, quantityValidUntil: evidence.validUntil });
       }
     }
     } catch { catalogAvailable = false; }

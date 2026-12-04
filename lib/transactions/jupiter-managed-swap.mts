@@ -84,7 +84,9 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
   } else requireEvidence([program, output.ata].includes(accounts[7].address), "unexpected-managed-route-accounts");
 }
 
-export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Terms, outputExists: boolean) {
+export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Terms, outputExists: boolean): {
+  routeIndex: number; setupIndex: number; setupPayer: string | null; priority: bigint;
+} {
   let routeIndex = -1;
   let setupIndex = -1;
   let setupPayer: string | null = null;

@@ -54,7 +54,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     signer_slots: (string | null)[] | null; message_commitment: string;
     direction: "buy" | "sell"; input_atoms: string; output_atoms: string; commitment: string;
     reconciliation: { inputDebitAtoms?: string; outputCreditAtoms?: string; partial?: boolean; slot?: string; userNetworkLamports?: string; userSetupLamports?: string } | null;
-    leg: GeneralCanaryOrder["execution"]["leg"] | null; attempt_id: string | null; parent: ParentInvestmentAuthorization | null; session_id: string; user_native_atoms: string | null };
+    leg: GeneralCanaryOrder["execution"]["leg"] | null; submission_at_ms?: string | null; attempt_id: string | null; parent: ParentInvestmentAuthorization | null; session_id: string; user_native_atoms: string | null };
   const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
   async function loadReview(owner: Owner, operationId: string) {
     const [review] = await sql<StoredReview[]>`
@@ -386,7 +386,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
       `;
       const [row] = await sql<(Journal & { provider_signature: string | null; provider_kind: string | null; payload: StoredReview["payload"] })[]>`
-        SELECT i.id, i.status, i.attempt_id, i.signature, i.signer_slots, i.message_commitment, i.reconciliation,
+        SELECT i.id, i.status, i.attempt_id, i.signature, i.signer_slots, i.message_commitment, i.reconciliation, i.submission_at_ms,
           i.approval #> '{terms,leg}' AS leg, i.approval #>> '{terms,sessionId}' AS session_id,
           i.provider_outcome->>'signature' AS provider_signature, i.provider_outcome->>'kind' AS provider_kind, r.payload
         FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id

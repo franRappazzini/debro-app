@@ -1,4 +1,5 @@
 import { authenticationConfigured, verifyIdentity } from "@/lib/auth/server";
+import { sessionCacheScope } from "@/lib/auth/identity.mts";
 import { NextRequest, NextResponse } from "next/server";
 
 export async function GET(request: NextRequest) {
@@ -11,5 +12,6 @@ export async function GET(request: NextRequest) {
     : request.cookies.get("privy-token")?.value;
   const identity = await verifyIdentity(token);
   if (!identity) return NextResponse.json({ error: "unauthorized" }, { status: 401, headers });
-  return NextResponse.json({ user: { id: identity.userId }, expiresAt: identity.expiresAt }, { headers });
+  return NextResponse.json({ user: { id: identity.userId }, expiresAt: identity.expiresAt },
+    { headers: { ...headers, "X-DeBro-Session-Scope": sessionCacheScope(identity) } });
 }

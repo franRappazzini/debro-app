@@ -59,6 +59,7 @@ function harness() {
   const compiled = { exports: {} };
   vm.runInNewContext(source, {
     exports: compiled.exports, module: compiled, window, document, Date: { now: () => now },
+    AbortController,
     fetch: () => { requests++; return new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; }); },
     require: name => {
       if (name === "@tanstack/react-query") return { QueryClient: class extends QueryClient { constructor(options) { super(options); clients.push(this); } }, QueryClientProvider, QueryCache };
@@ -79,7 +80,7 @@ function harness() {
   });
   const render = () => {
     cursor = 0;
-    const result = compiled.exports.default({ userId: "user-a", initialExpiresAt: 1300, children: "private-content" });
+    const result = compiled.exports.default({ userId: "user-a", cacheScope: "session-a", initialExpiresAt: 1300, children: "private-content" });
     while (effects.length) effects.shift()();
     return result;
   };
@@ -91,8 +92,8 @@ function harness() {
     navigate: value => { path = value; return render(); },
     clock: value => { now = value; },
     requests: () => requests,
-    async settle(status = 200, identity = { user: { id: "user-a" }, expiresAt: 1600 }) {
-      resolveRequest({ status, ok: status >= 200 && status < 300, json: async () => identity });
+    async settle(status = 200, identity = { user: { id: "user-a" }, expiresAt: 1600 }, session = "session-a") {
+      resolveRequest({ status, ok: status >= 200 && status < 300, headers: new Headers({ "X-DeBro-Session-Scope": session }), json: async () => identity });
       await new Promise(resolve => setImmediate(resolve));
     },
     async reject() { rejectRequest(new Error("offline")); await new Promise(resolve => setImmediate(resolve)); },
@@ -236,4 +237,14 @@ test("session verification outage exposes the existing login recovery destinatio
   findElements(screen, h.Button)[0].props.onClick();
   assert.deepEqual(h.assigns, ["/login?next=%2F"]);
   assert.equal(h.private(), false);
+});
+
+test("a rotated authenticated session clears private data even for the same user", async () => {
+  const h = harness();
+  h.render(); await h.flush();
+  h.queryClient().setQueryData(portfolioOptions.queryKey, { positions: ["session-a"] });
+  await h.settle(200, { user: { id: "user-a" }, expiresAt: 1600 }, "session-b");
+  assert.equal(h.private(), false);
+  assert.equal(h.queryClient().getQueryData(portfolioOptions.queryKey), undefined);
+  assert.equal(h.reloads.length, 1);
 });

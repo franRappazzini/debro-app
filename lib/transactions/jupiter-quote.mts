@@ -57,6 +57,8 @@ function normalizeQuote(raw: Record<string, unknown>, request: JupiterQuoteReque
       ...amounts,
       slippageBps,
       priceImpactPercent: raw.priceImpact,
+      ...(typeof raw.inUsdValue === "number" && Number.isFinite(raw.inUsdValue) && raw.inUsdValue > 0
+        ? { inputValueUsd: raw.inUsdValue } : {}),
       fees: readQuoteFees(raw, request),
       retrievedAt: new Date(retrievedAt).toISOString(),
       expiresAt: expiry === null ? null : new Date(expiry).toISOString(),
@@ -67,11 +69,11 @@ function normalizeQuote(raw: Record<string, unknown>, request: JupiterQuoteReque
 
 export function createJupiterQuoteLoader(transport = createJupiterQuoteTransport(), now = Date.now) {
   const cache = new Map<string, { value: Extract<ReturnType<typeof normalizeQuote>, { kind: "quote" }>; until: number }>();
-  return async (request: JupiterQuoteRequest, signal?: AbortSignal) => {
+  return async (request: JupiterQuoteRequest, signal?: AbortSignal, optional = false) => {
     const name = JSON.stringify([request.inputMint, request.outputMint, request.inputAtoms]);
     const cached = cache.get(name);
     if (!signal?.aborted && cached && cached.until > now()) return cached.value;
-    const result = await transport(request, signal);
+    const result = await transport(request, signal, optional);
     if (result.kind !== "response") return result;
     const retrievedAt = now();
     try {

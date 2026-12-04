@@ -57,7 +57,7 @@ Layout is content-aware through a container query on the Home content width (`@c
 | `Icon` | `name`, `size`, `className` | Inline stroke SVGs, always `aria-hidden`. |
 | `Tabs<T>` | `label`, `options`, `value`, `onChange` | Controlled tablist with associated panels, unique IDs, roving focus and arrow/Home/End navigation. |
 | `KeyValueList` | `items` | Semantic description list with wrapping values. |
-| `InvestmentTicket` | identity, side, denomination, callbacks and localized labels | Presentational disabled ticket; it performs no conversion, quotes or execution. |
+| `InvestmentTicket` | identity, side, denomination, callbacks and localized labels | Presentational ticket for editing, review, processing, delayed verification, success and expiry. It performs no conversion, quotes or execution. |
 
 Tabs use the soft secondary surface for the selected pill and primary text at weight 600, without an underline, in line with the Owner's direction. The fill alone does not meet 3:1 against the primary surface (1.18:1 in light mode), so it is a selected-state contrast limitation; selected text meets 4.5:1, selection is exposed through `aria-selected`, and keyboard focus has a separate visible indicator. The pre-existing selected-state contrast limitation for segmented controls and chips remains unchanged.
 

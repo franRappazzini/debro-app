@@ -874,7 +874,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
     getSignaturesForAddress: () => ({ send: async () => final ? [{ signature: final.signatures[0], slot, confirmationStatus: "finalized", err: null }] : [] }),
     getSignatureStatuses: () => ({ send: async () => ({ value: [final ? { slot, confirmationStatus: "finalized", err: null } : null] }) }),
     getTransaction: (id: string, options: { encoding: string }) => ({ send: async () => final?.signatures[0] === id ?
-      { slot, version: 0, meta: final.meta, transaction: options.encoding === "base64" ? [final.encoded, "base64"] :
+      { slot, version: BigInt(0), meta: final.meta, transaction: options.encoding === "base64" ? [final.encoded, "base64"] :
         { signatures: final.signatures, message: final.message } } : null }),
     simulateTransaction: (encoded: string, opts: { accounts: { addresses: string[] } }) => ({ send: async () => {
       const currentOrder = orderPackets.get(encoded)!;
@@ -1927,15 +1927,27 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
 
   await t.test("direct user-funded managed buy records setup, fees and actual output", async () => {
     const flow = await setup({ managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true });
-    const { fixture, review, service, storage, owner, walletToken } = flow;
+    const { fixture, review, storage, owner, walletToken } = flow;
     assert.equal(review.execution?.kind, "direct");
     const signed = await flow.signReview(review);
-    await fixture.land(signed.packet, signed.signed, BigInt(800));
-    assert.equal((await service.reconcile(walletToken, taker, review.operationId)).stage, "investment-finalized");
+    await fixture.land(signed.packet, signed.signed, -BigInt(1));
+    const disabled = () => createCanaryInvestment({ ...fixture.config, capabilities: {
+      ...fixture.config.capabilities, orders: false, approval: false, reservations: false, signing: false, execution: false,
+    } }, fixture.makeReader(storage.heldAtoms), storage, fixture.rpc, async () => {
+      assert.fail("recovery must never dispatch");
+    }, fixture.now);
+    const results = await Promise.all([disabled(), disabled()].map(instance => instance.reconcile(walletToken, taker, review.operationId)));
+    assert.deepEqual(results.map(result => result.status), ["finalized", "finalized"]);
     const row = await storage.operation(owner, review.operationId);
     assert.match(JSON.stringify(row.reconciliation), /"userSetupLamports":"1559560"/u);
     assert.match(JSON.stringify(row.reconciliation), /"userNetworkLamports":"5000"/u);
-    assert.equal(row.reconciliation?.outputCreditAtoms, "2799800");
+    assert.equal(row.reconciliation?.outputCreditAtoms, "2798999");
+    const [reservation] = await sql`SELECT reservation FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+    assert.equal(reservation.reservation, "settled");
+    assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: input.ata,
+      observedAt: fixture.now() + 1 }), "0");
+    assert.equal((await disabled().reconcile(walletToken, taker, review.operationId)).status, "finalized");
+    assert.equal(flow.dispatches(), 1);
   });
 
   await t.test("direct user-funded managed order stays held when finalized credit is below the approved floor", async () => {
