@@ -251,7 +251,8 @@ async function openTicket(recovering = false) {
   assert.equal(evaluate("document.hidden"), false);
   act(`(${quoteFixture.toString()})(${JSON.stringify(asset)},${JSON.stringify(usdc)},${canary},${execution},${JSON.stringify(signingPacket)},${recovering})`);
   if (canary && !recovering) {
-    act('document.querySelector("a[href=\'/portfolio\']").click()');
+    const portfolioLink = signing ? "a[href='/portfolio']" : ".detail-activity a[href='/portfolio']";
+    act(`document.querySelector(${JSON.stringify(portfolioLink)}).click()`);
     await until('location.pathname === "/portfolio" && !!document.querySelector(".portfolio-refresh")');
     act('document.querySelector(".portfolio-refresh").click()');
     await until('!document.querySelector(".portfolio-refresh").disabled');

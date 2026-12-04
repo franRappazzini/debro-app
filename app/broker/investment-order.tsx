@@ -484,7 +484,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const operationUncertain = operation?.uncertain;
   const operationCanResume = operation?.canResumeSigning;
   useEffect(() => {
-    if (!canary || !authenticated || (operationState && !["prepared", "signing", "pending"].includes(operationState))) return;
+    // Recovery reads use the verified server session even while the wallet SDK is initializing.
+    if (!canary || (operationState && !["prepared", "signing", "pending"].includes(operationState))) return;
     const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout>;
     async function check() {
@@ -508,23 +509,24 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     }
     timeout = setTimeout(check, operationId ? 1000 : 0);
     return () => { controller.abort(); clearTimeout(timeout); };
-  }, [canary, authenticated, wallet, operationId, operationState, operationStage, operationUncertain, operationCanResume,
+  }, [canary, wallet, operationId, operationState, operationStage, operationUncertain, operationCanResume,
     dismissedId, queryClient, signingIssue]);
   const operationTitle = operation && (operation.declined ? t("investment.purchaseDeclined") :
     operation.state === "failed" && operation.fundingId && operation.stage === "partial-completion"
       ? t("investment.purchaseFailedAfterPreparation") : operation.uncertain ? t("investment.checkingSubmission") : operation.stage ? t(`investment.execution.${operation.stage}`) :
     t(investmentOperationState(operation.state).title));
-  const canContinue = confirmationAvailable && (operation?.stage === "funding-finalized" ||
-    operation?.stage === "partial-completion" && operation.expiredUnsubmitted);
+  const canDecline = operation?.stage === "funding-finalized" ||
+    operation?.stage === "partial-completion" && operation.expiredUnsubmitted;
+  const canContinue = confirmationAvailable && canDecline;
   const signingStatus = signingIssue && <p className="ds-ticket__message" role="status">{t(`investment.${signingIssue}`)}</p>;
-  const fundingActions = canContinue || operation?.canResumeSigning ? <>
-    {!review && <Button variant="secondary" size="sm" loading={pending || signingInProgress} onClick={() => {
+  const fundingActions = canDecline || operation?.canResumeSigning ? <>
+    {!review && (canContinue || operation?.canResumeSigning) && <Button variant="secondary" size="sm" loading={pending || signingInProgress} onClick={() => {
       if (operation?.canResumeSigning && operation.id) {
         activeFundingId.current = operation.stage === "funding-authorization" ? operation.id : null;
         void dispatch(operation.id);
       } else void reviewAfterFunding();
     }}>{t("investment.resume")}</Button>}
-    {canContinue && <Button variant="secondary" size="sm" disabled={pending || signingInProgress}
+    {canDecline && <Button variant="secondary" size="sm" disabled={pending || signingInProgress}
       onClick={() => void reviewAfterFunding(operation?.fundingId, "decline")}>{t("investment.declinePurchase")}</Button>}
   </> : null;
 
@@ -688,7 +690,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   if (operation?.id && operation.id !== dismissedId) {
     const purchasePending = operation.stage === "investment-pending" && operation.fundingId;
-    const dismissible = !progress && !canContinue && !operation.canResumeSigning &&
+    const dismissible = !progress && !canDecline && !operation.canResumeSigning &&
       (operation.state === "expired" || operation.state === "failed" || operation.state === "finalized");
     return <InvestmentTicket {...shared} kind="status"
       title={progress ? t(operation.fundingId ? "investment.completing" : "investment.orderProcessing") :
