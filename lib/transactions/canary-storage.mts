@@ -137,6 +137,14 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     },
     async heldAtoms(scope: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) {
       if (scope.environment !== environment || scope.network !== "mainnet") throw new Error("wrong-reservation-environment");
+      const at = now();
+      await sql`
+        UPDATE debro_transactions.intents SET status = 'expired', reservation = 'released', updated_at_ms = ${at},
+          reconciliation = ${sql.json({ kind: "unclaimed-expiry", observedAt: at })}
+        WHERE network = 'mainnet' AND spend_account = ${scope.account} AND canary_policy IS NOT NULL
+          AND status IN ('prepared', 'signing') AND reservation = 'held' AND expires_at_ms <= ${at}
+          AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
+      `;
       return heldForAccount(sql, scope.account, scope.observedAt);
     },
     async saveReview(order: CanaryOrder | GeneralCanaryOrder, idempotencyKey: string) {
@@ -195,7 +203,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           UPDATE debro_transactions.intents SET status = 'expired', reservation = 'released', updated_at_ms = ${current},
             reconciliation = ${tx.json({ kind: "unclaimed-expiry", observedAt: current })}
           WHERE wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND status IN ('prepared', 'signing')
-            AND attempt_id IS NULL AND expires_at_ms <= ${current}
+            AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL AND expires_at_ms <= ${current}
         `;
         const prior = await tx<Journal[]>`
           SELECT id, status, reservation, approval->>'commitment' AS commitment, attempt_id, approval #> '{terms,parent}' AS parent,
@@ -332,7 +340,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         UPDATE debro_transactions.intents SET status = 'signing', updated_at_ms = ${at}
         WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
           AND approval->>'commitment' = ${commitment} AND approval #>> '{terms,sessionId}' = ${owner.sessionId}
-          AND status IN ('prepared', 'signing') AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
+          AND status = 'prepared' AND attempt_id IS NULL AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
         RETURNING id
       `;
       if (!row) throw new Error("canary-signing-unavailable");
@@ -361,7 +369,9 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     async unresolved(owner: Pick<Owner, "userId" | "wallet">) {
       const [row] = await sql<{ id: string }[]>`
         SELECT id FROM debro_transactions.intents
-        WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND (reservation = 'held' OR (approval #> '{terms,leg}' IS NOT NULL AND status <> 'expired'))
+        WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
+          AND (reservation = 'held' OR (approval #> '{terms,leg}' IS NOT NULL AND status <> 'expired')
+            OR (status = 'expired' AND reconciliation->>'kind' = 'unclaimed-expiry'))
         ORDER BY (reservation = 'held') DESC, created_at_ms DESC, id DESC LIMIT 1
       `;
       return row?.id ?? null;
@@ -372,7 +382,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         UPDATE debro_transactions.intents SET status = 'expired', reservation = 'released', updated_at_ms = ${at},
           reconciliation = ${sql.json({ kind: "unclaimed-expiry", observedAt: at })}
         WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
-          AND status IN ('prepared', 'signing') AND attempt_id IS NULL AND expires_at_ms <= ${at}
+          AND status IN ('prepared', 'signing') AND expires_at_ms <= ${at}
+          AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
       `;
       const [row] = await sql<(Journal & { provider_signature: string | null; provider_kind: string | null; payload: StoredReview["payload"] })[]>`
         SELECT i.id, i.status, i.attempt_id, i.signature, i.signer_slots, i.message_commitment, i.reconciliation,
@@ -390,7 +401,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         UPDATE debro_transactions.intents SET status = 'expired', reservation = 'released', updated_at_ms = ${at},
           reconciliation = ${sql.json({ kind: "unclaimed-expiry", observedAt: at })}
         WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND approval #>> '{terms,leg,fundingId}' = ${fundingId}
-          AND status IN ('prepared', 'signing') AND attempt_id IS NULL AND expires_at_ms <= ${at}
+          AND status IN ('prepared', 'signing') AND expires_at_ms <= ${at}
+          AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
       `;
       const [row] = await sql<{ budget: string; debit: string; credit: string; slot: string }[]>`
         SELECT i.approval #>> '{terms,leg,totalBudgetAtoms}' AS budget, i.reconciliation->>'inputDebitAtoms' AS debit,

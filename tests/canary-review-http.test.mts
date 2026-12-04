@@ -13,6 +13,7 @@ test("review HTTP returns fixed diagnostics only after Owner authorization and l
   let storageError: Error | undefined;
   let storageReads = 0;
   let storedDirection: "buy" | "sell" | undefined;
+  let prepareError = new CanaryReviewFailure("inspection_failed", { phase: "wire-decoding", reason: privateDetail, metadata: { signerCount: 2 } });
   const fixture: Awaited<ReturnType<Parameters<typeof handleCanaryReview>[2]>> = {
     config: { wallet, capabilities: { orders: true } },
     reader: {
@@ -21,7 +22,7 @@ test("review HTTP returns fixed diagnostics only after Owner authorization and l
         return { userId: "test-owner", sessionId: "test-session", expiresAt: Number.MAX_SAFE_INTEGER };
       },
       async prepareOrder() {
-        throw new CanaryReviewFailure("inspection_failed", { phase: "wire-decoding", reason: privateDetail, metadata: { signerCount: 2 } });
+        throw prepareError;
       },
     },
     storage: {
@@ -81,4 +82,16 @@ test("review HTTP returns fixed diagnostics only after Owner authorization and l
     ["authentication_required", "wallet_not_associated", "inspection_failed", "db_review_lookup", "review_terms_mismatch"]);
   assert.doesNotMatch(events.join(" "), /private-provider-text|test-token|test-session|same-key/u);
   assert.ok(events.every(event => !event.includes(wallet)));
+
+  storedDirection = undefined;
+  const retryAt = Date.now() + 5000;
+  prepareError = new CanaryReviewFailure("jupiter_rate_limited", { metadata: { httpStatus: 429 } }, retryAt);
+  const limited = await send("test-token");
+  assert.equal(limited.status, 429);
+  const { recovery } = await limited.json();
+  assert.ok(recovery.retryAfterMs <= 5000 && recovery.retryAfterMs > 0);
+  prepareError = new CanaryReviewFailure("jupiter_http_rejection", { metadata: { httpStatus: 400 } });
+  assert.equal((await (await send("test-token")).json()).recovery, undefined);
+  storageError = new CanaryReviewFailure("review_expired");
+  assert.deepEqual((await (await send("test-token")).json()).recovery, { retryAfterMs: 100, newReviewKey: true });
 });

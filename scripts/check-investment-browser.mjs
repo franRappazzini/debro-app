@@ -2,10 +2,14 @@
 // Use the authenticated synthetic Orca page after setting its fixture cookie.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
+import { generateKeyPairSync, sign } from "node:crypto";
 import { copyFileSync, mkdirSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
+import { getBase58Decoder } from "@solana/kit";
+import { createCompatibilityPacket } from "../lib/transactions/privy-compatibility.mts";
+import { decodeV0Transaction } from "../lib/transactions/wire.mts";
 
 const page = process.argv[2];
 assert.ok(page, "Pass the synthetic Orca page ID");
@@ -13,6 +17,8 @@ const orca = process.env.ORCA_CLI_COMMAND || "orca";
 const origin = "http://127.0.0.1:3199";
 const canary = process.argv.includes("--canary");
 const execution = process.argv.includes("--execution");
+const signing = process.argv.includes("--signing");
+assert.ok(!signing || canary && !execution, "Use --canary --signing with the isolated signing fixture server");
 const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (canary ? "c3.2" : "c2");
 const asset = verifiedAssets.find(row => row.assetId === "aaplx");
 const usdc = walletNetworks.mainnet.usdcMint;
@@ -55,20 +61,24 @@ function layoutFits() {
   assert.equal(evaluate("document.documentElement.scrollWidth > innerWidth"), false);
   assert.equal(evaluate("document.querySelector('.ds-ticket').scrollWidth > document.querySelector('.ds-ticket').clientWidth"), false);
 }
-function quoteFixture(asset, usdc, canary, execution) {
+function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering = false) {
   function decimalAmount(atoms, decimals) {
     const digits = String(atoms).padStart(decimals + 1, "0");
     return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`.replace(/\.?0+$/u, "");
   }
   const nativeFetch = window.fetch.bind(window);
-  const fixture = { calls: [], duration: 30_000, outputDelta: BigInt(0), failureStatus: null };
+  const fixture = { calls: [], sdkCalls: [], duration: 30_000, outputDelta: BigInt(0), failureStatus: null, ...signingPacket };
   window.investmentFixture = fixture;
-  const wallet = "11111111111111111111111111111111"; // Synthetic browser display data.
+  const wallet = fixture.wallet ?? "11111111111111111111111111111111"; // Synthetic browser display data.
+  const operationId = "00000000-0000-4000-8000-000000000003";
+  if (recovering) fixture.operation = { operationId, status: "expired", expiredUnsubmitted: true, canResumeSigning: false };
   const validFor = 60_000;
   window.fetch = (input, options) => {
     const url = new URL(typeof input === "string" ? input : input.url ?? String(input), location.href);
     if (canary && url.pathname === "/api/portfolio") {
       const now = Date.now();
+      if (recovering) return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 0, positions: [],
+        status: "fresh", fundsStatus: "disabled", fetchedAt: now }));
       const evidence = { cluster: "mainnet", wallet, verifiedAt: now, validUntil: now + validFor };
       const scale = { cluster: "mainnet", mint: asset.mint, tokenProgram: asset.tokenProgram, decimals: asset.decimals,
         scaled: true, multiplier: 1.003802, validUntil: now + validFor,
@@ -76,7 +86,7 @@ function quoteFixture(asset, usdc, canary, execution) {
       return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions: [],
         fundsStatus: "fresh", status: "fresh", fetchedAt: now,
         walletBalances: [{ address: wallet, solLamports: "0", usdcTotalAtoms: "22000000", usdcAvailableAtoms: "20000000" }],
-        investmentBalances: { assetId: asset.assetId, planningAvailable: true,
+        investmentBalances: { assetId: asset.assetId, planningAvailable: true, confirmationAvailable: Boolean(signingPacket || execution),
           buy: { ...evidence, mint: usdc, availableAtoms: "20000000" },
           sell: { ...evidence, mint: asset.mint, availableAtoms: "2962123", mintEvidence: scale } },
       }));
@@ -96,6 +106,17 @@ function quoteFixture(asset, usdc, canary, execution) {
     if (canary && url.pathname === "/api/trading/canary-operation") {
       const body = JSON.parse(options.body);
       Object.assign(fixture.calls.at(-1), { body });
+      if (signingPacket) {
+        if (body.action === "approve") {
+          fixture.operation = { operationId, status: "prepared", canResumeSigning: true };
+        } else if (body.action === "sign") {
+          fixture.operation = { operationId, status: "signing", canResumeSigning: false };
+          return Promise.resolve(Response.json({ transaction: fixture.transaction, expected: fixture.expected,
+            messageCommitment: fixture.messageCommitment, expiresAt: Date.now() + (fixture.packetLifetime ?? 20_000) }));
+        } else if (body.action === "submit") {
+          fixture.operation = { operationId, status: "pending", uncertain: true };
+        }
+      }
       if (execution && body.action === "continue-authorized") {
         const presentedAt = Date.now(), expiresAt = presentedAt + 30_000;
         return Promise.resolve(Response.json({ canConfirm: true, presentedAt,
@@ -161,6 +182,12 @@ function quoteFixture(asset, usdc, canary, execution) {
       const body = JSON.parse(options.body);
       Object.assign(fixture.calls.at(-1), { body });
       if (fixture.reviewFailure) return Promise.resolve(Response.json(fixture.reviewFailure, { status: 422 }));
+      if (fixture.reviewFailures?.length) {
+        const { status, code, retryAfterMs, newReviewKey } = fixture.reviewFailures.shift();
+        if (!status) return Promise.reject(new TypeError("fixture response lost"));
+        return Promise.resolve(Response.json({ diagnostic: { code },
+          ...(retryAfterMs === undefined ? {} : { recovery: { retryAfterMs, newReviewKey } }) }, { status }));
+      }
       const buy = body.direction === "buy";
       const input = BigInt(body.inputAtoms);
       const cashAtoms = buy ? input : (input * BigInt(3522) / BigInt(1_000));
@@ -169,7 +196,9 @@ function quoteFixture(asset, usdc, canary, execution) {
       const stock = decimalAmount(stockAtoms * BigInt(1003802) / BigInt(1_000_000), 8);
       const presentedAt = Date.now();
       const expiresAt = presentedAt + 30_000;
-      return Promise.resolve(Response.json({ canConfirm: false, presentedAt, terms: { inputAtoms: String(input),
+      return Promise.resolve(Response.json({ canConfirm: Boolean(signingPacket), operationId,
+        commitment: "a".repeat(64), messageCommitment: fixture.messageCommitment,
+        presentedAt, terms: { inputAtoms: String(input),
         outputAtoms: String(buy ? stockAtoms : cashAtoms), minimumOutputAtoms: String(buy ? stockAtoms : cashAtoms), expiresAt,
         display: { input: buy ? cash : stock, output: buy ? stock : cash, minimum: buy ? stock : cash,
           orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0", totalSettlement: cash } } }));
@@ -202,18 +231,123 @@ function quoteFixture(asset, usdc, canary, execution) {
 }
 
 mkdirSync(directory, { recursive: true });
-run("goto", ["--url", origin + "/assets/aaplx?network=mainnet"]);
-run("viewport", ["--width", "1440", "--height", "1000"]);
-await until("!!document.querySelector('.ds-ticket input')");
-assert.equal(evaluate("document.hidden"), false);
-act(`(${quoteFixture.toString()})(${JSON.stringify(asset)},${JSON.stringify(usdc)},${canary},${execution})`);
-if (canary) {
-  act('document.querySelector(".detail-activity a[href=\'/portfolio\']").click()');
-  await until('location.pathname === "/portfolio" && !!document.querySelector(".portfolio-refresh")');
-  act('document.querySelector(".portfolio-refresh").click()');
-  await until('!document.querySelector(".portfolio-refresh").disabled');
-  act('history.back()');
-  await until('!!document.querySelector(".ds-ticket input") && document.querySelector(".ds-ticket__balance").textContent.includes("20.00 USDC")');
+let signingPacket;
+if (signing) {
+  const now = Date.now();
+  const keys = generateKeyPairSync("ed25519");
+  const wallet = getBase58Decoder().decode(keys.publicKey.export({ type: "spki", format: "der" }).subarray(-32));
+  const { transaction, expected, messageCommitment } = await createCompatibilityPacket("offline-fixture", {
+    userId: "did:privy:offline", sessionId: "offline-a", expiresAt: now / 1000 + 60,
+  }, wallet, "three-presigned", now);
+  const wire = decodeV0Transaction(transaction);
+  const signed = Buffer.from(transaction, "base64");
+  sign(null, wire.messageBytes, keys.privateKey).copy(signed, 1 + 64 * 2);
+  signingPacket = { transaction, expected, messageCommitment, wallet, signed: signed.toString("base64") };
+}
+async function openTicket(recovering = false) {
+  run("goto", ["--url", origin + "/assets/aaplx?network=mainnet"]);
+  run("viewport", ["--width", "1440", "--height", "1000"]);
+  await until("!!document.querySelector('.ds-ticket input')");
+  assert.equal(evaluate("document.hidden"), false);
+  act(`(${quoteFixture.toString()})(${JSON.stringify(asset)},${JSON.stringify(usdc)},${canary},${execution},${JSON.stringify(signingPacket)},${recovering})`);
+  if (canary && !recovering) {
+    act('document.querySelector("a[href=\'/portfolio\']").click()');
+    await until('location.pathname === "/portfolio" && !!document.querySelector(".portfolio-refresh")');
+    act('document.querySelector(".portfolio-refresh").click()');
+    await until('!document.querySelector(".portfolio-refresh").disabled');
+    act('history.back()');
+    await until('!!document.querySelector(".ds-ticket input") && document.querySelector(".ds-ticket__balance").textContent.includes("20.00 USDC")');
+  }
+}
+await openTicket();
+if (signing) {
+  const ticket = 'document.querySelector(".ds-ticket").textContent';
+  const calls = (predicate) => evaluate(`investmentFixture.calls.filter(${predicate}).map(call => call.body)`);
+  const reviews = () => calls('call => call.path === "/api/trading/canary-review"');
+  const writes = () => calls('call => ["approve", "sign", "submit"].includes(call.body?.action)');
+  async function startReview() {
+    fill("1");
+    await until(`${button("Review order")}?.disabled === false`);
+    click("Review order");
+  }
+  async function waitForReview() {
+    await until(`${button("Confirm buy")}?.disabled === false`);
+    assert.equal(writes().length, 0);
+    assert.equal(evaluate("investmentFixture.sdkCalls.length"), 0);
+  }
+  act('investmentFixture.reviewFailures = [{ status: 422, code: "jupiter_no_route", retryAfterMs: 1_200 }]');
+  await startReview();
+  await until('investmentFixture.calls.some(call => call.path === "/api/trading/canary-review")');
+  fill("");
+  await pause(1_300);
+  assert.equal(reviews().length, 1);
+  assert.equal(evaluate(`!!${button("Confirm buy")}`), false);
+  for (const failure of [
+    { status: 422, code: "jupiter_no_route", retryAfterMs: 600 },
+    { status: 429, code: "jupiter_rate_limited", retryAfterMs: 600 },
+    {},
+    { status: 422, code: "review_expired", retryAfterMs: 600, newReviewKey: true },
+  ]) {
+    const before = reviews().length;
+    act(`investmentFixture.reviewFailures = [${JSON.stringify(failure)}]`);
+    await startReview();
+    await until(`investmentFixture.calls.filter(call => call.path === "/api/trading/canary-review").length > ${before}`);
+    assert.match(evaluate(ticket), /Updating your investment price/u);
+    await waitForReview();
+    const [first, second] = reviews().slice(before);
+    assert.deepEqual(first, { assetId: "aaplx", wallet: signingPacket.wallet, direction: "buy", inputAtoms: "1000000", key: first.key });
+    assert.deepEqual(second, { ...first, key: second.key });
+    assert.equal(first.key !== second.key, Boolean(failure.newReviewKey));
+    click("Back");
+  }
+  act('investmentFixture.reviewFailures = [{ status: 422, code: "insufficient_balance" }]');
+  const before = reviews().length;
+  await startReview();
+  await until(`${ticket}.includes("Insufficient")`);
+  assert.equal(reviews().length, before + 1);
+  assert.equal(writes().length, 0);
+  for (const [mode, expected] of [
+    ["rejected", "We couldn’t verify the result"],
+    ["cancelled", "Wallet signing was cancelled"],
+    ["hang", "The wallet request timed out"],
+    ["success", "We’re checking whether your order went through"],
+  ]) {
+    await openTicket();
+    act(`investmentFixture.sdkMode = ${JSON.stringify(mode)}; investmentFixture.packetLifetime = ${mode === "hang" ? 1_500 : 20_000}`);
+    await startReview();
+    await waitForReview();
+    act(`{ const button = ${button("Confirm buy")}; button.click(); button.click(); }`);
+    await until(`${ticket}.includes(${JSON.stringify(expected)})`);
+    assert.deepEqual(evaluate("investmentFixture.sdkCalls"), [{
+      packet: signingPacket.transaction, address: signingPacket.wallet, chain: "solana:mainnet", showWalletUIs: false,
+    }]);
+    if (mode === "hang") {
+      act("investmentFixture.completeSigning()");
+      await pause(250);
+    }
+    assert.deepEqual(writes().map(call => call.action), mode === "success" ? ["approve", "sign", "submit"] : ["approve", "sign"]);
+    if (mode === "success") assert.equal(writes().at(-1).signedTransaction, signingPacket.signed);
+  }
+  await openTicket();
+  act('investmentFixture.sdkMode = "hang"');
+  await startReview();
+  await waitForReview();
+  click("Confirm buy");
+  await until("typeof investmentFixture.completeSigning === 'function'");
+  act('document.querySelector("a[href=\'/portfolio\']").click()');
+  await until('location.pathname === "/portfolio" && !!document.querySelector(".portfolio-refresh") && ' +
+    '[...document.querySelectorAll(".ds-ticket")].every(ticket => !ticket.getClientRects().length)');
+  act("investmentFixture.completeSigning()");
+  await pause(250);
+  assert.deepEqual(writes().map(call => call.action), ["approve", "sign"]);
+  await openTicket(true);
+  await until(`${ticket}.includes("This order expired before submission. Its reservation was released.")`);
+  assert.ok(calls('call => call.body?.action === "current"').some(body => body.wallet === null));
+  assert.equal(evaluate(`!!${button("Resume investment")}`), false);
+  assert.equal(writes().length, 0);
+  assert.equal(evaluate("investmentFixture.sdkCalls.length"), 0);
+  console.log("Passed: executable review recovery, exact request keys and amount, one sign-only request, SDK rejection, cancellation, timeout, late reply, validated signed bytes and disabled-execution reload.");
+  process.exit(0);
 }
 if (execution) {
   act(`investmentFixture.operation = { operationId: "00000000-0000-4000-8000-000000000001",

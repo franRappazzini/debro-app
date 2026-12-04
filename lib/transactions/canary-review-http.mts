@@ -1,6 +1,6 @@
 import type { Address } from "@solana/kit";
 import { createRequestLimit, privateHeaders } from "../portfolio/api.mts";
-import { canaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, canaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { canaryAsset, type createCanaryReader } from "./mainnet-canary.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 
@@ -17,9 +17,10 @@ export async function handleCanaryReview(
   request: Request, token: string | undefined, load: () => Promise<ReviewRuntime | null> | null,
 ) {
   const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
-  const failure = (error: string, status: number, diagnostic: CanaryReviewDiagnostic, ownerVerified = false) => {
+  const failure = (error: string, status: number, diagnostic: CanaryReviewDiagnostic, ownerVerified = false,
+    recovery?: { retryAfterMs: number; newReviewKey?: true }) => {
     console.warn(JSON.stringify({ event: "canary_review_failed", ...diagnostic }));
-    return json(ownerVerified ? { error, diagnostic } : { error }, status);
+    return json(ownerVerified ? { error, diagnostic, recovery } : { error }, status);
   };
   let runtime;
   try {
@@ -49,11 +50,16 @@ export async function handleCanaryReview(
   }
   if (!allow(identity.userId)) return failure("rate_limited", 429, { code: "review_rate_limited" }, true);
   const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet: runtime.config.wallet };
-  const orderFailure = (diagnostic: CanaryReviewDiagnostic) => {
+  const orderFailure = (diagnostic: CanaryReviewDiagnostic, retryAt?: number) => {
     const unauthorized = diagnostic.code === "authentication_failed" || diagnostic.code === "session_expired" ||
       diagnostic.code === "session_changed" || diagnostic.code === "wallet_not_associated" ||
       diagnostic.code === "wallet_association_unavailable" || diagnostic.code === "wallet_selection_mismatch";
-    return failure(unauthorized ? "unauthorized" : "order_unavailable", unauthorized ? 401 : 422, diagnostic, !unauthorized);
+    const recovery = diagnostic.code === "review_expired" ? { retryAfterMs: 100, newReviewKey: true as const } :
+      diagnostic.code === "order_expired" ? { retryAfterMs: 250 } :
+      retryAt !== undefined ? { retryAfterMs: Math.max(100, retryAt - Date.now()) } : undefined;
+    const limited = diagnostic.code === "jupiter_rate_limited";
+    return failure(unauthorized ? "unauthorized" : limited ? "rate_limited" : "order_unavailable",
+      unauthorized ? 401 : limited ? 429 : 422, diagnostic, !unauthorized, recovery);
   };
   let review;
   try {
@@ -64,9 +70,12 @@ export async function handleCanaryReview(
   if (!review) {
     let order;
     try {
-      order = await (runtime.investment.prepareReview ?? runtime.reader.prepareOrder)(token, wallet, direction, inputAtoms);
+      request.signal.throwIfAborted();
+      order = await (runtime.investment.prepareReview ?? runtime.reader.prepareOrder)(token, wallet, direction, inputAtoms, request.signal);
+      request.signal.throwIfAborted();
     } catch (error) {
-      return orderFailure(canaryReviewFailure(error, "unexpected_review_failure"));
+      return orderFailure(canaryReviewFailure(error, "unexpected_review_failure"),
+        error instanceof CanaryReviewFailure ? error.retryAt : undefined);
     }
     if (order.evidence.sessionId !== owner.sessionId) return orderFailure({ code: "session_changed" });
     try {
@@ -85,5 +94,7 @@ export async function handleCanaryReview(
   if (review.terms.direction !== direction || (review.requestInputAtoms ?? review.terms.inputAtoms) !== inputAtoms) {
     return orderFailure({ code: "review_terms_mismatch" });
   }
-  return json({ ...review, presentedAt: Date.now(), canConfirm: runtime.investment.canConfirm() }, 200);
+  const presentedAt = Date.now();
+  if (presentedAt >= review.terms.expiresAt) return orderFailure({ code: "review_expired" });
+  return json({ ...review, presentedAt, canConfirm: runtime.investment.canConfirm() }, 200);
 }

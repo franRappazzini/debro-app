@@ -2,6 +2,7 @@ const codes = [
   "runtime_unavailable", "authentication_required", "authentication_failed", "wallet_selection_mismatch",
   "wallet_association_unavailable", "wallet_not_associated", "session_changed", "session_expired",
   "review_rate_limited", "orders_disabled", "invalid_order_input", "sale_native_funds_required", "insufficient_balance",
+  "jupiter_wallet_requirement", "jupiter_route_build_unavailable",
   "balance_network", "balance_accounts", "balance_stale", "mint_evidence", "mint_scale_changed",
   "db_balance_slot", "db_balance_holds", "db_review_lookup", "db_review_save", "db_review_recovery",
   "review_expired", "review_idempotency_conflict", "review_terms_mismatch",
@@ -134,10 +135,12 @@ export function readCanaryReviewDiagnostic(value: unknown): CanaryReviewDiagnost
 
 export class CanaryReviewFailure extends Error {
   readonly diagnostic: CanaryReviewDiagnostic;
+  readonly retryAt?: number;
 
-  constructor(code: Code, details?: Omit<CanaryReviewDiagnostic, "code">) {
+  constructor(code: Code, details?: Omit<CanaryReviewDiagnostic, "code">, retryAt?: number) {
     super(code);
     this.diagnostic = readCanaryReviewDiagnostic({ ...details, code })!;
+    this.retryAt = retryAt;
   }
 }
 

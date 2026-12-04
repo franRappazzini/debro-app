@@ -228,12 +228,12 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       wallet: config.wallet, observedAt, expiresAt, slot: String(parsed.context.slot), usdc: balances[0], xstock: balances[1],
       eligibleForExecution: false as const };
   }
-  async function prepareOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string) {
+  async function prepareOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string, requestSignal?: AbortSignal) {
     if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
     if (direction !== "buy" && direction !== "sell") throw new CanaryReviewFailure("invalid_order_input");
     const amount = checked("invalid_order_input", () => u64(inputAtoms));
     if (!amount) throw new CanaryReviewFailure("invalid_order_input");
-    const evidence = await balance(token, selectedWallet);
+    const evidence = await balance(token, selectedWallet, requestSignal);
     const [input, output] = direction === "buy" ? [usdc, asset] : [asset, usdc];
     const spend = direction === "buy" ? evidence.usdc : evidence.xstock;
     if (direction === "buy" && amount > u64(canaryPolicy.maximumBuyAtoms)) {
@@ -242,14 +242,17 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (amount > u64(spend.availableAtoms)) throw new CanaryReviewFailure("insufficient_balance");
     const request = { inputMint: input.mint, outputMint: output.mint, inputAtoms };
     const requestedAt = now();
-    const response = await orderGet(request, true, "jupiterz", { diagnostic: true }).catch(() => { throw new CanaryReviewFailure("jupiter_provider_failure"); });
+    const response = await orderGet(request, true, "jupiterz", { diagnostic: true,
+      budget: { remaining: 2, deadline: evidence.expiresAt, signal: requestSignal } })
+      .catch(() => { throw new CanaryReviewFailure("jupiter_provider_failure"); });
     if (response.kind !== "response") {
       const codes = {
         "missing-credentials": "jupiter_missing_credentials", timeout: "jupiter_timeout",
         "rate-limited": "jupiter_rate_limited", "provider-failure": "jupiter_provider_failure",
         "malformed-response": "jupiter_malformed_response",
       } as const;
-      throw new CanaryReviewFailure(codes[response.kind], { metadata: { httpStatus: "status" in response ? response.status : undefined } });
+      throw new CanaryReviewFailure(codes[response.kind], { metadata: { httpStatus: "status" in response ? response.status : undefined } },
+        "retryAt" in response ? response.retryAt : undefined);
     }
     const raw = response.body as Record<string, unknown> | null;
     const metadata: NonNullable<CanaryReviewDiagnostic["metadata"]> = { httpStatus: response.status,
@@ -266,7 +269,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     }
     const providerRequestId = checked("jupiter_invalid_request_id", () => jupiterRequestId(raw.requestId));
     const inspection = await inspectJupiterDiagnosticOrder({ rpc, simulationRpc: rpc, raw, request,
-      taker: config.wallet, input, output, observedAt: requestedAt, now });
+      taker: config.wallet, input, output, observedAt: requestedAt, now, requestSignal });
     Object.assign(metadata, {
       transactionVersion: numeric(raw.transactionVersion),
       gasless: typeof raw.gasless === "boolean" ? Number(raw.gasless) : undefined,
@@ -391,9 +394,10 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
   }
 
   async function prepareExecutionOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,
-    policy: InvestmentExecutionPolicy, continuation?: Omit<Extract<InvestmentLeg, { kind: "investment" }>, "kind">) {
+    policy: InvestmentExecutionPolicy, continuation?: Omit<Extract<InvestmentLeg, { kind: "investment" }>, "kind">,
+    requestSignal?: AbortSignal) {
     if (!config.capabilities.orders || !policy.approved) throw new Error("investment-execution-unavailable");
-    const observed = await balance(token, selectedWallet);
+    const observed = await balance(token, selectedWallet, requestSignal);
     if (continuation && u64(observed.slot) < u64(continuation.fundingEvidence.slot)) {
       throw new Error("stale-funding-balance-evidence");
     }
@@ -403,13 +407,15 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     let verified: VerifiedInvestmentOrder | undefined;
     let fundingValuation: ExactUsdc | undefined;
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms, asset, rpc, orderGet, now,
-      policy, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
+      policy, requestSignal, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
       selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
     if (plan.kind === "unavailable") {
       const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
       if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance");
+      if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input");
       if (plan.reason === "sell-requires-existing-funds") throw new CanaryReviewFailure("sale_native_funds_required");
-      throw new CanaryReviewFailure(diagnostic?.code ?? "simulation_evidence", diagnostic);
+      throw new CanaryReviewFailure(plan.reason === "rate-limited" ? "jupiter_rate_limited" :
+        diagnostic?.code ?? "simulation_evidence", diagnostic, plan.retryAt);
     }
     if (!verified) throw new CanaryReviewFailure("simulation_evidence");
     const { candidate, settlement, raw } = verified;
