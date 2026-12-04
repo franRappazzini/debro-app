@@ -46,7 +46,9 @@ approval and funded tests have separate Owner gates.
 5. Verify the deployment reports Ready for the reviewed SHA and that the canary
    instrumentation starts without an isolation error. Startup checks Preview
    metadata, public/server Privy app ID equality, Mainnet RPC genesis, database
-   enrollment, and the migration 0004 unresolved-operation index. Open the Owner
+   enrollment, the valid migration 0004 unresolved-operation index, and
+   migration 0007 quota-table access. An eligible execution policy also
+   requires the validated managed-swap constraint and continuation index. Open the Owner
    login, obtain an approved Privy cookie, and verify a successful
    `GET /api/auth/session` returns the expected Owner. An isolation failure can
    refuse HTTP requests even after Next.js reports Ready. A token from another
@@ -72,7 +74,7 @@ approval and funded tests have separate Owner gates.
 | `DEBRO_CANARY_ENABLE_SIGNING_HARNESS` | Server control for synthetic packets only. Omit or set `false` except during interactive verification. |
 | `DEBRO_CANARY_ENABLE_APPROVAL`, `DEBRO_CANARY_ENABLE_RESERVATIONS`, `DEBRO_CANARY_ENABLE_SIGNING`, `DEBRO_CANARY_ENABLE_EXECUTION` | Independent server controls. Omit or set each to `false`. Any `true` requires a separately reviewed approved policy and authorization window. |
 | `DEBRO_CANARY_ENABLE_DEPOSITS`, `DEBRO_CANARY_ENABLE_WITHDRAWALS` | Leave omitted or `false`. Both are outside the initial investment campaign. |
-| `DEBRO_CANARY_POLICY_VERSION`, `DEBRO_CANARY_AUTHORIZATION_FROM`, `DEBRO_CANARY_AUTHORIZATION_UNTIL` | Leave unset in C3.2. A future authorized campaign requires the approved code policy version and UTC ISO timestamps spanning at most 30 minutes. |
+| `DEBRO_CANARY_POLICY_VERSION`, `DEBRO_CANARY_AUTHORIZATION_FROM`, `DEBRO_CANARY_AUTHORIZATION_UNTIL` | Leave unset in inactive deployments. See [D4-A activation](#d4-a-owner-activation-and-shutdown) for the exact version and UTC window. |
 
 Rebuild and redeploy the reviewed SHA for changes to public settings. Do not
 reuse normal `PRIVY_APP_SECRET`, `DATABASE_URL`, `JUPITER_API_KEY` or
@@ -142,18 +144,19 @@ payloads and recovery revisions. Keep dispatcher disabled on any restore.
 
 ## D3.4 bounded investment authorization
 
-An existing read-only Preview can start with migrations through 0004. The
-read-only ticket uses the same enrolled wallet and balance reader and writes
-neither reviews nor reservations. Before a separately approved D4 campaign,
-the migration owner must apply and verify these two migrations in order in
-the isolated database.
+The read-only ticket uses the same enrolled wallet and balance reader. Its
+planning endpoint writes only quota state. The execution schema requires the
+following migrations after 0004.
 
 5. `db/migrations/0005_general_canary_execution.sql`
 6. `db/migrations/0006_replace_unsubmitted_continuations.sql`
+7. `db/migrations/0007_jupiter_main_quota.sql`
 
 Check that `debro_transactions.canary_one_dispatchable_continuation` exists
 and `debro_transactions.canary_single_investment_continuation` has been
-replaced. The migration adds no runtime grants. The parent consent is in
+replaced. Migrations 0005 and 0006 add no runtime grants. Grant the runtime role
+`SELECT, INSERT, UPDATE` on `debro_transactions.jupiter_main_quota` after 0007.
+The parent consent is in
 `intents.approval.terms.parent` on the funding row. The review commitment binds
 the consent and exact funding message. An automatic purchase approval records
 `approval.origin.kind = 'parent-investment'` and carries the funding ID,
@@ -288,3 +291,167 @@ to the Owner. No automatic absence proof or financial resubmission is in scope.
 [Jupiter Execute](https://developers.jup.ag/docs/api-reference/swap/execute) ·
 [Solana finalized transactions](https://solana.com/docs/rpc/http/gettransaction) ·
 [Solana address history](https://solana.com/docs/rpc/http/getsignaturesforaddress)
+
+## D4-A Owner activation and shutdown
+
+Follow these steps only after the Owner separately approves the integrated SHA,
+the scope below and the exact UTC authorization window. A merge, passing CI or
+Ready deployment conveys no financial authorization.
+
+1. Verify CI passed on the integrated `gecko-mainnet` SHA, and confirm that the
+   reviewed draft was integrated. Pin `APPROVED_GECKO_MAINNET_SHA` to that exact
+   SHA. Verify Ready and matching Vercel SHA on the disabled Preview before
+   authorizing a window. Verify that only the Owner can reach the active
+   deployment and its direct URLs. Check that Preview protection has no public
+   bypass, the dedicated Privy client and server IDs match, the Owner account is
+   associated with the exact selected wallet, and the isolated RPC and database
+   enrollment match Mainnet genesis and the dedicated Privy app. Confirm the
+   protected audit exception remains valid or the strict audit passes.
+2. Verify the recorded application of migrations 0001–0007 and the migration
+   rehearsal. Verify the isolated pre-migration Neon backup and recovery branch.
+   Take an independent encrypted backup outside Neon before opening the window.
+   Restore it in an isolated recovery environment with dispatch disabled.
+   Verify the restored enrollment, schema, intents, reviews, reservations and
+   recovery checkpoints against the source. Stop if the backup or restore
+   evidence is missing, incomplete or inconsistent.
+3. Verify the following with a read-only connection as the runtime role. Check
+   `current_database()` and `current_user` against the approved isolation record.
+   Expect one validated managed-swap constraint, both indexes valid and unique,
+   all three quota permissions true, and both excess permissions false. Compare
+   the enrollment and journal and grant checks in the Neon section. Review the
+   held-operation query above and verify any historical funding continuation
+   budget was settled or explicitly declined. Stop on any outstanding reservation,
+   uncertain attempt or recovery conflict. Preserve all prior rows.
+
+   ```sql
+   SELECT current_database(), current_user;
+   SELECT id, genesis, privy_app_id FROM debro_transactions.canary_environment;
+
+   SELECT conname, convalidated, pg_get_constraintdef(oid)
+   FROM pg_constraint
+   WHERE conrelid = 'debro_transactions.intents'::regclass
+     AND conname = 'known_or_managed_submission';
+
+   SELECT indexrelid::regclass AS index, indisvalid, indisunique
+   FROM pg_index
+   WHERE indexrelid IN (
+     'debro_transactions.canary_one_unresolved'::regclass,
+     'debro_transactions.canary_one_dispatchable_continuation'::regclass
+   );
+
+   SELECT has_table_privilege('debro_transactions.jupiter_main_quota', 'SELECT') AS quota_select,
+          has_table_privilege('debro_transactions.jupiter_main_quota', 'INSERT') AS quota_insert,
+          has_table_privilege('debro_transactions.jupiter_main_quota', 'UPDATE') AS quota_update,
+          has_table_privilege('debro_transactions.jupiter_main_quota', 'DELETE') AS quota_delete,
+          has_schema_privilege('debro_transactions', 'CREATE') AS schema_create;
+   ```
+
+4. On the disabled Preview, record finalized raw native USDC and AAPLx account
+   balances and native SOL lamports for the enrolled wallet, then compare them with
+   fresh portfolio and available balances. Have at least 1,000,000 available USDC
+   atoms in the validated spend account. Verify actual SOL covers the selected
+   packet's upfront requirements and required residual balance for each leg,
+   including user-paid network and account setup when applicable. Recheck before
+   signing each leg. Stop for missing funds, mismatched balances or a funding
+   conversion. Keep the verified Free-plan application quota at 30 GETs per minute.
+5. When ready, set the following only on the protected `gecko-mainnet` Preview.
+   Keep the dedicated secrets and identifiers in the settings table above. Replace
+   both timestamp placeholders with the Owner-approved UTC instants in
+   `YYYY-MM-DDTHH:mm:ssZ` or `YYYY-MM-DDTHH:mm:ss.sssZ` format. The start is
+   inclusive, the end exclusive, and their difference is at most 30 minutes.
+   Choose the times with sufficient deployment and finality time. If deployment
+   overruns the approved window, shut down. Automatic extensions are forbidden.
+
+   ```dotenv
+   NEXT_PUBLIC_DEBRO_CANARY=true
+   DEBRO_ENVIRONMENT=gecko-mainnet
+   DEBRO_CANARY_NETWORK=mainnet
+   DEBRO_AUDIT_CONTEXT=gecko-mainnet
+   DEBRO_CANARY_AUDIT_ACCESS=protected-owner-only
+   APPROVED_GECKO_MAINNET_SHA=<reviewed-integrated-40-character-lowercase-SHA>
+   DEBRO_CANARY_POLICY_VERSION=gecko-mainnet-d4a-v1
+   DEBRO_CANARY_AUTHORIZATION_FROM=<approved-UTC-start>
+   DEBRO_CANARY_AUTHORIZATION_UNTIL=<approved-UTC-end>
+   DEBRO_CANARY_READ_ONLY=false
+   DEBRO_CANARY_JUPITER_REQUESTS_PER_MINUTE=30
+   DEBRO_CANARY_ENABLE_BALANCES=true
+   DEBRO_CANARY_ENABLE_ORDERS=true
+   DEBRO_CANARY_ENABLE_APPROVAL=true
+   DEBRO_CANARY_ENABLE_RESERVATIONS=true
+   DEBRO_CANARY_ENABLE_SIGNING=true
+   DEBRO_CANARY_ENABLE_EXECUTION=true
+   DEBRO_CANARY_ENABLE_SIGNING_HARNESS=false
+   DEBRO_CANARY_ENABLE_DEPOSITS=false
+   DEBRO_CANARY_ENABLE_WITHDRAWALS=false
+   ```
+
+   The Owner deploys the pinned SHA and confirms Vercel-managed `VERCEL_ENV=preview`,
+   `VERCEL_GIT_COMMIT_REF=gecko-mainnet` and `VERCEL_GIT_COMMIT_SHA` equal to the
+   pin. Confirm the correct protected deployment and the approved live window
+   before using a confirmation control.
+6. In the normal AAPLx ticket, select **Buy**, enter **1 USDC**, and open
+   **Review order**. Confirm the exact native USDC and verified AAPLx mints,
+   selected wallet, input of 1,000,000 raw USDC atoms, minimum output, slippage,
+   price impact, trading rate, network fee and payer, account setup and payer,
+   and any required native SOL. The only eligible purchase packets are supported
+   JupiterZ and managed-swap v0 direct buys. Require fresh verified simulation
+   for the reviewed message. The Owner alone confirms and signs that message
+   through Privy. The server records the claim, then uses Jupiter managed
+   `/execute` once with the original request ID.
+7. Wait for independent finalized RPC reconciliation and confirm that the
+   journal settled. Verify with finalized `getTransaction` in both `base64`
+   and `jsonParsed` encodings at `maxSupportedTransactionVersion=0`, and
+   `getSignatureStatuses` with `searchTransactionHistory=true`. Match the
+   original message, signer slots, slot, exact 1,000,000 USDC debit,
+   actual AAPLx raw credit, reviewed minimum output, on-chain fees, fee payer,
+   and account setup and payer. Managed buy credit can differ from the quote
+   within the reviewed effects and minimum output. Check the journal's actual
+   values and refresh Portfolio and available balances at or after the finalized
+   slot before considering the sale.
+8. While still inside the same approved window, the Owner may separately review
+   and authorize one direct AAPLx sale. Enter a quantity whose **raw** token
+   input is at most the purchase's finalized raw credit and currently available.
+   Use Sell Max only when the available raw AAPLx is within the acquired
+   quantity. Verify the exact raw review input if scaling or existing holdings
+   affect the displayed quantity. Require a supported fixed-output JupiterZ v0
+   quote for at most 2,000,000 raw USDC atoms. Initial discovery is unrestricted.
+   Managed ExactIn sale packets protect a minimum output, so they are ineligible
+   for the hard proceeds ceiling. Stop if a conforming sale is unavailable.
+   Review costs and balances again. The Owner confirms and signs the exact sale
+   once. Apply the same independent finalized RPC and journal checks as for the
+   purchase, including actual AAPLx debit and exact reviewed USDC credit.
+   Refresh Portfolio and available balances again.
+9. Shut down on completion, expiry or any stop condition. Immediately block
+   access to every financial-enabled Preview URL, including the direct URLs for
+   superseded deployments. Set `DEBRO_CANARY_READ_ONLY=true`, set
+   `DEBRO_CANARY_ENABLE_ORDERS`, `DEBRO_CANARY_ENABLE_APPROVAL`,
+   `DEBRO_CANARY_ENABLE_RESERVATIONS`, `DEBRO_CANARY_ENABLE_SIGNING` and
+   `DEBRO_CANARY_ENABLE_EXECUTION` to `false`, and remove
+   `DEBRO_CANARY_POLICY_VERSION`, `DEBRO_CANARY_AUTHORIZATION_FROM` and
+   `DEBRO_CANARY_AUTHORIZATION_UNTIL`. Keep the signing harness, deposits and
+   withdrawals disabled. The Owner redeploys the reviewed SHA with these
+   settings, verifies it is read-only and keeps the financial-enabled instances
+   inaccessible. Keep Owner-only balances and RPC history available for
+   ongoing reconciliation. If access cannot be isolated or unauthorized dispatch
+   is suspected, revoke the dedicated Jupiter credential and follow incident
+   response. Assume any already claimed attempt can still land.
+10. Preserve the protected CI and deployment records, authorization, backup and
+    grant verification, before and after balances, raw reviewed and realized
+    amounts and costs, message commitment, operation ID, provider request ID,
+    final signature and slot, and any checkpoint or conflict. Keep every journal
+    row, review, hold and checkpoint. Redact credentials, tokens and private
+    identity records from the repository and PR. D4-B and D4-C require their own
+    reviewed policy and explicit Owner authorization.
+
+**Stop immediately** on a failed, refused or changed signature, an expired or
+stale review, a missing or mismatched wallet, asset, account, signer, message,
+fee or balance, unexpected finalized effects, ambiguous or failed execution,
+uncertain submission, unavailable finality, or conflicting provider, RPC or
+journal evidence. Disable financial capability and record what happened. For
+a claimed or uncertain submission, continue read-only reconciliation and hold
+the reservation until the journal independently settles it or the Owner follows
+incident recovery. Never retry, sign a replacement, or create a second review to
+bypass a claimed or uncertain attempt. A definitively unsubmitted expired
+operation with no claim can release through normal expiry. A replacement then
+requires explicit Owner review in a valid authorized window under the same
+campaign limits.

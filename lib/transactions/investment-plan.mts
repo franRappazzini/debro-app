@@ -18,7 +18,9 @@ const usdc = { mint: network.usdcMint, tokenProgram: network.usdcProgram, decima
 const native = { mint: SOL_FEE_MINT, tokenProgram: network.usdcProgram, decimals: 9 };
 export type InvestmentPlanningPolicy = {
   maximumBuyAtoms: string;
+  exactBuyAtoms?: string;
   maximumSellOutputAtoms: string;
+  requireFixedSaleOutput?: boolean;
   maximumSlippageBps: number;
   requoteSlippageBps: number;
   maximumPriceImpactBps: number;
@@ -162,7 +164,8 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   const fresh = () => now() >= balance.observedAt && now() < balance.expiresAt;
   if (!fresh()) return unavailable("stale-evidence");
   const budget = u64(inputAtoms);
-  if (!budget || direction === "buy" && budget > u64(policy.maximumBuyAtoms)) return unavailable("invalid-budget");
+  if (!budget || direction === "buy" && (budget > u64(policy.maximumBuyAtoms) ||
+      policy.exactBuyAtoms !== undefined && budget !== u64(policy.exactBuyAtoms))) return unavailable("invalid-budget");
   if (budget > u64((direction === "buy" ? balance.usdc : balance.xstock).availableAtoms)) {
     return unavailable("insufficient-balance");
   }
@@ -284,6 +287,10 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       const feeBps = integer(raw.feeBps, 0, 10_000);
       if (feeBps > policy.maximumTradingRateBps) throw new CanaryReviewFailure("policy_trading_fee");
       if (direction === "sell" && u64(amounts.outputAtoms) > u64(policy.maximumSellOutputAtoms)) throw new CanaryReviewFailure("policy_sell_volume");
+      // Managed ExactIn instructions protect a floor, while an RFQ binds a fixed fill.
+      if (direction === "sell" && policy.requireFixedSaleOutput && amounts.router !== "jupiterz") {
+        throw new CanaryReviewFailure("simulation_profile");
+      }
 
       seenPackets.add(packet);
       const inspected = await inspectJupiterDiagnosticOrder({ rpc, simulationRpc: rpc, managedRpc: rpc, raw, request,

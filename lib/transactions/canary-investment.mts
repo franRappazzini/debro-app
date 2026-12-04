@@ -12,12 +12,17 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
   rpc: ReturnType<typeof createSolanaRpc>, execute = createManagedJupiterExecute(config.jupiterApiKey), now = Date.now) {
   const policy = config.executionPolicy ?? canaryPolicy;
   const { capabilities, authorizationFrom, authorizationUntil } = config;
+  const financialCapabilities = capabilities.approval && capabilities.reservations && capabilities.signing && capabilities.execution;
   function authorized() {
     const at = now();
-    if (!policy.approved || !(authorizationFrom <= at && at < authorizationUntil)) throw new Error("inactive-canary-policy");
+    if (!policy.approved || !financialCapabilities || !(authorizationFrom <= at && at < authorizationUntil)) {
+      throw new Error("inactive-canary-policy");
+    }
   }
-  const canConfirm = () => policy.approved && capabilities.approval && capabilities.reservations && capabilities.signing &&
-    capabilities.execution && authorizationFrom <= now() && now() < authorizationUntil;
+  const canConfirm = () => {
+    const at = now();
+    return policy.approved && financialCapabilities && authorizationFrom <= at && at < authorizationUntil;
+  };
   async function fresh(token: string, wallet: string, operationId: string, consent?: string) {
     const balance = await reader.balance(token, wallet);
     const owner = { userId: balance.userId, sessionId: balance.sessionId, wallet: balance.wallet };
@@ -60,13 +65,13 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
   return {
     canConfirm,
     async prepareReview(token: string, wallet: string, direction: "buy" | "sell", inputAtoms: string) {
-      if (!config.executionPolicy?.approved) return reader.prepareOrder(token, wallet, direction, inputAtoms);
+      if (!config.executionPolicy?.approved || !financialCapabilities) return reader.prepareOrder(token, wallet, direction, inputAtoms);
       authorized();
       return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy);
     },
     async continueInvestment(token: string, wallet: string, fundingId: string, key: string, automatic = false) {
       authorized();
-      if (!config.executionPolicy) throw new Error("investment-continuation-unavailable");
+      if (!config.executionPolicy?.allowFunding) throw new Error("investment-continuation-unavailable");
       const identity = await reader.authorize(token, wallet);
       const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet: config.wallet };
       const requestKey = `continue_${fundingId}_${key}`;
