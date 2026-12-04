@@ -3,7 +3,10 @@
 import Link from "next/link";
 import { usePrivy } from "@privy-io/react-auth";
 import { useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { privateJson } from "@/lib/data/queries.mts";
+import type { InvestmentBalances } from "@/lib/portfolio/holdings.mts";
+import { settledCostUsdc } from "@/lib/transactions/settled-cost-reference.mts";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { Button, FinancialText, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
 import { portfolioOptions } from "@/lib/data/portfolio.mts";
@@ -87,7 +90,13 @@ type Props = {
 export default function InvestmentOrder(props: Props) {
   const session = useWalletSession();
   const selectedWallet = session?.selected?.address ?? null;
-  const wireBalances = session?.investmentBalances;
+  const balancesQuery = useQuery({
+    queryKey: ["private", "investment-balances", selectedWallet],
+    queryFn: ({ signal }): Promise<InvestmentBalances> => privateJson("/api/trading/canary-balance", signal),
+    enabled: process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" && !!selectedWallet && props.asset.assetId === "aaplx",
+    staleTime: 15_000, refetchInterval: 20_000, retry: false,
+  });
+  const wireBalances = balancesQuery.isError ? undefined : balancesQuery.data;
   const canaryBalances = wireBalances?.assetId === props.asset.assetId ? wireBalances : undefined;
   const stock = canaryBalances?.sell.mintEvidence;
   const sell = canaryBalances && stock ? { ...canaryBalances.sell, mintEvidence: { ...stock,
@@ -111,6 +120,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const { signTransaction } = useSignTransaction();
   const queryClient = useQueryClient();
   const [operation, setOperation] = useState<Operation>();
+  const costPrices = useQuery({ queryKey: ["private", "settled-cost-reference"],
+    queryFn: ({ signal }): Promise<{ solUsd: number; usdcUsd: number }> => privateJson("/api/trading/reference-costs", signal),
+    enabled: operation?.stage === "investment-finalized" && operation.settlement?.nativeCosts !== undefined,
+    staleTime: 60_000, retry: false });
   const [dismissedId, setDismissedId] = useState<string>();
   const [statusReady, setStatusReady] = useState(false);
   const dismissalKey = `debro:investment:dismissed:${asset.assetId}:${user?.id ?? ""}`;
@@ -530,6 +543,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
             submittedAt: result.submittedAt, observedAt: operationObservedAt ?? currentTime() });
           if (result.stage === "funding-finalized") continueActiveFlow(result.fundingId);
           if (["pending", "finalized", "failed", "expired"].includes(result.status)) void queryClient.invalidateQueries({ queryKey: portfolioOptions.queryKey });
+          if (result.status === "finalized") void queryClient.invalidateQueries({ queryKey: ["private", "investment-balances"] });
         }
       } catch {
         // Keep the latest durable state visible during intermittent failures.
@@ -717,13 +731,15 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     (began !== undefined && now - began >= extendedProcessingMs));
   const summary = settlement ?? operation?.summary ?? (review && { input: review.input, output: review.output, direction: review.direction });
   const sale = summary?.direction === "sell";
+  const settledUsdc = settlement?.nativeCosts === undefined ? null : settledCostUsdc(settlement.nativeCosts, costPrices.data);
   const statusRows = summary ? [
     { label: t(settlement ? sale ? "investment.sold" : "investment.spent" : sale ? "investment.sellAmount" : "investment.buyAmount"),
       value: financial(format(summary.input, !sale)) },
     { label: t(settlement ? sale ? "investment.received" : "investment.purchased" : sale ? "investment.estimatedProceeds" : "investment.estimatedShares"),
       value: financial(format(summary.output, sale)) },
     ...(settlement?.nativeCosts !== undefined ? [{
-      label: t("investment.additionalCosts"), value: financial(formatAmount(settlement.nativeCosts, false) + " SOL"),
+      label: t("investment.additionalCosts"), value: settledUsdc === 0 ? t("investment.free") : settledUsdc !== null
+        ? "≈ " + number(settledUsdc, { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + " USDC" : t("investment.costUnknown"),
     }] : settlement ? [{
       label: t("investment.additionalCosts"), value: settlement.sponsored ? t("investment.free") : settlement.additional !== null
         ? "≈ " + format(settlement.additional, true) : t("investment.costUnknown"),
@@ -747,6 +763,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         : operation?.state === "signing" ? t("investment.signingAwaitingExpiry") : operationTitle}
       rows={processing || settlement ? statusRows : undefined}
       actions={<>
+        {settlement?.nativeCosts !== undefined && <details><summary>{t("investment.costDetails")}</summary><p>{formatAmount(settlement.nativeCosts, false)} SOL</p></details>}
         {continues && <p className="ds-ticket__message">{t("investment.fundsRemain")}</p>}
         {signingStatus}
         {fundingActions}

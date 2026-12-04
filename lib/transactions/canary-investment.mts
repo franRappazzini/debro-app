@@ -161,8 +161,11 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
           const scale = terms.quantityScale;
           const quantity = decimalAmount(u64(shares) * BigInt(scale.numerator) * factor /
             BigInt(scale.denominator), terms.assetDecimals);
-          const actualNative = settlement.userNetworkLamports !== undefined && settlement.userSetupLamports !== undefined
-            ? u64(settlement.userNetworkLamports) + u64(settlement.userSetupLamports) : null;
+          const fundingCosts = funding?.reconciliation;
+          const actualNative = settlement.userNetworkLamports !== undefined && settlement.userSetupLamports !== undefined &&
+            (!funding || fundingCosts?.userNetworkLamports !== undefined && fundingCosts?.userSetupLamports !== undefined)
+            ? u64(settlement.userNetworkLamports) + u64(settlement.userSetupLamports) +
+              u64(fundingCosts?.userNetworkLamports ?? "0") + u64(fundingCosts?.userSetupLamports ?? "0") : null;
           const costs = row.payload.execution?.presentation?.costs;
           result = { direction: terms.direction, scaled: true,
             nativeCosts: actualNative === null ? undefined : decimalAmount(actualNative, 9),

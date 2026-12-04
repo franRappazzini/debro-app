@@ -53,5 +53,5 @@ test("Mainnet asset detail distinguishes no position from missing or stale evide
   assert.match(render("unavailable"), /Mainnet balances could not be verified/u);
   assert.match(render("stale"), /Showing older holdings/u);
   assert.doesNotMatch(render("stale"), /Mainnet checked/u);
-  assert.match(render("empty"), /Mainnet checked. This wallet has no position in this asset/u);
+  assert.match(render("empty"), /No position in the latest CoinGecko wallet data/u);
 });

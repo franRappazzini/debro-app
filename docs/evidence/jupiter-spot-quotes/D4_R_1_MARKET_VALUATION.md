@@ -1,6 +1,6 @@
 # D4-R.1 market valuation investigation
 
-Status: blocked; implementation and cross-surface verification are incomplete.
+Status: implementation under review. The Owner has deferred enrolled-wallet and protected Preview validation until after manual merge and a read-only deployment.
 
 ## CoinGecko Wallet API access check
 
@@ -26,12 +26,25 @@ The [Price API documentation](https://developers.jup.ag/docs/price/index) says r
 
 The [Solana Scaled UI Amount implementation](https://github.com/solana-program/token-2022/blob/HEAD/interface/src/extension/scaled_ui_amount/mod.rs) computes `trunc(raw * effective multiplier) / 10^decimals`. With the observed AAPLx multiplier, 286,420 atoms gives 0.00287509 displayed units. **If** Jupiter confirms that `usdPrice` is USD per scaled displayed unit, multiplying by 344.66623067289913 yields approximately $0.99094643, or $0.99 when displayed to cents. Without that confirmation this is a conditional example, not validated market value.
 
-## Outstanding verification
+## CoinGecko implementation and verification
 
-- Obtain authoritative confirmation of the Price V3 denomination for scaled tokens and its behavior when the multiplier changes or configuration is omitted.
-- Implement and test shared Home and Portfolio valuation, including partial responses and refresh failures.
-- Implement and test settled SOL expenditure and a valid USDC reference in completion details.
-- Record CI results for the implementation; baseline checks do not validate the requested change.
+- The isolated Mainnet portfolio uses the existing environment-specific CoinGecko Pro client. It requests every Solana wallet page, checks the response wallet and page totals, rejects duplicate entries and matches USDC and verified xStocks by exact mint. `balance_raw` supplies atom quantities. Native SOL is identified by the Solana native-token type.
+- For each supported xStock, finalized RPC supplies mint and Clock evidence. The adapter checks the provider balance against either the raw base quantity or the on-chain scaled quantity, and checks `value_usd` against `balance * price_usd`. It withholds price and value when these checks fail. When the provider balance is in base units, the displayed unit price is derived from the provider value and the verified scaled quantity. This is an indicative consistency check, not a provider guarantee of scaled-token semantics.
+- Home and Portfolio use the same private client query with a 60-second refresh and retention on failed refresh. Expired mint evidence labels the last-known position stale; the existing evidence lifetime is shorter than the refresh interval, so this can occur between successful refreshes. CoinGecko indexing can lag settlement; the wallet display is not evidence of spendable funds.
+- The investment ticket obtains fresh RPC account and reservation evidence on demand from a separately authenticated endpoint. Planning, simulation, reservation and reconciliation remain on their existing paths. Settlement invalidates both the portfolio and ticket-balance queries, while the ticket retains the verified transaction result.
+- Completed costs use reconciled user-paid native network and setup costs, including a funding leg when present. A fresh CoinGecko SOL/USD and USDC/USD reference converts those costs to an estimated USDC equivalent without a peg assumption; missing references show unavailable. Exact SOL is retained in Cost details.
+- Offline regression fixtures follow the documented and observed wallet response shape; their balances, multiplier and prices are synthetic, not the Owner wallet response. They cover exact atoms, pagination, mismatched values, duplicate entries and scaled conversion. The prior public-address endpoint check above is the only live Wallet API evidence collected in this workspace.
+
+## Deferred Owner validation
+
+After the Owner's protected read-only Preview deployment, validate the dedicated credential and enrolled wallet response, including 9 USDC, 0.040653342 SOL, 286,420 AAPLx atoms, the effective multiplier, scaled quantity, provider price/value consistency, pagination and latency. Compare Home and Portfolio and verify indexer catch-up following an independently authorized settlement. No enrolled-wallet response, current balances or live Preview UI has been verified in this worktree. No deployment or transaction was performed.
+
+## Implementation checks
+
+- `npm run lint` and `npm run typecheck` passed.
+- Synthetic production build and offline authentication HTTP verification passed (141 checks).
+- Development-context audit passed under the existing temporary exception: 12 high and 0 critical findings. This is not a strict-context pass.
+- `npm test`: 396 passed, 2 skipped, 0 failed. The Home and Portfolio share the same query and valuation hook; browser and live-wallet comparison remain deferred.
 
 ## Baseline local checks at 795a6076
 

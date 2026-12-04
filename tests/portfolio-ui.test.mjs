@@ -6,7 +6,7 @@ import ts from "typescript";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
-import { estimatedTotal, estimatedValue, exactQuantity, mainnetPositionValue, portfolioState } from "../lib/portfolio/view.mts";
+import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView } from "../app/broker/home/home-view.mts";
@@ -27,7 +27,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name.includes("i18n")) return { getI18n };
         if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); } };
         if (name.includes("data/portfolio")) return { portfolioOptions };
-        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, mainnetPositionValue, portfolioState };
+        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, portfolioState };
         if (name === "./portfolio-query" || name === "../app/broker/portfolio-query") return load("portfolio-query");
         if (name === "./home/home-view" || name === "../app/broker/home/home-view" || name.includes("home-view")) return { investedView, allocationSegments: () => null };
         if (name === "./portfolio/invested-assets-panel") return { default: ({ view }) => {
@@ -120,6 +120,20 @@ test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified 
   const stale = show({ data: mainnet }, 61_001);
   assert.match(stale, /Showing older holdings/u);
   assert.doesNotMatch(stale, /Mainnet checked|\$0\.00/u);
-  assert.match(show({ data: mainnet }), /Mainnet checked/u);
+  assert.match(show({ data: mainnet }), /CoinGecko wallet data/u);
   assert.match(show({ data: mainnet }), /\$0\.00/u);
+});
+test("Mainnet shared portfolio query presents CoinGecko xStock valuation and retains stale values", () => {
+  const position = { asset: { id: "aaplx", ticker: "AAPLx", name: "Apple", underlying: "AAPL", exchange: null, type: "stock", priceUsd: null, change: null }, rawAmount: "286420", baseAmount: "0.0028642", uiAmount: "0.0057284", scaled: true, indicativePriceUsd: 150, indicativeValueUsd: 0.85926, quantityValidUntil: 30_000 };
+  const data = { ...empty, cluster: "mainnet", fetchedAt: 1000, positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
+  const fresh = render({ data }, new Map(), "portfolio-table", { now: 2000, mainnet: true });
+  assert.equal(fresh.tables[0].rows[0].value, 0.85926);
+  assert.equal(fresh.tables[0].rows[0].asset.priceUsd, 150);
+  assert.match(fresh.html, /\$0\.86/u);
+  const stale = render({ data, isError: true }, new Map(), "portfolio-table", { now: 2000, mainnet: true });
+  assert.match(stale.html, /Showing older holdings/u);
+  assert.equal(stale.tables[0].rows[0].value, 0.85926);
+  const expired = render({ data }, new Map(), "portfolio-table", { now: 30_001, mainnet: true });
+  assert.match(expired.html, /Showing older holdings/u);
+  assert.equal(expired.tables[0].rows[0].quantity, "0.0057284");
 });

@@ -348,7 +348,7 @@ test("Home Mainnet positions identify checked empty, disabled, unavailable and s
   assert.match(show({ kind: "unavailable" }), /Mainnet balances could not be verified/u);
   assert.doesNotMatch(show({ kind: "unavailable" }), /Devnet/u);
   assert.match(show({ kind: "disabled" }), /Mainnet balance reads are disabled/u);
-  assert.match(show({ kind: "empty" }), /Mainnet checked/u);
+  assert.match(show({ kind: "empty" }), /CoinGecko wallet data/u);
   assert.match(show({ kind: "stale", rows: [] }), /Showing older holdings/u);
-  assert.doesNotMatch(show({ kind: "stale", rows: [] }), /Mainnet checked|No xStock holdings/u);
+  assert.doesNotMatch(show({ kind: "stale", rows: [] }), /CoinGecko wallet data|No xStock holdings/u);
 });
