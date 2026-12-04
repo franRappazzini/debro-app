@@ -7,6 +7,8 @@ import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { deriveIndependentUsdBound, valueInMicrodollars } from "../lib/transactions/financial-limits.mts";
 import { availableInvestmentAtoms, canaryPolicy, createCanaryReader, readCanaryConfiguration } from "../lib/transactions/mainnet-canary.mts";
 import { mintQuantityRatio } from "../lib/xstocks/mint-amounts.mts";
+import { d4aInvestmentPolicy } from "../lib/transactions/investment-execution-policy.mts";
+import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 
 const cash = walletNetworks.mainnet;
 const stock = verifiedAssets.find(asset => asset.assetId === "aaplx")!;
@@ -51,6 +53,49 @@ test("the Preview branch allowlist preserves existing entries and defaults every
   }
   assert.throws(() => readCanaryConfiguration({ ...config, NEXT_PUBLIC_PRIVY_CLIENT_ID: undefined }),
     /missing-canary-configuration:NEXT_PUBLIC_PRIVY_CLIENT_ID/u);
+});
+
+test("D4-A requires exact policy selection, protected SHA and an explicit bounded UTC window", async () => {
+  const sha = "f".repeat(40);
+  const settings = {
+    ...env(), DEBRO_CANARY_POLICY_VERSION: "gecko-mainnet-d4a-v1",
+    DEBRO_CANARY_READ_ONLY: "false", DEBRO_CANARY_ENABLE_ORDERS: "true",
+    DEBRO_CANARY_ENABLE_APPROVAL: "true", DEBRO_CANARY_ENABLE_RESERVATIONS: "true",
+    DEBRO_CANARY_ENABLE_SIGNING: "true", DEBRO_CANARY_ENABLE_EXECUTION: "true",
+    DEBRO_CANARY_AUDIT_ACCESS: "protected-owner-only", VERCEL_GIT_COMMIT_SHA: sha, APPROVED_GECKO_MAINNET_SHA: sha,
+    DEBRO_CANARY_AUTHORIZATION_FROM: new Date(now).toISOString(),
+    DEBRO_CANARY_AUTHORIZATION_UNTIL: new Date(now + 30 * 60_000).toISOString(),
+  };
+  assert.ok(Object.isFrozen(d4aInvestmentPolicy));
+  assert.equal(readCanaryConfiguration(settings)?.executionPolicy, d4aInvestmentPolicy);
+  assert.equal(readCanaryConfiguration({ ...env(), DEBRO_CANARY_POLICY_VERSION: settings.DEBRO_CANARY_POLICY_VERSION })?.capabilities.execution, false);
+  for (const patch of [{ DEBRO_CANARY_POLICY_VERSION: undefined }, { DEBRO_CANARY_POLICY_VERSION: "gecko-mainnet-d4a-v1 " },
+    { DEBRO_CANARY_POLICY_VERSION: "gecko-mainnet-d4b-v1" }, { DEBRO_CANARY_POLICY_VERSION: "gecko-mainnet-d4c-v1" },
+    { DEBRO_CANARY_AUTHORIZATION_FROM: undefined }, { DEBRO_CANARY_AUTHORIZATION_UNTIL: new Date(now).toISOString() },
+    { DEBRO_CANARY_AUTHORIZATION_UNTIL: new Date(now + 30 * 60_000 + 1).toISOString() },
+    { DEBRO_CANARY_AUTHORIZATION_FROM: "2026-12-04T00:00:00" }, { APPROVED_GECKO_MAINNET_SHA: undefined },
+    { DEBRO_CANARY_AUDIT_ACCESS: "public" }, { VERCEL_GIT_COMMIT_REF: "gecko-mainnet-d4a" },
+    { VERCEL_ENV: "production" }, { DEBRO_CANARY_NETWORK: "devnet" }, { NEXT_PUBLIC_PRIVY_APP_ID: "other" },
+    { DEBRO_CANARY_READ_ONLY: "true" }, { DEBRO_CANARY_ENABLE_ORDERS: "false" },
+    { DEBRO_CANARY_ENABLE_SIGNING_HARNESS: "true" }, { DEBRO_CANARY_ENABLE_DEPOSITS: "true" },
+    { DEBRO_CANARY_ENABLE_WITHDRAWALS: "true" }]) assert.throws(() => readCanaryConfiguration({ ...settings, ...patch }));
+
+  const config = readCanaryConfiguration(settings)!;
+  let time = now - 1;
+  const untouched = new Proxy({}, { get: () => assert.fail("Financial path reached an external dependency") });
+  const service = createCanaryInvestment(config, untouched as never, untouched as never, untouched as never,
+    async () => assert.fail("Unexpected dispatch"), () => time);
+  assert.equal(service.canConfirm(), false);
+  time = config.authorizationFrom;
+  assert.equal(service.canConfirm(), true);
+  time = config.authorizationUntil;
+  assert.equal(service.canConfirm(), false);
+  for (const operation of [() => service.prepareReview("fixture", config.wallet, "buy", "1000000"),
+    () => service.approve("fixture", config.wallet, "id", "commitment"),
+    () => service.startSigning("fixture", config.wallet, "id"),
+    () => service.submit("fixture", config.wallet, "id", "packet")]) {
+    await assert.rejects(operation, /inactive-canary-policy/u);
+  }
 });
 
 test("unassociated, wrong-user, selected-wallet and expired sessions cannot reach balance RPC", async () => {

@@ -15,6 +15,26 @@ import { CanaryReviewFailure } from "./canary-review-diagnostics.mts";
 const environment = "gecko-mainnet";
 type JSONValue = Parameters<Sql["json"]>[0];
 
+export async function assertCanarySchema(sql: Sql | TransactionSql, financial: boolean) {
+  const [schema] = await sql`
+    SELECT EXISTS (
+      SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('debro_transactions.canary_one_unresolved')
+        AND indisvalid AND indisunique
+    ) AS ready, EXISTS (
+      SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('debro_transactions.canary_one_dispatchable_continuation')
+        AND indisvalid AND indisunique
+    ) AND EXISTS (
+      SELECT 1 FROM pg_constraint WHERE conrelid = to_regclass('debro_transactions.intents')
+        AND conname = 'known_or_managed_submission' AND convalidated
+        AND pg_get_constraintdef(oid) LIKE '%managed-swap-v0%'
+    ) AS general_ready,
+    (SELECT has_table_privilege(oid, 'SELECT') AND has_table_privilege(oid, 'INSERT') AND has_table_privilege(oid, 'UPDATE')
+      FROM pg_class WHERE oid = to_regclass('debro_transactions.jupiter_main_quota')) AS quota_ready
+  `;
+  if (!schema?.ready || (financial && !schema.general_ready)) throw new Error("canary-journal-migration-required");
+  if (!schema.quota_ready) throw new Error("canary-quota-migration-or-grants-required");
+}
+
 /** The operator enrolls a dedicated database once. No implicit connection or enrollment. */
 export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date.now) {
   const [enrolled] = await sql`
@@ -190,9 +210,25 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           if (existing.commitment !== commitment) throw new Error("changed-canary-approval");
           return { operationId, status: existing.status };
         }
+        // The wallet-wide unique index also protects simultaneous reservations.
+        // A finalized funding leg can still hold a continuation budget without a held intent.
+        const [otherCampaignHold] = await tx`
+          SELECT 1 FROM debro_transactions.intents i
+          WHERE i.wallet = ${owner.wallet} AND i.canary_policy <> ${policy?.version ?? canaryPolicy.version}
+            AND (i.reservation = 'held' OR (
+              i.status = 'finalized' AND i.approval #> '{terms,parent}' IS NOT NULL
+              AND i.reconciliation->>'partial' IS NULL AND NOT EXISTS (
+                SELECT 1 FROM debro_transactions.intents child
+                WHERE child.approval #>> '{terms,leg,fundingId}' = i.id::text
+                  AND (child.attempt_id IS NOT NULL OR child.status <> 'expired')
+              )
+            ))
+          LIMIT 1
+        `;
+        if (otherCampaignHold) throw new Error("unresolved-canary-campaign");
         const { order, at, spend, deadline: reviewDeadline } = authorizeFresh(owner, review, balance, authorizationUntil, policy);
         const { direction, inputAtoms, expectedOutputAtoms, minimumOutputAtoms } = order.terms;
-        const counted = prior.filter(row => row.reservation !== "released");
+        const counted = prior.filter(row => row.reservation !== "released" || row.attempt_id !== null);
         const buy = counted.find(row => row.direction === "buy" && row.status === "finalized");
         const execution = review.payload.execution;
         let deadline = reviewDeadline;
@@ -207,6 +243,10 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           const filledBuy = counted.find(row => row.direction === "buy" && row.leg?.kind !== "funding" && row.status === "finalized");
           const fundingDebit = u64(funding?.reconciliation?.inputDebitAtoms ?? "0");
           const buyDebit = u64(filledBuy?.reconciliation?.inputDebitAtoms ?? "0");
+          const buyVolume = policy.exactBuyAtoms === undefined ? buyDebit : u64(filledBuy?.input_atoms ?? "0");
+          const eligiblePurchase = filledBuy && (policy.exactBuyAtoms === undefined ||
+            (filledBuy.leg?.kind === "direct" && filledBuy.attempt_id !== null &&
+              filledBuy.input_atoms === policy.exactBuyAtoms && buyDebit === buyVolume));
           const hasContinuation = prior.some(row => row.leg?.kind === "investment" && (row.status !== "expired" || row.attempt_id !== null));
           const nativeAuthorized = counted.reduce((sum, row) => sum + u64(row.user_native_atoms ?? "0"),
             u64(order.terms.costs.userPayableAdditionalLamports));
@@ -221,8 +261,9 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
                 : counted.length !== 0 || (leg.kind === "funding"
                   ? u64(inputAtoms) >= u64(leg.totalBudgetAtoms) : inputAtoms !== leg.totalBudgetAtoms)
                 : leg.kind !== "direct" || counted.some(row => row.direction === "sell") ||
-                  policy.saleRequiresCampaignPurchase && (!filledBuy || u64(inputAtoms) > u64(filledBuy.reconciliation?.outputCreditAtoms ?? "0")) ||
-                  fundingDebit + buyDebit + u64(expectedOutputAtoms) > u64(policy.maximumQuotedVolumeUsdcAtoms))) {
+                  policy.saleRequiresCampaignPurchase && (!eligiblePurchase || u64(inputAtoms) > u64(filledBuy.reconciliation?.outputCreditAtoms ?? "0")) ||
+                  u64(expectedOutputAtoms) > u64(policy.maximumSellOutputAtoms) ||
+                  fundingDebit + buyVolume + u64(expectedOutputAtoms) > u64(policy.maximumQuotedVolumeUsdcAtoms))) {
             throw new Error("investment-campaign-limit");
           }
           if (derived) {
@@ -321,7 +362,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       const [row] = await sql<{ id: string }[]>`
         SELECT id FROM debro_transactions.intents
         WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND (reservation = 'held' OR (approval #> '{terms,leg}' IS NOT NULL AND status <> 'expired'))
-        ORDER BY created_at_ms DESC, id DESC LIMIT 1
+        ORDER BY (reservation = 'held') DESC, created_at_ms DESC, id DESC LIMIT 1
       `;
       return row?.id ?? null;
     },

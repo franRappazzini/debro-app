@@ -9,7 +9,7 @@ import { createJupiterCoordinator } from "./jupiter-request-coordinator.mts";
 import { postgresJupiterQuota } from "./jupiter-postgres-quota.mts";
 import { createJupiterDiagnosticOrderGet, createJupiterQuoteTransport } from "./jupiter-quote-transport.mts";
 import { createCanaryInvestment } from "./canary-investment.mts";
-import { openCanaryStorage } from "./canary-storage.mts";
+import { assertCanarySchema, openCanaryStorage } from "./canary-storage.mts";
 import { canaryAsset, createCanaryReader, readCanaryConfiguration } from "./mainnet-canary.mts";
 
 const mainnetCatalog = { cluster: "mainnet", status: "fresh", assets: verifiedAssets.map((asset): Asset => ({
@@ -27,9 +27,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
   try {
     await assertRpcNetwork(rpc, walletNetworks.mainnet, AbortSignal.timeout(6000));
     const storage = await openCanaryStorage(sql, config.appId);
-    const [schema] = await sql`SELECT to_regclass('debro_transactions.canary_one_unresolved') IS NOT NULL AS ready,
-      to_regclass('debro_transactions.canary_one_dispatchable_continuation') IS NOT NULL AS general_ready`;
-    if (!schema?.ready || config.executionPolicy?.approved && !schema.general_ready) throw new Error("canary-journal-migration-required");
+    await assertCanarySchema(sql, Boolean(config.executionPolicy?.approved));
     // The isolated Preview database owns one main bucket across its serverless
     // instances and keys. Use an Owner-provisioned organization allocation when known.
     const capacity = process.env.DEBRO_CANARY_JUPITER_REQUESTS_PER_MINUTE ?? "30";

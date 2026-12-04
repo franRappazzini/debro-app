@@ -13,7 +13,7 @@ import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterNetworkCosts, jupiterRequestId } from "./jupiter-contract.mts";
 import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy, type NativeValuations, type VerifiedInvestmentOrder } from "./investment-plan.mts";
-import { checkExecutionOrder, proposedInvestmentPolicy, type InvestmentExecutionPolicy, type InvestmentLeg } from "./investment-execution-policy.mts";
+import { checkExecutionOrder, d4aInvestmentPolicy, proposedInvestmentPolicy, type InvestmentExecutionPolicy, type InvestmentLeg } from "./investment-execution-policy.mts";
 import type { ResolvedTransaction } from "./wire.mts";
 import { usdcEquivalent, type ExactUsdc } from "./investment-costs.mts";
 import { SOL_FEE_MINT } from "./jupiter-economics.mts";
@@ -49,6 +49,12 @@ const previewPlanningPolicy: InvestmentPlanningPolicy = Object.freeze({
   maximumRentLamports: canaryPolicy.maximumRentLamports, freshnessMs: canaryPolicy.freshnessMs,
   fundingCapAtoms: "250000", fundingMarginCapLamports: "50000",
 });
+
+function utcAuthorizationTime(value: string | undefined, parsed: number) {
+  return value !== undefined && Number.isFinite(parsed) &&
+    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{3})?Z$/u.test(value) &&
+    new Date(parsed).toISOString() === (value.includes(".") ? value : value.replace(/Z$/u, ".000Z"));
+}
 
 export function readCanaryConfiguration(env: Readonly<Record<string, string | undefined>>) {
   if (env.DEBRO_ENVIRONMENT === undefined && env.VERCEL_GIT_COMMIT_REF !== "gecko-mainnet" &&
@@ -88,7 +94,8 @@ export function readCanaryConfiguration(env: Readonly<Record<string, string | un
   const financial = capabilities.approval || capabilities.reservations || capabilities.signing || capabilities.execution;
   const authorizationFrom = Date.parse(env.DEBRO_CANARY_AUTHORIZATION_FROM ?? "");
   const authorizationUntil = Date.parse(env.DEBRO_CANARY_AUTHORIZATION_UNTIL ?? "");
-  const executionPolicy = env.DEBRO_CANARY_POLICY_VERSION === proposedInvestmentPolicy.version ? proposedInvestmentPolicy : null;
+  const executionPolicy = [d4aInvestmentPolicy, proposedInvestmentPolicy]
+    .find(policy => policy.version === env.DEBRO_CANARY_POLICY_VERSION) ?? null;
   const activePolicy = executionPolicy ?? canaryPolicy;
   if (capabilities.deposits || capabilities.withdrawals || (financial &&
       (!activePolicy.approved || env.DEBRO_CANARY_READ_ONLY !== "false" ||
@@ -96,6 +103,14 @@ export function readCanaryConfiguration(env: Readonly<Record<string, string | un
         !Number.isFinite(authorizationFrom) || !Number.isFinite(authorizationUntil) ||
         authorizationUntil <= authorizationFrom || authorizationUntil - authorizationFrom > activePolicy.maximumAuthorizationMs))) {
     throw new Error("canary-financial-capability-unapproved");
+  }
+  if (financial && executionPolicy === d4aInvestmentPolicy &&
+      (!capabilities.orders || capabilities.harness || env.DEBRO_CANARY_AUDIT_ACCESS !== "protected-owner-only" ||
+        !/^[a-f0-9]{40}$/u.test(env.VERCEL_GIT_COMMIT_SHA ?? "") ||
+        env.VERCEL_GIT_COMMIT_SHA !== env.APPROVED_GECKO_MAINNET_SHA ||
+        !utcAuthorizationTime(env.DEBRO_CANARY_AUTHORIZATION_FROM, authorizationFrom) ||
+        !utcAuthorizationTime(env.DEBRO_CANARY_AUTHORIZATION_UNTIL, authorizationUntil))) {
+    throw new Error("invalid-d4a-authorization");
   }
   if (!activePolicy.approved && env.DEBRO_CANARY_READ_ONLY !== "true") throw new Error("canary-read-only-required");
   if (capabilities.orders && !capabilities.balances) throw new Error("canary-balances-required");
@@ -361,7 +376,8 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
     const evidence = await balance(token, selectedWallet, requestSignal);
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms,
-      asset, rpc, orderGet, now, policy: config.executionPolicy ?? previewPlanningPolicy, searchSponsored: true, ticket: true, requestSignal, nativeValuations });
+      asset, rpc, orderGet, now, policy: config.executionPolicy ?? previewPlanningPolicy,
+      directOnly: config.executionPolicy?.allowFunding === false, searchSponsored: true, ticket: true, requestSignal, nativeValuations });
     if (plan.kind === "unavailable") {
       const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
       return { reason: plan.reason, retryAfterMs };
@@ -387,7 +403,8 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     let verified: VerifiedInvestmentOrder | undefined;
     let fundingValuation: ExactUsdc | undefined;
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms, asset, rpc, orderGet, now,
-      policy, searchSponsored: continuation === undefined, directOnly: continuation !== undefined, selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
+      policy, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
+      selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
     if (plan.kind === "unavailable") {
       const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
       if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance");

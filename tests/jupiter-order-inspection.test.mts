@@ -6,8 +6,8 @@ import { createJupiterCoordinator } from "../lib/transactions/jupiter-request-co
 import { postgresJupiterQuota } from "../lib/transactions/jupiter-postgres-quota.mts";
 import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter.mts";
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
-import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
-import { proposedInvestmentPolicy, withinInvestmentAuthorization, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
+import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
+import { d4aInvestmentPolicy, proposedInvestmentPolicy, withinInvestmentAuthorization, type InvestmentExecutionPolicy, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
 import { test } from "node:test";
 import {
@@ -784,6 +784,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   returnedVersion = 0, managedRouter = "metis", unknownSigner = false, unsafeWritable = false,
   transient = [], throttleSuggestion = false, requestCapacity = Infinity,
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
+  executionPolicy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: !sell }, quotedOutput = amountOut,
 }: { nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
@@ -793,7 +794,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   managed?: boolean; withheldMinimum?: boolean; dangerousCpi?: boolean; simulationMismatch?: boolean; nativeExtras?: boolean;
   returnedVersion?: number; managedRouter?: "metis" | "dflow" | "okx" | "future-router"; unknownSigner?: boolean; unsafeWritable?: boolean;
   transient?: ("no-route" | "quote-only" | "expired" | "balance")[]; throttleSuggestion?: boolean; requestCapacity?: number;
-  split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean } = {}) {
+  split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
+  executionPolicy?: InvestmentExecutionPolicy; quotedOutput?: string } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
   const rent = 1_559_560;
   const walletRent = 650_240;
@@ -816,7 +818,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   const liquidityProgram = key(60);
   const intermediateMint = key(61);
   const event = address("D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
-  const [assetFrom, assetTo] = managed && sell ? [output, input] : [input, output];
+  const [assetFrom, assetTo] = sell ? [output, input] : [input, output];
   const lookupKeys = managed ? [assetFrom.ata, assetTo.ata, assetFrom.makerAta, assetTo.makerAta] : [input.ata, output.ata];
   const mintAccount = (leg: Parameters<typeof tokenRpc>[0]) => ({
     executable: false, owner: leg.tokenProgram, data: {
@@ -832,7 +834,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   const xstockBinary = existing || sell ? token(output, taker, sell ? spendable : "1") : null;
   const takerBinary = nativeBalance ? snapshot(system, nativeBalance) : null;
   const parsed = new Map<string, unknown>([
-    [input.ata, sell && !managed ? null : tokenRpc(input, taker, sell ? "1" : spendable)], [input.mint, mintAccount(inputMint)],
+    [input.ata, sell && !managed && !existing ? null : tokenRpc(input, taker, sell ? "1" : spendable)], [input.mint, mintAccount(inputMint)],
     [output.ata, existing || sell ? tokenRpc(output, taker, sell ? spendable : "1") : null], [output.mint, mintAccount(outputMint)],
     [input.makerAta, tokenRpc(input, unsafeWritable ? taker : maker, "20000000")], [output.makerAta, tokenRpc(output, maker, "5000000")],
     [wrapped.mint, mintAccount(wrapped)], [makerWrapped, tokenRpc(wrapped, maker, "6000000")], [clockAddress, clock],
@@ -847,7 +849,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   }
   const binary = new Map<string, ReturnType<typeof snapshot> | null>([
     [taker, takerBinary], [maker, snapshot(system, 10_000_000)], [gas, snapshot(system, 4_000_000)],
-    [input.ata, sell && !managed ? null : usdcBinary], [input.makerAta, token(input, maker, "20000000")],
+    [input.ata, sell && !managed && !existing ? null : usdcBinary], [input.makerAta, token(input, maker, "20000000")],
     [output.ata, xstockBinary], [output.makerAta, token(output, maker, "5000000")],
     [makerWrapped, makerNative(BigInt(6_000_000))], [tempWrapped, null],
   ]);
@@ -962,7 +964,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
     environment: "gecko-mainnet", network: "mainnet", wallet: taker, ownerId: "did:privy:fixture",
     appId: "fixture", appSecret: "synthetic", rpcUrl: "https://rpc.example.invalid", capabilities: { balances: true, orders: true, approval: true, reservations: true, signing: true, execution: true },
     authorizationFrom: now - 1000, authorizationUntil: longWindow ? now + 120_000 : expiry,
-    executionPolicy: { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: !sell },
+    executionPolicy,
   } as Parameters<typeof createCanaryReader>[0];
   const makeReader = (held: Parameters<typeof createCanaryReader>[1]) => createCanaryReader(config, held, {
     rpc, now: () => timestamp,
@@ -1026,7 +1028,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         const vectorOffset = managedRouter === "okx" ? 34 : offset + 22;
         data.set(Buffer.from(aggregator === JUPITER_SWAP_PROGRAM ? sharedRoute ? "d19853937cfed8e9" : "bb64facc31c4af14" : "f8c69e91e17587c8", "hex"));
         data.writeBigUInt64LE(BigInt(request.inputAtoms), offset);
-        data.writeBigUInt64LE(BigInt(amountOut), offset + 8);
+        data.writeBigUInt64LE(BigInt(quotedOutput), offset + 8);
         data.writeUInt16LE(withheldMinimum ? slippageBps + 1 : slippageBps, offset + 16);
         data.writeUInt32LE(split ? 3 : 1, vectorOffset);
         // Synthetic liquidity route bodies. The validator delegates their decoding to the router.
@@ -1062,7 +1064,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
           expireAt: null, lastValidBlockHeight: String(slot + BigInt(10)), gasless: metisSponsor,
           signatureFeePayer: feePayer, prioritizationFeePayer: null, prioritizationFeeLamports: 0,
           signatureFeeLamports: 5000 * signers.length, rentFeePayer: rentPayer, rentFeeLamports: rentPayer ? rent165 : 0,
-          otherAmountThreshold: String(BigInt(amountOut) * BigInt(10_000 - slippageBps) / BigInt(10_000)), routePlan };
+          outAmount: quotedOutput, otherAmountThreshold: String(BigInt(quotedOutput) * BigInt(10_000 - slippageBps) / BigInt(10_000)), routePlan };
         currentOrder = body;
         orderPackets.set(body.transaction, body);
         return { kind: "response", status: 200, body };
@@ -1100,7 +1102,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         return { kind: "response", status: 400, body: { error: "private raw provider failure" } };
       }
       const outputAtoms = funding ? String(badFunding && withTaker ? 1_750_000 : BigInt(request.inputAtoms) * BigInt(15)) :
-        worseSponsoredFallback && excludes ? "2600000" : amountOut;
+        worseSponsoredFallback && excludes ? "2600000" : quotedOutput;
       if (!withTaker) return { kind: "response", status: 200, body: {
         ...raw, ...request, inAmount: request.inputAtoms, outAmount: outputAtoms, otherAmountThreshold: outputAtoms,
         taker: null, transaction: null, priceImpact: 0,
@@ -1118,11 +1120,13 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       if (sell) {
         const decoded = decodeV0Transaction(transaction);
         const { message } = decoded;
-        const [first, second, creation, fill] = message.instructions;
+        const [first, second] = message.instructions;
+        const fill = message.instructions.at(-1)!;
         const [takerIndex, makerIndex, from, fromMaker, to, toMaker, fromMint, fromProgram, toMint, toProgram, systemIndex] = fill.accountIndices!;
-        const create = { ...creation, accountIndices: [takerIndex, from, takerIndex, fromMint, systemIndex, fromProgram] };
+        const creates = existing ? [] : [{ ...message.instructions[2],
+          accountIndices: [takerIndex, from, takerIndex, fromMint, systemIndex, fromProgram] }];
         const swap = { ...fill, accountIndices: [takerIndex, makerIndex, to, toMaker, from, fromMaker, toMint, toProgram, fromMint, fromProgram, systemIndex] };
-        transaction = packet({ ...message, instructions: [first, second, create, swap] });
+        transaction = packet({ ...message, instructions: [first, second, ...creates, swap] });
       }
       const signers = !funding && !existing && !takerPaysRent ? 3 : 2;
       const response = { ...raw, ...request, requestId: funding ? "planning-funding-fixture" : "planning-investment-fixture", priceImpact: 0, transaction,
@@ -1591,6 +1595,41 @@ test("planning keeps all financial controls inactive", () => {
   }
 });
 
+test("D4-A plans only the exact direct buy and accepts supported v0 buy profiles", async () => {
+  const executionPolicy = d4aInvestmentPolicy;
+  for (const [managed, profile] of [[false, "jupiterz-investment-v0"], [true, "managed-swap-v0"]] as const) {
+    const fixture = planningFixture({ executionPolicy, existing: true, managed, nativeBalance: 3_000_000, avoidSponsoredFallback: true });
+    const reader = fixture.makeReader(async () => "0");
+    for (const amount of ["999999", "1000001"]) {
+      assert.equal((await fixture.planTicket(amount)).reason, "invalid-budget");
+      await assert.rejects(reader.prepareExecutionOrder("fixture", taker, "buy", amount, executionPolicy));
+    }
+    assert.equal(fixture.calls.length, 0);
+    const review = await reader.prepareExecutionOrder("fixture", taker, "buy", "1000000", executionPolicy);
+    assert.equal(review.profile, profile);
+    assert.equal(review.inputAtoms, "1000000");
+    assert.equal(review.execution.leg.kind, "direct");
+    assert.equal(fixture.calls[0].only, undefined);
+  }
+  const unfunded = planningFixture({ executionPolicy, managed: true, avoidSponsoredFallback: true });
+  await assert.rejects(unfunded.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "buy", "1000000", executionPolicy));
+  assert.ok(unfunded.calls.every(call => !call.funding));
+});
+
+test("D4-A sale starts with unrestricted routing and requires output fixed at no more than 2 USDC", async () => {
+  const executionPolicy = d4aInvestmentPolicy;
+  const options = { executionPolicy, sell: true, existing: true };
+  const fallback = planningFixture({ ...options, managed: true, quotedOutput: "2000000" });
+  const sale = await fallback.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "sell", "2700000", executionPolicy);
+  assert.equal(sale.profile, "jupiterz-investment-v0");
+  assert.equal(sale.outputAtoms, "2000000");
+  assert.deepEqual(fallback.calls.map(call => call.only), [undefined, { excludeRouter: "metis" }]);
+  const managedOnly = planningFixture({ ...options, managed: true, avoidSponsoredFallback: true, quotedOutput: "1900000" });
+  await assert.rejects(managedOnly.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "sell", "2700000", executionPolicy));
+  const over = planningFixture({ ...options, quotedOutput: "2000001" });
+  await assert.rejects(over.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "sell", "2700000", executionPolicy), /policy_sell_volume/u);
+});
+
 test("managed Jupiter acceptance uses the original request and admits a report above the protected floor", async () => {
   const transaction = rfqPacket();
   let calls = 0;
@@ -1625,6 +1664,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     for (const name of ["0001_transaction_journal", "0002_offline_investment_lifecycle", "0003_mainnet_readiness",
       "0004_canary_investment_lifecycle"]) await apply(name);
     await sql`INSERT INTO debro_transactions.canary_environment VALUES ('gecko-mainnet', ${walletNetworks.mainnet.genesis}, 'fixture')`;
+    await assert.rejects(assertCanarySchema(sql, true), /canary-journal-migration-required/u);
     await t.test("the normal read-only planner works on the existing Preview schema", async () => {
       const fixture = planningFixture({ nativeBalance: 3_000_000 });
       const storage = await openCanaryStorage(sql, "fixture", fixture.now);
@@ -1636,10 +1676,25 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     });
     await apply("0005_general_canary_execution");
     await apply("0006_replace_unsubmitted_continuations");
+    await assert.rejects(assertCanarySchema(sql, true), /canary-quota-migration-or-grants-required/u);
     await apply("0007_jupiter_main_quota");
   } finally {
     migration.release();
   }
+
+  await t.test("D4-A checks quota grants with a least-privilege runtime role", async () => {
+    await sql.begin(async tx => {
+      await tx`CREATE ROLE d4a_fixture_runtime`;
+      await tx`GRANT USAGE ON SCHEMA debro_transactions TO d4a_fixture_runtime`;
+      await tx`GRANT SELECT, INSERT ON debro_transactions.jupiter_main_quota TO d4a_fixture_runtime`;
+      await tx`SET LOCAL ROLE d4a_fixture_runtime`;
+      await assert.rejects(assertCanarySchema(tx, true), /canary-quota-migration-or-grants-required/u);
+      await tx`RESET ROLE`;
+      await tx`GRANT UPDATE ON debro_transactions.jupiter_main_quota TO d4a_fixture_runtime`;
+      await tx`SET LOCAL ROLE d4a_fixture_runtime`;
+      await assertCanarySchema(tx, true);
+    });
+  });
 
   await t.test("independent PostgreSQL connections share Jupiter reservations and provider backoff", async () => {
     const other = connect();
@@ -1663,7 +1718,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     }
   });
 
-  async function setup(options: Parameters<typeof planningFixture>[0]) {
+  async function setup(options: Parameters<typeof planningFixture>[0], amount = "10000000") {
     await sql`TRUNCATE debro_transactions.canary_recovery, debro_transactions.intents, debro_transactions.canary_reviews`;
     const fixture = planningFixture(options);
     const storage = await openCanaryStorage(sql, "fixture", fixture.now);
@@ -1672,28 +1727,29 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     const walletToken = "synthetic-session";
     let dispatches = 0;
     let submitted: string | undefined;
-    const build = (journal = storage) => createCanaryInvestment(fixture.config, reader, journal, fixture.rpc, async order => {
+    const build = (journal = storage, source = fixture) => createCanaryInvestment(source.config,
+      source === fixture ? reader : source.makeReader(journal.heldAtoms), journal, source.rpc, async order => {
       dispatches++;
       assert.equal(order.signedTransaction, submitted);
       assert.equal((await sql`SELECT status FROM debro_transactions.intents WHERE provider_request_id = ${order.requestId}`)[0].status,
         "pending");
       return { kind: "ambiguous", reason: "timeout" };
-    }, fixture.now);
+    }, source.now);
     const service = build();
-    const order = await service.prepareReview(walletToken, taker, options?.sell ? "sell" : "buy", "10000000");
+    const order = await service.prepareReview(walletToken, taker, options?.sell ? "sell" : "buy", amount);
     assert.ok("execution" in order);
     const review = await storage.saveReview(order, "first-exact-review");
     assert.ok(review.messageCommitment);
-    async function signReview(next: typeof review, derived = false) {
+    async function signReview(next: typeof review, derived = false, investment = service) {
       const { operationId, commitment } = next;
       if (!derived) {
-        await assert.rejects(service.startSigning(walletToken, taker, operationId), /signing-unavailable/u);
-        await assert.rejects(service.approve(walletToken, taker, operationId, "0".repeat(64)), /changed-canary-review/u);
-        const approved = await Promise.all([service.approve(walletToken, taker, operationId, commitment),
-          service.approve(walletToken, taker, operationId, commitment)]);
+        await assert.rejects(investment.startSigning(walletToken, taker, operationId), /signing-unavailable/u);
+        await assert.rejects(investment.approve(walletToken, taker, operationId, "0".repeat(64)), /changed-canary-review/u);
+        const approved = await Promise.all([investment.approve(walletToken, taker, operationId, commitment),
+          investment.approve(walletToken, taker, operationId, commitment)]);
         assert.deepEqual(approved.map(row => row.status), ["prepared", "prepared"]);
       }
-      const packet = await service.startSigning(walletToken, taker, operationId);
+      const packet = await investment.startSigning(walletToken, taker, operationId);
       assert.equal(packet.messageCommitment, next.messageCommitment);
       const chain = "solana:mainnet" as const;
       const feature = "solana:signTransaction" as const;
@@ -1716,9 +1772,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       const signed = Buffer.from(await signOnly(packet.messageCommitment));
       const changed = Buffer.from(signed);
       changed[changed.length - 1] ^= 1;
-      await assert.rejects(service.submit(walletToken, taker, operationId, changed.toString("base64")));
+      await assert.rejects(investment.submit(walletToken, taker, operationId, changed.toString("base64")));
       submitted = signed.toString("base64");
-      const submit = () => service.submit(walletToken, taker, operationId, submitted!);
+      const submit = () => investment.submit(walletToken, taker, operationId, submitted!);
       const results = await Promise.allSettled([submit(), submit()]);
       assert.equal(results.filter(row => row.status === "fulfilled").length, 1, JSON.stringify(results));
       assert.equal((await storage.operation(owner, operationId)).status, "pending");
@@ -1759,6 +1815,11 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.ok(BigInt(actual.outputCreditAtoms!) > BigInt(2_209_800));
     assert.equal(await restarted.heldAtoms({ environment: "gecko-mainnet", network: "mainnet",
       account: input.ata, observedAt: fixture.now() }), String(BigInt(10_000_000) - BigInt(actual.inputDebitAtoms!)));
+    const d4aSale = planningFixture({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true, quotedOutput: "2000000" });
+    d4aSale.advance(2_101);
+    const d4a = flow.build(restarted, d4aSale);
+    const d4aReview = await restarted.saveReview(await d4a.prepareReview(walletToken, taker, "sell", "100"), "d4a-with-prior-funding-hold");
+    await assert.rejects(d4a.approve(walletToken, taker, d4aReview.operationId, d4aReview.commitment), /unresolved-canary-campaign/u);
     const next = await resumed.continueInvestment(walletToken, taker, review.operationId, "fresh", true);
     assert.equal(next.execution?.kind, "investment");
     assert.ok(fixture.calls.length <= 10);
@@ -1881,14 +1942,72 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(result.reconciliation?.outputCreditAtoms, "2799100");
   });
 
-  await t.test("an expired unclaimed approval releases its reservation and cannot dispatch", async () => {
-    const flow = await setup({ existing: true });
+  await t.test("D4-A claims one exact buy and one bounded sale using finalized raw acquisition", async () => {
+    const executionPolicy = d4aInvestmentPolicy;
+    const flow = await setup({ executionPolicy, managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true }, "1000000");
+    const { fixture, storage, service, review, owner, walletToken } = flow;
+    assert.equal(flow.order.profile, "managed-swap-v0");
+    const sale = planningFixture({ executionPolicy, sell: true, existing: true, quotedOutput: "2000000" });
+    const exit = flow.build(storage, sale);
+    const saleReview = async (amount: string, key: string, investment = exit) =>
+      storage.saveReview(await investment.prepareReview(walletToken, taker, "sell", amount), key);
+    const early = await saleReview("2799000", "sale-before-acquisition");
+    await assert.rejects(exit.approve(walletToken, taker, early.operationId, early.commitment), /investment-campaign-limit/u);
+    const buy = await flow.signReview(review);
+    assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "pending");
+
+    const otherPolicy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: false };
+    const other = flow.build(storage, planningFixture({ executionPolicy: otherPolicy, sell: true, existing: true, quotedOutput: "2000000" }));
+    const crossVersion = await saleReview("2799000", "other-version-sale", other);
+    await assert.rejects(other.approve(walletToken, taker, crossVersion.operationId, crossVersion.commitment), /unresolved-canary-campaign/u);
+    assert.equal(await storage.unresolved(owner), review.operationId);
+    assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: input.ata,
+      observedAt: fixture.now() }), "1000000");
+    assert.equal(flow.dispatches(), 1);
+
+    await fixture.land(buy.packet, buy.signed);
+    fixture.advance(2_100);
+    sale.advance(2_100);
+    assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "finalized");
+    const purchase = (await storage.operation(owner, review.operationId)).reconciliation!;
+    assert.equal(purchase.inputDebitAtoms, "1000000");
+    assert.equal(purchase.outputCreditAtoms, "2799000");
+    const secondBuy = await storage.saveReview(flow.order, "second-purchase");
+    await assert.rejects(service.approve(walletToken, taker, secondBuy.operationId, secondBuy.commitment), /investment-campaign-limit/u);
+    const tooMany = await saleReview("2799001", "sale-above-finalized");
+    await assert.rejects(exit.approve(walletToken, taker, tooMany.operationId, tooMany.commitment), /investment-campaign-limit/u);
+    const signedSale = await flow.signReview(early, false, exit);
+    await sale.land(signedSale.packet, signedSale.signed);
+    for (let i = 0; i < 3; i++) await exit.reconcile(walletToken, taker, early.operationId);
+    const sold = await storage.operation(owner, early.operationId);
+    assert.equal(sold.status, "finalized");
+    assert.equal(sold.reconciliation?.inputDebitAtoms, purchase.outputCreditAtoms);
+    assert.equal(sold.reconciliation?.outputCreditAtoms, "2000000");
+    const again = await saleReview("1", "second-sale");
+    await assert.rejects(exit.approve(walletToken, taker, again.operationId, again.commitment), /investment-campaign-limit/u);
+    assert.equal(flow.dispatches(), 2);
+    assert.deepEqual([...(await sql`
+      SELECT canary_policy, count(attempt_id)::int AS attempts,
+        sum(CASE WHEN approval #>> '{terms,direction}' = 'buy' THEN spend_atoms
+          ELSE (bounds->>'quotedOutputAtoms')::numeric END)::text AS turnover
+      FROM debro_transactions.intents GROUP BY canary_policy
+    `)], [{ canary_policy: executionPolicy.version, attempts: 2, turnover: "3000000" }]);
+  });
+
+  await t.test("D4-A can replace an expired unclaimed approval without spending a dispatch", async () => {
+    const flow = await setup({ managed: true, existing: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000,
+      longWindow: true, executionPolicy: d4aInvestmentPolicy }, "1000000");
     const { fixture, review, service, walletToken, storage } = flow;
     await service.approve(walletToken, taker, review.operationId, review.commitment);
     fixture.advance(30_000);
-    await assert.rejects(service.startSigning(walletToken, taker, review.operationId), /inactive-canary-policy/u);
+    await assert.rejects(service.startSigning(walletToken, taker, review.operationId), /canary-review-or-funds-expired/u);
     assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "expired");
     assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: input.ata, observedAt: fixture.now() }), "0");
+    fixture.replaceManagedOrder();
+    const replacement = await storage.saveReview(await service.prepareReview(walletToken, taker, "buy", "1000000"), "replacement-purchase");
+    assert.notEqual(replacement.messageCommitment, review.messageCommitment);
+    assert.equal((await service.approve(walletToken, taker, replacement.operationId, replacement.commitment)).status, "prepared");
+    assert.equal(await storage.unresolved(flow.owner), replacement.operationId);
     assert.equal(flow.dispatches(), 0);
   });
 
