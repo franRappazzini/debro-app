@@ -2,6 +2,10 @@
 
 Status: blocked; implementation and cross-surface verification are incomplete.
 
+## CoinGecko Wallet API access check
+
+On 2026-12-04, a read-only request to the documented Wallet balances endpoint with `networks=solana&per_page=100` and the locally configured development CoinGecko Pro key returned HTTP 200 in 1,639 ms. The request used a public Solana address, not the enrolled Owner wallet. This establishes endpoint access for that key only; it does not verify the separate Mainnet Preview credential or the Owner wallet balances, scaled units, prices or values. The local environment does not contain the dedicated Preview key or enrolled wallet configuration. The runbook prohibits substituting the normal credential for the isolated Preview credential. No wallet response or sensitive user record is included here.
+
 ## Live Price V3 evidence
 
 At 2026-12-04 approximately 20:10 UTC, a read-only, keyless request to `https://api.jup.ag/price/v3` with all five verified mint addresses returned HTTP 200. No wallet or transaction was involved. Values below are observations, not current prices.
