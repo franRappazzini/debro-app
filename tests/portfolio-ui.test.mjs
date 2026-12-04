@@ -109,7 +109,7 @@ test("fixture positive and scaled quantities reach the table exactly; incompatib
 });
 
 test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified zero", () => {
-  const mainnet = { ...empty, cluster: "mainnet", fetchedAt: 1_000, positionsStatus: "fresh", fundsStatus: "fresh" };
+  const mainnet = { ...empty, cluster: "mainnet", fetchedAt: 1_000, indexedAt: 1_000, positionsStatus: "fresh", fundsStatus: "fresh" };
   const show = (query, now = 1_000) => render(query, new Map(), "portfolio-table", { now, mainnet: true }).html;
   assert.match(show({}), /Reading your Mainnet portfolio/u);
   assert.match(show({ isError: true }), /Mainnet balances could not be verified/u);
@@ -124,8 +124,8 @@ test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified 
   assert.match(show({ data: mainnet }), /\$0\.00/u);
 });
 test("Mainnet shared portfolio query presents CoinGecko xStock valuation and retains stale values", () => {
-  const position = { asset: { id: "aaplx", ticker: "AAPLx", name: "Apple", underlying: "AAPL", exchange: null, type: "stock", priceUsd: null, change: null }, rawAmount: "286420", baseAmount: "0.0028642", uiAmount: "0.0057284", scaled: true, indicativePriceUsd: 150, indicativeValueUsd: 0.85926, quantityValidUntil: 30_000 };
-  const data = { ...empty, cluster: "mainnet", fetchedAt: 1000, positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
+  const position = { asset: { id: "aaplx", ticker: "AAPLx", name: "Apple", underlying: "AAPL", exchange: null, type: "stock", priceUsd: null, change: null }, rawAmount: "286420", baseAmount: "0.0028642", uiAmount: "0.0057284", scaled: true, indicativePriceUsd: 150, indicativeValueUsd: 0.85926, quantityValidUntil: 30_000, multiplierChangeAt: 55_000 };
+  const data = { ...empty, cluster: "mainnet", fetchedAt: 1000, indexedAt: 1000, positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
   const fresh = render({ data }, new Map(), "portfolio-table", { now: 2000, mainnet: true });
   assert.equal(fresh.tables[0].rows[0].value, 0.85926);
   assert.equal(fresh.tables[0].rows[0].asset.priceUsd, 150);
@@ -134,6 +134,11 @@ test("Mainnet shared portfolio query presents CoinGecko xStock valuation and ret
   assert.match(stale.html, /Showing older holdings/u);
   assert.equal(stale.tables[0].rows[0].value, 0.85926);
   const expired = render({ data }, new Map(), "portfolio-table", { now: 30_001, mainnet: true });
-  assert.match(expired.html, /Showing older holdings/u);
-  assert.equal(expired.tables[0].rows[0].quantity, "0.0057284");
+  assert.doesNotMatch(expired.html, /Showing older holdings/u);
+  assert.equal(expired.tables[0].rows[0].value, 0.85926);
+  const activation = render({ data }, new Map(), "portfolio-table", { now: 55_000, mainnet: true });
+  assert.match(activation.html, /Showing older holdings/u);
+  assert.equal(activation.tables[0].rows[0].value, null);
+  const staleProvider = render({ data: { ...data, fetchedAt: 60_001 } }, new Map(), "portfolio-table", { now: 61_000, mainnet: true });
+  assert.match(staleProvider.html, /Showing older holdings/u);
 });

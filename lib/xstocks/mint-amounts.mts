@@ -23,6 +23,7 @@ export type MintAmountEvidence = MintIdentity & {
   readonly multiplier: number;
   readonly scaled: boolean;
   readonly validUntil: number;
+  readonly nextMultiplierAt?: number;
 };
 
 export function decimalAmount(atoms: bigint, decimals: number): string {
@@ -113,7 +114,9 @@ export function readMintAmountEvidence(value: unknown, expected: MintIdentity, c
   // Withhold the old multiplier once wall time reaches a known activation,
   // even if the finalized Clock has yet to reach it.
   const validUntil = Math.min(clock.validUntil, Number(activatesAt) * 1_000);
-  return { ...evidence, validUntil, scaled: true, multiplier: current };
+  const activationMs = Number(activatesAt) * 1_000;
+  return { ...evidence, validUntil, scaled: true, multiplier: current,
+    ...(current !== next && Number.isSafeInteger(activationMs) ? { nextMultiplierAt: activationMs } : {}) };
 }
 
 function assertFresh(evidence: MintAmountEvidence, now: number) {

@@ -25,13 +25,16 @@ export function WalletSession({ children, sessionValid, expiresAt }: { children:
   const wallets = (query.data?.associatedWallets ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const address = selectedAddress(wallets, preference);
   const selected = wallets.find(wallet => wallet.address === address) ?? null;
-  const associationFresh = Boolean(query.data && query.data.fundsStatus !== "stale" && query.data.fundsStatus !== "unavailable" && (fundsFresh(query.data.fetchedAt, now, query.isError)));
+  const balanceTimestamp = query.data?.cluster === "mainnet" ? query.data.indexedAt : query.data?.fetchedAt;
+  const associationFresh = Boolean(query.data && balanceTimestamp != null && query.data.fundsStatus !== "stale" && query.data.fundsStatus !== "unavailable" && fundsFresh(query.data.fetchedAt, now, query.isError) && fundsFresh(balanceTimestamp, now, query.isError));
   const canCopy = associationFresh && selected !== null;
   const state = query.data?.fundsStatus === "disabled" ? (fundsFresh(query.data.fetchedAt, now, query.isError) ? "disabled" : "unavailable") : !query.data ? query.isError ? "unavailable" : "loading" : query.data.fundsStatus === "unavailable" ? "unavailable" : !associationFresh ? "stale" : query.data.walletCount === 0 ? "noWallet" : !selected ? "select" : selected.solLamports === undefined || selected.usdcAvailableAtoms === undefined ? "unavailable" : "fresh";
   if (query.data && preference && !wallets.some(wallet => wallet.address === preference)) setPreference(null);
   const select = (value: string) => { if (associationFresh && wallets.some(wallet => wallet.address === value)) setPreference(value); };
   const copySelected = async () => {
-    if (!associationFresh || !selected || !query.data || !fundsFresh(query.data.fetchedAt, currentTime(), query.isError) || !query.data.associatedWallets?.includes(selected.address)) return "error" as const;
+    if (!associationFresh || !selected || !query.data || balanceTimestamp == null ||
+        !fundsFresh(query.data.fetchedAt, currentTime(), query.isError) || !fundsFresh(balanceTimestamp, currentTime(), query.isError) ||
+        !query.data.associatedWallets?.includes(selected.address)) return "error" as const;
     return copyAddress(navigator.clipboard, selected.address);
   };
   const fundingRequest = (time: number) => !associationFresh || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? null : fundingPreviewRequest({

@@ -83,9 +83,14 @@ test("scheduled multiplier follows Clock and old evidence expires at the schedul
   assert.equal(rawAtomsToScaledUi("100000000", before, now), "1.5");
   const effectiveAt = (unix + 1) * 1000;
   assert.equal(before.validUntil, effectiveAt);
+  assert.equal(before.nextMultiplierAt, effectiveAt);
+  const later = readMintAmountEvidence(mintAccount(8, tokenPrograms[1], [config("1.5", "2.5", String(unix + 120))]), xstock, clock);
+  assert.equal(later.validUntil, clock.validUntil);
+  assert.equal(later.nextMultiplierAt, (unix + 120) * 1000);
   assert.throws(() => rawAtomsToScaledUi("100000000", before, effectiveAt));
   const after = readMintAmountEvidence(value, xstock, readMintClock(clockAccount(unix + 1), slot, effectiveAt));
   assert.equal(rawAtomsToScaledUi("100000000", after, effectiveAt), "2.5");
+  assert.equal(after.nextMultiplierAt, undefined);
   assert.equal(scaledUiToRawAtoms("2.5", after, effectiveAt), "100000000");
 });
 

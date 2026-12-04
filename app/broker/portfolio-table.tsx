@@ -29,7 +29,7 @@ export default function PortfolioTable() {
   const { t, currency, plural } = getI18n();
   const { query, state, mainnet, rows: portfolioRows, refresh, total } = usePortfolio();
   const [sort, setSort] = useState<SortState>({ key: "value", direction: "descending" });
-  const checkedAt = query.data?.positionsFetchedAt ?? query.data?.fetchedAt ?? null;
+  const checkedAt = query.data?.cluster === "mainnet" ? query.data.indexedAt ?? null : query.data?.positionsFetchedAt ?? query.data?.fetchedAt ?? null;
   const invested = investedView(state, total, portfolioRows, checkedAt);
   const allocation = invested.kind === "value" ? invested.allocation : null;
   const sortedRows = sortFinancialRows(portfolioRows, sort);

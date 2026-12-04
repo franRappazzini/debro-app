@@ -7,10 +7,10 @@ import * as helpers from "../lib/portfolio/funds-view.mts";
 import * as funding from "../lib/portfolio/funding-preview.mts";
 
 const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-session.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding = false } = {}) {
+function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding = false, portfolio = {} } = {}) {
   let callback, calls = [], invalidations = [], state = [];
   const react = { createContext: () => ({}), useContext: () => null, useEffect: () => {}, useState: initial => { const value = typeof initial === "function" ? initial() : initial; return [value, next => state.push(next)]; } };
-  const query = { data: { associatedWallets: ["owned"], walletBalances: [{ address: "owned", solLamports: "1", usdcAvailableAtoms: "0" }], walletCount: 1, fetchedAt: 1000 }, isError: false };
+  const query = { data: { associatedWallets: ["owned"], walletBalances: [{ address: "owned", solLamports: "1", usdcAvailableAtoms: "0" }], walletCount: 1, fetchedAt: 1000, ...portfolio }, isError: false };
   const compiled = { exports: {} };
   vm.runInNewContext(source, { exports: compiled.exports, module: compiled, process: { env: { NODE_ENV: mode, NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: flag } }, Date: { now: () => 1000 }, window: { location: { hostname: "localhost" } }, require: id => {
     if (id === "react") return react;
@@ -43,4 +43,12 @@ test("SDK errors are contained and removed wallet association cannot open fundin
   await rejected.wallet.openFunding(); assert.equal(rejected.state.at(-1), true);
   const removed = harness(); removed.query.data.associatedWallets = [];
   await removed.wallet.openFunding(); assert.equal(removed.calls.length, 0);
+});
+
+test("Mainnet wallet balances reflect provider observation age independently of retrieval", () => {
+  assert.equal(harness({ portfolio: { cluster: "mainnet", indexedAt: 999 } }).wallet.state, "fresh");
+  const stale = harness({ portfolio: { cluster: "mainnet", indexedAt: -59_000 } }).wallet;
+  assert.equal(stale.state, "stale");
+  assert.equal(stale.selected.address, "owned");
+  assert.equal(harness({ portfolio: { cluster: "mainnet", indexedAt: null } }).wallet.state, "stale");
 });

@@ -25,12 +25,26 @@ export function createCoinGeckoWalletReader(rpc: ReturnType<typeof createSolanaR
     if (!isAddress(wallet)) throw new Error("invalid-wallet");
     const entries: Record<string, unknown>[] = [];
     let expected: number | undefined;
+    let indexedAt: number | null | undefined;
+    let fetchedAt = 0;
     for (let page = 1; page <= maxPages; page++) {
       const response = object(object(await get(`/onchain/wallets/${wallet}/balances?networks=solana&per_page=${pageSize}&page=${page}`)).data);
+      fetchedAt = Date.now();
       const attributes = object(response.attributes);
       if (attributes.wallet_address !== wallet || !Number.isSafeInteger(attributes.total_holdings) || Number(attributes.total_holdings) < 0 || !Array.isArray(attributes.balances) || attributes.balances.length > pageSize) throw new Error("invalid-wallet-response");
       if (expected !== undefined && expected !== attributes.total_holdings) throw new Error("inconsistent-wallet-pages");
       expected = Number(attributes.total_holdings);
+      if (!Array.isArray(attributes.networks)) throw new Error("invalid-wallet-networks");
+      const networks = attributes.networks.map(object).filter(network => network.network === "solana");
+      if (networks.length > 1 || (expected > 0 && networks.length !== 1)) throw new Error("invalid-wallet-networks");
+      let observed: number | null = null;
+      if (networks.length) {
+        const timestamp = networks[0].last_updated_at;
+        if (typeof timestamp !== "string" || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/u.test(timestamp)) throw new Error("invalid-wallet-timestamp");
+        observed = Date.parse(timestamp);
+        if (!Number.isFinite(observed) || observed > Date.now() + 5_000) throw new Error("invalid-wallet-timestamp");
+      }
+      indexedAt = indexedAt === undefined ? observed : indexedAt === null || observed === null ? null : Math.min(indexedAt, observed);
       entries.push(...attributes.balances.map(object));
       if (entries.length === expected) break;
       if (entries.length > expected || attributes.balances.length === 0 || page === maxPages) throw new Error("incomplete-wallet-pages");
@@ -70,10 +84,10 @@ export function createCoinGeckoWalletReader(rpc: ReturnType<typeof createSolanaR
           const compatible = price !== null && value !== null && providerBalance !== null &&
             (close(providerBalance, quantity) || close(providerBalance, Number(baseAmount))) &&
             close(value, providerBalance * price) && quantity > 0 && Number.isSafeInteger(Number(amount));
-          positions.push({ asset, rawAmount: amount, decimals: evidence.decimals, baseAmount, uiAmount, multiplier: evidence.multiplier, scaled: evidence.scaled, accounts: 0, quantityValidUntil: evidence.validUntil, indicativePriceUsd: compatible ? value / quantity : null, indicativeValueUsd: compatible ? value : null });
+          positions.push({ asset, rawAmount: amount, decimals: evidence.decimals, baseAmount, uiAmount, multiplier: evidence.multiplier, scaled: evidence.scaled, accounts: 0, multiplierChangeAt: evidence.nextMultiplierAt, indicativePriceUsd: compatible ? value / quantity : null, indicativeValueUsd: compatible ? value : null });
         }
       }
     }
-    return { cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions, positionsStatus: "fresh", fetchedAt: Date.now(), status: "fresh", fundsStatus: "fresh", solLamports: sol, usdcTotalAtoms: usdc, walletBalances: [{ address: wallet, solLamports: sol, usdcTotalAtoms: usdc, usdcAvailableAtoms: usdc }] };
+    return { cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions, positionsStatus: "fresh", fetchedAt, indexedAt: indexedAt ?? null, status: "fresh", fundsStatus: "fresh", solLamports: sol, usdcTotalAtoms: usdc, walletBalances: [{ address: wallet, solLamports: sol, usdcTotalAtoms: usdc, usdcAvailableAtoms: usdc }] };
   };
 }

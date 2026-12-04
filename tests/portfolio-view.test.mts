@@ -82,3 +82,12 @@ test("Portfolio transport uses private request policy and rejects authorization 
     }
   } finally { globalThis.fetch = original; }
 });
+
+test("Mainnet freshness follows provider observation as well as retrieval time", () => {
+  const data: Portfolio = { ...empty, cluster: "mainnet", positionsStatus: "fresh", indexedAt: 1_000, fetchedAt: 50_000 };
+  assert.equal(portfolioState(data, false, 60_999), "empty");
+  assert.equal(portfolioState(data, false, 61_000), "stale");
+  assert.equal(portfolioState({ ...data, indexedAt: null }, false, 50_000), "stale");
+  assert.equal(portfolioState({ ...data, indexedAt: 59_999, fetchedAt: 60_000 }, false, 90_001), "empty");
+  assert.equal(portfolioState({ ...data, indexedAt: 119_999, fetchedAt: 120_000 }, false, 150_001), "empty");
+});
