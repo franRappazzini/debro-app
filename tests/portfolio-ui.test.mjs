@@ -6,7 +6,7 @@ import ts from "typescript";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
-import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
+import { estimatedTotal, estimatedValue, exactQuantity, mainnetPositionValue, portfolioState } from "../lib/portfolio/view.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView } from "../app/broker/home/home-view.mts";
@@ -23,10 +23,11 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
       require: name => {
         if (name === "react") return { useState: value => [value === 0 ? now : value, () => {}], useEffect: () => {} };
         if (name === "react/jsx-runtime") return { jsx, jsxs, Fragment };
-        if (name === "@tanstack/react-query") return { useQuery: options => { assert.equal(options, portfolioOptions); return { refetch: () => refreshes.push(true), ...query }; } };
+        if (name === "@tanstack/react-query") return { useQueryClient: () => ({ invalidateQueries: () => {} }), useQueries: ({ queries }) => queries.map(() => ({})), useQuery: options => { assert.equal(options, portfolioOptions); return { refetch: () => refreshes.push(true), ...query }; } };
         if (name.includes("i18n")) return { getI18n };
+        if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); } };
         if (name.includes("data/portfolio")) return { portfolioOptions };
-        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, portfolioState };
+        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, mainnetPositionValue, portfolioState };
         if (name === "./portfolio-query" || name === "../app/broker/portfolio-query") return load("portfolio-query");
         if (name === "./home/home-view" || name === "../app/broker/home/home-view" || name.includes("home-view")) return { investedView, allocationSegments: () => null };
         if (name === "./portfolio/invested-assets-panel") return { default: ({ view }) => {

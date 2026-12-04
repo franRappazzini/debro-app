@@ -1,6 +1,12 @@
+import { createHash } from "node:crypto";
 import { PrivyClient, type PrivyClientOptions } from "@privy-io/node";
 
 export type Identity = { userId: string; sessionId: string; expiresAt: number };
+
+/** A cache partition derived from verified claims, independent of token rotation. */
+export function sessionCacheScope(identity: Identity) {
+  return createHash("sha256").update(JSON.stringify([identity.userId, identity.sessionId])).digest("hex");
+}
 
 /** A narrow boundary around Privy's official verification, with no app session. */
 export function createIdentityVerifier(options: PrivyClientOptions) {

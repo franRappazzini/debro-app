@@ -33,8 +33,14 @@ test("fresh selected wallet shows exact separate funds and excludes frozen USDC"
   assert.match(html, /12\.345678 USDC/u); assert.match(html, /1\.25 SOL/u); assert.doesNotMatch(html, /20 USDC/u);
   assert.match(html, /disabled/u);
 });
-test("stale, unavailable, loading and unselected states never show available funds and disable deposit", () => {
-  for (const state of ["stale", "unavailable", "loading", "noWallet", "select"]) {
+test("stale funds retain the last known balance with a warning and disabled deposits", () => {
+  const html = render("stale");
+  assert.match(html, /12\.345678 USDC/u);
+  assert.match(html, /role="status">Wallet balances are stale/u);
+  assert.match(html, /disabled/u);
+});
+test("unavailable, loading and unselected states omit funds and disable deposit", () => {
+  for (const state of ["unavailable", "loading", "noWallet", "select"]) {
     const html = render(state); assert.doesNotMatch(html, /12\.345678|1\.25 SOL/u); assert.match(html, /disabled/u);
   }
 });

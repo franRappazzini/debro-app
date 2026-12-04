@@ -617,7 +617,7 @@ test("disposable PostgreSQL transaction journal", {
         else assert.equal(id, signature);
         const encoded = id === wrongSignature ? wrong : final.toString("base64");
         const signatures = decodeV0Transaction(encoded).slots.map(slot => getBase58Decoder().decode(slot));
-        return send({ version: 0, slot: status.slot, meta, transaction: options.encoding === "base64" ?
+        return send({ version: BigInt(0), slot: status.slot, meta, transaction: options.encoding === "base64" ?
           [encoded, "base64"] : { signatures } });
       },
     } as unknown as Parameters<typeof createCanaryInvestment>[3];
@@ -635,6 +635,7 @@ test("disposable PostgreSQL transaction journal", {
     assert.equal(reportedLookups, 2);
     assert.equal(historyPages, 1);
     await restarted.recordOutcome(review.operationId, pending.attempt_id!, { kind: "ambiguous", reason: "response", signature });
+    assert.deepEqual(await resumed.reconcile("fixture", wallet, review.operationId), { status: "finalized" });
     const afterDuplicate = await restarted.operation(balance, review.operationId);
     assert.equal(afterDuplicate.provider_signature, wrongSignature);
     assert.equal(afterDuplicate.signature, signature);
@@ -1189,7 +1190,7 @@ test("finalized RPC evidence verifies exact indexed effects and CPI commitments 
     getTransaction: (_: string, options: { encoding: string; commitment: string; maxSupportedTransactionVersion: number }) => {
       assert.equal(options.commitment, "finalized");
       assert.equal(options.maxSupportedTransactionVersion, 0);
-      return send({ version: 0, slot: BigInt(400), meta: { ...meta, ...changes },
+      return send({ version: BigInt(0), slot: BigInt(400), meta: { ...meta, ...changes },
         transaction: options.encoding === "base64" ? [final, "base64"] : { signatures } });
     },
   }) as unknown as Parameters<typeof reconcileManagedOrder>[0];
@@ -1208,6 +1209,7 @@ test("finalized RPC evidence verifies exact indexed effects and CPI commitments 
     const report = first.progress.reported;
     assert.equal(report?.status, "unavailable");
     assert.equal(report.attempts, 1);
+    assert.equal(first.progress.problem, "finality-pending");
     assert.equal((await advanceManagedRecovery(rpc, target, target, first.progress, data.signature, null, now)).progress, first.progress);
     const resumed = await advanceManagedRecovery(rpc, target, target, first.progress, data.signature, null, report.retryAt);
     assert.equal(resumed.finalized?.signature, data.signature);
@@ -1313,7 +1315,40 @@ test("finalized RPC evidence verifies exact indexed effects and CPI commitments 
     }) } as unknown as typeof rpc;
     const step = await advanceManagedRecovery(untrustworthy, target, target, initialRecoveryProgress, data.signature, null, now);
     assert.equal(step.finalized, null);
-    assert.equal(step.progress.reported?.status, "unavailable");
+    assert.equal(step.progress.status, "incident");
+    assert.equal(step.progress.problem, "validation-failed");
+    assert.equal((await advanceManagedRecovery(rpc, target, target, step.progress, data.signature, null, now + 60_000)).progress, step.progress);
+  });
+
+  await t.test("an unavailable RPC retries the known signature without repeating dispatch", async () => {
+    const rpc = rpcWith();
+    const offline = { ...rpc, getTransaction: () => ({ send: async () => {
+      throw new DOMException("private transport detail", "TimeoutError");
+    } }) } as unknown as typeof rpc;
+    const first = await advanceManagedRecovery(offline, target, target, initialRecoveryProgress, data.signature, data.signature, now);
+    assert.equal(first.progress.problem, "rpc-unavailable");
+    assert.doesNotMatch(JSON.stringify(first), /private transport detail/u);
+    const reported = first.progress.reported;
+    assert.ok(reported?.status === "unavailable");
+    const result = await advanceManagedRecovery(rpc, target, target, first.progress, data.signature, data.signature, reported.retryAt);
+    assert.equal(result.finalized?.signature, data.signature);
+  });
+
+  await t.test("unsupported and incomplete responses stop retrying with the hold intact", async () => {
+    for (const [meta, problem] of [[{ postTokenBalances: null }, "incomplete-evidence"],
+      [{}, "unsupported-response"]] as const) {
+      const rpc = rpcWith(meta);
+      const originalRead = rpc.getTransaction;
+      const response = problem === "incomplete-evidence" ? rpc : {
+        ...rpc, getTransaction: (...args: Parameters<typeof originalRead>) => ({
+          send: async () => ({ ...(await originalRead(...args).send()), version: "0" }),
+        }),
+      } as unknown as typeof rpc;
+      const result = await advanceManagedRecovery(response, target, target, initialRecoveryProgress, data.signature, data.signature, now);
+      assert.equal(result.finalized, null);
+      assert.equal(result.progress.status, "incident");
+      assert.equal(result.progress.problem, problem);
+    }
   });
 
   await t.test("matching packets with conflicting finalized economics retain durable conflict evidence", async () => {

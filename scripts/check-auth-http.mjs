@@ -33,7 +33,7 @@ async function build() {
 }
 if (!process.argv.includes("--skip-build")) await build();
 
-const port = 3199;
+const port = Number(process.env.DEBRO_HTTP_FIXTURE_PORT ?? 3199);
 const origin = `http://127.0.0.1:${port}`;
 async function assertCanaryStartupRejected() {
   const invalid = spawn(process.execPath, [next, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
@@ -139,16 +139,26 @@ try {
     assert.deepEqual(await response.json(), { error: "unauthorized" });
     passed++;
   }
+  const cacheScopes = new Map();
   for (const [value, expected] of [[a, "did:privy:offline-a"], [b, "did:privy:offline-b"], [a, "did:privy:offline-a"]]) {
     const response = await request("/api/auth/session", value);
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { user: { id: expected }, expiresAt: now + 300 });
+    const scope = response.headers.get("x-debro-session-scope");
+    assert.match(scope ?? "", /^[a-f0-9]{64}$/u);
+    if (cacheScopes.has(expected)) assert.equal(scope, cacheScopes.get(expected));
+    cacheScopes.set(expected, scope);
     assert.match(response.headers.get("cache-control"), /no-store/u);
     passed++;
   }
+  assert.equal(new Set(cacheScopes.values()).size, 2);
   assert.equal((await request("/api/auth/session", a, { Authorization: "Bearer malformed" })).status, 401);
   assert.equal((await request("/api/auth/session", undefined, { Authorization: `Bearer ${b}` })).status, 200);
   passed += 2;
+  const priceWithoutSession = await request("/api/portfolio/prices?mint=XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp");
+  assert.equal(priceWithoutSession.status, 401);
+  assert.match(priceWithoutSession.headers.get("cache-control"), /private.*no-store/u);
+  passed++;
   for (const value of bad) {
     const response = await request("/api/assets/prices?asset=aaplx", value);
     assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;

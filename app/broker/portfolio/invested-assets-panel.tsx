@@ -7,6 +7,7 @@ import type { InvestedView } from "../home/home-view.mts";
 
 export default function InvestedAssetsPanel({ view, mainnet = false }: { view: InvestedView; mainnet?: boolean }) {
   const { t, currency, date } = getI18n();
+  const total = view.kind === "value" || view.kind === "stale" ? view.total : undefined;
   const checkedAt =
     view.kind === "empty" || view.kind === "value" || view.kind === "partial" || view.kind === "stale"
       ? view.checkedAt
@@ -38,20 +39,20 @@ export default function InvestedAssetsPanel({ view, mainnet = false }: { view: I
         </FinancialText>
       ) : null}
 
-      {view.kind === "value" ? (
+      {total !== undefined ? (
         <FinancialText variant="headline" className="portfolio-invested__value">
-          {currency(view.total)}
+          {currency(total)}
         </FinancialText>
       ) : null}
 
-      {view.kind === "partial" || view.kind === "stale" || view.kind === "unavailable" ? (
+      {view.kind === "partial" || view.kind === "stale" && total === undefined || view.kind === "unavailable" ? (
         <p className="portfolio-invested__unavailable" role="status">
           <span aria-hidden="true">—</span>
           <span className="ds-visually-hidden">{t("home.invested.unavailable")}</span>
         </p>
       ) : null}
 
-      {view.kind === "value" ? <p className="portfolio-panel__note">{t("broker.portfolio.estimated")}</p> : null}
+      {total !== undefined ? <p className="portfolio-panel__note">{t("broker.portfolio.estimated")}</p> : null}
       {view.kind === "partial" ? <p className="portfolio-panel__note">{t("home.invested.partial")}</p> : null}
       {view.kind === "stale" ? (
         <p className="portfolio-panel__note portfolio-panel__note--stale" role="status">

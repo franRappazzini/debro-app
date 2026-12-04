@@ -13,7 +13,7 @@ export type InvestedView =
   | { kind: "empty"; checkedAt: number | null }
   | { kind: "value"; total: number; allocation: readonly AllocationSegment[] | null; checkedAt: number | null }
   | { kind: "partial"; checkedAt: number | null }
-  | { kind: "stale"; checkedAt: number | null };
+  | { kind: "stale"; checkedAt: number | null; total?: number };
 
 export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quantity: string; value: number | null };
 
@@ -28,7 +28,7 @@ export type MarketRow = { asset: Pick<Asset, "id" | "ticker" | "name" | "logo">;
 
 /**
  * Allocation is shown only when the complete portfolio is valued with existing
- * stock/ETF classifications. Partial, scaled, unknown or zero-value portfolios
+ * stock/ETF classifications. Partial, unknown or zero-value portfolios
  * omit it rather than inventing a category or a subtotal.
  */
 export function allocationSegments(rows: readonly AllocationInput[], total: number | null): AllocationSegment[] | null {
@@ -65,7 +65,7 @@ export function investedView(
   // wallet means holdings could not be read, so the total is unavailable, not 0.
   if (state === "noWallet") return { kind: "unavailable" };
   if (state === "empty") return { kind: "empty", checkedAt };
-  if (state === "stale") return { kind: "stale", checkedAt };
+  if (state === "stale") return { kind: "stale", checkedAt, ...(total === null ? {} : { total }) };
   if (total === null || !Number.isFinite(total) || total < 0) return { kind: "partial", checkedAt };
   return { kind: "value", total, allocation: allocationSegments(rows, total), checkedAt };
 }

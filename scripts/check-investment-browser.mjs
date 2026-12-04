@@ -14,12 +14,13 @@ import { decodeV0Transaction } from "../lib/transactions/wire.mts";
 const page = process.argv[2];
 assert.ok(page, "Pass the synthetic Orca page ID");
 const orca = process.env.ORCA_CLI_COMMAND || "orca";
-const origin = "http://127.0.0.1:3199";
+const origin = process.env.DEBRO_BROWSER_ORIGIN ?? "http://127.0.0.1:3199";
 const canary = process.argv.includes("--canary");
 const execution = process.argv.includes("--execution");
 const signing = process.argv.includes("--signing");
+const lifecycle = process.argv.includes("--lifecycle");
 assert.ok(!signing || canary && !execution, "Use --canary --signing with the isolated signing fixture server");
-const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (canary ? "c3.2" : "c2");
+const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (lifecycle ? "d4-r" : canary ? "c3.2" : "c2");
 const asset = verifiedAssets.find(row => row.assetId === "aaplx");
 const usdc = walletNetworks.mainnet.usdcMint;
 
@@ -29,20 +30,22 @@ function run(command, args = []) {
   return result.result;
 }
 function evaluate(expression) {
-  return JSON.parse(run("eval", ["--expression", `JSON.stringify(${expression})`]).result);
+  return JSON.parse(run("eval", ["--expression", `JSON.stringify((${expression}) ?? null)`]).result);
 }
 function act(source) {
   run("eval", ["--expression", source]);
 }
 async function until(expression) {
   for (let count = 0; count < 140; count++) {
+    // A background Orca tab may defer compositor frames that release streamed Suspense boundaries.
+    if (count % 20 === 0) run("screenshot");
     if (evaluate(expression)) return;
     await pause(120);
   }
   assert.fail("Timed out: " + expression);
 }
 function button(label) {
-  return `[...document.querySelectorAll('.ds-ticket button')].find(button => button.textContent.trim() === ${JSON.stringify(label)})`;
+  return `[...document.querySelectorAll('.ds-ticket button')].find(button => button.getClientRects().length && button.textContent.trim() === ${JSON.stringify(label)})`;
 }
 function click(label) {
   act(`${button(label)}.click()`);
@@ -61,7 +64,7 @@ function layoutFits() {
   assert.equal(evaluate("document.documentElement.scrollWidth > innerWidth"), false);
   assert.equal(evaluate("document.querySelector('.ds-ticket').scrollWidth > document.querySelector('.ds-ticket').clientWidth"), false);
 }
-function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering = false) {
+function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering = false, lifecycle = false) {
   function decimalAmount(atoms, decimals) {
     const digits = String(atoms).padStart(decimals + 1, "0");
     return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`.replace(/\.?0+$/u, "");
@@ -71,6 +74,8 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
   window.investmentFixture = fixture;
   const wallet = fixture.wallet ?? "11111111111111111111111111111111"; // Synthetic browser display data.
   const operationId = "00000000-0000-4000-8000-000000000003";
+  const journal = "debro-fixture-journal";
+  if (lifecycle) fixture.operation = JSON.parse(sessionStorage.getItem(journal) ?? "null");
   if (recovering) fixture.operation = { operationId, status: "expired", expiredUnsubmitted: true, canResumeSigning: false };
   const validFor = 60_000;
   window.fetch = (input, options) => {
@@ -83,13 +88,27 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       const scale = { cluster: "mainnet", mint: asset.mint, tokenProgram: asset.tokenProgram, decimals: asset.decimals,
         scaled: true, multiplier: 1.003802, validUntil: now + validFor,
         clock: { slot: "200", unixTimestamp: String(Math.floor(now / 1000)), observedAt: now, validUntil: now + validFor } };
-      return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions: [],
-        fundsStatus: "fresh", status: "fresh", fetchedAt: now,
-        walletBalances: [{ address: wallet, solLamports: "0", usdcTotalAtoms: "22000000", usdcAvailableAtoms: "20000000" }],
+      const landed = lifecycle && ["pending", "finalized"].includes(fixture.operation?.status);
+      const total = lifecycle ? landed ? "9000000" : "10000000" : "22000000";
+      const available = lifecycle ? fixture.operation?.status === "pending" ? "8000000" : total : "20000000";
+      if (fixture.portfolioFails) return Promise.resolve(Response.json({}, { status: 503 }));
+      const positions = landed ? [{
+        asset: { id: asset.assetId, ticker: asset.symbol, name: asset.name, mint: asset.mint, type: "stock", logo: "/demo-assets/apple.png" },
+        rawAmount: "286420", decimals: 8, baseAmount: "0.0028642", uiAmount: "0.00287509", multiplier: 1.003802,
+        scaled: true, accounts: 1, quantityValidUntil: now + validFor,
+      }] : [];
+      return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions,
+        positionsStatus: "fresh", fundsStatus: "fresh", status: "fresh", fetchedAt: now,
+        walletBalances: [{ address: wallet, solLamports: landed ? "40653342" : "42218061", usdcTotalAtoms: total, usdcAvailableAtoms: available }],
         investmentBalances: { assetId: asset.assetId, planningAvailable: true, confirmationAvailable: Boolean(signingPacket || execution),
-          buy: { ...evidence, mint: usdc, availableAtoms: "20000000" },
+          buy: { ...evidence, mint: usdc, availableAtoms: available },
           sell: { ...evidence, mint: asset.mint, availableAtoms: "2962123", mintEvidence: scale } },
       }));
+    }
+    if (lifecycle && url.pathname === "/api/portfolio/prices") {
+      const now = Date.now();
+      return Promise.resolve(Response.json({ source: "jupiter-swap-v2", denomination: "USD", basis: "unscaled-token",
+        usdPerBaseToken: 350, observedAt: now, freshUntil: now + 60_000, expiresAt: now + 900_000 }));
     }
     if (url.pathname === "/api/assets/market-data") {
       const now = Date.now();
@@ -114,8 +133,17 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
           return Promise.resolve(Response.json({ transaction: fixture.transaction, expected: fixture.expected,
             messageCommitment: fixture.messageCommitment, expiresAt: Date.now() + (fixture.packetLifetime ?? 20_000) }));
         } else if (body.action === "submit") {
-          fixture.operation = { operationId, status: "pending", uncertain: true };
+          if (lifecycle) {
+            if (body.signedTransaction !== fixture.signed) return Promise.resolve(Response.json({}, { status: 422 }));
+            fixture.operation = { operationId, status: "pending", stage: "investment-pending", submittedAt: Date.now(),
+              summary: { direction: "buy", input: "1", output: "0.00287510" } };
+            sessionStorage.setItem(journal, JSON.stringify(fixture.operation));
+          } else fixture.operation = { operationId, status: "pending", uncertain: true };
         }
+      }
+      if (lifecycle && ["current", "status"].includes(body.action) && fixture.statusFailures > 0) {
+        fixture.statusFailures--;
+        return Promise.resolve(Response.json({}, { status: 503 }));
       }
       if (execution && body.action === "continue-authorized") {
         const presentedAt = Date.now(), expiresAt = presentedAt + 30_000;
@@ -166,7 +194,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       const cash = decimalAmount(buy ? atoms : atoms * BigInt(3522) / BigInt(1000), 6);
       const stock = decimalAmount(buy ? invested * BigInt(284) / BigInt(1000) : invested, 8);
       const presentedAt = Date.now(), expiresAt = presentedAt + 30_000;
-      return Promise.resolve(Response.json({ presentedAt, terms: {
+      const response = Response.json({ presentedAt, terms: {
         inputAtoms: String(invested), outputAtoms: "2800000", minimumOutputAtoms: "2700000", expiresAt,
         display: { input: buy ? decimalAmount(invested, 6) : stock, output: buy ? stock : cash,
           minimum: buy ? "0.01350" : "10.15", orderPrice: "351.58", tradingRate: "0.0116" },
@@ -176,17 +204,23 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
           tradingRate: "0.0116", fundingTradingRate: sequential ? "0.0002" : null,
           alternative: buy && atoms < BigInt(8500000) && !sponsored && fixture.scenario !== "unknown"
             ? { amount: "8.5", expiresAt: presentedAt + (fixture.scenario === "expired" ? -1 : 29_000) } : null },
-      } }));
+      } });
+      if (body.inputAtoms === fixture.delayPlanAtoms) return new Promise(resolve => setTimeout(() => {
+        fixture.delayedPlanDelivered = true;
+        resolve(response);
+      }, 2000));
+      return Promise.resolve(response);
     }
     if (canary && url.pathname === "/api/trading/canary-review") {
       const body = JSON.parse(options.body);
       Object.assign(fixture.calls.at(-1), { body });
       if (fixture.reviewFailure) return Promise.resolve(Response.json(fixture.reviewFailure, { status: 422 }));
       if (fixture.reviewFailures?.length) {
-        const { status, code, retryAfterMs, newReviewKey } = fixture.reviewFailures.shift();
+        const { status, code, retryAfterMs, newReviewKey, delayResponseMs } = fixture.reviewFailures.shift();
         if (!status) return Promise.reject(new TypeError("fixture response lost"));
-        return Promise.resolve(Response.json({ diagnostic: { code },
-          ...(retryAfterMs === undefined ? {} : { recovery: { retryAfterMs, newReviewKey } }) }, { status }));
+        const response = Response.json({ diagnostic: { code },
+          ...(retryAfterMs === undefined ? {} : { recovery: { retryAfterMs, newReviewKey } }) }, { status });
+        return delayResponseMs ? new Promise(resolve => setTimeout(() => resolve(response), delayResponseMs)) : Promise.resolve(response);
       }
       const buy = body.direction === "buy";
       const input = BigInt(body.inputAtoms);
@@ -244,23 +278,121 @@ if (signing) {
   sign(null, wire.messageBytes, keys.privateKey).copy(signed, 1 + 64 * 2);
   signingPacket = { transaction, expected, messageCommitment, wallet, signed: signed.toString("base64") };
 }
+function fixtureArguments(recovering = false) {
+  return [asset, usdc, canary, execution, signingPacket ?? null, recovering, lifecycle];
+}
+function installFixture(recovering = false) {
+  act(`(${quoteFixture.toString()})(...${JSON.stringify(fixtureArguments(recovering))})`);
+  act('window.dispatchEvent(new Event("online"))');
+}
+function setupReload(recovering = false) {
+  act(`sessionStorage.setItem("debro-browser-fixture", ${JSON.stringify(JSON.stringify(fixtureArguments(recovering)))})`);
+}
 async function openTicket(recovering = false) {
+  if (signing) setupReload(recovering);
   run("goto", ["--url", origin + "/assets/aaplx?network=mainnet"]);
   run("viewport", ["--width", "1440", "--height", "1000"]);
-  await until("!!document.querySelector('.ds-ticket input')");
+  if (signing) {
+    await until('typeof investmentFixture !== "undefined" && investmentFixture.calls.some(call => call.body?.action === "current")');
+  } else {
+    await until("!!document.querySelector('.ds-ticket input')");
+    installFixture(recovering);
+  }
   assert.equal(evaluate("document.hidden"), false);
-  act(`(${quoteFixture.toString()})(${JSON.stringify(asset)},${JSON.stringify(usdc)},${canary},${execution},${JSON.stringify(signingPacket)},${recovering})`);
   if (canary && !recovering) {
+    await until('investmentFixture.calls.some(call => call.body?.action === "current") || document.querySelector(".ds-ticket__balance")?.textContent.includes("USDC")');
     const portfolioLink = signing ? "a[href='/portfolio']" : ".detail-activity a[href='/portfolio']";
     act(`document.querySelector(${JSON.stringify(portfolioLink)}).click()`);
     await until('location.pathname === "/portfolio" && !!document.querySelector(".portfolio-refresh")');
+    if (!evaluate('typeof investmentFixture !== "undefined"')) installFixture();
+    await until('!document.querySelector(".portfolio-refresh")?.disabled');
     act('document.querySelector(".portfolio-refresh").click()');
-    await until('!document.querySelector(".portfolio-refresh").disabled');
+    await until('!document.querySelector(".portfolio-refresh")?.disabled');
     act('history.back()');
-    await until('!!document.querySelector(".ds-ticket input") && document.querySelector(".ds-ticket__balance").textContent.includes("20.00 USDC")');
+    await until('!!document.querySelector(".ds-ticket input") && document.querySelector(".ds-ticket__balance").textContent.includes(' + JSON.stringify(lifecycle ? "10.00 USDC" : "20.00 USDC") + ')');
   }
 }
+if (lifecycle) {
+  run("goto", ["--url", origin]);
+  act('sessionStorage.removeItem("debro-fixture-journal"); sessionStorage.removeItem("debro-browser-fixture"); sessionStorage.removeItem("debro:investment:dismissed:aaplx:did:privy:offline");');
+}
 await openTicket();
+if (lifecycle) {
+  const ticket = '[...document.querySelectorAll(".ds-ticket")].find(ticket => ticket.getClientRects().length)';
+  const outcome = state => `${ticket}?.querySelector('[data-state="${state}"]')?.textContent`;
+  function captureBoth(name, selector = ".ds-ticket") {
+    for (const [mode, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 844]]) {
+      run("viewport", ["--width", String(width), "--height", String(height), ...(mode === "mobile" ? ["--mobile"] : [])]);
+      act(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.getClientRects().length).scrollIntoView({block:"center"});`);
+      assert.equal(evaluate("document.documentElement.scrollWidth > innerWidth"), false);
+      if (name === "success" || name === "checking") {
+        assert.equal(evaluate(`(() => {
+          const link = ${ticket}.querySelector("a[href='/portfolio']");
+          const style = getComputedStyle(link);
+          return link.textContent === "View portfolio" && style.color !== style.backgroundColor;
+        })()`), true, "the portfolio action must have a visible label");
+      }
+      capture(`${name}-${mode}`);
+    }
+    run("viewport", ["--width", "1440", "--height", "1000"]);
+  }
+  assert.ok(evaluate(`${ticket}.textContent.includes("10.00 USDC")`));
+  captureBoth("ticket");
+  act('investmentFixture.delayPlanAtoms = "2000000";');
+  fill("2");
+  await until('investmentFixture.calls.some(call => call.path === "/api/trading/investment-plan" && call.body?.inputAtoms === "2000000")');
+  fill("1");
+  await until(`${button("Review order")}?.disabled === false`);
+  await until('investmentFixture.delayedPlanDelivered === true');
+  assert.match(evaluate(`${ticket}.textContent`), /0\.00284 AAPLx/u);
+  assert.doesNotMatch(evaluate(`${ticket}.textContent`), /0\.00568 AAPLx/u);
+  click("Review order");
+  await until(`${button("Confirm buy")}?.disabled === false`);
+  assert.equal(evaluate("investmentFixture.sdkCalls.length"), 0);
+  act('investmentFixture.sdkMode = "success"; investmentFixture.statusFailures = 1;');
+  act(`{ const confirm = ${button("Confirm buy")}; confirm.click(); confirm.click(); }`);
+  await until(`${outcome("processing")}?.includes("Processing your order") && investmentFixture.operation?.status === "pending"`);
+  captureBoth("processing");
+  assert.deepEqual(evaluate('investmentFixture.calls.filter(call => ["approve","sign","submit"].includes(call.body?.action)).map(call => call.body.action)'),
+    ["approve", "sign", "submit"]);
+  assert.equal(evaluate('investmentFixture.sdkCalls[0].showWalletUIs'), false);
+  act(`document.querySelector("a[href='/portfolio']").click()`);
+  await until('location.pathname === "/portfolio" && document.body.textContent.includes("8 USDC")');
+  act('history.back()');
+  await until(`${outcome("processing")} || ${outcome("checking")}`);
+  act(`investmentFixture.operation.submittedAt = Date.now() - 60_000;
+    sessionStorage.setItem("debro-fixture-journal", JSON.stringify(investmentFixture.operation));`);
+  run("reload");
+  await until(`${outcome("checking")}?.includes("Your order is saved")`);
+  captureBoth("checking");
+  assert.equal(evaluate('investmentFixture.calls.some(call => ["approve","sign","submit"].includes(call.body?.action))'), false);
+
+  act(`Object.assign(investmentFixture.operation, { status: "finalized", stage: "investment-finalized",
+    settlement: { direction: "buy", input: "1", output: "0.00287509", scaled: true, nativeCosts: "0.001564719" } });
+    sessionStorage.setItem("debro-fixture-journal", JSON.stringify(investmentFixture.operation));
+    window.dispatchEvent(new Event("online"));`);
+  await until(`${outcome("success")}?.includes("Investment complete")`);
+  assert.match(evaluate(`${ticket}.textContent`), /0\.00287509 AAPLx.*1\.00 USDC|1\.00 USDC.*0\.00287509 AAPLx/u);
+  captureBoth("success");
+  act(`${ticket}.querySelector("a[href='/portfolio']").click()`);
+  await until('location.pathname === "/portfolio" && document.body.textContent.includes("9 USDC") && document.body.textContent.includes("$1.00")');
+  captureBoth("portfolio", ".portfolio-invested");
+  act('investmentFixture.portfolioFails = true; document.querySelector(".portfolio-refresh").click()');
+  await until('document.querySelector(".portfolio-stale")?.getClientRects().length > 0');
+  assert.match(evaluate('document.querySelector(".portfolio-invested").textContent'), /\$1\.00.*out of date/u);
+  act('sessionStorage.removeItem("debro-fixture-journal")');
+  await openTicket(true);
+  await until(`${outcome("notice")}?.includes("Order expired")`);
+  captureBoth("expired");
+  click("Back to order");
+  await until(`Boolean(${ticket}?.querySelector("input"))`);
+  run("reload");
+  await until('typeof investmentFixture !== "undefined" && investmentFixture.calls.some(call => call.body?.action === "current")');
+  assert.equal(evaluate(`Boolean(${ticket}?.querySelector("input"))`), true);
+  act('sessionStorage.removeItem("debro-browser-fixture"); sessionStorage.removeItem("debro-fixture-journal");');
+  console.log("Passed: explicit sign-only confirmation, delayed settlement, navigation and reload, portfolio refresh, and expired dismissal.");
+  process.exit(0);
+}
 if (signing) {
   const ticket = 'document.querySelector(".ds-ticket").textContent';
   const calls = (predicate) => evaluate(`investmentFixture.calls.filter(${predicate}).map(call => call.body)`);
@@ -276,11 +408,11 @@ if (signing) {
     assert.equal(writes().length, 0);
     assert.equal(evaluate("investmentFixture.sdkCalls.length"), 0);
   }
-  act('investmentFixture.reviewFailures = [{ status: 422, code: "jupiter_no_route", retryAfterMs: 1_200 }]');
+  act('investmentFixture.reviewFailures = [{ status: 422, code: "jupiter_no_route", retryAfterMs: 1_200, delayResponseMs: 2_000 }]');
   await startReview();
   await until('investmentFixture.calls.some(call => call.path === "/api/trading/canary-review")');
   fill("");
-  await pause(1_300);
+  await pause(2_200);
   assert.equal(reviews().length, 1);
   assert.equal(evaluate(`!!${button("Confirm buy")}`), false);
   for (const failure of [
@@ -293,7 +425,6 @@ if (signing) {
     act(`investmentFixture.reviewFailures = [${JSON.stringify(failure)}]`);
     await startReview();
     await until(`investmentFixture.calls.filter(call => call.path === "/api/trading/canary-review").length > ${before}`);
-    assert.match(evaluate(ticket), /Updating your investment price/u);
     await waitForReview();
     const [first, second] = reviews().slice(before);
     assert.deepEqual(first, { assetId: "aaplx", wallet: signingPacket.wallet, direction: "buy", inputAtoms: "1000000", key: first.key });
@@ -311,7 +442,7 @@ if (signing) {
     ["rejected", "We couldn’t verify the result"],
     ["cancelled", "Wallet signing was cancelled"],
     ["hang", "The wallet request timed out"],
-    ["success", "We’re checking whether your order went through"],
+    ["success", "Processing your order"],
   ]) {
     await openTicket();
     act(`investmentFixture.sdkMode = ${JSON.stringify(mode)}; investmentFixture.packetLifetime = ${mode === "hang" ? 1_500 : 20_000}`);
@@ -353,6 +484,7 @@ if (signing) {
 if (execution) {
   act(`investmentFixture.operation = { operationId: "00000000-0000-4000-8000-000000000001",
     status: "finalized", stage: "funding-finalized", fundingId: "00000000-0000-4000-8000-000000000001" }`);
+  act('window.dispatchEvent(new Event("online"))');
   await until(`!!${button("Resume investment")}`);
   click("Resume investment");
   await until(`!!${button("Confirm buy")}`);

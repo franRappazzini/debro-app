@@ -5,6 +5,7 @@ import { MarketDataRefresh } from "@/app/broker/market-query";
 import CatalogSearch, { SearchLoading } from "@/app/broker/catalog-search";
 import Account from "@/app/broker/account";
 import { requestIdentity } from "@/lib/auth/server";
+import { sessionCacheScope } from "@/lib/auth/identity.mts";
 import AuthStatus from "@/app/auth/status";
 
 export default function BrokerLayout({ children }: { children: React.ReactNode }) {
@@ -18,8 +19,9 @@ async function BrokerEntry({ children }: { children: React.ReactNode }) {
   if (!identity) {
     return <BrokerShell search={null} account={null}>{children}</BrokerShell>;
   }
+  const cacheScope = sessionCacheScope(identity);
   return (
-    <BrokerSession key={identity.userId} userId={identity.userId} initialExpiresAt={identity.expiresAt}>
+    <BrokerSession key={cacheScope} cacheScope={cacheScope} userId={identity.userId} initialExpiresAt={identity.expiresAt}>
       <MarketDataRefresh />
       <BrokerShell
         search={<Suspense fallback={<SearchLoading />}><CatalogSearch /></Suspense>}

@@ -3,6 +3,8 @@ import { createSolanaRpc } from "@solana/kit";
 import postgres from "postgres";
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createPortfolioReader, type Portfolio } from "../portfolio/holdings.mts";
+import { createMainnetPortfolioPrices } from "../portfolio/mainnet-prices.mts";
+import { createJupiterQuoteLoader } from "./jupiter-quote.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import type { Asset } from "../xstocks/catalog.mts";
 import { createJupiterCoordinator } from "./jupiter-request-coordinator.mts";
@@ -35,6 +37,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const coordinator = createJupiterCoordinator(postgresJupiterQuota(sql, config.environment + ":main"), Number(capacity));
     const jupiter = { apiKey: () => config.jupiterApiKey, coordinator };
     const quoteTransport = createJupiterQuoteTransport(jupiter);
+    const portfolioPrice = createMainnetPortfolioPrices(createJupiterQuoteLoader(quoteTransport));
     const reader = createCanaryReader(config, storage.heldAtoms, { rpc, latestFinalizedSlot: storage.latestFinalizedSlot,
       orderGet: createJupiterDiagnosticOrderGet(config.wallet, jupiter) });
     const readPortfolio = createPortfolioReader(rpc, walletNetworks.mainnet);
@@ -58,7 +61,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
         },
       };
     }
-    return { config, rpc, storage, reader, portfolio, investment, quoteTransport };
+    return { config, rpc, storage, reader, portfolio, investment, quoteTransport, portfolioPrice };
   } catch {
     await sql.end({ timeout: 1 });
     throw new Error("canary-runtime-verification-failed");
