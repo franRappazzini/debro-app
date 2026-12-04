@@ -2,9 +2,8 @@ import "server-only";
 import { createSolanaRpc } from "@solana/kit";
 import postgres from "postgres";
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
-import { createPortfolioReader, type Portfolio } from "../portfolio/holdings.mts";
-import { createMainnetPortfolioPrices } from "../portfolio/mainnet-prices.mts";
-import { createJupiterQuoteLoader } from "./jupiter-quote.mts";
+import { createCanaryPortfolioLoader } from "../portfolio/api.mts";
+import { createCoinGeckoWalletReader } from "../portfolio/coingecko-wallet.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import type { Asset } from "../xstocks/catalog.mts";
 import { createJupiterCoordinator } from "./jupiter-request-coordinator.mts";
@@ -37,31 +36,25 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const coordinator = createJupiterCoordinator(postgresJupiterQuota(sql, config.environment + ":main"), Number(capacity));
     const jupiter = { apiKey: () => config.jupiterApiKey, coordinator };
     const quoteTransport = createJupiterQuoteTransport(jupiter);
-    const portfolioPrice = createMainnetPortfolioPrices(createJupiterQuoteLoader(quoteTransport));
     const reader = createCanaryReader(config, storage.heldAtoms, { rpc, latestFinalizedSlot: storage.latestFinalizedSlot,
       orderGet: createJupiterDiagnosticOrderGet(config.wallet, jupiter) });
-    const readPortfolio = createPortfolioReader(rpc, walletNetworks.mainnet);
+    const readPortfolio = createCoinGeckoWalletReader(rpc, mainnetCatalog.assets);
     const investment = createCanaryInvestment(config, reader, storage, rpc);
     const { canConfirm } = investment;
-    async function portfolio(token: string): Promise<Portfolio> {
+    const portfolio = createCanaryPortfolioLoader({ wallet: config.wallet, authorize: reader.authorize, read: readPortfolio });
+    async function investmentBalances(token: string) {
       const balance = await reader.balance(token, config.wallet);
-      const result = await readPortfolio([config.wallet], mainnetCatalog);
-      if (Date.now() >= balance.expiresAt) throw new Error("stale-portfolio-evidence");
+      if (Date.now() >= balance.expiresAt) throw new Error("stale-balance-evidence");
       const { clock, ...mint } = balance.xstock.mint;
       const evidence = { cluster: "mainnet", wallet: balance.wallet,
         verifiedAt: balance.observedAt, validUntil: balance.expiresAt } as const;
-      return { ...result, associatedWallets: [balance.wallet], fetchedAt: balance.observedAt, fundsStatus: "fresh",
-        usdcAvailableAtoms: balance.usdc.availableAtoms,
-        walletBalances: [{ address: balance.wallet, solLamports: result.solLamports!,
-          usdcTotalAtoms: result.usdcTotalAtoms!, usdcAvailableAtoms: balance.usdc.availableAtoms }],
-        investmentBalances: { assetId: canaryAsset.assetId, planningAvailable: config.capabilities.orders, confirmationAvailable: canConfirm(),
-          buy: { ...evidence, mint: balance.usdc.mint.mint, availableAtoms: balance.usdc.availableAtoms },
-          sell: { ...evidence, mint: mint.mint, availableAtoms: balance.xstock.availableAtoms,
-            mintEvidence: { ...mint, clock: { ...clock, slot: String(clock.slot), unixTimestamp: String(clock.unixTimestamp) } } },
-        },
+      return { assetId: canaryAsset.assetId, planningAvailable: config.capabilities.orders, confirmationAvailable: canConfirm(),
+        buy: { ...evidence, mint: balance.usdc.mint.mint, availableAtoms: balance.usdc.availableAtoms },
+        sell: { ...evidence, mint: mint.mint, availableAtoms: balance.xstock.availableAtoms,
+          mintEvidence: { ...mint, clock: { ...clock, slot: String(clock.slot), unixTimestamp: String(clock.unixTimestamp) } } },
       };
     }
-    return { config, rpc, storage, reader, portfolio, investment, quoteTransport, portfolioPrice };
+    return { config, rpc, storage, reader, portfolio, investmentBalances, investment, quoteTransport };
   } catch {
     await sql.end({ timeout: 1 });
     throw new Error("canary-runtime-verification-failed");

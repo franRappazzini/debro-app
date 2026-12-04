@@ -176,3 +176,19 @@ test("fresh verified association survives balance failure without fabricating fu
   assert.equal(result.fetchedAt, 123);
   await assert.rejects(createAssociatedPortfolioLoader({ resolve: async () => { throw Error("association unavailable"); }, catalog: async () => catalog, read: async () => result })("verified"));
 });
+
+test("canary portfolio retains only an authorized wallet association when indexing fails", async () => {
+  const { createCanaryPortfolioLoader } = await import("../lib/portfolio/api.mts");
+  let reads = 0;
+  const loader = createCanaryPortfolioLoader({ wallet, now: () => 10_000,
+    authorize: async (token, selected) => { assert.equal(token, "session"); assert.equal(selected, wallet); },
+    read: async () => { reads++; throw new Error("indexer unavailable"); } });
+  const result = await loader("session");
+  assert.equal(reads, 1); assert.deepEqual(result.associatedWallets, [wallet]);
+  assert.equal(result.associationVerifiedAt, 10_000);
+  assert.equal(result.fundsStatus, "unavailable"); assert.equal(result.positionsStatus, "unavailable");
+  assert.equal(result.solLamports, undefined); assert.equal(result.usdcTotalAtoms, undefined);
+  const denied = createCanaryPortfolioLoader({ wallet, authorize: async () => { throw Error("not enrolled"); },
+    read: async () => { reads++; throw Error("must not read"); } });
+  await assert.rejects(denied("session")); assert.equal(reads, 1);
+});

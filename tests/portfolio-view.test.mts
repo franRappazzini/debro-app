@@ -82,3 +82,17 @@ test("Portfolio transport uses private request policy and rejects authorization 
     }
   } finally { globalThis.fetch = original; }
 });
+
+test("Mainnet display allows indexing delay and request latency across refresh cycles but remains bounded", () => {
+  const data: Portfolio = { ...empty, cluster: "mainnet", positionsStatus: "fresh", indexedAt: 1_000, fetchedAt: 50_000 };
+  assert.equal(portfolioState(data, false, 169_999), "empty");
+  assert.equal(portfolioState(data, false, 170_000), "stale");
+  assert.equal(portfolioState({ ...data, indexedAt: null }, false, 50_000), "stale");
+  const lagged: Portfolio = { ...data, indexedAt: 90_000, fetchedAt: 150_000 };
+  assert.equal(portfolioState(lagged, false, 209_999), "empty");
+  assert.equal(portfolioState(lagged, false, 215_000), "empty");
+  const refreshed = { ...lagged, indexedAt: 150_000, fetchedAt: 215_000 };
+  assert.equal(portfolioState(refreshed, false, 274_999), "empty");
+  assert.equal(portfolioState(refreshed, false, 330_000), "stale");
+  assert.equal(portfolioState({ ...refreshed, fetchedAt: 260_000 }, false, 330_000), "stale");
+});

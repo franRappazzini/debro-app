@@ -6,7 +6,7 @@ import ts from "typescript";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
-import { estimatedTotal, estimatedValue, exactQuantity, mainnetPositionValue, portfolioState } from "../lib/portfolio/view.mts";
+import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView } from "../app/broker/home/home-view.mts";
@@ -27,7 +27,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name.includes("i18n")) return { getI18n };
         if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); } };
         if (name.includes("data/portfolio")) return { portfolioOptions };
-        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, mainnetPositionValue, portfolioState };
+        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, portfolioState };
         if (name === "./portfolio-query" || name === "../app/broker/portfolio-query") return load("portfolio-query");
         if (name === "./home/home-view" || name === "../app/broker/home/home-view" || name.includes("home-view")) return { investedView, allocationSegments: () => null };
         if (name === "./portfolio/invested-assets-panel") return { default: ({ view }) => {
@@ -109,7 +109,7 @@ test("fixture positive and scaled quantities reach the table exactly; incompatib
 });
 
 test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified zero", () => {
-  const mainnet = { ...empty, cluster: "mainnet", fetchedAt: 1_000, positionsStatus: "fresh", fundsStatus: "fresh" };
+  const mainnet = { ...empty, cluster: "mainnet", fetchedAt: 1_000, indexedAt: 1_000, positionsStatus: "fresh", fundsStatus: "fresh" };
   const show = (query, now = 1_000) => render(query, new Map(), "portfolio-table", { now, mainnet: true }).html;
   assert.match(show({}), /Reading your Mainnet portfolio/u);
   assert.match(show({ isError: true }), /Mainnet balances could not be verified/u);
@@ -117,9 +117,34 @@ test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified 
   const disabled = show({ data: { ...mainnet, fundsStatus: "disabled", positionsStatus: "unavailable", walletCount: 0 } });
   assert.match(disabled, /Mainnet balance reads are disabled/u);
   assert.doesNotMatch(disabled, /Wallet unavailable|No investments yet|\$0\.00/u);
-  const stale = show({ data: mainnet }, 61_001);
+  const stale = show({ data: mainnet }, 121_001);
   assert.match(stale, /Showing older holdings/u);
   assert.doesNotMatch(stale, /Mainnet checked|\$0\.00/u);
-  assert.match(show({ data: mainnet }), /Mainnet checked/u);
+  assert.match(show({ data: mainnet }), /CoinGecko wallet data/u);
   assert.match(show({ data: mainnet }), /\$0\.00/u);
+});
+test("Mainnet shared portfolio query presents CoinGecko xStock valuation and retains stale values", () => {
+  const position = { asset: { id: "aaplx", ticker: "AAPLx", name: "Apple", underlying: "AAPL", exchange: null, type: "stock", priceUsd: null, change: null }, rawAmount: "286420", baseAmount: "0.0028642", uiAmount: "0.0057284", scaled: true, indicativePriceUsd: 150, indicativeValueUsd: 0.85926, quantityValidUntil: 30_000, multiplierChangeAt: 55_000 };
+  const data = { ...empty, cluster: "mainnet", fetchedAt: 1000, indexedAt: 1000, positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
+  const fresh = render({ data }, new Map(), "portfolio-table", { now: 2000, mainnet: true });
+  assert.equal(fresh.tables[0].rows[0].value, 0.85926);
+  assert.equal(fresh.tables[0].rows[0].asset.priceUsd, 150);
+  assert.match(fresh.html, /\$0\.86/u);
+  const stale = render({ data, isError: true }, new Map(), "portfolio-table", { now: 2000, mainnet: true });
+  assert.match(stale.html, /Showing older holdings/u);
+  assert.equal(stale.tables[0].rows[0].value, 0.85926);
+  const expired = render({ data }, new Map(), "portfolio-table", { now: 30_001, mainnet: true });
+  assert.doesNotMatch(expired.html, /Showing older holdings/u);
+  assert.equal(expired.tables[0].rows[0].value, 0.85926);
+  const activation = render({ data }, new Map(), "portfolio-table", { now: 55_000, mainnet: true });
+  assert.match(activation.html, /Showing older holdings/u);
+  assert.equal(activation.tables[0].rows[0].value, null);
+  const staleProvider = render({ data: { ...data, fetchedAt: 180_000 } }, new Map(), "portfolio-table", { now: 181_000, mainnet: true });
+  assert.match(staleProvider.html, /Showing older holdings/u);
+});
+test("a missing provider observation and unavailable initial read never render an empty-wallet zero", () => {
+  const missing = { ...empty, cluster: "mainnet", fetchedAt: 1000, indexedAt: null, positionsStatus: "unavailable", fundsStatus: "unavailable", positions: [] };
+  const output = render({ data: missing }, new Map(), "portfolio-table", { now: 1000, mainnet: true }).html;
+  assert.match(output, /Holdings unavailable/u);
+  assert.doesNotMatch(output, /\$0\.00|No investments yet|No supported xStocks/u);
 });

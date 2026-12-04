@@ -49,11 +49,30 @@ export function createAssociatedPortfolioLoader({ resolve, catalog, read, now = 
 }) {
   return async (userId: string): Promise<Portfolio> => {
     const wallets = await resolve(userId);
+    const associationVerifiedAt = now();
     try {
       const result = await read(wallets, await catalog().catch(() => null));
-      return { ...result, associatedWallets: wallets, fundsStatus: "fresh" };
+      return { ...result, associatedWallets: wallets, associationVerifiedAt, fundsStatus: "fresh" };
     } catch {
-      return { cluster: "devnet", walletCount: wallets.length, associatedWallets: wallets, fundsStatus: "unavailable", positionsStatus: "unavailable", positions: [], status: "fresh", fetchedAt: now() };
+      return { cluster: "devnet", walletCount: wallets.length, associatedWallets: wallets, associationVerifiedAt, fundsStatus: "unavailable", positionsStatus: "unavailable", positions: [], status: "fresh", fetchedAt: now() };
+    }
+  };
+}
+
+/** Authorize the enrolled wallet independently before consulting the indexer. */
+export function createCanaryPortfolioLoader({ wallet, authorize, read, now = Date.now }: {
+  wallet: string; authorize: (token: string, wallet: string) => Promise<unknown>;
+  read: (wallet: string) => Promise<Portfolio>; now?: () => number;
+}) {
+  return async (token: string): Promise<Portfolio> => {
+    await authorize(token, wallet);
+    const associationVerifiedAt = now();
+    try {
+      const result = await read(wallet);
+      return { ...result, associatedWallets: [wallet], associationVerifiedAt };
+    } catch {
+      return { cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], associationVerifiedAt,
+        fetchedAt: now(), status: "fresh", fundsStatus: "unavailable", positionsStatus: "unavailable", positions: [] };
     }
   };
 }

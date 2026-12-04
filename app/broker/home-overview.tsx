@@ -10,7 +10,7 @@ import MarketPanel, { MarketPanelLoading } from "./home/market-panel";
 import { investedView, positionsView } from "./home/home-view.mts";
 export default function HomeOverview() {
   const portfolio=usePortfolio(), market=useMarketData();
-  const checkedAt=portfolio.query.data?.positionsFetchedAt ?? portfolio.query.data?.fetchedAt ?? null;
+  const checkedAt=portfolio.query.data?.cluster === "mainnet" ? portfolio.query.data.indexedAt ?? null : portfolio.query.data?.positionsFetchedAt ?? portfolio.query.data?.fetchedAt ?? null;
   const candidates=(market.data?.assets ?? []).filter(a=>a.indicativePriceUsd!==null && a.priceFreshness!=="unavailable");
   const rows=candidates.slice(0,4).map(a=>({asset:marketView(a),priceUsd:Number(a.indicativePriceUsd),priceText:marketPrice(a.indicativePriceUsd),changeValue:a.change24hPercent,scopeLabel:a.priceScope==="aggregated_rwa"?getI18n().t("market.rwaAggregate"):undefined}));
   return <HomeLayout invested={<InvestedAssetsPanel mainnet={portfolio.mainnet} view={investedView(portfolio.state,portfolio.total,portfolio.rows,checkedAt)} />} positions={<PositionsPanel mainnet={portfolio.mainnet} view={positionsView(portfolio.state,portfolio.rows)} portfolioHref="/portfolio" discoverHref="/discover" />} market={market.viewState==="loading"?<MarketPanelLoading />:<MarketPanel rows={rows} status={market.viewState} onRefresh={()=>void market.refetch()} refreshing={market.isFetching} discoverHref="/discover"/>}/>;
