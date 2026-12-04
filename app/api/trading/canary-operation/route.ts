@@ -36,8 +36,8 @@ export async function POST(request: NextRequest) {
       const id = await runtime.storage.unresolved({ userId: identity.userId, wallet: runtime.config.wallet });
       return json(id ? { operationId: id, ...await runtime.investment.reconcile(token, wallet, id) } : { operationId: null }, 200);
     }
-    if (action === "continue" && typeof key === "string" && /^[a-z0-9-]{1,64}$/u.test(key)) {
-      return json(await runtime.investment.continueInvestment(token, wallet, operationId, key), 200);
+    if ((action === "continue" || action === "continue-authorized") && typeof key === "string" && /^[a-z0-9-]{1,64}$/u.test(key)) {
+      return json(await runtime.investment.continueInvestment(token, wallet, operationId, key, action === "continue-authorized"), 200);
     }
     if (action === "decline") return json(await runtime.investment.cancelInvestment(token, wallet, operationId), 200);
     if (action === "status") return json(await runtime.investment.reconcile(token, wallet, operationId), 200);

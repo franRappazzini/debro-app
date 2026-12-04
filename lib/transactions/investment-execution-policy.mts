@@ -6,6 +6,7 @@ export type InvestmentExecutionPolicy = InvestmentPlanningPolicy & {
   approved: boolean;
   allowManaged: boolean;
   allowFunding: boolean;
+  allowBoundedContinuation: boolean;
   maximumOrders: number;
   maximumAuthorizationMs: number;
   maximumQuotedVolumeUsdcAtoms: string;
@@ -19,6 +20,7 @@ export const proposedInvestmentPolicy: Readonly<InvestmentExecutionPolicy> = Obj
   approved: false,
   allowManaged: true,
   allowFunding: true,
+  allowBoundedContinuation: true,
   maximumOrders: 3,
   maximumAuthorizationMs: 30 * 60_000,
   maximumBuyAtoms: "10000000",
@@ -40,7 +42,8 @@ export const proposedInvestmentPolicy: Readonly<InvestmentExecutionPolicy> = Obj
 
 export type InvestmentLeg =
   | { kind: "direct" | "funding"; totalBudgetAtoms: string }
-  | { kind: "investment"; totalBudgetAtoms: string; fundingId: string };
+  | { kind: "investment"; totalBudgetAtoms: string; fundingId: string;
+      fundingEvidence: { debitAtoms: string; creditLamports: string; slot: string } };
 
 export function checkExecutionOrder(policy: InvestmentExecutionPolicy, { candidate, settlement }: VerifiedInvestmentOrder, leg: InvestmentLeg) {
   if (!policy.approved || candidate.verification !== "simulated" || !settlement.balanceEffectCommitment ||
@@ -57,3 +60,38 @@ export function checkExecutionOrder(policy: InvestmentExecutionPolicy, { candida
     throw new Error("investment-execution-policy");
   }
 }
+
+export function withinInvestmentAuthorization(parent: ParentInvestmentAuthorization, child: {
+  assetMint: string; quantityScale: ParentInvestmentAuthorization["quantityScale"];
+  inputAtoms: string; minimumOutputAtoms: string; returnedSlippageBps: number; costs: VerifiedInvestmentOrder["candidate"]["costs"];
+}, at: number) {
+  return at < parent.deadline && child.assetMint === parent.assetMint &&
+    child.quantityScale.numerator === parent.quantityScale.numerator &&
+    child.quantityScale.denominator === parent.quantityScale.denominator &&
+    child.inputAtoms === parent.remainingAtoms && u64(child.minimumOutputAtoms) >= u64(parent.minimumSharesAtoms) &&
+    u64(child.costs.netNativeConsumptionLamports) <= u64(parent.maximumNativeAtoms) &&
+    u64(child.costs.upfrontLamports) <= u64(parent.maximumUpfrontAtoms) &&
+    child.costs.setup.payer === parent.setupPayer &&
+    u64(child.costs.setup.lamports) <= u64(parent.maximumSetupAtoms) &&
+    child.costs.tradingFee.rateBps <= parent.maximumTradingRateBps &&
+    child.returnedSlippageBps <= parent.maximumSlippageBps;
+}
+
+export type ParentInvestmentAuthorization = {
+  deadline: number;
+  assetMint: string;
+  quantityScale: { numerator: string; denominator: string };
+  budgetAtoms: string;
+  fundingDebitAtoms: string;
+  fundingMinimumCreditAtoms: string;
+  maximumFundingAtoms: string;
+  remainingAtoms: string;
+  minimumSharesAtoms: string;
+  maximumNativeAtoms: string;
+  maximumUpfrontAtoms: string;
+  maximumSetupAtoms: string;
+  setupPayer: VerifiedInvestmentOrder["candidate"]["costs"]["setup"]["payer"];
+  maximumTradingRateBps: number;
+  maximumSlippageBps: number;
+  maximumPriceImpactBps: number;
+};

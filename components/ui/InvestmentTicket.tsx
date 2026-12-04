@@ -42,7 +42,7 @@ type Review = {
   confirmation?: Action;
 };
 
-export type InvestmentTicketProps = Identity & (Edit | Review | { kind: "unavailable"; notice: string });
+export type InvestmentTicketProps = Identity & (Edit | Review | { kind: "unavailable"; notice: string } | { kind: "status"; title: string; content: ReactNode });
 
 export default function InvestmentTicket(props: InvestmentTicketProps) {
   const identity = <div className="ds-ticket__identity">
@@ -70,6 +70,10 @@ export default function InvestmentTicket(props: InvestmentTicketProps) {
         loading={props.confirmation?.loading} onClick={props.confirmation?.run}>{props.confirm}</Button>
       {props.notice && <p className="ds-ticket__message">{props.notice}</p>}
     </> : identity}
+    {props.kind === "status" && <div className="ds-ticket__quoteStatus">
+      <h2 className="ds-ticket__message">{props.title}</h2>
+      {props.content}
+    </div>}
     {props.kind === "unavailable" && <Button size="lg" fullWidth disabled>{props.notice}</Button>}
     {props.kind === "edit" && <>
       <BuySellSelector value={props.side} onChange={props.changeSide} label={props.sideLabel}

@@ -10,7 +10,7 @@ const authFailures = new Set(["authentication_failed", "session_expired", "sessi
 
 type PlanRuntime = {
   config: { capabilities: { balances: boolean; orders: boolean } };
-  reader: Pick<ReturnType<typeof createCanaryReader>, "authorize" | "planInvestment">;
+  reader: Pick<ReturnType<typeof createCanaryReader>, "authorize" | "planInvestment"> & Partial<Pick<ReturnType<typeof createCanaryReader>, "planTicket">>;
 };
 
 function presentPlan(plan: InvestmentPlan, presentedAt: number) {
@@ -64,7 +64,7 @@ export type CanaryPlanDiagnostics = ReturnType<typeof presentPlan>;
 
 export async function handleCanaryPlan(
   request: Request, token: string | undefined, load: () => Promise<PlanRuntime | null> | null,
-  now = Date.now,
+  now = Date.now, ticket = false,
 ) {
   const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
   const url = new URL(request.url);
@@ -76,16 +76,16 @@ export async function handleCanaryPlan(
       length <= 0 || length > 1024) return json({ error: "invalid_request" }, 400);
   if (!token) return json({ error: "unauthorized" }, 401);
 
-  let wallet: string, inputAtoms: string, alternativeInputAtoms: string | undefined;
+  let wallet: string, inputAtoms: string, alternativeInputAtoms: string | undefined, direction: "buy" | "sell";
   try {
     const body = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).some(key => !["wallet", "assetId", "inputAtoms", "alternativeInputAtoms"].includes(key)) ||
+        Object.keys(body).some(key => !(ticket ? ["wallet", "assetId", "inputAtoms", "direction"] : ["wallet", "assetId", "inputAtoms", "alternativeInputAtoms"]).includes(key)) ||
         typeof body.wallet !== "string" || body.wallet.length > 44 || body.assetId !== canaryAsset.assetId ||
-        !u64(body.inputAtoms) || (body.alternativeInputAtoms !== undefined && !u64(body.alternativeInputAtoms))) {
+        (ticket && body.direction !== "buy" && body.direction !== "sell") || !u64(body.inputAtoms) || (body.alternativeInputAtoms !== undefined && !u64(body.alternativeInputAtoms))) {
       return json({ error: "invalid_request" }, 400);
     }
-    ({ wallet, inputAtoms, alternativeInputAtoms } = body);
+    ({ wallet, inputAtoms, alternativeInputAtoms, direction } = body);
   } catch {
     return json({ error: "invalid_request" }, 400);
   }
@@ -105,6 +105,11 @@ export async function handleCanaryPlan(
   }
   if (!allow(identity.userId)) return json({ error: "rate_limited", diagnostic: { code: "review_rate_limited" } }, 429);
   try {
+    if (ticket) {
+      const result = await runtime.reader.planTicket?.(token, wallet, direction, inputAtoms);
+      if (identity.expiresAt * 1000 <= now()) return json({ error: "unauthorized" }, 401);
+      return result ? json(result, 200) : json({ error: "unavailable" }, 404);
+    }
     const plan = await runtime.reader.planInvestment(token, wallet, "buy", inputAtoms, alternativeInputAtoms);
     const presentedAt = now();
     if (identity.expiresAt * 1000 <= presentedAt) return json({ error: "unauthorized" }, 401);
@@ -116,6 +121,6 @@ export async function handleCanaryPlan(
     const diagnostic = canaryReviewFailure(error, "unexpected_review_failure");
     if (authFailures.has(diagnostic.code) || identity.expiresAt * 1000 <= now()) return json({ error: "unauthorized" }, 401);
     console.warn(JSON.stringify({ event: "canary_plan_failed", ...diagnostic }));
-    return json({ error: "plan_unavailable", diagnostic }, 422);
+    return json(ticket ? { error: "plan_unavailable" } : { error: "plan_unavailable", diagnostic }, 422);
   }
 }

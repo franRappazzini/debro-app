@@ -1,3 +1,4 @@
+import { presentInvestment } from "./investment-presentation.mts";
 import { address, createSolanaRpc, type Slot } from "@solana/kit";
 import { createIdentityVerifier } from "../auth/identity.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
@@ -355,14 +356,32 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       asset, rpc, orderGet, now, policy: previewPlanningPolicy });
   }
 
-  async function prepareExecutionOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,
-    policy: InvestmentExecutionPolicy, continuation?: { fundingId: string; totalBudgetAtoms: string }) {
-    if (!config.capabilities.orders || !policy.approved) throw new Error("investment-execution-unavailable");
+  async function planTicket(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string) {
+    if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
     const evidence = await balance(token, selectedWallet);
+    const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms,
+      asset, rpc, orderGet, now, policy: config.executionPolicy ?? previewPlanningPolicy, searchSponsored: true });
+    if (plan.kind === "unavailable") return { reason: plan.reason };
+    if (plan.kind !== "funding-required" && plan.investment.inputAtoms !== inputAtoms) {
+      return { reason: "no-supported-route" };
+    }
+    return { terms: presentInvestment(plan, evidence.xstock.mint, now()), presentedAt: now() };
+  }
+
+  async function prepareExecutionOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,
+    policy: InvestmentExecutionPolicy, continuation?: Omit<Extract<InvestmentLeg, { kind: "investment" }>, "kind">) {
+    if (!config.capabilities.orders || !policy.approved) throw new Error("investment-execution-unavailable");
+    const observed = await balance(token, selectedWallet);
+    if (continuation && u64(observed.slot) < u64(continuation.fundingEvidence.slot)) {
+      throw new Error("stale-funding-balance-evidence");
+    }
+    // A continuation spends its own held budget. The journal atomically verifies ownership
+    // and the reservation before approving the reviewed message.
+    const evidence = continuation ? { ...observed, usdc: { ...observed.usdc, availableAtoms: observed.usdc.atoms } } : observed;
     let verified: VerifiedInvestmentOrder | undefined;
     let fundingValuation: ExactUsdc | undefined;
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms, asset, rpc, orderGet, now,
-      policy, directOnly: continuation !== undefined, selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
+      policy, searchSponsored: continuation === undefined, directOnly: continuation !== undefined, selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
     if (plan.kind === "unavailable") {
       const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
       if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance");
@@ -372,6 +391,10 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (!verified) throw new CanaryReviewFailure("simulation_evidence");
     const { candidate, settlement, raw } = verified;
     const isFunding = plan.kind === "funding-required";
+    if (isFunding && (u64(plan.investment.costs.netNativeConsumptionLamports) > u64(policy.maximumUserNativeLamports) ||
+        u64(plan.investment.costs.netNativeConsumptionLamports) > u64(policy.maximumCampaignUserNativeLamports))) {
+      throw new Error("investment-execution-policy");
+    }
     const leg: InvestmentLeg = continuation ? { kind: "investment", ...continuation } :
       { kind: isFunding ? "funding" : "direct", totalBudgetAtoms: plan.totalUsdcBudgetAtoms };
     checkExecutionOrder(policy, verified, leg);
@@ -387,6 +410,18 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
         denominator: String(BigInt(expectedUsdcAtomsPerShare.denominator) * BigInt(1_000_000)) },
       costs: { tradingRateBps: candidate.costs.tradingFee.rateBps, userPayableAdditionalLamports: candidate.costs.netNativeConsumptionLamports },
     };
+    const presentation = presentInvestment(plan, mint, now());
+    const parent = plan.kind === "funding-required" && policy.allowBoundedContinuation ? {
+      deadline: config.authorizationUntil, assetMint: mint.mint, quantityScale,
+      budgetAtoms: plan.totalUsdcBudgetAtoms, fundingDebitAtoms: candidate.inputAtoms,
+      fundingMinimumCreditAtoms: candidate.minimumOutputAtoms, maximumFundingAtoms: candidate.inputAtoms,
+      remainingAtoms: plan.investment.inputAtoms, minimumSharesAtoms: plan.investment.minimumOutputAtoms,
+      maximumNativeAtoms: plan.investment.costs.netNativeConsumptionLamports,
+      maximumUpfrontAtoms: plan.investment.costs.upfrontLamports,
+      maximumSetupAtoms: plan.investment.costs.setup.lamports, setupPayer: plan.investment.costs.setup.payer,
+      maximumTradingRateBps: plan.investment.costs.tradingFee.rateBps,
+      maximumSlippageBps: policy.maximumSlippageBps, maximumPriceImpactBps: policy.maximumPriceImpactBps,
+    } : undefined;
     const expiresAt = Math.min(candidate.expiresAt, plan.expiresAt, config.authorizationUntil);
     if (!Number.isFinite(expiresAt) || now() >= expiresAt) throw new CanaryReviewFailure("order_expired");
     const usdcDisplay = (value: typeof plan.terms.accountSetupUsdcAtoms) => value === null ? null :
@@ -408,7 +443,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       providerRequestId: jupiterRequestId(raw.requestId), transaction: String(raw.transaction), profile: candidate.profile,
       policy: policy.version, slippageBps: candidate.returnedSlippageBps, priceImpactPercent: Number(raw.priceImpact),
       orderCosts: candidate.costs, eligibleForExecution: false as const,
-      execution: { leg, verified, policyCommitment: digest(policy), requestInputAtoms: inputAtoms,
+      execution: { leg, verified, parent, presentation, policyCommitment: digest(policy), requestInputAtoms: inputAtoms,
         display: { kind: leg.kind, budget: decimalAmount(u64(leg.totalBudgetAtoms), 6),
           accountSetup: isFunding || candidate.costs.setup.payer !== "taker" ? "0" : usdcDisplay(plan.terms.accountSetupUsdcAtoms),
           networkFees: isFunding ? "0" : usdcDisplay(plan.terms.additionalNetworkCostUsdcAtoms),
@@ -440,7 +475,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
           mint.multiplier === evidence.xstock.mint.multiplier)))) throw new Error("changed-execution-evidence");
   }
 
-  return { authorize, balance, prepareOrder, planInvestment, prepareExecutionOrder, revalidateExecutionOrder };
+  return { authorize, balance, prepareOrder, planInvestment, planTicket, prepareExecutionOrder, revalidateExecutionOrder };
 }
 
 export type CanaryOrder = Awaited<ReturnType<ReturnType<typeof createCanaryReader>["prepareOrder"]>>;

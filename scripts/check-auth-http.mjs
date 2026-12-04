@@ -197,17 +197,18 @@ try {
   }
   assert.equal((await fetch(origin + quotePath, { method: "POST", headers: { Cookie: `privy-token=${a}` } })).status, 405);
   passed++;
-  for (const path of ["/api/trading/canary-operation", "/api/trading/canary-review", "/api/trading/canary-plan", "/api/trading/signing-harness"]) {
+  for (const path of ["/api/trading/canary-operation", "/api/trading/canary-review", "/api/trading/canary-plan", "/api/trading/investment-plan", "/api/trading/signing-harness"]) {
     const response = await fetch(origin + path, { method: "POST", headers: {
       Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
-    }, body: path.endsWith("/canary-plan") ? JSON.stringify({
+    }, body: path.endsWith("/canary-plan") || path.endsWith("/investment-plan") ? JSON.stringify({
       wallet: "11111111111111111111111111111111", assetId: "aaplx", inputAtoms: "10000000",
+      ...(path.endsWith("/investment-plan") ? { direction: "buy" } : {}),
     }) : "{}" });
     assert.equal(response.status, 404);
     assert.match(response.headers.get("cache-control"), /private.*no-store/u);
     passed++;
   }
-  for (const action of ["approve", "sign", "submit", "continue", "decline", "status", "current"]) {
+  for (const action of ["approve", "sign", "submit", "continue", "continue-authorized", "decline", "status", "current"]) {
     const response = await fetch(origin + "/api/trading/canary-operation", { method: "POST", headers: {
       Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
     }, body: JSON.stringify({ action, wallet: "11111111111111111111111111111111",

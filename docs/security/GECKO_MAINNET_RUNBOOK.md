@@ -140,6 +140,44 @@ window. Take an encrypted backup before migration and before any campaign,
 restore into an isolated recovery database and verify pending rows, approval
 payloads and recovery revisions. Keep dispatcher disabled on any restore.
 
+## D3.4 bounded investment authorization
+
+An existing read-only Preview can start with migrations through 0004. The
+read-only ticket uses the same enrolled wallet and balance reader and writes
+neither reviews nor reservations. Before a separately approved D4 campaign,
+the migration owner must apply and verify these two migrations in order in
+the isolated database.
+
+5. `db/migrations/0005_general_canary_execution.sql`
+6. `db/migrations/0006_replace_unsubmitted_continuations.sql`
+
+Check that `debro_transactions.canary_one_dispatchable_continuation` exists
+and `debro_transactions.canary_single_investment_continuation` has been
+replaced. The migration adds no runtime grants. The parent consent is in
+`intents.approval.terms.parent` on the funding row. The review commitment binds
+the consent and exact funding message. An automatic purchase approval records
+`approval.origin.kind = 'parent-investment'` and carries the funding ID,
+commitment and finalized evidence. Each purchase still has its own review,
+packet, request ID, deadline, reservation and one-shot dispatch claim.
+
+Review the parent and both legs together during recovery. Before funding
+finality, the initial reservation covers the entire authorized USDC budget.
+After finality, the hold covers the remaining balance or transfers to an
+approved child. Inspect each linked child's `attempt_id`, status and recovery
+checkpoint. An expired child with no dispatch claim may be replaced with a
+fresh review and exact message. Keep a claimed child's hold through ambiguity
+and reconcile the existing transaction. After funds have been converted, a
+cancellation leaves the native credit in the wallet. It requires either no
+child claim or the applicable manual recovery procedure.
+
+For rollback, first disable every financial capability and keep reconciliation
+available. Preserve the journal, reviews and checkpoints. A read-only
+deployment can run with migration 0006 retained. Restoring the older
+continuation index may fail after replacement history exists because older
+indexing treats expired unsubmitted rows as live. Do not delete history to
+make a rollback succeed. Inspect the retained journal and choose a rollback
+that preserves it under Owner review.
+
 ## Privy and synthetic signing
 
 Set up a dedicated Privy application and app client. Add the exact protected
