@@ -4,10 +4,10 @@ import { mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
 import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure } from "./canary-review-diagnostics.mts";
 import { investmentCosts, usdcEquivalent, type ExactUsdc, type InvestmentCosts, type NativeCost } from "./investment-costs.mts";
-import { isJupiterRouter, jupiterExpiry, jupiterNetworkCosts, jupiterRequestId, jupiterRouteSummary, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
+import { isJupiterRouter, jupiterExpiry, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterRouteSummary, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 import { SOL_FEE_MINT } from "./jupiter-economics.mts";
 import { inspectJupiterDiagnosticOrder, takerTokenAddress, type TradeMint } from "./jupiter-order-inspection.mts";
-import type { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
+import type { createJupiterDiagnosticOrderGet, JupiterGetBudget, OrderOptions } from "./jupiter-quote-transport.mts";
 import type { RecoveryTarget } from "./jupiter-recovery.mts";
 import type { SimulationRpc } from "./jupiter-simulation.mts";
 import { decodeV0Transaction } from "./wire.mts";
@@ -41,7 +41,7 @@ const disabled = { eligibleForExecution: false } as const;
 
 type Rpc = Parameters<typeof inspectJupiterDiagnosticOrder>[0]["rpc"] & SimulationRpc & Pick<ReturnType<typeof createSolanaRpc>, "getFeeForMessage">;
 type Router = JupiterRouter | "unknown";
-type Requote = { slippageBps?: number; excludeRouter?: JupiterRouter };
+type Requote = OrderOptions;
 type RouteAttempt = { router: Router | null; stage: "investment" | "funding" | "requote" | "alternative" | "valuation";
   result: "verified" | "conditional" | "quote" | "rejected";
   requestedSlippageBps: number | null;
@@ -96,16 +96,17 @@ type Presentation = {
   sponsorship: InvestmentCosts["sponsorship"];
   fundingConversionRequired: boolean;
 };
+export type NativeValuations = Map<string, { rate: ExactUsdc; expiresAt: number; cacheUntil: number }>;
 type Alternative = { inputAtoms: string; expectedOutputAtoms: string; minimumOutputAtoms: string; expiresAt: number };
 type UnavailableReason = "invalid-budget" | "insufficient-balance" | "stale-evidence" | "native-balance-unverified" |
-  "rate-limited" | "no-supported-route" | "sell-requires-existing-funds" | "funding-unavailable" |
+  "provider-temporary" | "rate-limited" | "no-supported-route" | "sell-requires-existing-funds" | "funding-unavailable" |
   "insufficient-funding-output" | "investment-requote-unavailable";
 
-export type InvestmentPlan = typeof disabled & { totalUsdcBudgetAtoms: string; direction: "buy" | "sell"; attempts: RouteAttempt[]; optionalAlternative: Alternative | null } & (
+export type InvestmentPlan = typeof disabled & { totalUsdcBudgetAtoms: string; direction: "buy" | "sell"; attempts: RouteAttempt[]; orderRequests: number; optionalAlternative: Alternative | null } & (
   | { kind: "direct-sponsored" | "direct-user-funded"; investment: Candidate & { verification: "simulated" }; terms: Presentation; expiresAt: number }
   | { kind: "funding-required"; investment: Candidate & { verification: "conditional" };
       funding: Candidate & { verification: "simulated" }; marginLamports: string; projectedResidualLamports: string; terms: Presentation; expiresAt: number }
-  | { kind: "unavailable"; reason: UnavailableReason }
+  | { kind: "unavailable"; reason: UnavailableReason; retryAt?: number }
 );
 
 function prefer(a: Candidate, b: Candidate) {
@@ -123,14 +124,20 @@ function prefer(a: Candidate, b: Candidate) {
   return a;
 }
 
-export async function planInvestment({ balance, direction, inputAtoms, alternativeInputAtoms, asset, rpc, orderGet, now, policy, selected, directOnly = false, searchSponsored = false }: {
+export async function planInvestment({ balance, direction, inputAtoms, alternativeInputAtoms, asset, rpc, orderGet, now, policy, selected, directOnly = false, searchSponsored = false, requestSignal, ticket = false, nativeValuations }: {
   balance: PlanningBalance; direction: "buy" | "sell"; inputAtoms: string; alternativeInputAtoms?: string;
   asset: TradeMint; rpc: Rpc; orderGet: ReturnType<typeof createJupiterDiagnosticOrderGet>;
   now: () => number; policy: InvestmentPlanningPolicy;
+  requestSignal?: AbortSignal; ticket?: boolean; nativeValuations?: NativeValuations;
   searchSponsored?: boolean; selected?: (order: VerifiedInvestmentOrder, fundingValuation?: ExactUsdc) => void; directOnly?: boolean;
 }): Promise<InvestmentPlan> {
   if (typeof window !== "undefined") throw new Error("investment-server-only");
   const attempts: RouteAttempt[] = [];
+  const requestLimit = ticket ? 6 : maximumOrderRequests;
+  const deadline = Math.min(balance.expiresAt, now() + 14_000);
+  const signal = AbortSignal.any([AbortSignal.timeout(14_000), ...(requestSignal ? [requestSignal] : [])]);
+  const orderBudget: JupiterGetBudget = { remaining: requestLimit, deadline, signal };
+  let retryAt: number | undefined;
   const maxMarginLamports = u64(policy.fundingMarginCapLamports);
   const maxFundingAtoms = u64(policy.fundingCapAtoms);
   function fundingMargin(shortfall: bigint) {
@@ -145,11 +152,13 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
     if (!verified) throw new Error("incomplete-execution-evidence");
     selected(verified, fundingValuation);
   }
-  const shared = () => ({ ...disabled, direction, totalUsdcBudgetAtoms: direction === "buy" ? inputAtoms : "0", attempts,
+  const shared = () => ({ ...disabled, orderRequests: requestLimit - orderBudget.remaining, direction, totalUsdcBudgetAtoms: direction === "buy" ? inputAtoms : "0", attempts,
     optionalAlternative: alternative && freshCandidate(alternative) ? { inputAtoms: alternative.inputAtoms,
       expectedOutputAtoms: alternative.expectedOutputAtoms, minimumOutputAtoms: alternative.minimumOutputAtoms,
       expiresAt: alternative.expiresAt } : null });
-  const unavailable = (reason: UnavailableReason) => ({ ...shared(), kind: "unavailable", reason } as const);
+  const unavailable = (reason: UnavailableReason) => ({ ...shared(), kind: "unavailable", reason,
+    ...(retryAt === undefined || !["rate-limited", "provider-temporary", "no-supported-route", "funding-unavailable",
+      "investment-requote-unavailable", "stale-evidence"].includes(reason) ? {} : { retryAt }) } as const);
   const fresh = () => now() >= balance.observedAt && now() < balance.expiresAt;
   if (!fresh()) return unavailable("stale-evidence");
   const budget = u64(inputAtoms);
@@ -159,7 +168,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   }
 
   const balanceSlot = u64(balance.slot) as Slot;
-  const abortSignal = AbortSignal.timeout(6_000);
+  const abortSignal = AbortSignal.any([signal, AbortSignal.timeout(6_000)]);
   let nativeBalance: bigint;
   let nativeSlot: Slot;
   let minimumResidual: bigint;
@@ -185,26 +194,40 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
 
   const [input, output] = direction === "buy" ? [usdc, asset] : [asset, usdc];
   let rateLimited = false;
-  let requests = 0;
+  const seenPackets = new Set<string>();
+  const temporaryRoute = new Set(["jupiter_no_route", "jupiter_missing_transaction", "jupiter_order_unavailable",
+    "order_expired", "inspection_failed", "simulation_evidence", "simulation_profile", "simulation_rpc_error"]);
+  const outOfTime = () => now() >= deadline || signal.aborted;
+  function markTemporary() { retryAt ??= now() + 450; }
   function freshCandidate(candidate: Candidate) {
     return fresh() && now() >= candidate.observedAt && now() < candidate.expiresAt;
   }
 
-  async function get(request: JupiterQuoteRequest, withTaker: boolean, options?: Requote | "jupiterz") {
-    if (rateLimited || requests >= maximumOrderRequests || !fresh()) return null;
-    requests++;
+  async function get(request: JupiterQuoteRequest, withTaker: boolean, options?: Requote | "jupiterz", optional = false) {
+    if (rateLimited || orderBudget.remaining <= 0 || !fresh() || outOfTime()) return null;
+    const remainingBefore = orderBudget.remaining;
     const observedAt = now();
-    const response = await orderGet(request, withTaker, options).catch(() => ({ kind: "provider-failure" } as const));
-    if (response.kind === "rate-limited") rateLimited = true;
+    const requestBudget = optional ? { ...orderBudget, remaining: 1, deadline: Math.min(deadline, now() + 900) } : orderBudget;
+    const response = await orderGet(request, withTaker, options, { budget: requestBudget, optional, diagnostic: !ticket && !selected, shareOrder: !selected })
+      .catch(() => ({ kind: "provider-failure", retryAt: now() + 450 } as const));
+    // Injected readers may supply a single response without charging the shared transport budget.
+    if (optional) orderBudget.remaining -= 1 - requestBudget.remaining;
+    if (remainingBefore === orderBudget.remaining && !(response.kind === "rate-limited" && response.status === undefined)) {
+      orderBudget.remaining--;
+    }
+    if (!optional && response.kind === "rate-limited") rateLimited = true;
     if (response.kind !== "response") {
+      if (!optional && "retryAt" in response && response.retryAt !== undefined) retryAt = response.retryAt;
       const codes = { "rate-limited": "jupiter_rate_limited", "missing-credentials": "jupiter_missing_credentials",
         timeout: "jupiter_timeout", "provider-failure": "jupiter_provider_failure", "malformed-response": "jupiter_malformed_response" } as const;
       throw new CanaryReviewFailure(codes[response.kind], { metadata: { httpStatus: "status" in response ? response.status : undefined } });
     }
-    if (response.status !== 200) throw new CanaryReviewFailure("jupiter_http_rejection", { metadata: { httpStatus: response.status } });
     const raw = response.body;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new CanaryReviewFailure("jupiter_malformed_response");
-    return { raw: raw as Record<string, unknown>, observedAt };
+    const body = raw as Record<string, unknown>;
+    if (jupiterNoRoute(body)) throw new CanaryReviewFailure("jupiter_no_route");
+    if (response.status !== 200) throw new CanaryReviewFailure("jupiter_http_rejection", { metadata: { httpStatus: response.status } });
+    return { raw: body, observedAt };
   }
 
   function attempt(stage: RouteAttempt["stage"], options?: Requote | "jupiterz"): RouteAttempt {
@@ -231,14 +254,16 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
     }
   }
 
-  async function inspect(inMint: TradeMint, outMint: TradeMint, atoms: bigint, stage: RouteAttempt["stage"], options?: Requote | "jupiterz") {
+  async function inspect(inMint: TradeMint, outMint: TradeMint, atoms: bigint, stage: RouteAttempt["stage"], options?: Requote | "jupiterz", optional = false) {
     const request = { inputMint: inMint.mint, outputMint: outMint.mint, inputAtoms: String(atoms) };
     const observation = attempt(stage, options);
+    const inspectionSignal = optional ? AbortSignal.any([signal, AbortSignal.timeout(1_250)]) : signal;
     try {
-      const response = await get(request, true, options);
+      const response = await get(request, true, options, optional);
       if (!response) return null;
       const { raw, observedAt } = response;
       recordRoute(observation, raw);
+      if (isJupiterRouter(raw.router) && raw.errorCode === 1) throw new CanaryReviewFailure("insufficient_balance");
       if (raw.errorCode != null || raw.error != null || raw.errorMessage != null) {
         throw new CanaryReviewFailure("jupiter_order_unavailable", { metadata: { providerErrorCode: typeof raw.errorCode === "number" ? raw.errorCode : undefined } });
       }
@@ -248,13 +273,21 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       } catch {
         throw new CanaryReviewFailure("jupiter_invalid_request_id");
       }
+      if (options && typeof options !== "string" &&
+          (options.excludeRouter === observation.router || options.excludeRouters?.some(router => router === observation.router))) {
+        throw new CanaryReviewFailure("jupiter_router_mismatch");
+      }
+      if (options === "jupiterz" && observation.router !== options) throw new CanaryReviewFailure("jupiter_router_mismatch");
+      const packet = JSON.stringify([observation.router, request.inputMint, request.outputMint, request.inputAtoms, raw.transaction]);
+      if (seenPackets.has(packet)) throw new CanaryReviewFailure("jupiter_duplicate_packet");
       const amounts = validateQuote(raw, request, balance.wallet, observation.requestedSlippageBps ?? undefined);
       const feeBps = integer(raw.feeBps, 0, 10_000);
       if (feeBps > policy.maximumTradingRateBps) throw new CanaryReviewFailure("policy_trading_fee");
       if (direction === "sell" && u64(amounts.outputAtoms) > u64(policy.maximumSellOutputAtoms)) throw new CanaryReviewFailure("policy_sell_volume");
 
+      seenPackets.add(packet);
       const inspected = await inspectJupiterDiagnosticOrder({ rpc, simulationRpc: rpc, managedRpc: rpc, raw, request,
-        taker: balance.wallet, input: inMint, output: outMint, observedAt, now, planning: true });
+        taker: balance.wallet, input: inMint, output: outMint, observedAt, now, planning: true, requestSignal: inspectionSignal });
       if ("phase" in inspected) throw new CanaryReviewFailure("inspection_failed", { phase: inspected.phase, reason: inspected.reason });
       const managed = "managedSimulation" in inspected ? inspected.managedSimulation : undefined;
       if (!("providerExpiresAt" in inspected) || (!managed && !inspected.providerExpiresAt) ||
@@ -291,7 +324,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       if ("available" in sim && !managed) {
         const message = Buffer.from(decodeV0Transaction(raw.transaction).messageBytes).toString("base64") as TransactionMessageBytesBase64;
         const networkFee = await rpc.getFeeForMessage(message, { commitment: "confirmed", minContextSlot: u64(sim.slot) as Slot })
-          .send({ abortSignal: AbortSignal.timeout(5_000) });
+          .send({ abortSignal: AbortSignal.any([inspectionSignal, AbortSignal.timeout(5_000)]) });
         if (u64(String(networkFee.context.slot)) < u64(sim.slot) || networkFee.value !== fee) {
           throw new CanaryReviewFailure("simulation_evidence", { reason: "unexpected-network-fee" });
         }
@@ -355,24 +388,58 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   }
 
   async function candidates(inMint: TradeMint, outMint: TradeMint, atoms: bigint, stage: RouteAttempt["stage"]) {
-    const acceptable = (candidate: Candidate | null): candidate is Candidate => candidate !== null &&
-      (stage !== "funding" || candidate.verification === "simulated" && candidate.nativeOutput &&
-        candidate.costs.sponsorship === "fully-sponsored") && freshCandidate(candidate);
-    const first = await inspect(inMint, outMint, atoms, stage);
-    if (acceptable(first) && first.verification === "simulated") return compareSponsorship(first, inMint, outMint, atoms, stage);
-    const initial = attempts.at(-1);
-    // Explicit slippage is useful when RTSE is out of bounds. Other failures
-    // get a distinct routing request without repeating the rejected order.
-    const slippage = initial?.returnedSlippageBps;
-    const needsRequote = slippage != null && slippage > policy.maximumSlippageBps ||
-      !isJupiterRouter(initial?.router) && initial?.diagnostic?.code === "jupiter_http_rejection";
-    const retry = needsRequote ? await inspect(inMint, outMint, atoms, stage, { slippageBps: policy.requoteSlippageBps }) : null;
-    if (acceptable(retry) && retry.verification === "simulated") return compareSponsorship(retry, inMint, outMint, atoms, stage);
-    const rejectedRouter = attempts.at(-1)?.router;
-    const fallback = stage === "funding" && rejectedRouter !== "jupiterz" ? "jupiterz" :
-      isJupiterRouter(rejectedRouter) ? { excludeRouter: rejectedRouter } : null;
-    const other = fallback && !rateLimited ? await inspect(inMint, outMint, atoms, stage, fallback) : null;
-    return [first, retry, other].filter(acceptable).reduce<Candidate | null>((best, next) => best ? prefer(best, next) : next, null);
+    const previousRetry = retryAt;
+    let best: Candidate | null = null;
+    let options: Requote | "jupiterz" | undefined;
+    let tightened = false;
+    const excluded = new Set<JupiterRouter>();
+    for (let i = 0; i < 3 && !rateLimited && !outOfTime(); i++) {
+      const before = attempts.length;
+      const candidate = await inspect(inMint, outMint, atoms, stage, options);
+      const row = attempts.length > before ? attempts.at(-1) : undefined;
+      if (!row) break;
+      if (candidate && freshCandidate(candidate) &&
+          (stage !== "funding" || candidate.verification === "simulated" && candidate.nativeOutput &&
+            candidate.costs.sponsorship === "fully-sponsored")) {
+        best = best ? prefer(best, candidate) : candidate;
+        if (best.verification === "simulated") {
+          retryAt = previousRetry;
+          return best;
+        }
+      }
+      const code = row.diagnostic?.code;
+      if (!tightened && row.returnedSlippageBps !== null && row.returnedSlippageBps > policy.maximumSlippageBps &&
+          (code === "policy_slippage" || code === "jupiter_missing_transaction")) {
+        tightened = true;
+        options = { slippageBps: policy.requoteSlippageBps, ...(typeof options === "object" ? options : {}) };
+        continue;
+      }
+      if (code === "jupiter_router_mismatch" || code === "jupiter_duplicate_packet") {
+        markTemporary();
+        break;
+      }
+      if (code && (!temporaryRoute.has(code) || row.diagnostic?.reason === "order-intent-mismatch")) {
+        if (!["jupiter_rate_limited", "jupiter_timeout", "jupiter_provider_failure"].includes(code)) retryAt = previousRetry;
+        break;
+      }
+      if (code) markTemporary();
+      if (isJupiterRouter(row.router) && code !== "order_expired" && !row.diagnostic?.reason?.startsWith("expired-")) {
+        if (excluded.has(row.router)) break;
+        excluded.add(row.router);
+      }
+      if (stage === "funding" && options !== "jupiterz" && !excluded.has("jupiterz")) {
+        options = "jupiterz";
+      } else if (excluded.size > 0) {
+        const [first] = excluded;
+        options = excluded.size === 1 ? { excludeRouter: first } : { excludeRouters: [...excluded] };
+      } else if (row.router === "unknown" && options !== "jupiterz") {
+        options = "jupiterz";
+      } else if (i === 0) {
+        // The coordinator paces rediscovery after absent, quote-only, or expired routes.
+        options = undefined;
+      } else break;
+    }
+    return best && freshCandidate(best) ? best : null;
   }
 
   async function indicative(request: JupiterQuoteRequest, stage: "valuation" | "funding") {
@@ -394,9 +461,14 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       } catch (error) {
         observation.diagnostic = canaryReviewFailure(error, "valuation_reference_unavailable");
         attempts.push(observation);
-        if (rateLimited || !isJupiterRouter(observation.router)) return null;
-        options = observation.diagnostic.code === "policy_slippage" ? { slippageBps: policy.requoteSlippageBps } :
-          { excludeRouter: observation.router };
+        if (rateLimited) return null;
+        if (observation.diagnostic.code === "jupiter_no_route" || observation.diagnostic.code === "order_expired") {
+          markTemporary();
+          continue;
+        }
+        if (observation.diagnostic.code !== "policy_slippage" ||
+            observation.returnedSlippageBps === null || observation.returnedSlippageBps <= policy.maximumSlippageBps) return null;
+        options = { slippageBps: policy.requoteSlippageBps };
       }
     }
     return null;
@@ -406,17 +478,31 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   async function nativeRate(order: Candidate) {
     const cost = order.costs.netNativeConsumptionLamports;
     if (cost === "0") return null;
-    if (!nativeRates.has(cost)) nativeRates.set(cost, await indicative({ inputMint: native.mint, outputMint: usdc.mint,
-      inputAtoms: cost }, "valuation"));
+    const key = JSON.stringify([native.mint, usdc.mint, cost, policy.maximumSlippageBps,
+      policy.requoteSlippageBps, policy.maximumPriceImpactBps, policy.freshnessMs]);
+    const cached = nativeValuations?.get(key);
+    if (cached && now() < cached.cacheUntil) return { rate: cached.rate, expiresAt: Math.min(balance.expiresAt, cached.expiresAt) };
+    if (!nativeRates.has(cost)) {
+      const result = await indicative({ inputMint: native.mint, outputMint: usdc.mint, inputAtoms: cost }, "valuation");
+      nativeRates.set(cost, result);
+      if (result && nativeValuations) {
+        if (nativeValuations.size >= 32) nativeValuations.delete(nativeValuations.keys().next().value!);
+        nativeValuations.set(key, { ...result, cacheUntil: Math.min(result.expiresAt, now() + 2_000) });
+      }
+    }
     const result = nativeRates.get(cost);
     return result && now() < result.expiresAt ? result : null;
   }
 
-  async function compareSponsorship(first: Candidate, inMint: TradeMint, outMint: TradeMint, atoms: bigint, stage: RouteAttempt["stage"]) {
+  async function compareSponsorship(first: Candidate, inMint: TradeMint, outMint: TradeMint, atoms: bigint, stage: RouteAttempt["stage"], reference: Awaited<ReturnType<typeof nativeRate>>) {
     if (stage === "funding" || first.costs.sponsorship === "fully-sponsored" ||
-        first.costs.netNativeConsumptionLamports === "0" || rateLimited) return first;
-    const other = await inspect(inMint, outMint, atoms, stage,
-      isJupiterRouter(first.router) ? { excludeRouter: first.router } : "jupiterz");
+        first.costs.netNativeConsumptionLamports === "0" || rateLimited || !reference || !freshCandidate(first)) return first;
+    const rejected = attempts.filter(row => row.stage === stage && row.result === "rejected")
+      .flatMap(row => isJupiterRouter(row.router) ? [row.router] : []);
+    const excluded = [...new Set([...rejected, ...(isJupiterRouter(first.router) ? [first.router] : [])])];
+    if (excluded.length >= 4) return first;
+    const other = await inspect(inMint, outMint, atoms, stage, excluded.length === 1
+      ? { excludeRouter: excluded[0] } : { excludeRouters: excluded }, true);
     if (!other || other.verification !== "simulated" || other.costs.sponsorship !== "fully-sponsored") return first;
     if (!freshCandidate(first)) return other;
     const pairs = [[u64(first.minimumOutputAtoms), u64(other.minimumOutputAtoms)],
@@ -425,10 +511,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
     // The protected and expected output can each fall by at most 1%, and
     // only when the independently valued saving covers both differences.
     if (pairs.some(([a, b]) => b * BigInt(100) < a * BigInt(99))) return first;
-    const reference = await nativeRate(first);
     if (!freshCandidate(other)) return first;
-    if (!freshCandidate(first)) return other;
-    if (!reference) return first;
     const value = direction === "buy" ? atoms : u64(first.expectedOutputAtoms);
     const base = direction === "buy" ? u64(first.expectedOutputAtoms) : value;
     return pairs.every(([a, b]) => (a - b) * value * u64(reference.rate.denominator) <=
@@ -459,30 +542,48 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       tradingFee: order.costs.tradingFee, sponsorship: order.costs.sponsorship, fundingConversionRequired: funding !== null };
   }
 
+  const failed = (reason: UnavailableReason) => unavailable(rateLimited ? "rate-limited" : reason);
   const original = await candidates(input, output, budget, "investment");
-  if (!fresh()) return unavailable("stale-evidence");
-  if (direction === "buy" && original?.costs.sponsorship !== "fully-sponsored" &&
-      (alternativeInputAtoms !== undefined || searchSponsored && original)) {
+  if (!fresh() || outOfTime()) {
+    if (fresh()) markTemporary();
+    return unavailable("stale-evidence");
+  }
+  async function suggest(primary: Candidate) {
+    if (direction !== "buy" || primary.costs.sponsorship === "fully-sponsored" || rateLimited ||
+        (!searchSponsored && alternativeInputAtoms === undefined) || !freshCandidate(primary)) return;
     const amount = alternativeInputAtoms !== undefined ? u64(alternativeInputAtoms) :
       [budget * BigInt(2), u64(balance.usdc.availableAtoms), u64(policy.maximumBuyAtoms)]
         .reduce((lowest, value) => value < lowest ? value : lowest);
     if ((alternativeInputAtoms === undefined ? amount > budget : amount > zero && amount !== budget) &&
         amount <= u64(balance.usdc.availableAtoms) && amount <= u64(policy.maximumBuyAtoms)) {
-      const result = await inspect(input, output, amount, "alternative");
+      const result = await inspect(input, output, amount, "alternative", undefined, true);
       if (result?.verification === "simulated" && result.costs.sponsorship === "fully-sponsored") alternative = result;
     }
   }
-  if (!original) return unavailable(rateLimited ? "rate-limited" : "no-supported-route");
-  if (!freshCandidate(original)) return unavailable("stale-evidence");
-  if (original.verification === "simulated") {
-    const reference = await nativeRate(original);
-    if (!freshCandidate(original)) return unavailable("stale-evidence");
-    select(original);
-    return { ...shared(), kind: original.costs.sponsorship === "fully-sponsored" ? "direct-sponsored" : "direct-user-funded",
-      investment: { ...original, verification: "simulated" },
-      terms: terms(original, null, original.costs.residualLamports, reference?.rate),
-      expiresAt: Math.min(original.expiresAt, reference?.expiresAt ?? Infinity) };
+  async function direct(order: Candidate, atoms: bigint, stage: "investment" | "requote"): Promise<InvestmentPlan> {
+    const reference = await nativeRate(order);
+    if (selected && order.costs.netNativeConsumptionLamports !== "0" && !reference) return failed("provider-temporary");
+    if (!freshCandidate(order)) {
+      markTemporary();
+      return unavailable("stale-evidence");
+    }
+    // Optional pricing cannot consume the remaining usable lifetime of the primary terms.
+    const hasHeadroom = () => Math.min(order.expiresAt, reference?.expiresAt ?? Infinity, deadline) - now() >= 3_000;
+    const candidate = hasHeadroom() ? await compareSponsorship(order, input, output, atoms, stage, reference) : order;
+    if (hasHeadroom()) await suggest(candidate);
+    const rate = candidate === order ? reference : null;
+    if (!freshCandidate(candidate) || rate && now() >= rate.expiresAt) {
+      markTemporary();
+      return unavailable("stale-evidence");
+    }
+    select(candidate);
+    return { ...shared(), kind: candidate.costs.sponsorship === "fully-sponsored" ? "direct-sponsored" : "direct-user-funded",
+      investment: { ...candidate, verification: "simulated" },
+      terms: terms(candidate, null, candidate.costs.residualLamports, rate?.rate),
+      expiresAt: Math.min(candidate.expiresAt, rate?.expiresAt ?? Infinity) };
   }
+  if (!original) return failed(attempts.at(-1)?.diagnostic?.code === "insufficient_balance" ? "insufficient-balance" : "no-supported-route");
+  if (original.verification === "simulated") return direct(original, budget, "investment");
   if (direction === "sell") return unavailable("sell-requires-existing-funds");
   if (rateLimited) return unavailable("rate-limited");
   if (directOnly) return unavailable("investment-requote-unavailable");
@@ -505,14 +606,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   const reduced = await candidates(input, output, budget - fundingAtoms, "requote");
   if (!freshCandidate(funding) || reduced && !freshCandidate(reduced)) return unavailable("stale-evidence");
   if (!reduced) return unavailable(rateLimited ? "rate-limited" : "investment-requote-unavailable");
-  if (reduced.verification === "simulated") {
-    // The new order needs no conversion. Present it as a fresh alternative.
-    const reference = await nativeRate(reduced);
-    if (!freshCandidate(reduced)) return unavailable("stale-evidence");
-    select(reduced);
-    return { ...shared(), kind: reduced.costs.sponsorship === "fully-sponsored" ? "direct-sponsored" : "direct-user-funded", investment: { ...reduced, verification: "simulated" }, terms: terms(reduced, null, reduced.costs.residualLamports, reference?.rate),
-      expiresAt: Math.min(reduced.expiresAt, reference?.expiresAt ?? Infinity) };
-  }
+  if (reduced.verification === "simulated") return direct(reduced, budget - fundingAtoms, "requote");
   const revisedShortfall = u64(reduced.costs.additionalLamports);
   const revisedMargin = fundingMargin(revisedShortfall);
   if (credited < revisedShortfall + revisedMargin) return unavailable("insufficient-funding-output");
@@ -520,6 +614,12 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   const reference = selected ? await indicative({ inputMint: native.mint, outputMint: usdc.mint,
     inputAtoms: funding.minimumOutputAtoms }, "valuation") : null;
   if (!freshCandidate(funding) || !freshCandidate(reduced)) return unavailable("stale-evidence");
+  if (selected && !reference) return failed("provider-temporary");
+  if (Math.min(funding.expiresAt, reduced.expiresAt, reference?.expiresAt ?? Infinity, deadline) - now() >= 3_000) await suggest(reduced);
+  if (!freshCandidate(funding) || !freshCandidate(reduced) || reference && now() >= reference.expiresAt) {
+    markTemporary();
+    return unavailable("stale-evidence");
+  }
   select(funding, reference?.rate);
   return { ...shared(), kind: "funding-required", investment: { ...reduced, verification: "conditional" },
     funding: { ...funding, verification: "simulated" }, marginLamports: String(revisedMargin), projectedResidualLamports: residual,

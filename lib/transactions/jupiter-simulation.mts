@@ -15,7 +15,7 @@ export type RfqSimulation = {
   encoded: string; wire: ResolvedTransaction; taker: string; maker: string; rentPayer: string;
   input: Leg; output: Leg; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
   feeLamports: bigint; rentLamports: number | null; minContextSlot: Slot;
-  expiresAt: number; outputMintEvidence: MintAmountEvidence; outputAccountExtensions: readonly number[]; now: () => number;
+  expiresAt: number; outputMintEvidence: MintAmountEvidence; outputAccountExtensions: readonly number[]; now: () => number; requestSignal?: AbortSignal;
 };
 
 const system = "11111111111111111111111111111111";
@@ -332,7 +332,7 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
       ...(e.createsOutput === false ? [] : [e.rentPayer])]);
     const keys = wire.accounts.filter(account => account.writable).map(account => address(account.address));
     requireEvidence(keys.length === allowed.size && keys.every(key => allowed.has(key)), "unexpected-writable-accounts");
-    const abortSignal = AbortSignal.timeout(8_000);
+    const abortSignal = e.requestSignal ? AbortSignal.any([e.requestSignal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000);
     phase = "simulation-pre-accounts";
     const pre = await rpc.getMultipleAccounts(keys, { encoding: "base64", commitment: "confirmed", minContextSlot }).send({ abortSignal });
     requireEvidence(pre.context.slot >= minContextSlot && now() < expiresAt, "stale-before-simulation");

@@ -340,18 +340,18 @@ export function inspectMintAtSlot(value: unknown, mint: TradeMint, clock: Return
 }
 
 export async function inspectJupiterDiagnosticOrder({
-  rpc, raw, request, taker, input, output, observedAt, now = Date.now, simulationRpc, managedRpc, planning = false,
+  rpc, raw, request, taker, input, output, observedAt, now = Date.now, simulationRpc, managedRpc, planning = false, requestSignal,
 }: {
   rpc: Pick<ReturnType<typeof createSolanaRpc>, "getGenesisHash" | "getMultipleAccounts" | "isBlockhashValid" | "getEpochInfo">;
   raw: Record<string, unknown>; request: JupiterQuoteRequest; taker: string; input: TradeMint; output: TradeMint;
-  observedAt: number; now?: () => number; simulationRpc?: SimulationRpc; managedRpc?: Parameters<typeof simulateManagedSwap>[0]; planning?: boolean;
+  observedAt: number; now?: () => number; simulationRpc?: SimulationRpc; managedRpc?: Parameters<typeof simulateManagedSwap>[0]; planning?: boolean; requestSignal?: AbortSignal;
 }) {
   if (raw.transaction == null || raw.transaction === "") return { status: "missing-transaction", eligibleForExecution: false } as const;
   let phase = "wire-decoding";
   try {
     if (typeof raw.transaction !== "string") throw new InspectionRejection("invalid-order-transaction");
     const decoded = decodeV0Transaction(raw.transaction);
-    const abortSignal = AbortSignal.timeout(8_000);
+    const abortSignal = requestSignal ? AbortSignal.any([requestSignal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000);
     phase = "mainnet-genesis";
     await assertRpcNetwork(rpc, network, abortSignal);
     phase = "lookup-resolution";
@@ -433,7 +433,7 @@ export async function inspectJupiterDiagnosticOrder({
         if (order.providerLastValidBlockHeight === null) throw new InspectionRejection("missing-managed-blockheight");
         const managedSimulation = await simulateManagedSwap(managedRpc, { ...order,
           signatureFee: order.signatureFee, priorityFee: order.priorityFee, encoded: raw.transaction, wire,
-          input: inputLeg, output: outputLeg, outputExists: !!destination, now,
+          input: inputLeg, output: outputLeg, outputExists: !!destination, now, requestSignal: abortSignal,
           minContextSlot: validity.context.slot, expiresAt: Math.min(observedAt + 30_000, order.providerExpiresAt ?? Infinity, mintEvidenceValidUntil),
           outputAccountExtensions: mintEvidence[1].accountExtensions });
         return { status: "inconclusive", ...envelope, managedSimulation, lookupTables: [...lookups.tables],
@@ -480,7 +480,7 @@ export async function inspectJupiterDiagnosticOrder({
           inputAtoms: order.inputAtoms, outputAtoms: order.outputAtoms, minimumOutputAtoms: order.minimumOutputAtoms,
           feeLamports: BigInt(order.signatureFee!) + BigInt(order.priorityFee!), rentLamports: order.rent,
           minContextSlot: validity.context.slot, expiresAt: Math.min(observedAt + 30_000, order.providerExpiresAt!, mintEvidenceValidUntil),
-          outputMintEvidence: mintEvidence[1].evidence, outputAccountExtensions: mintEvidence[1].accountExtensions, now,
+          outputMintEvidence: mintEvidence[1].evidence, outputAccountExtensions: mintEvidence[1].accountExtensions, now, requestSignal: abortSignal,
         }) : { status: "not-attempted", reason: "unreviewed-simulation-profile", profileReason, eligibleForExecution: false });
       return { status: details.unsupported.length ? "unsupported" : "inconclusive", ...envelope, ...details,
         ...(simulationRpc ? { simulation } : {}) } as const;

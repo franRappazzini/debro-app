@@ -133,6 +133,10 @@ function quoteFixture(asset, usdc, canary, execution) {
     if (canary && url.pathname === "/api/trading/investment-plan") {
       const body = JSON.parse(options.body);
       Object.assign(fixture.calls.at(-1), { body });
+      if (fixture.transientPlans > 0) {
+        fixture.transientPlans--;
+        return Promise.resolve(Response.json({ reason: "no-supported-route", retryAfterMs: fixture.retryDelay ?? 150 }));
+      }
       const buy = body.direction === "buy";
       const sequential = buy && fixture.scenario === "funding";
       const sponsored = buy && (!fixture.scenario || fixture.scenario === "sponsored");
@@ -149,7 +153,7 @@ function quoteFixture(asset, usdc, canary, execution) {
           sponsored, additional: sponsored ? "0" : fixture.scenario === "unknown" ? null : "0.11",
           setup: sponsored ? "0" : "0.109", setupRequired: !sponsored, network: sponsored ? "0" : "0.001",
           tradingRate: "0.0116", fundingTradingRate: sequential ? "0.0002" : null,
-          alternative: buy && !sponsored && fixture.scenario !== "unknown"
+          alternative: buy && atoms < BigInt(8500000) && !sponsored && fixture.scenario !== "unknown"
             ? { amount: "8.5", expiresAt: presentedAt + (fixture.scenario === "expired" ? -1 : 29_000) } : null },
       } }));
     }
@@ -269,6 +273,8 @@ if (canary) {
   await reviewScenario("existing", "5", "existing-balance-buy");
   assert.match(evaluate(ticketText), /Additional costs≈ 0.11 USDC.*Total USDC debit5.00 USDC/u);
   assert.match(evaluate(ticketText), /At an investment of 8.50 USDC/u);
+  assert.equal(evaluate('getComputedStyle(document.querySelector(".ds-ticket__costNote")).fontSize'), "12px");
+  assert.match(evaluate(`${details("Cost details")}.textContent`), /usually required once per asset while the account stays open/u);
   click("Back");
   run("viewport", ["--width", "390", "--height", "1060", "--mobile"]);
   await reviewScenario("funding", "6", "sequential-buy-mobile");
@@ -282,6 +288,36 @@ if (canary) {
   await reviewScenario("expired", "5.2");
   assert.doesNotMatch(evaluate(ticketText), /At an investment of/u);
   click("Back");
+  const metrics = [];
+  const normalPlans = () => evaluate('investmentFixture.calls.filter(call => call.path === "/api/trading/investment-plan").map(call => call.body.inputAtoms)');
+  for (const amount of ["1", "5", "10"]) {
+    const before = normalPlans().length;
+    const began = performance.now();
+    act("investmentFixture.transientPlans = 1; investmentFixture.retryDelay = 650");
+    await reviewScenario("existing", amount);
+    assert.deepEqual(normalPlans().slice(before), [amount + "000000", amount + "000000"]);
+    metrics.push({ amount, milliseconds: Math.round(performance.now() - began), httpRequests: 2, manualRetries: 0 });
+    click("Back");
+  }
+  let before = normalPlans().length;
+  act("investmentFixture.transientPlans = 1; investmentFixture.retryDelay = 2300");
+  fill("1");
+  await until(`investmentFixture.calls.filter(call => call.path === "/api/trading/investment-plan").length === ${before + 1}`);
+  assert.match(evaluate(ticketText), /Updating your investment price/u);
+  fill("5");
+  await until(`${button("Review order")}?.disabled === false`);
+  await pause(2400);
+  assert.deepEqual(normalPlans().slice(before), ["1000000", "5000000"]);
+  before = normalPlans().length;
+  act("investmentFixture.transientPlans = 2; investmentFixture.retryDelay = 150");
+  fill("10");
+  await until(`!!${button("Refresh price")}`);
+  assert.match(evaluate(ticketText), /Order temporarily unavailable/u);
+  assert.deepEqual(normalPlans().slice(before), ["10000000", "10000000"]);
+  assert.equal(evaluate('document.querySelector(".ds-ticket input").value'), "10");
+  click("Refresh price");
+  await until(`${button("Review order")}?.disabled === false`);
+  console.log("D4 normal ticket recovery browser fixtures", JSON.stringify(metrics));
   act('document.querySelector(".ds-ticket [role=radio]:last-of-type").click()');
   click("Max");
   await until(`!${button("Review order")}.disabled`);
@@ -346,11 +382,9 @@ assert.equal(evaluate(`${button("Confirm sell")}.disabled`), true);
 assert.equal(evaluate("document.querySelector('.ds-ticket').textContent.includes('0.09999998')"), true);
 assert.equal(evaluate("document.querySelector('.ds-ticket').textContent.includes('Requested quantity0.1 AAPLx')"), true);
 capture("sell-review");
-await until(`!!${button("Refresh price")}`);
 assert.equal(evaluate("investmentFixture.calls.length"), 4);
 act("investmentFixture.duration = 5000; investmentFixture.outputDelta = BigInt(1000)");
-click("Refresh price");
-await until("document.querySelector('.ds-ticket').textContent.includes('Price updated')");
+await until("investmentFixture.calls.length === 5 && document.querySelector('.ds-ticket').textContent.includes('Price updated')");
 assert.equal(evaluate("investmentFixture.calls[4].query.inputAtoms"), "9962123");
 assert.equal(evaluate(`${button("Confirm sell")}.disabled`), true);
 assert.equal(evaluate("investmentFixture.calls.every(call => call.path === '/api/trading/quote' && call.method === 'GET')"), true);

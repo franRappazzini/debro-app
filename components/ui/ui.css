@@ -487,3 +487,5 @@
 .ds-ticket__qualifier { display:block; }
 .ds-ticket__quoteStatus { min-height:2.5em; }
 .ds-ticket__balance { display:flex; justify-content:space-between; gap:8px; margin:0; font-size:13px; color:var(--ds-color-text-muted); }
+
+.ds-ticket__costNote { font-size:12px; }

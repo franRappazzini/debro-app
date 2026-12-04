@@ -237,7 +237,7 @@ test("handler rate-limits the verified user across session changes and rechecks 
   assert.equal((await handle(request(), "other")).status, 200);
   time = now + 60_000;
   assert.equal((await handle(request(), "other")).status, 401);
-  assert.equal(calls, 13);
+  assert.equal(calls, 1); // All thirteen allowed reads share the same fresh indicative quote.
 
   time = now;
   const expiresDuringQuote = createXStockQuoteHandler({ verify, now: () => time, load: async (params) => {
