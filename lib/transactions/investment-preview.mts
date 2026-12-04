@@ -199,7 +199,7 @@ export function exactInputRequest(request: PreviewRequest, quote: InvestmentQuot
 }
 
 export type QuoteIssue = "sessionExpired" | "rateLimited" | "orderUnavailable" | "nativeFundsRequired" | "providerFailure" | "quoteUnavailable" | "invalidAmount" | "insufficientFunds" | "insufficientQuantity" | "balanceExpired" | "expired";
-export type QuoteResult = { quote: InvestmentQuote } | { issue: QuoteIssue };
+export type QuoteResult = { quote: InvestmentQuote } | { issue: QuoteIssue; retryAfterMs?: number };
 
 export function createInvestmentQuoteReader(fetchQuote: typeof fetch = (...args) => fetch(...args), now = Date.now) {
   let retryAt = 0;
@@ -210,25 +210,32 @@ export function createInvestmentQuoteReader(fetchQuote: typeof fetch = (...args)
     try {
       const response = await fetchQuote("/api/trading/quote?" + search, { credentials: "same-origin", cache: "no-store", signal });
       if (response.status === 429) {
+        const { retryAfterMs } = await response.json().catch(() => ({}));
+        if (typeof retryAfterMs === "number" && Number.isFinite(retryAfterMs) && retryAfterMs >= 0) {
+          return { issue: "rateLimited", retryAfterMs };
+        }
         retryAt = now() + 60_000;
         return { issue: "rateLimited" };
       }
       if (response.status === 401 || response.status === 403) return { issue: "sessionExpired" };
       if (response.status === 400) return { issue: "invalidAmount" };
-      if (response.status === 422) return { issue: "orderUnavailable" };
-      if (!response.ok) return { issue: "providerFailure" };
+      if (!response.ok) {
+        const { retryAfterMs } = await response.json().catch(() => ({}));
+        return { issue: response.status === 422 ? "orderUnavailable" : "providerFailure",
+          ...(typeof retryAfterMs === "number" ? { retryAfterMs } : {}) };
+      }
       try {
         const serverQuote = readInvestmentQuote(await response.json(), request);
         // Use the request start to conservatively account for transport time
         // and a browser clock that is behind the server's clock.
         const localDeadline = (deadline: number) => Math.min(deadline, requestedAt + deadline - serverQuote.presentedAt);
         const quote = { ...serverQuote, quoteUntil: localDeadline(serverQuote.quoteUntil), mintUntil: localDeadline(serverQuote.mintUntil) };
-        return freshInvestmentQuote(quote, now()) ? { quote } : { issue: "expired" };
+        return freshInvestmentQuote(quote, now()) ? { quote } : { issue: "expired", retryAfterMs: 250 };
       } catch {
         return { issue: "quoteUnavailable" };
       }
     } catch {
-      return { issue: "providerFailure" };
+      return { issue: "providerFailure", retryAfterMs: 450 };
     }
   };
 }
@@ -240,13 +247,31 @@ export function createLatestInvestmentRequest<Request extends PreviewRequest, Re
   let active: AbortController | undefined;
   return {
     cancel() { active?.abort(); active = undefined; },
-    async run(request: Request) {
+    async run(request: Request, recover = false) {
       active?.abort();
       const controller = new AbortController();
       active = controller;
-      const result = await read(request, controller.signal);
+      const signal = recover ? AbortSignal.any([controller.signal, AbortSignal.timeout(75_000)]) : controller.signal;
+      const deadline = Date.now() + 75_000;
+      let result = await read(request, signal);
+      const retryAfterMs = "issue" in result ? result.retryAfterMs : undefined;
+      if (recover && !signal.aborted && retryAfterMs !== undefined &&
+          Number.isFinite(retryAfterMs) && retryAfterMs >= 0 && retryAfterMs <= 61_000 &&
+          Date.now() + retryAfterMs + 500 < deadline) {
+        await new Promise<void>(resolve => {
+          const complete = () => {
+            clearTimeout(timer);
+            signal.removeEventListener("abort", complete);
+            resolve();
+          };
+          const timer = setTimeout(complete, Math.max(100, retryAfterMs));
+          signal.addEventListener("abort", complete, { once: true });
+        });
+        if (!signal.aborted) result = await read(request, signal);
+      }
       return active === controller && !controller.signal.aborted ? result : null;
     },
+
   };
 }
 

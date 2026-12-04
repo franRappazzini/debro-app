@@ -161,3 +161,9 @@ export function jupiterExpiry(value: unknown, router?: unknown): number {
 // Synthetic Swap V2 fixture program. Actual router instructions never qualify
 // for fixture economics or the fixture execute path.
 export const OFFLINE_SWAP_FIXTURE_PROGRAM = "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN";
+
+export function jupiterNoRoute(raw: Record<string, unknown>) {
+  const error = raw.error ?? raw.errorMessage;
+  return (raw.transaction == null || raw.transaction === "") && typeof error === "string" &&
+    /^(?:NO_ROUTES_FOUND|COULD_NOT_FIND_ANY_ROUTE|no routes? found|no routes? available|could not find any route|no quote available)\.?$/iu.test(error);
+}

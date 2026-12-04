@@ -19,6 +19,7 @@ function presentPlan(plan: InvestmentPlan, presentedAt: number) {
     totalUsdcBudgetAtoms: plan.totalUsdcBudgetAtoms,
     eligibleForExecution: false,
     presentedAt,
+    orderRequests: plan.orderRequests,
     attempts: plan.attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps }) => ({
       router, stage, result, route, requestedSlippageBps, returnedSlippageBps, diagnostic: readCanaryReviewDiagnostic(diagnostic),
     })),
@@ -103,14 +104,14 @@ export async function handleCanaryPlan(
   } catch {
     return json({ error: "unauthorized" }, 401);
   }
-  if (!allow(identity.userId)) return json({ error: "rate_limited", diagnostic: { code: "review_rate_limited" } }, 429);
+  if (!allow(identity.userId)) return json(ticket ? { error: "rate_limited" } : { error: "rate_limited", diagnostic: { code: "review_rate_limited" } }, 429);
   try {
     if (ticket) {
-      const result = await runtime.reader.planTicket?.(token, wallet, direction, inputAtoms);
+      const result = await runtime.reader.planTicket?.(token, wallet, direction, inputAtoms, request.signal);
       if (identity.expiresAt * 1000 <= now()) return json({ error: "unauthorized" }, 401);
       return result ? json(result, 200) : json({ error: "unavailable" }, 404);
     }
-    const plan = await runtime.reader.planInvestment(token, wallet, "buy", inputAtoms, alternativeInputAtoms);
+    const plan = await runtime.reader.planInvestment(token, wallet, "buy", inputAtoms, alternativeInputAtoms, request.signal);
     const presentedAt = now();
     if (identity.expiresAt * 1000 <= presentedAt) return json({ error: "unauthorized" }, 401);
     if (plan.kind !== "unavailable" && plan.expiresAt <= presentedAt) {

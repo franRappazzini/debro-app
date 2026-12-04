@@ -1,11 +1,23 @@
+import { randomUUID } from "node:crypto";
+import { setTimeout as wait } from "node:timers/promises";
+import { createJupiterCoordinator, jupiterGetDeadlineMs, localJupiterQuota, readJupiterRateHeaders } from "./jupiter-request-coordinator.mts";
 import { address } from "@solana/kit";
 import { env } from "node:process";
 import { exactInOrderParams, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 
 const orderUrl = "https://api.jup.ag/swap/v2/order";
 const maxResponseBytes = 128 * 1024;
-const deadlineMs = 5_000;
-type OrderOptions = { slippageBps?: number; excludeRouter?: JupiterRouter };
+export type OrderOptions = { slippageBps?: number; excludeRouter?: JupiterRouter; excludeRouters?: readonly JupiterRouter[] };
+export type JupiterGetBudget = { remaining: number; deadline: number; signal?: AbortSignal };
+type GetContext = { budget?: JupiterGetBudget; optional?: boolean; diagnostic?: boolean; shareOrder?: boolean };
+type OrderResult =
+  | { kind: "response"; status: number; body: unknown }
+  | { kind: "missing-credentials" }
+  | { kind: "rate-limited" | "timeout" | "provider-failure" | "malformed-response"; status?: number; retryAt?: number };
+
+// Standalone callers use a conservative local schedule. The deployed canary
+// injects its PostgreSQL organization-bucket coordinator for every GET.
+const standalone = createJupiterCoordinator(localJupiterQuota(), 30);
 
 export async function readJupiterJson(response: Response): Promise<unknown> {
   if (!response.body) throw new Error("missing-jupiter-body");
@@ -31,11 +43,81 @@ export async function readJupiterJson(response: Response): Promise<unknown> {
 function createOrderGet({
   fetcher = fetch,
   apiKey = () => env.JUPITER_API_KEY,
-}: { fetcher?: typeof fetch; apiKey?: () => string | undefined } = {}) {
+  coordinator = fetcher === fetch ? standalone : createJupiterCoordinator(localJupiterQuota(), 9000),
+  now = Date.now,
+  delay = (ms: number, signal: AbortSignal) => wait(ms, undefined, { signal }),
+  jitter = () => Math.floor(Math.random() * 80),
+}: {
+  fetcher?: typeof fetch; apiKey?: () => string | undefined;
+  coordinator?: ReturnType<typeof createJupiterCoordinator>;
+  now?: () => number; delay?: (ms: number, signal: AbortSignal) => Promise<void>; jitter?: () => number;
+} = {}) {
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
-  return async (request: JupiterQuoteRequest, taker?: string, options?: "metis" | "jupiterz" | OrderOptions) => {
+  const flights = new Map<string, { promise: Promise<OrderResult>; controller: AbortController; subscribers: number }>();
+
+  async function exchange(url: URL, key: string, optional: boolean, signal: AbortSignal): Promise<OrderResult> {
+    const id = randomUUID();
+    const acquired = await coordinator.acquire(id, optional, signal).catch(() => ({ retryAt: now() + 1000 }));
+    if (acquired) return { kind: "rate-limited", retryAt: acquired.retryAt };
+    let response: Response | undefined;
+    try {
+      signal.throwIfAborted();
+      response = await fetcher(url, {
+        method: "GET", headers: { "x-api-key": key, Accept: "application/json" },
+        redirect: "error", cache: "no-store", signal,
+      });
+      if (!([200, 400].includes(response.status))) {
+        void response.body?.cancel().catch(() => {});
+        const { resetAt, retryAt } = readJupiterRateHeaders(response.headers, now(), response.status);
+        const retry = response.status === 429
+          ? Math.max(now() + 25, resetAt ?? (retryAt === null ? now() + 1000 : 0), retryAt ?? 0)
+          : [500, 502, 503, 504].includes(response.status) ? retryAt ?? now() : undefined;
+        return { kind: response.status === 429 ? "rate-limited" : "provider-failure", status: response.status, retryAt: retry };
+      }
+      try {
+        return { kind: "response", status: response.status, body: await readJupiterJson(response) };
+      } catch {
+        return signal.aborted ? { kind: "timeout", retryAt: now() } : { kind: "malformed-response", status: response.status };
+      }
+    } catch {
+      return { kind: signal.aborted ? "timeout" : "provider-failure", retryAt: now() };
+    } finally {
+      await coordinator.release(id, response?.status, response?.headers).catch(() => {});
+    }
+  }
+
+  async function subscribe(url: URL, key: string, signal: AbortSignal, share: boolean, optional: boolean) {
+    if (signal.aborted) return { kind: "timeout" } as const;
+    if (!share) return exchange(url, key, optional, signal);
+    const name = url.search;
+    let flight = flights.get(name);
+    if (!flight || flight.controller.signal.aborted) {
+      const controller = new AbortController();
+      const promise = exchange(url, key, optional, AbortSignal.any([controller.signal, AbortSignal.timeout(jupiterGetDeadlineMs)]));
+      flight = { controller, promise, subscribers: 0 };
+      flights.set(name, flight);
+      const current = flight;
+      void promise.finally(() => { if (flights.get(name) === current) flights.delete(name); });
+    }
+    const selected = flight;
+    selected.subscribers++;
+    let cancel: () => void = () => {};
+    try {
+      return await Promise.race([selected.promise, new Promise<OrderResult>(resolve => {
+        cancel = () => resolve({ kind: "timeout" });
+        signal.addEventListener("abort", cancel, { once: true });
+        if (signal.aborted) cancel();
+      })]);
+    } finally {
+      signal.removeEventListener("abort", cancel);
+      if (--selected.subscribers === 0) selected.controller.abort();
+    }
+  }
+
+  return async (request: JupiterQuoteRequest, taker?: string, options?: "metis" | "jupiterz" | OrderOptions,
+    context: GetContext = {}): Promise<OrderResult> => {
     const key = apiKey()?.trim();
-    if (!key) return { kind: "missing-credentials" } as const;
+    if (!key) return { kind: "missing-credentials" };
 
     const url = new URL(orderUrl);
     const params = exactInOrderParams(request);
@@ -44,42 +126,47 @@ function createOrderGet({
       params.set("excludeRouters", ["metis", "jupiterz", "dflow", "okx"].filter(router => router !== options).join(","));
     } else {
       if (options?.slippageBps !== undefined) params.set("slippageBps", String(options.slippageBps));
-      if (options?.excludeRouter) params.set("excludeRouters", options.excludeRouter);
+      const routes = options?.excludeRouters ?? (options?.excludeRouter ? [options.excludeRouter] : []);
+      if (routes.length) params.set("excludeRouters", [...new Set(routes)].sort().join(","));
     }
     url.search = params.toString();
-    const signal = AbortSignal.timeout(deadlineMs);
-    try {
-      const response = await fetcher(url, {
-        method: "GET",
-        headers: { "x-api-key": key, Accept: "application/json" },
-        redirect: "error",
-        cache: "no-store",
-        signal,
-      });
-      if (response.status !== 200 && response.status !== 400) {
-        void response.body?.cancel().catch(() => {});
-        return { kind: response.status === 429 ? "rate-limited" : "provider-failure", status: response.status } as const;
+    const { budget = { remaining: 2, deadline: Infinity }, optional = false, diagnostic = false, shareOrder = false } = context;
+    const deadline = Math.min(now() + jupiterGetDeadlineMs, budget.deadline);
+    const timeout = AbortSignal.timeout(Math.max(0, deadline - now()));
+    const signal = budget.signal ? AbortSignal.any([budget.signal, timeout]) : timeout;
+    let result: OrderResult = { kind: "timeout" };
+    let attempts = 0;
+    for (let admissions = 0; admissions < 8 && budget.remaining > 0 && now() < deadline && !signal.aborted;) {
+      result = await subscribe(url, key, signal, taker === undefined || shareOrder, optional || diagnostic);
+      // Local admission deferrals have no HTTP status and never hit Jupiter.
+      const deferred = result.kind === "rate-limited" && result.status === undefined;
+      if (!deferred) {
+        budget.remaining--;
+        attempts++;
       }
-      try {
-        return { kind: "response", status: response.status, body: await readJupiterJson(response) } as const;
-      } catch {
-        return { kind: signal.aborted ? "timeout" : "malformed-response", status: response.status } as const;
-      }
-    } catch {
-      return { kind: signal.aborted ? "timeout" : "provider-failure" } as const;
+      admissions++;
+      if (!("retryAt" in result) || result.retryAt === undefined || optional || attempts >= 2) return result;
+      const retryAt = Math.max(result.retryAt, now() + (deferred ? 25 : 250 * 2 ** (attempts - 1))) + jitter();
+      result = { ...result, retryAt };
+      // Sleep only for short waits and leave time for another network attempt.
+      if (retryAt + 350 >= deadline || budget.remaining === 0 || retryAt - now() > 2200) return result;
+      await delay(Math.max(0, retryAt - now()), signal).catch(() => {});
     }
+    return result.kind === "timeout" && !budget.signal?.aborted ? { ...result, retryAt: now() + 450 } : result;
   };
 }
 
 export function createJupiterQuoteTransport(options?: Parameters<typeof createOrderGet>[0]) {
   const get = createOrderGet(options);
   // Extra caller properties or arguments cannot turn a public quote into an order.
-  return (request: JupiterQuoteRequest) => get(request);
+  return (request: JupiterQuoteRequest, signal?: AbortSignal) =>
+    get(request, undefined, undefined, { budget: { remaining: 2, deadline: Infinity, signal } });
 }
 
 // Only server-side diagnostic and canary readers supply a taker.
 export function createJupiterDiagnosticOrderGet(taker: string, options?: Parameters<typeof createOrderGet>[0]) {
   const wallet = address(taker);
   const get = createOrderGet(options);
-  return (request: JupiterQuoteRequest, withTaker: boolean, options?: "metis" | "jupiterz" | OrderOptions) => get(request, withTaker ? wallet : undefined, options);
+  return (request: JupiterQuoteRequest, withTaker: boolean, order?: "metis" | "jupiterz" | OrderOptions, context?: GetContext) =>
+    get(request, withTaker ? wallet : undefined, order, context);
 }

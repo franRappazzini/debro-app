@@ -1,8 +1,6 @@
 import { integer, u64 } from "./amounts.mts";
-import { jupiterExpiry, jupiterNetworkCosts, jupiterRequestId, jupiterResponseObject, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
+import { jupiterExpiry, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterResponseObject, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 import { createJupiterQuoteTransport } from "./jupiter-quote-transport.mts";
-
-const noRoute = /^(?:NO_ROUTES_FOUND|no routes? found|no routes? available|could not find any route|no quote available)\.?$/iu;
 
 function readQuoteFees(raw: Record<string, unknown>, request: JupiterQuoteRequest) {
   const mint = (value: unknown) => {
@@ -68,17 +66,25 @@ function normalizeQuote(raw: Record<string, unknown>, request: JupiterQuoteReque
 }
 
 export function createJupiterQuoteLoader(transport = createJupiterQuoteTransport(), now = Date.now) {
-  return async (request: JupiterQuoteRequest) => {
-    const result = await transport(request);
+  const cache = new Map<string, { value: Extract<ReturnType<typeof normalizeQuote>, { kind: "quote" }>; until: number }>();
+  return async (request: JupiterQuoteRequest, signal?: AbortSignal) => {
+    const name = JSON.stringify([request.inputMint, request.outputMint, request.inputAtoms]);
+    const cached = cache.get(name);
+    if (!signal?.aborted && cached && cached.until > now()) return cached.value;
+    const result = await transport(request, signal);
     if (result.kind !== "response") return result;
     const retrievedAt = now();
     try {
       const raw = jupiterResponseObject(result.body);
-      const message = raw.error ?? raw.errorMessage;
-      if ((raw.transaction == null || raw.transaction === "") && raw.taker == null &&
-          typeof message === "string" && noRoute.test(message)) return { kind: "no-route" } as const;
+      if (raw.taker == null && jupiterNoRoute(raw)) return { kind: "no-route" } as const;
       if (result.status !== 200) return { kind: "provider-failure" } as const;
-      return normalizeQuote(raw, request, retrievedAt);
+      const value = normalizeQuote(raw, request, retrievedAt);
+      if (value.kind === "quote") {
+        if (cache.size >= 128) cache.delete(cache.keys().next().value!);
+        cache.set(name, { value, until: Math.min(retrievedAt + 2_000,
+          value.quote.expiresAt === null ? Infinity : Date.parse(value.quote.expiresAt)) });
+      }
+      return value;
     } catch {
       return { kind: "malformed-response" } as const;
     }

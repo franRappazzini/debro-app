@@ -124,6 +124,34 @@ test("suppresses out-of-order results even when fetch ignores cancellation", asy
   assert.equal(await cancelled, null);
 });
 
+test("superseding a recovery cancels the delayed retry and retains the new amount", async () => {
+  const seen: string[] = [];
+  const quotes = createLatestInvestmentRequest(async ({ input }: PreviewRequest) => {
+    const atoms = "inputAtoms" in input ? input.inputAtoms! : "";
+    seen.push(atoms);
+    if (atoms === request.input.inputAtoms) return { issue: "orderUnavailable" as const, retryAfterMs: 1000 };
+    return { quote: { ...readInvestmentQuote(buyBody, request), inputAtoms: atoms } };
+  });
+  const old = quotes.run(request, true);
+  await Promise.resolve();
+  const changed = await quotes.run({ ...request, input: { inputAtoms: "5000000" } }, true);
+  assert.ok(changed && "quote" in changed && changed.quote?.inputAtoms === "5000000");
+  assert.equal(await old, null);
+  assert.deepEqual(seen, [request.input.inputAtoms, "5000000"]);
+});
+
+test("automatic recovery stops after one retry or when the provider deadline is too far away", async () => {
+  for (const [delay, automatic, expected] of [[100, true, 2], [90_000, true, 1], [100, false, 1]] as const) {
+    let calls = 0;
+    const quotes = createLatestInvestmentRequest(async () => {
+      calls++;
+      return { issue: "rateLimited" as const, retryAfterMs: delay };
+    });
+    assert.equal((await quotes.run(request, automatic))?.issue, "rateLimited");
+    assert.equal(calls, expected);
+  }
+});
+
 test("handles rate limiting, provider errors, missing auth and invalid responses without retry", async () => {
   let now = time, calls = 0;
   const responses = [new Response(null, { status: 429 }), new Response(null, { status: 503 }),
@@ -153,7 +181,7 @@ test("a slow browser clock or response does not extend either server deadline", 
     return Response.json(buyBody);
   }, () => clock);
   let clock = time - 60_000;
-  assert.deepEqual(await delayed(request, new AbortController().signal), { issue: "expired" });
+  assert.deepEqual(await delayed(request, new AbortController().signal), { issue: "expired", retryAfterMs: 250 });
 });
 
 

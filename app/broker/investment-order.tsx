@@ -145,14 +145,24 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           diagnostic?.code === "sale_native_funds_required" ? "nativeFundsRequired" as const : "orderUnavailable" as const, diagnostic };
       }
       const body = await response.json();
-      if (!body.terms) return { issue: body.reason === "sell-requires-existing-funds" ? "nativeFundsRequired" as const :
-        body.reason === "rate-limited" ? "rateLimited" as const : "orderUnavailable" as const };
-      return { quote: reviewedQuote(request.reviewWallet ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
-        request.asset.assetId, request.direction, began) };
+      if (!body.terms) return {
+        issue: body.reason === "sell-requires-existing-funds" ? "nativeFundsRequired" as const :
+          body.reason === "insufficient-balance" ? request.direction === "buy" ? "insufficientFunds" as const : "insufficientQuantity" as const :
+          body.reason === "invalid-budget" ? "invalidAmount" as const :
+          body.reason === "rate-limited" ? "rateLimited" as const : "orderUnavailable" as const,
+        retryAfterMs: typeof body.retryAfterMs === "number" ? Number(body.retryAfterMs) : undefined,
+      };
+      const quote = reviewedQuote(request.reviewWallet ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
+        request.asset.assetId, request.direction, began);
+      if (!request.reviewWallet && !freshInvestmentQuote(quote, currentTime())) {
+        return { issue: "expired" as const, retryAfterMs: 250 };
+      }
+      return { quote };
     } catch {
-      return { issue: "orderUnavailable" as const };
+      return { issue: "orderUnavailable" as const, retryAfterMs: request.reviewWallet ? undefined : 450 };
     }
   }));
+  const refreshedExpiry = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const headingId = useId();
   const inputId = useId();
@@ -220,8 +230,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const sellMint = verifiedSell?.mintEvidence;
     const plannedInput = "inputAtoms" in request.input ? request.input.inputAtoms : sellMint
       ? rawInvestmentQuantity(request.input.inputQuantity, sellMint, currentTime()) : undefined;
+    const reviewWallet = previous && confirmationAvailable ? wallet ?? undefined : undefined;
     const result = await requests.run({ ...request, plannedInput, planWallet: planningAvailable ? wallet ?? undefined : undefined,
-      reviewWallet: previous && confirmationAvailable ? wallet ?? undefined : undefined });
+      reviewWallet }, !reviewWallet);
     if (!result) return;
     setPending(false);
     const time = currentTime();
@@ -266,6 +277,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   function edit(text: string, direction: TradeSide, portion?: { percent: Percentage; atoms: string }) {
     clearTimeout(timer.current);
     requests.cancel();
+    refreshedExpiry.current = false;
     setPending(false);
     setIssue(undefined);
     setDiagnostic(undefined);
@@ -298,6 +310,22 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const request = buildRequest(amount, side, shortcut);
     if (request) void requestPrice(request);
   }
+
+  const refreshIndicativeExpiry = useEffectEvent(() => {
+    if (!displayed || displayed.approval || review && confirmationAvailable || pending || issue ||
+        document.hidden || refreshedExpiry.current || freshInvestmentQuote(displayed, now)) return;
+    const request = buildRequest(amount, side, shortcut);
+    if (!request) return;
+    refreshedExpiry.current = true;
+    const exact = review ? { ...request, input: { inputAtoms: review.requestInputAtoms ?? review.inputAtoms } } : request;
+    void requestPrice(exact, review);
+  });
+
+  useEffect(() => {
+    if (!displayed || pending || issue || freshInvestmentQuote(displayed, now)) return;
+    const timeout = setTimeout(() => refreshIndicativeExpiry(), 0);
+    return () => clearTimeout(timeout);
+  }, [displayed, now, pending, issue]);
 
   function openReview() {
     const request = buildRequest(amount, side, shortcut);
@@ -482,7 +510,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   const balanceInvalid = Boolean(shortcut && (!balance || BigInt(shortcut) > balance.available));
   const live = displayed && !balanceInvalid && freshInvestmentQuote(displayed, now);
-  const statusIssue = issue ??
+  const statusIssue = pending ? undefined : issue ??
     (balanceInvalid ? "balanceExpired" : displayed && !live ? "expired" : undefined);
   const retry = statusIssue !== "sessionExpired" && statusIssue !== "invalidAmount" &&
     statusIssue !== "insufficientFunds" && statusIssue !== "insufficientQuantity" && statusIssue !== "balanceExpired";
@@ -521,7 +549,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       {fundingReview && review.authorizationDeadline && <p>{t("investment.authorizedUntil")} {
         date(review.authorizationDeadline, { dateStyle: "short", timeStyle: "medium" })
       } UTC</p>}
-      {!fundingReview && !plan.sponsored && <p>{t("investment.existingNetworkBalance")}</p>}
+      {!fundingReview && !plan.sponsored && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.existingNetworkBalance")}</p>}
       {!plan.sponsored && plan.alternative && now < plan.alternative.expiresAt && live &&
         <p>{t("investment.sponsoredAt")} {format(plan.alternative.amount, true)}, {t("investment.sponsoredCovered")}</p>}
       <details>
@@ -532,6 +560,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           decimal(plan.fundingTradingRate, { style: "percent", maximumFractionDigits: 2 })}.</p>}
         {!plan.sponsored && <p>{t("investment.additionalNetworkFees")} {estimatedCost(plan.network)}</p>}
         {plan.setupRequired && <p>{t("investment.accountDeposit")} {plan.setup === "0" ? t("investment.covered") : estimatedCost(plan.setup)}</p>}
+        {plan.setupRequired && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.accountDepositOnce")}</p>}
         {plan.sponsored && <p>{t("investment.sponsorshipScope")}</p>}
         <p>{t("investment.costEstimateLimit")}</p>
       </details>

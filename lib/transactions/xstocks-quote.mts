@@ -132,8 +132,9 @@ export function createXStockQuoteHandler({
         }
       }
 
-      const result = await load(params);
+      const result = await load(params, request.signal);
       if (identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
+      const retryAfterMs = "retryAt" in result && result.retryAt !== undefined ? Math.max(100, result.retryAt - now()) : undefined;
       switch (result.kind) {
         case "quote": {
           evidence ??= await readMints?.(asset).catch(() => undefined);
@@ -142,25 +143,30 @@ export function createXStockQuoteHandler({
           const { quote } = result;
           const displayFreshUntil = quote.expiresAt === null
             ? Date.parse(quote.retrievedAt) + displayAgeMs : Date.parse(quote.expiresAt);
-          if (displayFreshUntil <= presentedAt) return json({ error: "quote_unavailable" }, 422);
+          if (displayFreshUntil <= presentedAt) return json({ error: "quote_unavailable", retryAfterMs: 250 }, 422);
           const displayAmounts = quoteDisplay(quote, asset, evidence?.xstock, presentedAt);
           if (requestedInputQuantity !== null && !displayAmounts.scaledUiEvidence) {
             return json({ error: "quote_service_unavailable" }, 503);
           }
-          return json({ ...(requestedInputQuantity === null ? {} : { requestedInputQuantity }), network: "solana-mainnet", assetId: params.assetId, direction: params.direction, ...quote,
+          const { inputMint, outputMint, inputAtoms, outputAtoms, minimumOutputAtoms, slippageBps,
+            priceImpactPercent, fees, retrievedAt, expiresAt, eligibleForExecution } = quote;
+          return json({ ...(requestedInputQuantity === null ? {} : { requestedInputQuantity }), network: "solana-mainnet", assetId: params.assetId, direction: params.direction,
+            inputMint, outputMint, inputAtoms, outputAtoms, minimumOutputAtoms, slippageBps, priceImpactPercent, fees,
+            retrievedAt, expiresAt, eligibleForExecution,
             displayFreshUntil: new Date(displayFreshUntil).toISOString(),
             displayAsOf: new Date(presentedAt).toISOString(), displayAmounts }, 200);
         }
+        case "expired":
         case "no-route":
-          return json({ error: "quote_unavailable" }, 422);
+          return json({ error: "quote_unavailable", retryAfterMs: 450 }, 422);
         case "rate-limited":
-          return json({ error: "rate_limited" }, 429);
+          return json({ error: "rate_limited", retryAfterMs }, 429);
         case "malformed-response":
           return json({ error: "quote_service_unavailable" }, 502);
         case "timeout":
-          return json({ error: "quote_service_unavailable" }, 504);
+          return json({ error: "quote_service_unavailable", retryAfterMs }, 504);
         default:
-          return json({ error: "quote_service_unavailable" }, 503);
+          return json({ error: "quote_service_unavailable", retryAfterMs }, 503);
       }
     } catch {
       return json({ error: "quote_service_unavailable" }, 503);

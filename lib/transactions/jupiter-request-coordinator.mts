@@ -1,0 +1,103 @@
+const windowMs = 60_000;
+export const jupiterGetDeadlineMs = 5_000;
+const maxConcurrency = 2;
+
+export type JupiterQuotaState = {
+  started: number[];
+  active: Record<string, number>;
+  blockedUntil: number;
+  remaining: number | null;
+  resetAt: number;
+};
+export const initialJupiterQuota = (): JupiterQuotaState => ({
+  started: [], active: {}, blockedUntil: 0, remaining: null, resetAt: 0,
+});
+export type JupiterQuotaStore = <T>(change: (state: JupiterQuotaState, now: number) => T) => Promise<T>;
+
+function numberHeader(value: string | null) {
+  if (value === null || !/^-?\d{1,15}$/u.test(value)) return null;
+  const n = Number(value);
+  return Number.isSafeInteger(n) ? n : null;
+}
+
+export function readJupiterRateHeaders(headers: Headers, now: number, status: number) {
+  const bucket = status === 200 || status === 429;
+  const current = bucket ? numberHeader(headers.get("x-ratelimit-current")) : null;
+  const remaining = bucket ? numberHeader(headers.get("x-ratelimit-remaining")) : null;
+  const reset = bucket ? numberHeader(headers.get("x-ratelimit-reset")) : null;
+  const resetAt = reset === null ? null : reset * 1000;
+  const retry = status === 429 || status === 503 ? headers.get("retry-after") : null;
+  const seconds = numberHeader(retry);
+  const retryAt = seconds === null
+    ? retry && /GMT$/u.test(retry) ? Date.parse(retry) : NaN
+    : seconds >= 0 && seconds <= 86_400 ? now + seconds * 1000 : NaN;
+  return {
+    current: current !== null && current >= 0 ? current : null,
+    remaining,
+    resetAt: resetAt !== null && resetAt >= now - 1000 && resetAt <= now + windowMs + 1000 ? resetAt : null,
+    retryAt: Number.isFinite(retryAt) && retryAt >= now && retryAt <= now + 86_400_000 ? retryAt : null,
+  };
+}
+
+export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: number) {
+  if (!Number.isInteger(capacity) || capacity < 1 || capacity > 9_000) throw new Error("invalid-jupiter-capacity");
+  const pace = Math.ceil(windowMs / capacity);
+  return {
+    acquire(id: string, optional: boolean, signal: AbortSignal) {
+      return store((state, now) => {
+        state.started = state.started.filter(at => at + windowMs > now);
+        for (const [lease, expires] of Object.entries(state.active)) {
+          if (expires <= now) delete state.active[lease];
+        }
+        const active = Object.values(state.active);
+        const reserve = optional ? Math.min(6, capacity) : 0;
+        const limit = capacity - reserve;
+        const windowReady = state.started.length >= limit
+          ? (state.started[state.started.length - limit] ?? now) + windowMs : now;
+        const concurrencyReady = active.length >= maxConcurrency || optional && active.length > 0
+          ? now + 100 : now;
+        const providerReady = state.remaining !== null && state.remaining <= reserve ? state.resetAt : now;
+        const retryAt = Math.max(windowReady, concurrencyReady, providerReady, state.blockedUntil,
+          (state.started.at(-1) ?? -Infinity) + Math.min(pace, 150),
+          (state.started.at(-2) ?? -Infinity) + pace);
+        if (signal.aborted || retryAt > now || optional && state.remaining !== null && state.remaining <= reserve) {
+          return { retryAt: Math.max(retryAt, now + 25) };
+        }
+        state.started.push(now);
+        state.active[id] = now + jupiterGetDeadlineMs + 1000;
+        if (state.remaining !== null) {
+          state.remaining = Math.max(0, state.remaining - 1);
+          if (state.remaining === 0 && state.resetAt <= now) state.resetAt = now + pace;
+        }
+        return null;
+      });
+    },
+    release(id: string, status?: number, headers?: Headers) {
+      return store((state, now) => {
+        if (state.active[id] === undefined) return null;
+        delete state.active[id];
+        if (!headers || status === undefined) return null;
+        const rate = readJupiterRateHeaders(headers, now, status);
+        const inFlight = Object.keys(state.active).length;
+        const remaining = rate.remaining ?? (rate.current === null ? null : capacity - rate.current);
+        if (remaining !== null && (state.resetAt <= now || state.remaining === null || remaining - inFlight <= state.remaining)) {
+          state.remaining = Math.max(0, remaining - inFlight);
+          state.resetAt = Math.max(now + 25, rate.resetAt ?? now + Math.max(1000, pace));
+        }
+        if (status === 429) {
+          state.remaining = 0;
+          state.blockedUntil = Math.max(state.blockedUntil, now + 25,
+            rate.resetAt ?? (rate.retryAt === null ? now + 1000 : now), rate.retryAt ?? now);
+          state.resetAt = state.blockedUntil;
+        }
+        if (status === 503 && rate.retryAt !== null) state.blockedUntil = Math.max(state.blockedUntil, rate.retryAt);
+        return null;
+      });
+    },
+  };
+}
+
+export function localJupiterQuota(now = Date.now): JupiterQuotaStore {
+  const state = initialJupiterQuota();
+  return async change => change(state, now());
+}

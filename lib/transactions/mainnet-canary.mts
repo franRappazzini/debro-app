@@ -12,7 +12,7 @@ import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterNetworkCosts, jupiterRequestId } from "./jupiter-contract.mts";
-import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy, type VerifiedInvestmentOrder } from "./investment-plan.mts";
+import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy, type NativeValuations, type VerifiedInvestmentOrder } from "./investment-plan.mts";
 import { checkExecutionOrder, proposedInvestmentPolicy, type InvestmentExecutionPolicy, type InvestmentLeg } from "./investment-execution-policy.mts";
 import type { ResolvedTransaction } from "./wire.mts";
 import { usdcEquivalent, type ExactUsdc } from "./investment-costs.mts";
@@ -159,6 +159,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
   orderGet?: ReturnType<typeof createJupiterDiagnosticOrderGet>;
 } = {}) {
   if (typeof window !== "undefined") throw new Error("canary-server-only");
+  const nativeValuations: NativeValuations = new Map();
   async function authorize(token: string, selectedWallet: string) {
     const observedAt = now();
     const identity = await verify(token).catch(() => null);
@@ -171,11 +172,11 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (identity.expiresAt * 1000 <= now()) throw new CanaryReviewFailure("session_expired");
     return identity;
   }
-  async function balance(token: string, selectedWallet: string) {
+  async function balance(token: string, selectedWallet: string, requestSignal?: AbortSignal) {
     if (!config.capabilities.balances) throw new Error("canary-balances-disabled");
     const observedAt = now();
     const identity = await authorize(token, selectedWallet);
-    const abortSignal = AbortSignal.timeout(6000);
+    const abortSignal = requestSignal ? AbortSignal.any([requestSignal, AbortSignal.timeout(6000)]) : AbortSignal.timeout(6000);
     await assertRpcNetwork(rpc, network, abortSignal).catch(() => { throw new CanaryReviewFailure("balance_network"); });
     const minContextSlot = await latestFinalizedSlot(config.wallet).catch(() => { throw new CanaryReviewFailure("db_balance_slot"); });
     const legs = [usdc, asset];
@@ -226,7 +227,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (amount > u64(spend.availableAtoms)) throw new CanaryReviewFailure("insufficient_balance");
     const request = { inputMint: input.mint, outputMint: output.mint, inputAtoms };
     const requestedAt = now();
-    const response = await orderGet(request, true, "jupiterz").catch(() => { throw new CanaryReviewFailure("jupiter_provider_failure"); });
+    const response = await orderGet(request, true, "jupiterz", { diagnostic: true }).catch(() => { throw new CanaryReviewFailure("jupiter_provider_failure"); });
     if (response.kind !== "response") {
       const codes = {
         "missing-credentials": "jupiter_missing_credentials", timeout: "jupiter_timeout",
@@ -345,27 +346,32 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       profile: liveCanaryProfile, policy: canaryPolicy.version, eligibleForExecution: false as const };
   }
   async function planInvestment(token: string, selectedWallet: string, direction: "buy" | "sell",
-    inputAtoms: string, alternativeInputAtoms?: string) {
+    inputAtoms: string, alternativeInputAtoms?: string, requestSignal?: AbortSignal) {
     if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
     if (direction !== "buy" && direction !== "sell") throw new CanaryReviewFailure("invalid_order_input");
     checked("invalid_order_input", () => {
       u64(inputAtoms);
       if (alternativeInputAtoms !== undefined) u64(alternativeInputAtoms);
     });
-    return planManagedInvestment({ balance: await balance(token, selectedWallet), direction, inputAtoms, alternativeInputAtoms,
-      asset, rpc, orderGet, now, policy: previewPlanningPolicy });
+    return planManagedInvestment({ balance: await balance(token, selectedWallet, requestSignal), direction, inputAtoms, alternativeInputAtoms,
+      asset, rpc, orderGet, now, policy: previewPlanningPolicy, requestSignal, nativeValuations });
   }
 
-  async function planTicket(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string) {
+  async function planTicket(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string, requestSignal?: AbortSignal) {
     if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
-    const evidence = await balance(token, selectedWallet);
+    const evidence = await balance(token, selectedWallet, requestSignal);
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms,
-      asset, rpc, orderGet, now, policy: config.executionPolicy ?? previewPlanningPolicy, searchSponsored: true });
-    if (plan.kind === "unavailable") return { reason: plan.reason };
+      asset, rpc, orderGet, now, policy: config.executionPolicy ?? previewPlanningPolicy, searchSponsored: true, ticket: true, requestSignal, nativeValuations });
+    if (plan.kind === "unavailable") {
+      const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
+      return { reason: plan.reason, retryAfterMs };
+    }
     if (plan.kind !== "funding-required" && plan.investment.inputAtoms !== inputAtoms) {
       return { reason: "no-supported-route" };
     }
-    return { terms: presentInvestment(plan, evidence.xstock.mint, now()), presentedAt: now() };
+    const presentedAt = now();
+    if (presentedAt >= plan.expiresAt) return { reason: "stale-evidence", retryAfterMs: 250 };
+    return { terms: presentInvestment(plan, evidence.xstock.mint, presentedAt), presentedAt };
   }
 
   async function prepareExecutionOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,

@@ -126,7 +126,7 @@ export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Ter
 
 type Evidence = Terms & {
   wire: ResolvedTransaction; encoded: string; outputExists: boolean; outputAccountExtensions: readonly number[];
-  minContextSlot: Slot; expiresAt: number; now: () => number;
+  minContextSlot: Slot; expiresAt: number; now: () => number; requestSignal?: AbortSignal;
 };
 
 export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer">, e: ManagedEffects["terms"],
@@ -246,7 +246,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     const packet = decodeV0Transaction(e.encoded);
     requireEvidence(Buffer.from(packet.messageBytes).equals(wire.messageBytes), "packet-changed-or-signed");
     const plan = inspectManagedInstructions(wire, e, e.outputExists);
-    const abortSignal = AbortSignal.timeout(8_000);
+    const abortSignal = e.requestSignal ? AbortSignal.any([e.requestSignal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000);
     const { size, extensions } = outputAccountLayout(e);
     const keys = [...new Set([...wire.signers.map(address), address(input.ata), address(output.ata)])];
     const writable = wire.accounts.filter(key => key.writable).map(key => address(key.address));
