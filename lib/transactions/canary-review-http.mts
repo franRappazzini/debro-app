@@ -3,7 +3,7 @@ import { createRequestLimit, privateHeaders } from "../portfolio/api.mts";
 import { CanaryReviewFailure, canaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { canaryAsset, type createCanaryReader } from "./mainnet-canary.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
-import { readSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
+import { readSlippageSetting, sameSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
 
 const allow = createRequestLimit();
 
@@ -84,7 +84,7 @@ export async function handleCanaryReview(
     }
     if (order.evidence.sessionId !== owner.sessionId) return orderFailure({ code: "session_changed" });
     try {
-      review = await runtime.storage.saveReview(order, key);
+      review = await runtime.storage.saveReview(order, key, slippage);
     } catch (error) {
       const diagnostic = canaryReviewFailure(error, "db_review_save");
       try {
@@ -96,7 +96,8 @@ export async function handleCanaryReview(
       if (!review) return orderFailure(diagnostic);
     }
   }
-  if (review.terms.direction !== direction || (review.requestInputAtoms ?? review.terms.inputAtoms) !== inputAtoms) {
+  if (review.terms.direction !== direction || (review.requestInputAtoms ?? review.terms.inputAtoms) !== inputAtoms ||
+      !sameSlippageSetting(review.slippage, slippage)) {
     return orderFailure({ code: "review_terms_mismatch" });
   }
   const presentedAt = Date.now();

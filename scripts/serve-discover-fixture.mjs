@@ -69,7 +69,9 @@ if (typeof window !== "undefined") {
 const next = join(cwd, "node_modules/next/dist/bin/next");
 const preload = fileURLToPath(new URL("./auth-fixtures/offline-jwks.mjs", import.meta.url));
 
-const port = 3199;
+const portIndex = process.argv.indexOf("--port");
+const port = portIndex === -1 ? 3199 : Number(process.argv[portIndex + 1]);
+if (!Number.isSafeInteger(port) || port <= 0 || port > 65_535) throw new Error("Invalid --port");
 const origin = `http://127.0.0.1:${port}`;
 const server = spawn(process.execPath, ["--import", preload, next, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
   env,

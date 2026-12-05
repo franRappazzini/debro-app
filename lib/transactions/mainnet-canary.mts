@@ -6,7 +6,7 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
-import { CanaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { digest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
@@ -41,6 +41,21 @@ export const canaryPolicy = Object.freeze({
   asset: asset.mint, router: "jupiterz", maximumUnresolved: 1, maximumTakerSolDebitLamports: "0",
   approved: false, approval: false, reservation: false, signing: false, execution: false, deposits: false, withdrawals: false,
 } as const);
+
+/**
+ * A canary policy rejection is the actionable cause even when a later
+ * fallback attempt fails for a generic transport reason. Prefer the most
+ * specific policy diagnostic over the last attempt.
+ */
+const specificCanaryCodes = new Set<string>([
+  "policy_sale_output_unverified", "policy_sell_volume", "policy_buy_amount", "policy_price_impact",
+  "policy_price_impact_invalid", "policy_minimum_output", "policy_trading_fee", "policy_network_fee",
+  "policy_rent", "policy_slippage",
+]);
+export function primaryCanaryDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
+  return [...attempts].reverse().find(attempt => attempt.diagnostic && specificCanaryCodes.has(attempt.diagnostic.code))?.diagnostic
+    ?? attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
+}
 
 const previewPlanningPolicy: InvestmentPlanningPolicy = Object.freeze({
   maximumBuyAtoms: canaryPolicy.maximumBuyAtoms,
@@ -385,7 +400,10 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       directOnly: config.executionPolicy?.allowFunding === false, searchSponsored: true, ticket: true, requestSignal, nativeValuations, slippage });
     if (plan.kind === "unavailable") {
       const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
-      return { reason: plan.reason, retryAfterMs };
+      return { reason: plan.reason, retryAfterMs, failure: plan.failure,
+        attempts: plan.attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps }) => ({
+          router, stage, result, route, requestedSlippageBps, returnedSlippageBps, diagnostic: readCanaryReviewDiagnostic(diagnostic),
+        })) };
     }
     if (plan.kind !== "funding-required" && plan.investment.inputAtoms !== inputAtoms) {
       return { reason: "no-supported-route" };
@@ -412,7 +430,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       policy, requestSignal, slippage, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
       selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
     if (plan.kind === "unavailable") {
-      const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
+      const diagnostic = primaryCanaryDiagnostic(plan.attempts);
       if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance");
       if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input");
       if (plan.reason === "sell-requires-existing-funds") throw new CanaryReviewFailure("sale_native_funds_required");
@@ -451,7 +469,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       maximumUpfrontAtoms: plan.investment.costs.upfrontLamports,
       maximumSetupAtoms: plan.investment.costs.setup.lamports, setupPayer: plan.investment.costs.setup.payer,
       maximumTradingRateBps: plan.investment.costs.tradingFee.rateBps,
-      maximumSlippageBps: policy.maximumSlippageBps, maximumPriceImpactBps: policy.maximumPriceImpactBps,
+      maximumSlippageBps: slippageCeilingBps(slippage, policy.maximumSlippageBps), maximumPriceImpactBps: policy.maximumPriceImpactBps,
     } : undefined;
     const expiresAt = Math.min(candidate.expiresAt, plan.expiresAt, config.authorizationUntil);
     if (!Number.isFinite(expiresAt) || now() >= expiresAt) throw new CanaryReviewFailure("order_expired");

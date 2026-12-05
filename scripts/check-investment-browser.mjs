@@ -14,13 +14,16 @@ import { decodeV0Transaction } from "../lib/transactions/wire.mts";
 const page = process.argv[2];
 assert.ok(page, "Pass the synthetic Orca page ID");
 const orca = process.env.ORCA_CLI_COMMAND || "orca";
-const origin = process.env.DEBRO_BROWSER_ORIGIN ?? "http://127.0.0.1:3199";
+const originArgument = process.argv.find(argument => argument.startsWith("--origin="));
+const origin = originArgument ? originArgument.slice("--origin=".length) :
+  process.env.DEBRO_BROWSER_ORIGIN ?? "http://localhost:3000";
 const canary = process.argv.includes("--canary");
 const execution = process.argv.includes("--execution");
 const signing = process.argv.includes("--signing");
 const lifecycle = process.argv.includes("--lifecycle");
 assert.ok(!signing || canary && !execution, "Use --canary --signing with the isolated signing fixture server");
-const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (lifecycle ? "d4-r" : canary ? "c3.2" : "c2");
+const d4r3 = process.argv.includes("--d4-r3");
+const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (d4r3 ? "d4-r3" : lifecycle ? "d4-r" : canary ? "c3.2" : "c2");
 const asset = verifiedAssets.find(row => row.assetId === "aaplx");
 const usdc = walletNetworks.mainnet.usdcMint;
 

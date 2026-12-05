@@ -11,6 +11,7 @@ import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction } from "./wire.mts";
 import { digest } from "./reconciliation.mts";
 import { CanaryReviewFailure } from "./canary-review-diagnostics.mts";
+import { automaticSlippage, normalizeSlippageSetting, slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
 
 const environment = "gecko-mainnet";
 type JSONValue = Parameters<Sql["json"]>[0];
@@ -47,6 +48,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     id: string; wallet: string; commitment: string; expires_at_ms: string;
     payload: { order: OrderEvidence; terms: { direction: "buy" | "sell"; assetId: string; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
       expiresAt: number; display: CanaryOrder["display"]; eligibleForExecution: false }; providerRequestId: string; transaction: string;
+      slippage?: SlippageSetting;
       execution?: GeneralCanaryOrder["execution"] };
   };
   type OrderEvidence = Pick<CanaryOrder | GeneralCanaryOrder, "terms" | "spendAccount" | "profile" | "policy" | "inspection">;
@@ -72,7 +74,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       if (!policy || policy.version !== order.policy || digest(policy) !== execution.policyCommitment ||
           !("settlement" in order.inspection) || execution.verified.raw.requestId !== providerRequestId ||
           execution.verified.raw.transaction !== transaction) throw new Error("changed-investment-policy");
-      checkExecutionOrder(policy, execution.verified, execution.leg);
+      checkExecutionOrder(policy, execution.verified, execution.leg,
+        slippageCeilingBps(review.payload.slippage, policy.maximumSlippageBps));
       return { ...order, inspection: order.inspection, effects: order.inspection.settlement };
     }
     if (policy) throw new Error("changed-investment-policy");
@@ -103,6 +106,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     if (!row || now() >= Number(row.expires_at_ms)) throw new CanaryReviewFailure("review_expired");
     const execution = row.payload.execution;
     return { operationId: row.id, commitment: row.commitment, terms: row.payload.terms,
+      slippage: normalizeSlippageSetting(row.payload.slippage),
       ...(execution ? { execution: execution.display, presentation: execution.presentation,
         authorization: execution.parent ? { deadline: execution.parent.deadline } : undefined, messageCommitment: execution.verified.candidate.messageCommitment,
         requestInputAtoms: execution.requestInputAtoms } : {}) };
@@ -147,7 +151,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       `;
       return heldForAccount(sql, scope.account, scope.observedAt);
     },
-    async saveReview(order: CanaryOrder | GeneralCanaryOrder, idempotencyKey: string) {
+    async saveReview(order: CanaryOrder | GeneralCanaryOrder, idempotencyKey: string, slippage: SlippageSetting = automaticSlippage) {
       const { evidence, expiresAt, policy, inspection } = order;
       if (evidence.environment !== environment || evidence.network !== "mainnet" ||
           now() >= expiresAt || expiresAt > evidence.expiresAt || !/^[A-Za-z0-9_-]{1,128}$/u.test(idempotencyKey)) {
@@ -158,6 +162,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       const payload = { terms, environment, network: evidence.network, userId: evidence.userId, sessionId: evidence.sessionId,
         wallet: evidence.wallet, policy, balanceSlot: evidence.slot, balanceObservedAt: evidence.observedAt,
         orderCosts: order.orderCosts, slippageBps: order.slippageBps, priceImpactPercent: order.priceImpactPercent,
+        slippage: normalizeSlippageSetting(slippage),
         providerRequestId: order.providerRequestId, transaction: order.transaction,
         order: { terms: order.terms, spendAccount: order.spendAccount, profile: order.profile, policy, inspection },
         ...("execution" in order ? { execution: order.execution } : {}) };
@@ -312,6 +317,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const approval = { approvedAt: created, origin, commitment, expiresAt: deadline, terms: { ...order.terms, operationId,
           userId: owner.userId, sessionId: owner.sessionId, wallet: owner.wallet, messageCommitment, providerRequestId,
           policy: order.policy, profile: order.profile, signers: decoded.signers, inputMint, outputMint,
+          slippage: normalizeSlippageSetting(review.payload.slippage),
           ...(execution ? { leg: execution.leg, ...(execution.parent ? { parent: execution.parent } : {}), policyCommitment: execution.policyCommitment } : {}) } };
         await tx`
           INSERT INTO debro_transactions.intents (id, user_id, wallet, network, idempotency_key, provider_request_id,

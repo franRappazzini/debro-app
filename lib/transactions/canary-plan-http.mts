@@ -39,7 +39,7 @@ function presentPlan(plan: InvestmentPlan, presentedAt: number) {
     investmentUsdcAtoms: investment.inputAtoms, expectedOutputAtoms: investment.expectedOutputAtoms,
     minimumOutputAtoms: investment.minimumOutputAtoms, simulatedOutputAtoms: investment.simulatedOutputAtoms,
     requestedSlippageBps: investment.requestedSlippageBps, returnedSlippageBps: investment.returnedSlippageBps,
-    priceImpactBps: investment.priceImpactBps, observedAt: investment.observedAt,
+    priceImpactBps: investment.priceImpactBps, priceImpactFavorable: investment.priceImpactFavorable, observedAt: investment.observedAt,
     nativeCosts: { signature: investment.costs.signature, priority: investment.costs.priority, setup: investment.costs.setup,
       temporaryFunding: investment.costs.temporaryFunding, temporaryRefund: investment.costs.temporaryRefund,
       reportedSetupLamports: investment.costs.reportedSetupLamports, upfrontLamports: investment.costs.upfrontLamports,

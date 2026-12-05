@@ -45,3 +45,15 @@ export function slippageCeilingBps(setting: SlippageSetting | undefined, automat
 export function slippageWarningVisible(setting: SlippageSetting | undefined): boolean {
   return setting?.mode === "custom" && setting.bps > slippageLimits.warningAboveBps;
 }
+
+/** The normalized setting persisted and replayed for a review. Absent means Auto. */
+export function normalizeSlippageSetting(setting: SlippageSetting | undefined): SlippageSetting {
+  return setting?.mode === "custom" ? { mode: "custom", bps: setting.bps } : automaticSlippage;
+}
+
+/** Compare a persisted setting with a new request; a missing historical value is Auto. */
+export function sameSlippageSetting(left: SlippageSetting | undefined, right: SlippageSetting | undefined): boolean {
+  const a = normalizeSlippageSetting(left);
+  const b = normalizeSlippageSetting(right);
+  return a.mode === b.mode && (a.mode === "auto" || (b.mode === "custom" && a.bps === b.bps));
+}

@@ -74,7 +74,11 @@ slippage is the default and the request omits `slippageBps` entirely. An
 explicit custom tolerance is an exact integer from 10 to 500 bps and is sent
 unchanged. The provider's returned slippage must not exceed the requested
 custom value or the automatic ceiling; a violation is reported and never
-silently requoted with a wider tolerance. Managed ExactIn orders protect a
+silently requoted with a wider tolerance. A JupiterZ-only RFQ request is
+fixed-output and carries no slippage parameter; its zero effective slippage is
+validated separately. The requested Auto/Custom setting is persisted in the
+immutable review and approval terms and revalidated at reservation, signing and
+submission. Managed ExactIn orders protect a
 minimum output, while RFQ orders bind a fixed fill. A temporary canary policy
 may additionally require a fixed sale output; a managed sale is rejected with
 `policy_sale_output_unverified` because its on-chain instruction establishes a

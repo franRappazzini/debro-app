@@ -19,7 +19,7 @@ import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { createCanaryReader, canaryAsset, canaryPolicy, readCanaryConfiguration } from "../lib/transactions/mainnet-canary.mts";
 import { handleCanaryPlan } from "../lib/transactions/canary-plan-http.mts";
 import { handleCanaryReview } from "../lib/transactions/canary-review-http.mts";
-import { canaryReviewFailure, readCanaryReviewDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
+import { CanaryReviewFailure, canaryReviewFailure, readCanaryReviewDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
 import { JUPITER_SWAP_PROGRAM } from "../lib/transactions/jupiter-managed-swap.mts";
 import { investmentCosts } from "../lib/transactions/investment-costs.mts";
 import { SOL_FEE_MINT } from "../lib/transactions/jupiter-economics.mts";
@@ -1244,9 +1244,14 @@ test("Metis observations can check ALT privileges, setup and signer metadata wit
     const attempt = plan.attempts[0];
     assert.equal(attempt.router, "metis");
     assert.equal(attempt.diagnostic?.profileReason ?? attempt.diagnostic?.reason ?? attempt.diagnostic?.code, diagnostic);
-    assert.equal(plan.kind, "existing" in settings ? "direct-sponsored" :
-      "metisSlippage" in settings ? "unavailable" : "direct-user-funded", JSON.stringify({ settings, plan }));
-    assert.deepEqual(fixture.simulations, "metisSlippage" in settings ? [] : ["investment"]);
+    assert.equal(plan.kind, "existing" in settings ? "direct-sponsored" : "direct-user-funded", JSON.stringify({ settings, plan }));
+    assert.deepEqual(fixture.simulations, ["investment"]);
+    if ("metisSlippage" in settings) {
+      // A slippage rejection only excludes that router; the retry keeps Auto
+      // (no slippage parameter) and can still find an independently verified route.
+      assert.ok(fixture.calls.some(call => typeof call.only === "object" && call.only?.excludeRouter === "metis"));
+      assert.ok(fixture.calls.every(call => call.only === undefined || typeof call.only !== "object" || !("slippageBps" in call.only)));
+    }
   }
 });
 
@@ -1311,7 +1316,7 @@ test("synthetic sponsored funding is debited from the original budget before a c
   assert.equal(fixture.calls.find(call => call.funding && call.taker)?.only, undefined);
 });
 
-test("automatic slippage violations stop discovery instead of widening the request", async () => {
+test("automatic slippage violations retry other routers without adding a slippage parameter", async () => {
   const fixture = planningFixture({ managed: true, reduceUnavailable: true, metisSlippage: 522, stressRequests: true });
   const plan = await fixture.run(undefined, "9000000");
   assert.equal(plan.kind, "unavailable", JSON.stringify(plan));
@@ -1531,7 +1536,11 @@ test("optional throttling preserves an independently valued primary and suppress
 
 test("normal ticket exhausts no-route recovery and stops on a permanent balance rejection", async () => {
   const routes = planningFixture({ existing: true, transient: ["no-route", "no-route", "no-route"] });
-  assert.equal((await routes.planTicket("5000000")).reason, "no-supported-route");
+  const missing = await routes.planTicket("5000000");
+  assert.equal(missing.reason, "no-supported-route");
+  assert.equal(missing.failure, "no-provider-route");
+  assert.ok(Array.isArray(missing.attempts) && missing.attempts.length > 0);
+  assert.ok(missing.attempts.every(attempt => typeof attempt.stage === "string"));
   assert.equal(routes.calls.length, 2);
   const balance = planningFixture({ existing: true, transient: ["no-route", "balance"] });
   const result = await balance.planTicket("5000000");
@@ -1594,10 +1603,16 @@ test("temporary taker account refunds reduce net cost while preserving the requi
 test("Preview failure classes distinguish routing, format, simulation, funds, slippage, canary, rate limit and timeout", () => {
   for (const [code, expected] of [
     ["jupiter_no_route", "no-provider-route"], ["jupiter_malformed_response", "unsupported-format"],
+    ["jupiter_missing_transaction", "unsupported-format"], ["jupiter_router_mismatch", "unsupported-format"],
+    ["jupiter_wallet_requirement", "unsupported-format"], ["provider_expiry_missing", "unsupported-format"],
+    ["mint_scale_changed", "unsupported-format"], ["balance_accounts", "simulation-failure"],
     ["simulation_profile", "simulation-failure"],
     ["policy_slippage", "slippage-restriction"], ["policy_sale_output_unverified", "canary-restriction"],
     ["jupiter_rate_limited", "rate-limit"], ["jupiter_timeout", "timeout"],
   ] as const) assert.equal(investmentFailureKind(code), expected, code);
+  assert.equal(investmentFailureKind("simulation_rpc_error", undefined, {
+    code: "simulation_rpc_error", metadata: { insufficientLamports: 1 } }), "insufficient-network-funds");
+  assert.equal(investmentFailureKind("simulation_rpc_error"), "simulation-failure");
   assert.equal(investmentFailureKind(undefined, "funding-unavailable"), "insufficient-network-funds");
 });
 
@@ -1691,7 +1706,8 @@ test("a canary managed sale is inspected before the fixed-output policy is appli
     managed: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "1900000" });
   await assert.rejects(fixture.makeReader(async () => "0")
     .prepareExecutionOrder("fixture", taker, "sell", "2700000", d4aInvestmentPolicy),
-  error => error instanceof Error && error.message !== "simulation_profile");
+  error => error instanceof CanaryReviewFailure && error.message === "policy_sale_output_unverified" &&
+    error.diagnostic.metadata?.actual === 1_900_000 && error.diagnostic.metadata?.limit === 2_000_000);
   // The old pre-inspection rejection never simulated the managed sale.
   assert.ok(fixture.simulations.includes("investment"));
 });
@@ -1810,7 +1826,8 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     }
   });
 
-  async function setup(options: Parameters<typeof planningFixture>[0], amount = "10000000") {
+  async function setup(options: Parameters<typeof planningFixture>[0], amount = "10000000",
+    slippage: { mode: "auto" } | { mode: "custom"; bps: number } = { mode: "auto" }) {
     await sql`TRUNCATE debro_transactions.canary_recovery, debro_transactions.intents, debro_transactions.canary_reviews`;
     const fixture = planningFixture(options);
     const storage = await openCanaryStorage(sql, "fixture", fixture.now);
@@ -1828,9 +1845,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       return { kind: "ambiguous", reason: "timeout" };
     }, source.now);
     const service = build();
-    const order = await service.prepareReview(walletToken, taker, options?.sell ? "sell" : "buy", amount);
+    const order = await service.prepareReview(walletToken, taker, options?.sell ? "sell" : "buy", amount, undefined, slippage);
     assert.ok("execution" in order);
-    const review = await storage.saveReview(order, "first-exact-review");
+    const review = await storage.saveReview(order, "first-exact-review", slippage);
     assert.ok(review.messageCommitment);
     async function signReview(next: typeof review, derived = false, investment = service) {
       const { operationId, commitment } = next;
@@ -2044,6 +2061,34 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(result.status, "finalized");
     assert.equal(result.reconciliation?.inputDebitAtoms, "10000000");
     assert.equal(result.reconciliation?.outputCreditAtoms, "2799100");
+  });
+
+  await t.test("custom 500 bps is bound through review, reservation, signing and submission", async () => {
+    const flow = await setup({ managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true }, "10000000",
+      { mode: "custom", bps: 500 });
+    const { fixture, review, storage, owner, walletToken } = flow;
+    assert.equal(review.slippage?.mode, "custom");
+    assert.equal(review.slippage?.mode === "custom" ? review.slippage.bps : undefined, 500);
+    // The provider returned the exact requested 500 bps, which the Auto
+    // 100 bps ceiling would reject at reservation.
+    assert.equal(review.presentation?.returnedSlippageBps, 500);
+    // Same idempotency key with a different setting cannot reuse this review.
+    await assert.rejects(storage.saveReview(flow.order, "first-exact-review"), /review_idempotency_conflict/u);
+    const concurrent = await Promise.all([
+      storage.saveReview(flow.order, "concurrent-custom", { mode: "custom", bps: 500 }),
+      storage.saveReview(flow.order, "concurrent-custom", { mode: "custom", bps: 500 }),
+    ]);
+    assert.equal(concurrent[0].operationId, concurrent[1].operationId);
+    await assert.rejects(storage.saveReview(flow.order, "concurrent-custom", { mode: "custom", bps: 250 }),
+      /review_idempotency_conflict/u);
+    const signed = await flow.signReview(review);
+    const [row] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+    assert.equal(row.approval.terms.slippage.mode, "custom");
+    assert.equal(row.approval.terms.slippage.bps, 500);
+    assert.equal(flow.dispatches(), 1);
+    await fixture.land(signed.packet, signed.signed, BigInt(0));
+    for (let i = 0; i < 2; i++) await flow.service.reconcile(walletToken, taker, review.operationId);
+    assert.equal((await storage.operation(owner, review.operationId)).status, "finalized");
   });
 
   await t.test("D4-A claims one exact buy and one bounded sale using finalized raw acquisition", async () => {

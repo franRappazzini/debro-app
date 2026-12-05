@@ -7,6 +7,7 @@ import { advanceManagedRecovery } from "./jupiter-recovery.mts";
 import { canaryPolicy, type createCanaryReader, type readCanaryConfiguration } from "./mainnet-canary.mts";
 import { decodeTransactionBase64, decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "./wire.mts";
 import type { SlippageSetting } from "./slippage-settings.mts";
+import { CanaryReviewFailure } from "./canary-review-diagnostics.mts";
 
 export function createCanaryInvestment(config: NonNullable<ReturnType<typeof readCanaryConfiguration>>,
   reader: ReturnType<typeof createCanaryReader>, storage: Awaited<ReturnType<typeof openCanaryStorage>>,
@@ -67,7 +68,14 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
     canConfirm,
     async prepareReview(token: string, wallet: string, direction: "buy" | "sell", inputAtoms: string,
       requestSignal?: AbortSignal, slippage?: SlippageSetting) {
-      if (!config.executionPolicy?.approved || !financialCapabilities) return reader.prepareOrder(token, wallet, direction, inputAtoms, requestSignal);
+      if (!config.executionPolicy?.approved || !financialCapabilities) {
+        // The legacy read-only review has no execution terms to bind a custom
+        // tolerance to, so report the unsupported mode instead of silently
+        // downgrading it to Auto.
+        if (slippage?.mode === "custom") throw new CanaryReviewFailure("policy_slippage", {
+          metadata: { actual: slippage.bps, limit: policy.maximumSlippageBps } });
+        return reader.prepareOrder(token, wallet, direction, inputAtoms, requestSignal);
+      }
       authorized();
       return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy, undefined, requestSignal, slippage);
     },

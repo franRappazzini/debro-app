@@ -13,6 +13,7 @@ test("review HTTP returns fixed diagnostics only after Owner authorization and l
   let storageError: Error | undefined;
   let storageReads = 0;
   let storedDirection: "buy" | "sell" | undefined;
+  let storedSlippage: { mode: "auto" } | { mode: "custom"; bps: number } = { mode: "auto" };
   let prepareError = new CanaryReviewFailure("inspection_failed", { phase: "wire-decoding", reason: privateDetail, metadata: { signerCount: 2 } });
   const fixture: Awaited<ReturnType<Parameters<typeof handleCanaryReview>[2]>> = {
     config: { wallet, capabilities: { orders: true } },
@@ -31,7 +32,7 @@ test("review HTTP returns fixed diagnostics only after Owner authorization and l
         if (storageError) throw storageError;
         if (storedDirection) {
           const expiresAt = Date.now() + 30_000;
-          return { operationId: "test-review", commitment: "test-commitment", terms: {
+          return { operationId: "test-review", commitment: "test-commitment", slippage: storedSlippage, terms: {
             direction: storedDirection, inputAtoms: "10000000", outputAtoms: "2800000", minimumOutputAtoms: "2800000",
             assetId: "aaplx", eligibleForExecution: false, expiresAt,
             display: { input: "10", output: "0.028", minimum: "0.028", orderPrice: "357", tradingRate: "0.0119",
@@ -71,6 +72,9 @@ test("review HTTP returns fixed diagnostics only after Owner authorization and l
   storedDirection = "sell";
   assert.deepEqual(await (await send("test-token")).json(), { error: "order_unavailable", diagnostic: { code: "review_terms_mismatch" } });
   storedDirection = "buy";
+  storedSlippage = { mode: "custom", bps: 500 };
+  assert.deepEqual(await (await send("test-token")).json(), { error: "order_unavailable", diagnostic: { code: "review_terms_mismatch" } });
+  storedSlippage = { mode: "auto" };
   const retry = await send("test-token");
   assert.equal(retry.status, 200);
   const review = await retry.json();
@@ -79,7 +83,8 @@ test("review HTTP returns fixed diagnostics only after Owner authorization and l
   assert.equal(review.canConfirm, false);
   const events = warn.mock.calls.map(call => call.arguments[0] as string);
   assert.deepEqual(events.map(message => JSON.parse(message).code),
-    ["authentication_required", "wallet_not_associated", "inspection_failed", "db_review_lookup", "review_terms_mismatch"]);
+    ["authentication_required", "wallet_not_associated", "inspection_failed", "db_review_lookup", "review_terms_mismatch",
+      "review_terms_mismatch"]);
   assert.doesNotMatch(events.join(" "), /private-provider-text|test-token|test-session|same-key/u);
   assert.ok(events.every(event => !event.includes(wallet)));
 
