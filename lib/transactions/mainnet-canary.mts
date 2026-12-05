@@ -6,7 +6,7 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
-import { CanaryReviewFailure, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, exactDiagnosticAmount, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { digest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
@@ -50,7 +50,7 @@ export const canaryPolicy = Object.freeze({
  * specific policy diagnostic over the last attempt.
  */
 const specificCanaryCodes = new Set<string>([
-  "policy_sale_output_unverified", "policy_sell_volume", "policy_buy_amount", "policy_price_impact",
+  "policy_sale_output_quoted", "policy_sale_output_unverified", "policy_sell_volume", "policy_buy_amount", "policy_price_impact",
   "policy_price_impact_invalid", "policy_minimum_output", "policy_trading_fee", "policy_network_fee",
   "policy_rent", "policy_slippage",
 ]);
@@ -168,8 +168,8 @@ function checked<T>(code: CanaryReviewDiagnostic["code"], read: () => T): T {
   try { return read(); } catch { throw new CanaryReviewFailure(code); }
 }
 
-function policyFailure(code: CanaryReviewDiagnostic["code"], actual: number | bigint, limit: number | bigint) {
-  return new CanaryReviewFailure(code, { metadata: { actual: Number(actual), limit: Number(limit) } });
+function policyFailure(code: CanaryReviewDiagnostic["code"], actual: number | bigint | string, limit: number | bigint | string) {
+  return new CanaryReviewFailure(code, { metadata: { actual: exactDiagnosticAmount(actual), limit: exactDiagnosticAmount(limit) } });
 }
 
 function numeric(value: unknown) {
@@ -534,7 +534,8 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
   }
 
   async function revalidateExecutionOrder(verified: VerifiedInvestmentOrder, evidence: Awaited<ReturnType<typeof balance>>,
-    loadedAddresses: ResolvedTransaction["loadedAddresses"]) {
+    loadedAddresses: ResolvedTransaction["loadedAddresses"]): Promise<{
+      managed: boolean; outputCreditAtoms: string | null; authorizedMinimumOutputAtoms: string | null }> {
     const { candidate, raw, settlement } = verified;
     const direction = candidate.inputMint === usdc.mint ? "buy" : "sell";
     const [input, output] = candidate.nativeOutput ? [usdc, { mint: SOL_FEE_MINT, tokenProgram: usdc.tokenProgram, decimals: 9 }] :
@@ -553,6 +554,12 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
         simulation.effects.inputAtomsBefore !== spend.atoms || u64(simulation.slot) < u64(evidence.slot) ||
         (!candidate.nativeOutput && !("mints" in inspected && inspected.mints.some(mint => mint.mint === evidence.xstock.mint.mint &&
           mint.multiplier === evidence.xstock.mint.multiplier)))) throw new Error("changed-execution-evidence");
+    const effects = "effects" in simulation ? simulation.effects : null;
+    return { managed: settlement.managed !== undefined,
+      outputCreditAtoms: effects && "outputCreditAtoms" in effects && typeof effects.outputCreditAtoms === "string"
+        ? effects.outputCreditAtoms : null,
+      authorizedMinimumOutputAtoms: effects && "authorizedMinimumOutputAtoms" in effects &&
+        typeof effects.authorizedMinimumOutputAtoms === "string" ? effects.authorizedMinimumOutputAtoms : null };
   }
 
   return { authorize, balance, prepareOrder, planInvestment, planTicket, prepareExecutionOrder, revalidateExecutionOrder };

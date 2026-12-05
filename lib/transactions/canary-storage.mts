@@ -11,8 +11,8 @@ import { checkExecutionOrder, withinInvestmentAuthorization, authorizeSlippage, 
 import type { IntentStatus } from "./intent.mts";
 import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction } from "./wire.mts";
-import { digest } from "./reconciliation.mts";
-import { CanaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { canonicalDigest, digest } from "./reconciliation.mts";
+import { CanaryReviewFailure, exactDiagnosticAmount, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { automaticSlippage, normalizeSlippageSetting, slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
 
 const environment = "gecko-mainnet";
@@ -50,7 +50,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     id: string; wallet: string; commitment: string; expires_at_ms: string;
     payload: { order: OrderEvidence; terms: { direction: "buy" | "sell"; assetId: string; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
       expiresAt: number; display: CanaryOrder["display"]; eligibleForExecution: false }; providerRequestId: string; transaction: string;
-      slippage?: SlippageSetting; authorization?: string; managedSaleAuthorization?: string;
+      commitmentVersion?: number; slippage?: SlippageSetting; authorization?: string; managedSaleAuthorization?: string;
       priceImpactPercent?: number; execution?: GeneralCanaryOrder["execution"] };
   };
   type OrderEvidence = Pick<CanaryOrder | GeneralCanaryOrder, "terms" | "spendAccount" | "profile" | "policy" | "inspection">;
@@ -67,7 +67,38 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         AND session_id = ${owner.sessionId} AND wallet = ${owner.wallet}
     `;
     if (!review) throw new Error("unavailable-canary-review");
+    // Recompute the consent digest from the persisted payload at every load.
+    // New execution reviews bind their own review ID canonically, because
+    // jsonb does not preserve object key order. Genuinely historical rows were
+    // hashed by the original writer over its insertion order and cannot be
+    // re-derived from jsonb; their approval fields are still bound at every
+    // durable boundary.
+    if (review.payload.execution && review.payload.commitmentVersion === 2 &&
+        review.commitment !== canonicalDigest({ reviewId: review.id, payload: review.payload })) {
+      throw new Error("changed-canary-review");
+    }
     return review;
+  }
+  /** The durable consent fields a signing or dispatch boundary must match. */
+  function inspectionEffectCommitment(inspection: OrderEvidence["inspection"]) {
+    if ("settlement" in inspection) return inspection.settlement.balanceEffectCommitment;
+    if ("simulation" in inspection && inspection.simulation && "effects" in inspection.simulation) {
+      return inspection.simulation.effects.balanceEffectCommitment;
+    }
+    return null;
+  }
+  function consentBoundary(review: StoredReview) {
+    const { order, execution } = review.payload;
+    const inspection = order.inspection;
+    return {
+      authorization: review.payload.authorization ?? null,
+      managedSale: review.payload.managedSaleAuthorization ?? null,
+      messageCommitment: "messageCommitment" in inspection ? inspection.messageCommitment : null,
+      effectCommitment: inspectionEffectCommitment(inspection),
+      policyCommitment: execution?.policyCommitment ?? null,
+      direction: order.terms.direction, inputAtoms: order.terms.inputAtoms,
+      expectedOutputAtoms: order.terms.expectedOutputAtoms, minimumOutputAtoms: order.terms.minimumOutputAtoms,
+    };
   }
   function evidence(review: StoredReview, policy?: InvestmentExecutionPolicy | null) {
     const { order } = review.payload;
@@ -214,11 +245,12 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         managedSaleAuthorization: "execution" in order ? order.execution.managedSaleAuthorization : undefined,
         providerRequestId: order.providerRequestId, transaction: order.transaction,
         order: { terms: order.terms, spendAccount: order.spendAccount, profile: order.profile, policy, inspection },
-        ...("execution" in order ? { execution: order.execution } : {}) };
+        ...("execution" in order ? { commitmentVersion: 2, execution: order.execution } : {}) };
       const id = randomUUID();
       // Financial consent binds the review ID even when two requested reviews
       // happened to receive the same original order.
-      const commitmentFor = (reviewId: string) => "execution" in order ? digest({ reviewId, payload }) : digest(payload);
+      const commitmentFor = (reviewId: string) => "execution" in order
+        ? canonicalDigest({ reviewId, payload }) : digest(payload);
       const row = await sql.begin(async tx => {
         await tx`
           INSERT INTO debro_transactions.canary_reviews (id, environment, user_id, session_id, wallet, idempotency_key, expires_at_ms, commitment, payload)
@@ -314,10 +346,12 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
             u64(order.terms.costs.userPayableAdditionalLamports));
           const fail = (code: CanaryReviewDiagnostic["code"],
             actual: number | bigint | string, limit: number | bigint | string) => {
-            throw new CanaryReviewFailure(code, { metadata: { actual: Number(actual), limit: Number(limit) } });
+            throw new CanaryReviewFailure(code, { metadata: {
+              actual: exactDiagnosticAmount(actual), limit: exactDiagnosticAmount(limit) } });
           };
-          if (counted.some(row => row.reservation === "held" || row.status === "failed")) {
-            fail("policy_campaign_unresolved", counted.length, 0);
+          const unresolved = counted.filter(row => row.reservation === "held" || row.status === "failed").length;
+          if (unresolved > 0) {
+            fail("policy_campaign_unresolved", unresolved, 0);
           }
           if (counted.length >= policy.maximumOrders) {
             fail("policy_campaign_operations", counted.length, policy.maximumOrders);
@@ -384,7 +418,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const requested = BigInt(held) + u64(execution?.parent?.budgetAtoms ?? inputAtoms);
         if (requested > u64(spend.atoms)) {
           throw new CanaryReviewFailure("policy_reservation", { metadata: {
-            actual: Number(requested), limit: Number(u64(spend.atoms)) } });
+            actual: exactDiagnosticAmount(requested), limit: exactDiagnosticAmount(u64(spend.atoms)) } });
         }
         const decoded = decodeV0Transaction(review.payload.transaction);
         const [inputMint, outputMint] = execution ? [execution.verified.candidate.inputMint, execution.verified.candidate.outputMint] : direction === "buy" ? [walletNetworks.mainnet.usdcMint, order.terms.assetMint] :
@@ -419,14 +453,28 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         SELECT expires_at_ms AS deadline FROM debro_transactions.intents WHERE id = ${operationId}
       `;
       return { order, deadline: Math.min(deadline, approved ? Number(approved.deadline) : Infinity), transaction: review.payload.transaction, providerRequestId: review.payload.providerRequestId,
-        commitment: review.commitment, execution: review.payload.execution };
+        commitment: review.commitment, execution: review.payload.execution,
+        authorization: review.payload.authorization, managedSaleAuthorization: review.payload.managedSaleAuthorization };
     },
     async startSigning(owner: Owner, operationId: string, commitment: string) {
       const at = now();
+      const review = await loadReview(owner, operationId);
+      if (review.commitment !== commitment) throw new Error("changed-canary-review");
+      const consent = consentBoundary(review);
       const [row] = await sql`
         UPDATE debro_transactions.intents SET status = 'signing', updated_at_ms = ${at}
         WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
           AND approval->>'commitment' = ${commitment} AND approval #>> '{terms,sessionId}' = ${owner.sessionId}
+          AND payload_hash = ${commitment}
+          AND approval #>> '{terms,authorization}' IS NOT DISTINCT FROM ${consent.authorization}::text
+          AND approval #>> '{terms,managedSaleAuthorization}' IS NOT DISTINCT FROM ${consent.managedSale}::text
+          AND approval #>> '{terms,messageCommitment}' = ${consent.messageCommitment}
+          AND approval #>> '{terms,policyCommitment}' IS NOT DISTINCT FROM ${consent.policyCommitment}::text
+          AND effect_commitment = ${consent.effectCommitment}
+          AND approval #>> '{terms,direction}' = ${consent.direction}
+          AND approval #>> '{terms,inputAtoms}' = ${consent.inputAtoms}
+          AND approval #>> '{terms,expectedOutputAtoms}' = ${consent.expectedOutputAtoms}
+          AND approval #>> '{terms,minimumOutputAtoms}' = ${consent.minimumOutputAtoms}
           AND status = 'prepared' AND attempt_id IS NULL AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
         RETURNING id
       `;
@@ -435,11 +483,24 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     async claimSubmission(owner: Owner, operationId: string, commitment: string, slots: (string | null)[]) {
       const at = now();
       const attemptId = randomUUID();
+      const review = await loadReview(owner, operationId);
+      if (review.commitment !== commitment) throw new Error("changed-canary-review");
+      const consent = consentBoundary(review);
       const [row] = await sql`
         UPDATE debro_transactions.intents SET status = 'pending', updated_at_ms = ${at}, submission_at_ms = ${at},
           attempt_id = ${attemptId}, signer_slots = ${sql.json(slots)}, signature = ${slots[0]}
         WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
           AND approval->>'commitment' = ${commitment} AND approval #>> '{terms,sessionId}' = ${owner.sessionId}
+          AND payload_hash = ${commitment}
+          AND approval #>> '{terms,authorization}' IS NOT DISTINCT FROM ${consent.authorization}::text
+          AND approval #>> '{terms,managedSaleAuthorization}' IS NOT DISTINCT FROM ${consent.managedSale}::text
+          AND approval #>> '{terms,messageCommitment}' = ${consent.messageCommitment}
+          AND approval #>> '{terms,policyCommitment}' IS NOT DISTINCT FROM ${consent.policyCommitment}::text
+          AND effect_commitment = ${consent.effectCommitment}
+          AND approval #>> '{terms,direction}' = ${consent.direction}
+          AND approval #>> '{terms,inputAtoms}' = ${consent.inputAtoms}
+          AND approval #>> '{terms,expectedOutputAtoms}' = ${consent.expectedOutputAtoms}
+          AND approval #>> '{terms,minimumOutputAtoms}' = ${consent.minimumOutputAtoms}
           AND status = 'signing' AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
         RETURNING id
       `;
@@ -472,14 +533,37 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           AND status IN ('prepared', 'signing') AND expires_at_ms <= ${at}
           AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
       `;
-      const [row] = await sql<(Journal & { provider_signature: string | null; provider_kind: string | null; payload: StoredReview["payload"] })[]>`
+      const [row] = await sql<(Journal & { provider_signature: string | null; provider_kind: string | null;
+        payload: StoredReview["payload"]; approval: Record<string, unknown> | null; effect_commitment: string;
+        payload_hash: string; message_commitment: string; bounds: Record<string, unknown> | null })[]>`
         SELECT i.id, i.status, i.attempt_id, i.signature, i.signer_slots, i.message_commitment, i.reconciliation, i.submission_at_ms,
           i.approval #> '{terms,leg}' AS leg, i.approval #>> '{terms,sessionId}' AS session_id,
+          i.approval, i.effect_commitment, i.payload_hash, i.bounds,
           i.provider_outcome->>'signature' AS provider_signature, i.provider_outcome->>'kind' AS provider_kind, r.payload
         FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id
         WHERE i.id = ${operationId} AND i.user_id = ${owner.userId} AND i.wallet = ${owner.wallet}
       `;
       if (!row) throw new Error("canary-operation-unavailable");
+      if (row.payload.execution && row.payload.commitmentVersion === 2 &&
+          row.payload_hash !== canonicalDigest({ reviewId: row.id, payload: row.payload })) {
+        throw new Error("changed-canary-review");
+      }
+      const { approval } = row;
+      const terms = approval && typeof approval.terms === "object" ? approval.terms as Record<string, unknown> : null;
+      const { order } = row.payload;
+      if (!approval || !terms || approval.commitment !== row.payload_hash ||
+          terms.messageCommitment !== row.message_commitment ||
+          terms.policyCommitment !== row.payload.execution?.policyCommitment ||
+          row.effect_commitment !== inspectionEffectCommitment(order.inspection) ||
+          terms.direction !== order.terms.direction || terms.inputAtoms !== order.terms.inputAtoms ||
+          terms.expectedOutputAtoms !== order.terms.expectedOutputAtoms ||
+          terms.minimumOutputAtoms !== order.terms.minimumOutputAtoms) {
+        throw new Error("changed-canary-approval");
+      }
+      if (terms.authorization !== row.payload.authorization ||
+          terms.managedSaleAuthorization !== row.payload.managedSaleAuthorization) {
+        throw new Error("changed-investment-authorization");
+      }
       return row;
     },
     async continuation(owner: Pick<Owner, "userId" | "wallet">, fundingId: string, policy: InvestmentExecutionPolicy) {

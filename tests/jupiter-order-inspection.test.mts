@@ -9,6 +9,7 @@ import { createCanaryInvestment } from "../lib/transactions/canary-investment.mt
 import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { d4aAuthorization, d4aInvestmentPolicy, d4aManagedSaleAuthorization, proposedInvestmentPolicy, withinInvestmentAuthorization, type InvestmentExecutionPolicy, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
 import { validatePlanningQuote } from "../lib/transactions/jupiter-contract.mts";
+import { canonicalDigest, digest } from "../lib/transactions/reconciliation.mts";
 import { investmentFailureKind } from "../lib/transactions/investment-plan.mts";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
 import { test } from "node:test";
@@ -1162,7 +1163,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
     replaceManagedOrder: () => { managedOrderRevision++; },
     planTicket: (atoms: string) => reader.planTicket("fixture-token", taker, sell ? "sell" : "buy", atoms),
     run: (atoms = spendable, alternative?: string) => reader.planInvestment("fixture-token", taker, sell ? "sell" : "buy", atoms, alternative),
-    async land(unsigned: string, signed: string, variation = BigInt(0), updateWallet = false) {
+    async land(unsigned: string, signed: string, variation = BigInt(0), updateWallet = false, debitVariation = BigInt(0)) {
       const original = decodeV0Transaction(unsigned);
       const raw = orderPackets.get(unsigned)!;
       const managedPacket = !!original.message.addressTableLookups?.length;
@@ -1174,6 +1175,14 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       finalCreditVariation = variation;
       const { value: meta } = await fixtureRpc.simulateTransaction(unsigned, { accounts: { addresses: [] } }).send();
       finalCreditVariation = BigInt(0);
+      if (debitVariation !== BigInt(0)) {
+        // Corrupt the finalized debit by one atom while keeping the packet and
+        // signature intact, so only the settlement economics can reject it.
+        const index = wire.accounts.findIndex(row => row.address === assetFrom.ata);
+        const post = meta.postTokenBalances.find((row: { accountIndex: number }) => row.accountIndex === index);
+        assert.ok(post);
+        post.uiTokenAmount.amount = String(BigInt(post.uiTokenAmount.amount) + debitVariation);
+      }
       final = { encoded, signatures, meta, message: { accountKeys: wire.accounts.map(row => ({ ...row, pubkey: row.address })) } };
       if (updateWallet) {
         const inputIndex = wire.accounts.findIndex(row => row.address === input.ata);
@@ -1688,6 +1697,29 @@ test("D4-A sale starts with unrestricted routing and requires output fixed at no
   await assert.rejects(over.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "sell", "2700000", executionPolicy), /policy_sell_volume/u);
 });
 
+test("an over-cap managed sale keeps its primary cap diagnostic while bounded fallback is attempted", async () => {
+  const fixture = planningFixture({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true, managed: true,
+    avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000000", simulatedCredit: 1001 });
+  const error = await fixture.makeReader(async () => "0")
+    .prepareExecutionOrder("fixture", taker, "sell", "2700000", d4aInvestmentPolicy).catch(value => value);
+  assert.ok(error instanceof CanaryReviewFailure, String(error));
+  assert.equal(error.diagnostic.code, "policy_sale_output_quoted");
+  // The rejected managed route must not remove the bounded fixed-output RFQ attempt.
+  assert.ok(error.attempts!.length >= 2, JSON.stringify(error.attempts));
+  assert.ok(error.attempts!.some(attempt => attempt.router === "jupiterz") ||
+    fixture.calls.length >= 2, JSON.stringify(fixture.calls.map(call => call.only)));
+});
+
+test("unsafe u64 diagnostics keep exact decimal strings", async () => {
+  const fixture = planningFixture({ executionPolicy: d4aInvestmentPolicy });
+  const error = await fixture.makeReader(async () => "0")
+    .prepareExecutionOrder("fixture", taker, "buy", "9007199254740993", d4aInvestmentPolicy).catch(value => value);
+  assert.ok(error instanceof CanaryReviewFailure);
+  assert.equal(error.diagnostic.code, "policy_buy_amount");
+  assert.equal(error.diagnostic.metadata!.actual, "9007199254740993");
+  assert.equal(error.diagnostic.metadata!.limit, 1000000);
+});
+
 test("custom slippage is passed exactly and never silently widened", async () => {
   const fixture = planningFixture({ managed: true, existing: true, nativeBalance: 3_000_000 });
   const reader = fixture.makeReader(async () => "0");
@@ -2153,26 +2185,40 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     const original = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`)[0].payload;
     assert.equal(original.authorization, d4aAuthorization.version);
     assert.equal(original.slippage.bps, 500);
-    // The stored value, not just the HTTP parser, is range-checked at the durable boundary.
+    // A changed payload can never be paired with the original consent.
     await sql`UPDATE debro_transactions.canary_reviews SET payload = jsonb_set(payload, '{slippage,bps}', '501')
       WHERE id = ${review.operationId}`;
-    await assert.rejects(service.approve(walletToken, taker, review.operationId, review.commitment), /invalid-slippage-setting/u);
+    await assert.rejects(service.approve(walletToken, taker, review.operationId, review.commitment), /changed-canary-review/u);
+    // Once the payload's own digest is consistent, the stored value (not just
+    // the HTTP parser) is range-checked at the durable boundary.
+    const reseal = async (operationId: string) => {
+      const [row] = await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${operationId}`;
+      const commitment = canonicalDigest({ reviewId: operationId, payload: row.payload });
+      await sql`UPDATE debro_transactions.canary_reviews SET commitment = ${commitment} WHERE id = ${operationId}`;
+      return commitment;
+    };
+    await assert.rejects(service.approve(walletToken, taker, review.operationId, await reseal(review.operationId)),
+      /invalid-slippage-setting/u);
     // Custom without v2 provenance is not consent, even for a stored review.
     await sql`UPDATE debro_transactions.canary_reviews
       SET payload = jsonb_set(payload, '{slippage,bps}', '500') - 'authorization'
       WHERE id = ${review.operationId}`;
     const unversionedCustom = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`)[0].payload;
     assert.equal(unversionedCustom.authorization, undefined);
-    await assert.rejects(service.approve(walletToken, taker, review.operationId, review.commitment), /policy_authorization/u);
+    await assert.rejects(service.approve(walletToken, taker, review.operationId, await reseal(review.operationId)),
+      /policy_authorization/u);
     // A historical unversioned Auto review stays recoverable and is never read as Custom.
     const autoOrder = await service.prepareReview(walletToken, taker, "buy", "1000000", undefined, { mode: "auto" });
     const autoReview = await storage.saveReview(autoOrder, "historical-auto-review");
-    await sql`UPDATE debro_transactions.canary_reviews SET payload = payload - 'authorization'
+    await sql`UPDATE debro_transactions.canary_reviews SET payload = payload - 'authorization' - 'commitmentVersion'
       WHERE id = ${autoReview.operationId}`;
     const historical = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${autoReview.operationId}`)[0].payload;
     assert.equal(historical.authorization, undefined);
     assert.deepEqual(historical.slippage, { mode: "auto" });
-    const approved = await service.approve(walletToken, taker, autoReview.operationId, autoReview.commitment);
+    const legacyCommitment = digest(historical);
+    await sql`UPDATE debro_transactions.canary_reviews SET commitment = ${legacyCommitment}
+      WHERE id = ${autoReview.operationId}`;
+    const approved = await service.approve(walletToken, taker, autoReview.operationId, legacyCommitment);
     assert.equal(approved.status, "prepared");
     const [intent] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${autoReview.operationId}`;
     assert.equal(intent.approval.terms.authorization, undefined);
@@ -2231,26 +2277,55 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     `)], [{ canary_policy: executionPolicy.version, attempts: 2, turnover: "3000000" }]);
   });
 
-  await t.test("a persisted legacy Auto purchase replays through v2 managed sales below, at and above the cap", async () => {
+  await t.test("a genuine legacy Auto purchase persists through v2 managed sale settlement and recovery", async () => {
+    // Historical capture: the finalized 1,000,000-USDC-atom purchase credited
+    // 286,420 AAPLx with 1,564,719 lamports user cost (1,559,560 setup + 5,159 network).
+    // The original 9a0e3bde writer stored neither slippage nor authorization
+    // revisions and hashed the payload it inserted.
     for (const [label, variation] of [["below", -BigInt(1000)], ["at", BigInt(1000)], ["above", BigInt(1001)]] as const) {
       const flow = await setup({ executionPolicy: d4aInvestmentPolicy, managed: true, nativeBalance: 3_000_000,
-        avoidSponsoredFallback: true, quotedOutput: "287420" }, "1000000");
+        avoidSponsoredFallback: true, quotedOutput: "286420" }, "1000000");
       const { fixture, storage, service, review, owner, walletToken } = flow;
-      // Old writer: an Auto review persisted before the v2 amendment existed.
-      await sql`UPDATE debro_transactions.canary_reviews
-        SET payload = jsonb_set(payload, '{slippage}', '{"mode":"auto"}') - 'authorization'
-        WHERE id = ${review.operationId}`;
       const buy = await flow.signReview(review);
       await fixture.land(buy.packet, buy.signed);
       fixture.advance(2_100);
       assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "finalized");
-      const purchase = (await storage.operation(owner, review.operationId)).reconciliation!;
-      assert.equal(purchase.inputDebitAtoms, "1000000");
-      assert.equal(purchase.outputCreditAtoms, "286420");
-      const [legacyApproval] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${review.operationId}`;
-      assert.equal(legacyApproval.approval.terms.authorization, undefined);
-      assert.equal(legacyApproval.approval.terms.slippage.mode, "auto");
-      // No additional purchase.
+
+      // Rewrite the persisted purchase into the original writer's shape. The
+      // commitment is recomputed over that shape rather than reusing the new
+      // hash after stripping a revision.
+      const [stored] = await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`;
+      const oldPayload = structuredClone(stored.payload);
+      delete oldPayload.slippage; delete oldPayload.authorization;
+      delete oldPayload.managedSaleAuthorization; delete oldPayload.commitmentVersion;
+      if (oldPayload.execution) {
+        delete oldPayload.execution.authorization; delete oldPayload.execution.managedSaleAuthorization;
+      }
+      const oldCommitment = digest({ reviewId: review.operationId, payload: oldPayload });
+      await sql`UPDATE debro_transactions.canary_reviews SET payload = ${sql.json(oldPayload)}, commitment = ${oldCommitment}
+        WHERE id = ${review.operationId}`;
+      const [storedIntent] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+      const oldApproval = structuredClone(storedIntent.approval);
+      delete oldApproval.terms.authorization; delete oldApproval.terms.managedSaleAuthorization;
+      oldApproval.terms.costs.userPayableAdditionalLamports = "1564719";
+      await sql`UPDATE debro_transactions.intents SET payload_hash = ${oldCommitment}, approval = ${sql.json(oldApproval)},
+        reconciliation = ${sql.json({ inputDebitAtoms: "1000000", outputCreditAtoms: "286420", slot: "200",
+          userSetupLamports: "1559560", userNetworkLamports: "5159" })}
+        WHERE id = ${review.operationId}`;
+      // The historical purchase is settled, so it holds no reservation, while
+      // its campaign cost and quoted turnover remain counted.
+      fixture.advance(1);
+      assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: input.ata,
+        observedAt: fixture.now() }), "0");
+      const [historical] = await sql`SELECT reconciliation, approval #>> '{terms,costs,userPayableAdditionalLamports}' AS cost
+        FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+      assert.equal(historical.reconciliation.inputDebitAtoms, "1000000");
+      assert.equal(historical.reconciliation.outputCreditAtoms, "286420");
+      assert.equal(historical.reconciliation.userSetupLamports, "1559560");
+      assert.equal(historical.reconciliation.userNetworkLamports, "5159");
+      assert.equal(historical.cost, "1564719");
+
+      // No additional purchase is authorized on top of the historical one.
       const secondPurchase = await storage.saveReview(flow.order, "second-purchase");
       await assert.rejects(service.approve(walletToken, taker, secondPurchase.operationId, secondPurchase.commitment),
         /policy_campaign_operations/u);
@@ -2260,36 +2335,61 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       sale.advance(2_100);
       sale.replaceManagedOrder();
       const exit = flow.build(storage, sale);
-      const saleOrder = await exit.prepareReview(walletToken, taker, "sell", purchase.outputCreditAtoms!);
+      // Oversale against the historical raw acquisition is rejected.
+      const oversale = await storage.saveReview(await exit.prepareReview(walletToken, taker, "sell", "286421"), `oversale-${label}`);
+      await assert.rejects(exit.approve(walletToken, taker, oversale.operationId, oversale.commitment), /policy_sell_volume/u);
+      const saleOrder = await exit.prepareReview(walletToken, taker, "sell", "286420");
       const saleReview = await storage.saveReview(saleOrder, `v2-managed-sale-${label}`);
       const readSalePayload = async () => (await sql`SELECT payload FROM debro_transactions.canary_reviews
         WHERE id = ${saleReview.operationId}`)[0].payload;
       assert.equal((await readSalePayload()).authorization, d4aAuthorization.version);
       assert.equal((await readSalePayload()).managedSaleAuthorization, d4aManagedSaleAuthorization.version);
-      // A mismatched managed-sale amendment and missing v2 provenance both fail.
+      const reseal = async (operationId: string) => {
+        const [row] = await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${operationId}`;
+        const commitment = canonicalDigest({ reviewId: operationId, payload: row.payload });
+        await sql`UPDATE debro_transactions.canary_reviews SET commitment = ${commitment} WHERE id = ${operationId}`;
+        return commitment;
+      };
+      // A tampered payload is rejected before any consent interpretation.
       await sql`UPDATE debro_transactions.canary_reviews
         SET payload = jsonb_set(payload, '{managedSaleAuthorization}', to_jsonb(${"gecko-mainnet-d4a-managed-sale-v0"}::text))
         WHERE id = ${saleReview.operationId}`;
       await assert.rejects(exit.approve(walletToken, taker, saleReview.operationId, saleReview.commitment),
+        /changed-canary-review/u);
+      // With a consistent digest, a mismatched managed-sale amendment fails.
+      await assert.rejects(exit.approve(walletToken, taker, saleReview.operationId, await reseal(saleReview.operationId)),
         /policy_managed_sale_authorization/u);
+      // Missing v2 provenance fails even when the payload digest is consistent.
       await sql`UPDATE debro_transactions.canary_reviews
         SET payload = jsonb_set(payload, '{managedSaleAuthorization}', to_jsonb(${d4aManagedSaleAuthorization.version}::text)) - 'authorization'
         WHERE id = ${saleReview.operationId}`;
-      await assert.rejects(exit.approve(walletToken, taker, saleReview.operationId, saleReview.commitment),
+      await assert.rejects(exit.approve(walletToken, taker, saleReview.operationId, await reseal(saleReview.operationId)),
         /policy_authorization/u);
       await sql`UPDATE debro_transactions.canary_reviews
         SET payload = jsonb_set(payload, '{authorization}', to_jsonb(${d4aAuthorization.version}::text))
         WHERE id = ${saleReview.operationId}`;
-      assert.equal((await exit.approve(walletToken, taker, saleReview.operationId, saleReview.commitment)).status, "prepared");
+      assert.equal((await exit.approve(walletToken, taker, saleReview.operationId, await reseal(saleReview.operationId))).status, "prepared");
       const [saleApproval] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${saleReview.operationId}`;
       assert.equal(saleApproval.approval.terms.managedSaleAuthorization, d4aManagedSaleAuthorization.version);
-      // Recovery revalidates the same provenance before trusting the approval.
-      await sql`UPDATE debro_transactions.canary_reviews SET payload = payload - 'managedSaleAuthorization'
+      // The approved sale holds exactly the reviewed raw debit.
+      assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: output.ata,
+        observedAt: fixture.now() }), "286420");
+      // Recovery rejects a durable approval that lost its managed-sale consent
+      // even though the frozen review payload is still valid.
+      await sql`UPDATE debro_transactions.intents SET approval = approval #- '{terms,managedSaleAuthorization}'
         WHERE id = ${saleReview.operationId}`;
       await assert.rejects(exit.reconcile(walletToken, taker, saleReview.operationId), /changed-investment-authorization/u);
+      await sql`UPDATE debro_transactions.intents
+        SET approval = jsonb_set(approval, '{terms,managedSaleAuthorization}', to_jsonb(${d4aManagedSaleAuthorization.version}::text))
+        WHERE id = ${saleReview.operationId}`;
+      // The review payload itself is also digest-bound during recovery.
+      await sql`UPDATE debro_transactions.canary_reviews SET payload = payload - 'managedSaleAuthorization'
+        WHERE id = ${saleReview.operationId}`;
+      await assert.rejects(exit.reconcile(walletToken, taker, saleReview.operationId), /changed-canary-review/u);
       await sql`UPDATE debro_transactions.canary_reviews
         SET payload = jsonb_set(payload, '{managedSaleAuthorization}', to_jsonb(${d4aManagedSaleAuthorization.version}::text))
         WHERE id = ${saleReview.operationId}`;
+      await reseal(saleReview.operationId);
 
       const signed = await flow.signReview(saleReview, true, exit);
       // Recovery reads the persisted v1 campaign and the v2 sale consent.
@@ -2313,14 +2413,71 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       const [turnover] = await sql`
         SELECT count(attempt_id)::int AS attempts,
           sum(CASE WHEN approval #>> '{terms,direction}' = 'buy' THEN spend_atoms
-            ELSE (bounds->>'quotedOutputAtoms')::numeric END)::text AS turnover
+            ELSE (bounds->>'quotedOutputAtoms')::numeric END)::text AS turnover,
+          sum((approval #>> '{terms,costs,userPayableAdditionalLamports}')::numeric)::text AS native_cost
         FROM debro_transactions.intents`;
-      assert.deepEqual(turnover, { attempts: 2, turnover: "3000000" });
+      assert.equal(turnover.attempts, 2);
+      assert.equal(turnover.turnover, "3000000");
+      // Historical cost continuity plus this sale stays within the campaign bound.
+      assert.ok(BigInt(turnover.native_cost) >= BigInt(1_564_719));
+      assert.ok(BigInt(turnover.native_cost) <= BigInt(d4aInvestmentPolicy.maximumCampaignUserNativeLamports));
       const secondSale = await storage.saveReview(await exit.prepareReview(walletToken, taker, "sell", "1"), "second-managed-sale");
       await assert.rejects(exit.approve(walletToken, taker, secondSale.operationId, secondSale.commitment),
         /policy_campaign_operations|canary-review-or-funds-expired/u);
       assert.equal((await sql`SELECT count(*)::int AS count FROM debro_transactions.intents`)[0].count, 2);
     }
+  });
+
+  await t.test("D4-A managed sale rejects a below-minimum credit and an invalid debit without releasing the reservation", async () => {
+    for (const [kind, variation, debit] of [["minimum", -BigInt(200_000), BigInt(0)], ["debit", BigInt(0), BigInt(1)]] as const) {
+      const flow = await setup({ executionPolicy: d4aInvestmentPolicy, managed: true, nativeBalance: 3_000_000,
+        avoidSponsoredFallback: true, quotedOutput: "287420" }, "1000000");
+      const { fixture, storage, service, review, owner, walletToken } = flow;
+      const buy = await flow.signReview(review);
+      await fixture.land(buy.packet, buy.signed);
+      fixture.advance(2_100);
+      assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "finalized");
+      const purchase = (await storage.operation(owner, review.operationId)).reconciliation!;
+      assert.equal(purchase.outputCreditAtoms, "286420");
+
+      const sale = planningFixture({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true, managed: true,
+        avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000000" });
+      sale.advance(2_100);
+      sale.replaceManagedOrder();
+      const exit = flow.build(storage, sale);
+      const saleReview = await storage.saveReview(await exit.prepareReview(walletToken, taker, "sell", "286420"), `negative-sale-${kind}`);
+      assert.equal((await exit.approve(walletToken, taker, saleReview.operationId, saleReview.commitment)).status, "prepared");
+      const signed = await flow.signReview(saleReview, true, exit);
+      await sale.land(signed.packet, signed.signed, variation, false, debit);
+      let result;
+      for (let i = 0; i < 3; i++) {
+        sale.advance(1_000);
+        result = await exit.reconcile(walletToken, taker, saleReview.operationId);
+      }
+      // The finalized mismatch never settles or releases the held reservation.
+      assert.equal(result?.stage, "recovery-required");
+      assert.equal((await storage.operation(owner, saleReview.operationId)).status, "pending");
+      assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: output.ata,
+        observedAt: fixture.now() }), "286420");
+    }
+  });
+
+  await t.test("D4-A rejects an above-cap refreshed approval simulation before reserving", async () => {
+    const flow = await setup({ executionPolicy: d4aInvestmentPolicy, sell: true, managed: true, existing: true,
+      avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000000" }, "286420");
+    const { fixture, storage, review, walletToken } = flow;
+    const reader = fixture.makeReader(storage.heldAtoms);
+    // The review itself was within the cap; only the independently refreshed
+    // pre-approval simulation returns 2,000,001 atoms.
+    const refreshed = { ...reader, revalidateExecutionOrder: async () => ({ managed: true,
+      outputCreditAtoms: "2000001", authorizedMinimumOutputAtoms: review.terms.minimumOutputAtoms }) };
+    const guarded = createCanaryInvestment(fixture.config, refreshed, storage, fixture.rpc,
+      async () => assert.fail("an above-cap approval cannot dispatch"), fixture.now);
+    await assert.rejects(guarded.approve(walletToken, taker, review.operationId, review.commitment),
+      /policy_sale_output_quoted/u);
+    assert.equal((await sql`SELECT count(*)::int AS count FROM debro_transactions.intents`)[0].count, 0);
+    assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: output.ata,
+      observedAt: fixture.now() }), "0");
   });
 
   await t.test("D4-A restores an expired signing intent after reload with execution disabled", async () => {

@@ -96,18 +96,26 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         scaled: true, multiplier: 1.003802, validUntil: now + validFor,
         clock: { slot: "200", unixTimestamp: String(Math.floor(now / 1000)), observedAt: now, validUntil: now + validFor } };
       const landed = lifecycle && fixture.operation?.status === "finalized";
-      const total = lifecycle ? landed ? "9000000" : "10000000" : "22000000";
-      const available = lifecycle ? fixture.operation?.status === "pending" ? "8000000" : total : "20000000";
+      const selling = lifecycle && (fixture.lastReview?.presentation?.direction === "sell" ||
+        fixture.operation?.settlement?.direction === "sell" || fixture.operation?.summary?.direction === "sell");
+      const sellDebit = BigInt(fixture.sellDebitAtoms ?? "0");
+      const sellProceeds = BigInt(fixture.sellProceedsAtoms ?? "0");
+      const startShares = BigInt("572840");
+      // A Sell removes the exact reviewed debit and credits the actual USDC
+      // proceeds; it never reuses the Buy delta or adds shares.
+      const total = lifecycle ? landed ? (selling ? String(BigInt(10000000) + sellProceeds) : "9000000") : "10000000" : "22000000";
+      const available = lifecycle ? fixture.operation?.status === "pending" ? (selling ? "10000000" : "8000000") : total : "20000000";
       if (url.pathname === "/api/trading/canary-balance") return Promise.resolve(Response.json({
         assetId: asset.assetId, planningAvailable: true, confirmationAvailable: Boolean(signingPacket || execution),
         buy: { ...evidence, mint: usdc, availableAtoms: available },
         sell: { ...evidence, mint: asset.mint, availableAtoms: "2962123", mintEvidence: scale },
       }));
       if (fixture.portfolioFails) return Promise.resolve(Response.json({}, { status: 503 }));
-      const positions = landed ? [{
+      const shares = selling ? startShares - (landed ? sellDebit : BigInt(0)) : (landed ? BigInt(286420) : BigInt(0));
+      const positions = (landed || selling) ? [{
         asset: { id: asset.assetId, ticker: asset.symbol, name: asset.name, mint: asset.mint, type: "stock", logo: "/demo-assets/apple.png" },
-        rawAmount: "286420", decimals: 8, baseAmount: "0.0028642", uiAmount: "0.00287509", multiplier: 1.003802,
-        scaled: true, accounts: 1, indicativeValueUsd: 1, indicativePriceUsd: 347.82,
+        rawAmount: String(shares), decimals: 8, baseAmount: decimalAmount(shares, 8), uiAmount: decimalAmount(shares * BigInt(1003802) / BigInt(1000000), 8),
+        multiplier: 1.003802, scaled: true, accounts: 1, indicativeValueUsd: 1, indicativePriceUsd: 347.82,
       }] : [];
       return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions,
         positionsStatus: "fresh", fundsStatus: "fresh", status: "fresh", fetchedAt: now, indexedAt: now, associationVerifiedAt: now,
@@ -242,23 +250,27 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       const stockAtoms = buy ? input * BigInt(284) / BigInt(1000) : input;
       const cash = decimalAmount(cashAtoms, 6);
       const stock = decimalAmount(stockAtoms * BigInt(1003802) / BigInt(1_000_000), 8);
+      // The managed-flow Sell floor is independently below the quote, never equal.
+      const minimumAtoms = buy ? stockAtoms : cashAtoms * BigInt(99) / BigInt(100);
+      const minimum = buy ? stock : decimalAmount(minimumAtoms, 6);
+      if (!buy) { fixture.sellDebitAtoms = String(input); fixture.sellProceedsAtoms = String(cashAtoms); }
       const presentedAt = Date.now();
       const expiresAt = presentedAt + 30_000;
-      const display = { input: buy ? cash : stock, output: buy ? stock : cash, minimum: buy ? stock : cash,
-        orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0", totalSettlement: cash };
+      const display = { input: buy ? cash : stock, output: buy ? stock : cash, minimum,
+        orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0.000005", totalSettlement: cash };
       const requestedSlippageBps = body.slippage?.mode === "custom" ? body.slippage.bps : null;
       const priceImpactBps = fixture.reviewPriceImpactBps ?? 37;
       const review = { canConfirm: Boolean(signingPacket), operationId,
         commitment: "a".repeat(64), messageCommitment: fixture.messageCommitment,
         presentedAt, terms: { inputAtoms: String(input),
-        outputAtoms: String(buy ? stockAtoms : cashAtoms), minimumOutputAtoms: String(buy ? stockAtoms : cashAtoms), expiresAt,
+        outputAtoms: String(buy ? stockAtoms : cashAtoms), minimumOutputAtoms: String(minimumAtoms), expiresAt,
         display },
         presentation: { inputAtoms: String(input), outputAtoms: String(buy ? stockAtoms : cashAtoms),
-          minimumOutputAtoms: String(buy ? stockAtoms : cashAtoms), expiresAt, display, direction: body.direction,
+          minimumOutputAtoms: String(minimumAtoms), expiresAt, display, direction: body.direction,
           requestedSlippageBps, returnedSlippageBps: requestedSlippageBps ?? 0,
           priceImpactBps, priceImpactFavorable: priceImpactBps > 0,
-          costs: { budget: cash, invested: cash, preparation: null, total: cash, sponsored: true, additional: "0", setup: "0",
-            setupRequired: false, network: "0", tradingRate: "0.0116", fundingTradingRate: null, alternative: null } } };
+          costs: { budget: cash, invested: cash, preparation: null, total: cash, sponsored: false, additional: "0.000005", setup: "0",
+            setupRequired: false, network: "0.000005", tradingRate: "0.0116", fundingTradingRate: null, alternative: null } } };
       fixture.lastReview = review;
       return Promise.resolve(Response.json(review));
     }
@@ -363,6 +375,11 @@ if (sellFresh) {
   const review = evaluate('investmentFixture.calls.filter(call => call.path === "/api/trading/canary-review").map(call => call.body).at(-1)');
   assert.equal(review.direction, "sell");
   assert.equal(review.inputAtoms, "286420");
+  const reviewTerms = evaluate("investmentFixture.lastReview.terms");
+  assert.equal(reviewTerms.inputAtoms, "286420");
+  assert.equal(reviewTerms.outputAtoms, "1008771");
+  assert.equal(reviewTerms.minimumOutputAtoms, "998683");
+  assert.ok(BigInt(reviewTerms.minimumOutputAtoms) < BigInt(reviewTerms.outputAtoms));
   assert.match(evaluate(`${ticket}.textContent`), /Slippage toleranceAuto \(effective 0%\)/u);
   assert.match(evaluate(`${ticket}.textContent`), /Price impact\+0\.37%/u);
   captureBoth("fresh-sell-review");
@@ -390,7 +407,8 @@ if (sellFresh) {
   assert.ok(evaluate(`${modal}.textContent`).includes(`Received${presentation.display.output} USDC`));
   captureBoth("fresh-sell-success", ".investment-completion");
   act(`[...${modal}.querySelectorAll("button")].find(button => button.textContent === "View portfolio").click()`);
-  await until('location.pathname === "/portfolio" && document.body.textContent.includes("9 USDC") && document.body.textContent.includes("$1.00")');
+  // The position loses exactly the reviewed debit and USDC gains the actual proceeds.
+  await until('location.pathname === "/portfolio" && document.body.textContent.includes("11.008771 USDC") && document.body.textContent.includes("$1.00")');
   const ackKeys = evaluate('Object.keys(localStorage).filter(key => key.startsWith("debro:mainnet:investment:acknowledged:"))');
   assert.equal(ackKeys.length, 1, "the completion dismissal must record one acknowledgement");
   assert.equal(evaluate(`localStorage.getItem(${JSON.stringify(ackKeys[0])})`), "1");

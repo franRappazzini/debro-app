@@ -150,6 +150,33 @@ finality, Sale complete and portfolio refresh using the exact reviewed values.
 | `expired-{desktop,mobile}.png` | Expired unsubmitted order |
 | `order-settings-{desktop,mobile}.png` | Expanded Custom 2% with the warning |
 
+## Correction round 2 (final authorized correction)
+
+- Approval now re-checks the independently refreshed pre-approval simulation
+  against the 2,000,000-atom managed-sale cap before reserving, even when the
+  frozen review and its normalized commitment were within the cap. Finalized
+  settlement remains uncapped and favorable proceeds above the cap are a
+  success once the exact debit and authorized minimum are verified.
+- Persisted executable review payloads are canonically digest-bound (jsonb
+  does not preserve key order), and the durable approval terms, message,
+  effect commitment, policy commitment and consent revisions are revalidated
+  at signing, dispatch and recovery. Historical unversioned rows keep their
+  original shape and are bound through the approval fields instead.
+- An over-cap managed attempt keeps its primary cap diagnostic while the
+  bounded fixed-output RFQ fallback remains eligible. Unsafe u64 observed
+  values are emitted as exact decimal strings.
+- The historical fixture now rewrites the persisted purchase into the original
+  writer's shape and recomputes its payload hash, using the verified
+  1,000,000-USDC-atom purchase, 286,420 AAPLx credit and 1,564,719-lamport
+  user cost. It covers held reservations, cost and turnover continuity, no
+  second purchase, oversale, below/at/above settlement, replay and recovery.
+- D4-A negative settlement regressions cover a below-minimum credit and an
+  invalid finalized debit without releasing the reservation, plus an
+  above-cap refreshed approval simulation.
+- The fresh Sell browser fixture now starts from the AAPLx position, removes
+  the exact reviewed debit and credits actual USDC proceeds, with a minimum
+  below the quote and review/settlement network costs that agree.
+
 ## Remaining limitations
 
 - Live Jupiter route verification is still a residual blocker. The default

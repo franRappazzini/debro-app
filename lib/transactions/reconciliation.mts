@@ -15,6 +15,26 @@ export function digest(value: unknown): string {
   return createHash("sha256").update(JSON.stringify(value)).digest("hex");
 }
 
+/**
+ * Deterministic JSON for values that round-trip through jsonb, which does not
+ * preserve insertion order. Object keys are sorted and undefined members are
+ * dropped exactly as JSON.stringify would drop them.
+ */
+export function canonicalJson(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(item => item === undefined ? "null" : canonicalJson(item)).join(",")}]`;
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value as Record<string, unknown>).filter(([, member]) => member !== undefined)
+      .sort(([left], [right]) => left < right ? -1 : left > right ? 1 : 0)
+      .map(([key, member]) => `${JSON.stringify(key)}:${canonicalJson(member)}`);
+    return `{${entries.join(",")}}`;
+  }
+  return JSON.stringify(value) ?? "null";
+}
+
+export function canonicalDigest(value: unknown): string {
+  return createHash("sha256").update(canonicalJson(value)).digest("hex");
+}
+
 function identity(account: AccountState) {
   if (!/^[a-f0-9]{64}$/u.test(account.nonBalanceDataHash)) throw new Error("invalid-account-evidence");
   return [account.address, account.programOwner, account.nonBalanceDataHash,

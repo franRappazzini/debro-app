@@ -2,7 +2,7 @@ import { address, type createSolanaRpc, type Slot, type TransactionMessageBytesB
 import { walletNetworks } from "../portfolio/networks.mts";
 import { mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
-import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure } from "./canary-review-diagnostics.mts";
+import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure, exactDiagnosticAmount } from "./canary-review-diagnostics.mts";
 import { investmentCosts, usdcEquivalent, type ExactUsdc, type InvestmentCosts, type NativeCost } from "./investment-costs.mts";
 import { d4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
 import { isJupiterRouter, jupiterExpiry, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterRouteSummary, slippageFloor, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
@@ -246,7 +246,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   const seenPackets = new Set<string>();
   const retryableRoute = new Set(["jupiter_no_route", "jupiter_missing_transaction", "jupiter_route_build_unavailable", "order_expired"]);
   const compatibleFallback = new Set([...retryableRoute, "inspection_failed", "simulation_evidence", "simulation_profile",
-    "simulation_rpc_error", "policy_slippage", "policy_sale_output_unverified"]);
+    "simulation_rpc_error", "policy_slippage", "policy_sale_output_unverified", "policy_sale_output_quoted"]);
   const outOfTime = () => now() >= deadline || signal.aborted;
   function markTemporary() { retryAt ??= now() + 450; }
   function freshCandidate(candidate: Candidate) {
@@ -348,10 +348,13 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
           limit: policy.maximumPriceImpactBps } });
       if (reason === "policy_minimum_output") {
         const bps = returned ?? limit;
-        let floor: number | undefined;
-        try { floor = safe(slippageFloor(u64(raw.outAmount), bps)); } catch { floor = undefined; }
+        let floor: bigint | undefined;
+        let actual: bigint | undefined;
+        try { floor = slippageFloor(u64(String(raw.outAmount)), bps); } catch { floor = undefined; }
+        try { actual = u64(String(raw.otherAmountThreshold)); } catch { actual = undefined; }
         throw new CanaryReviewFailure(reason, { metadata: {
-          actual: safe(raw.otherAmountThreshold), limit: floor } });
+          actual: actual === undefined ? undefined : exactDiagnosticAmount(actual),
+          limit: floor === undefined ? undefined : exactDiagnosticAmount(floor) } });
       }
       throw new CanaryReviewFailure("inspection_failed", { phase: "order-metadata", reason });
     }
@@ -386,9 +389,8 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       if (canaryLimits && feeBps > policy.maximumTradingRateBps) throw new CanaryReviewFailure("policy_trading_fee",
         { metadata: { actual: feeBps, limit: policy.maximumTradingRateBps } });
       if (direction === "sell" && u64(amounts.outputAtoms) > u64(policy.maximumSellOutputAtoms)) {
-        const actual = Number(amounts.outputAtoms);
         throw new CanaryReviewFailure("policy_sell_volume", { metadata: {
-          ...(Number.isSafeInteger(actual) ? { actual } : {}), limit: Number(policy.maximumSellOutputAtoms) } });
+          actual: exactDiagnosticAmount(amounts.outputAtoms), limit: exactDiagnosticAmount(policy.maximumSellOutputAtoms) } });
       }
 
       seenPackets.add(packet);
@@ -431,7 +433,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
         ? sim.effects.authorizedMinimumOutputAtoms : undefined;
       if (instructionMinimum !== undefined && u64(instructionMinimum) < u64(amounts.minimumOutputAtoms)) {
         throw new CanaryReviewFailure("policy_minimum_output", { metadata: {
-          actual: Number(instructionMinimum), limit: Number(amounts.minimumOutputAtoms) } });
+          actual: exactDiagnosticAmount(instructionMinimum), limit: exactDiagnosticAmount(amounts.minimumOutputAtoms) } });
       }
       const authorizedMinimumOutputAtoms = instructionMinimum ?? amounts.minimumOutputAtoms;
       const metadata = jupiterNetworkCosts(raw);
@@ -482,7 +484,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
         const simulated = verified?.outputCreditAtoms;
         if (quoted > cap || simulated !== undefined && u64(simulated) > cap) {
           throw new CanaryReviewFailure("policy_sale_output_quoted", { metadata: {
-            actual: Number(quoted > cap ? quoted : simulated ?? "0"), limit: Number(cap) } });
+            actual: exactDiagnosticAmount(quoted > cap ? quoted : simulated ?? "0"), limit: exactDiagnosticAmount(cap) } });
         }
       }
       if (direction === "sell" && policy.requireFixedSaleOutput && !(managedSale && managed) &&

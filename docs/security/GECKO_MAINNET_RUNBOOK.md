@@ -434,7 +434,12 @@ Ready deployment conveys no financial authorization.
    2,000,000 USDC atoms, its approved minimum is the instruction-derived floor,
    and the review carries `gecko-mainnet-d4a-managed-sale-v1` plus the v2
    authorization. Initial discovery is unrestricted. Stop if no conforming
-   sale is available. Review costs and balances again. The Owner confirms and
+   sale is available. Immediately before approval, the independently refreshed
+   simulation is authoritative: stop if it yields more than 2,000,000 atoms
+   even when the frozen review was within the cap and its normalized
+   commitment agrees. The persisted review payload is digest-bound and the
+   durable approval terms are revalidated at signing, dispatch and recovery.
+   Review costs and balances again. The Owner confirms and
    signs the exact sale once. Apply the same independent finalized RPC and
    journal checks as for the purchase, including exact AAPLx debit and
    on-chain minimum USDC credit. Managed settlement may be favorable and exceed

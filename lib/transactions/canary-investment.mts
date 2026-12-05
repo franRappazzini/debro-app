@@ -7,8 +7,8 @@ import { advanceManagedRecovery } from "./jupiter-recovery.mts";
 import { canaryPolicy, type createCanaryReader, type readCanaryConfiguration } from "./mainnet-canary.mts";
 import { decodeTransactionBase64, decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "./wire.mts";
 import type { SlippageSetting } from "./slippage-settings.mts";
-import { CanaryReviewFailure } from "./canary-review-diagnostics.mts";
-import { d4aInvestmentPolicy, isD4aAuthorization, isD4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
+import { CanaryReviewFailure, exactDiagnosticAmount } from "./canary-review-diagnostics.mts";
+import { d4aInvestmentPolicy, d4aManagedSaleAuthorization, isD4aAuthorization, isD4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
 
 export function createCanaryInvestment(config: NonNullable<ReturnType<typeof readCanaryConfiguration>>,
   reader: ReturnType<typeof createCanaryReader>, storage: Awaited<ReturnType<typeof openCanaryStorage>>,
@@ -41,8 +41,9 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         order.terms.quantityScale.numerator !== String(scale.numerator) || order.terms.quantityScale.denominator !== String(scale.denominator)) {
       throw new Error("changed-canary-evidence");
     }
+    let refreshed: Awaited<ReturnType<typeof reader.revalidateExecutionOrder>> | undefined;
     if (reviewed.execution) {
-      await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
+      refreshed = await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
     } else {
       const sponsor = "signers" in inspection ? inspection.signers : [];
       if (![2, 3].includes(wire.signers.length) || wire.signers.at(-1) !== wallet || wire.occupiedSignatureSlots[0] ||
@@ -62,7 +63,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
     }).send({ abortSignal })).blockHeight > u64(lastValid)) || now() >= reviewed.deadline) {
       throw new Error("expired-canary-order");
     }
-    return { ...reviewed, owner, balance, wire };
+    return { ...reviewed, owner, balance, wire, refreshed };
   }
 
   return {
@@ -119,6 +120,25 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       authorized();
       if (!capabilities.approval || !capabilities.reservations) throw new Error("canary-approval-disabled");
       const review = await fresh(token, wallet, id, commitment);
+      const managedSale = review.order.terms.direction === "sell" &&
+        review.execution?.verified.settlement.managed !== undefined;
+      if (config.executionPolicy?.version === d4aInvestmentPolicy.version && managedSale) {
+        // Durable consent must still be the versioned D4-A amendment even when
+        // the frozen review's own payload was valid.
+        if (!isD4aAuthorization(review.authorization)) throw new CanaryReviewFailure("policy_authorization");
+        if (!isD4aManagedSaleAuthorization(review.managedSaleAuthorization)) {
+          throw new CanaryReviewFailure("policy_managed_sale_authorization", { metadata: {
+            limit: exactDiagnosticAmount(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms) } });
+        }
+        // The refreshed pre-approval simulation is authoritative: an earlier
+        // review simulation within the cap cannot authorize a new above-cap one.
+        const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
+        const refreshedOutput = review.refreshed?.outputCreditAtoms;
+        if (refreshedOutput !== null && refreshedOutput !== undefined && u64(refreshedOutput) > cap) {
+          throw new CanaryReviewFailure("policy_sale_output_quoted", { metadata: {
+            actual: exactDiagnosticAmount(refreshedOutput), limit: exactDiagnosticAmount(cap) } });
+        }
+      }
       return storage.reserveApproved(review.owner, id, commitment, review.balance, authorizationUntil, config.executionPolicy);
     },
     async startSigning(token: string, wallet: string, id: string) {
@@ -218,7 +238,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       if (!effects?.balanceEffectCommitment) return state(row.status, true);
       const target = { wallet, originalTransaction: row.payload.transaction, submittedSlots: row.signer_slots,
         firstSlot: inspection.blockhashSlot, lastSlot: "18446744073709551615",
-        messageCommitment: row.message_commitment, balanceEffectCommitment: effects.balanceEffectCommitment,
+        messageCommitment: row.message_commitment, balanceEffectCommitment: row.effect_commitment,
         cpiCommitment: effects.cpiCommitment, feeLamports: effects.feeLamports,
         ...("settlement" in inspection ? inspection.settlement : {}) };
       // The legacy writer copied the provider report into pending rows with an empty first slot.
