@@ -46,6 +46,11 @@ export function slippageWarningVisible(setting: SlippageSetting | undefined): bo
   return setting?.mode === "custom" && setting.bps > slippageLimits.warningAboveBps;
 }
 
+/** Keep zero neutral: a zero basis-point impact must never render as "-0%". */
+export function signedPriceImpactBps(bps: number, favorable: boolean | undefined): number {
+  return bps === 0 ? 0 : favorable === true ? bps : -bps;
+}
+
 /** The normalized setting persisted and replayed for a review. Absent means Auto. */
 export function normalizeSlippageSetting(setting: SlippageSetting | undefined): SlippageSetting {
   return setting?.mode === "custom" ? { mode: "custom", bps: setting.bps } : automaticSlippage;

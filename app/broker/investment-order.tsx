@@ -10,7 +10,7 @@ import { claimCompletion, completesActiveInvestment, completionKey } from "@/lib
 import InvestmentCompletion from "./investment-completion";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { Button, CompactControl, CompactControlGroup, FinancialText, Icon, Input, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
-import { automaticSlippage, slippageLimits, slippageWarningVisible, type SlippageSetting } from "@/lib/transactions/slippage-settings.mts";
+import { automaticSlippage, signedPriceImpactBps, slippageLimits, slippageWarningVisible, type SlippageSetting } from "@/lib/transactions/slippage-settings.mts";
 import { refreshAfterSettlement } from "@/lib/data/portfolio.mts";
 import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/transactions/canary-review-diagnostics.mts";
 import { investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
@@ -358,13 +358,20 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const slippagePercent = (bps: number) => number(bps / 10_000, {
     style: "percent", minimumFractionDigits: 0, maximumFractionDigits: 2,
   });
-  const slippageText = (quote: ReviewedQuote) => quote.requestedSlippageBps === undefined
-    ? quote.slippageBps === undefined ? t("investment.slippageAuto")
-      : `${t("investment.slippageAuto")} (${t("investment.slippageEffective")} ${slippagePercent(quote.slippageBps)})`
-    : quote.slippageBps === undefined || quote.slippageBps === quote.requestedSlippageBps ? slippagePercent(quote.requestedSlippageBps)
-    : `${slippagePercent(quote.requestedSlippageBps)} (${t("investment.slippageEffective")} ${slippagePercent(quote.slippageBps)})`;
+  const slippageText = (quote: ReviewedQuote) => {
+    // The selected mode is durable consent, not something the provider response
+    // can erase (for example when a fixed-output RFQ reports zero effective
+    // slippage). Jupiter's effective value is shown separately when it differs.
+    const requested = quote.requestedSlippageBps ?? (slippage.mode === "custom" ? slippage.bps : undefined);
+    return requested === undefined
+      ? quote.slippageBps === undefined ? t("investment.slippageAuto")
+        : `${t("investment.slippageAuto")} (${t("investment.slippageEffective")} ${slippagePercent(quote.slippageBps)})`
+      : quote.slippageBps === undefined || quote.slippageBps === requested ? slippagePercent(requested)
+      : `${slippagePercent(requested)} (${t("investment.slippageEffective")} ${slippagePercent(quote.slippageBps)})`;
+  };
   const priceImpactText = (quote: ReviewedQuote) => quote.priceImpactBps === undefined ? undefined
-    : `${quote.priceImpactFavorable ? "+" : ""}${slippagePercent(quote.priceImpactFavorable ? quote.priceImpactBps : -quote.priceImpactBps)}`;
+    : (() => { const signed = signedPriceImpactBps(quote.priceImpactBps, quote.priceImpactFavorable);
+      return `${signed > 0 ? "+" : ""}${slippagePercent(signed)}`; })();
 
   function applySlippage(next: SlippageSetting) {
     if (next.mode === slippage.mode && (next.mode === "auto" || next.bps === (slippage.mode === "custom" ? slippage.bps : -1))) return;
@@ -901,7 +908,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
               {slippagePercent(bps)}
             </CompactControl>)}
           </CompactControlGroup>
-          <Input id={`${inputId}-slippage`} label={t("investment.slippageEntryLabel")} trailing="%"
+          <Input id={`${inputId}-slippage`} label={t("investment.slippageEntryLabel")} trailing="%" hint={t("investment.slippageEntryHint")}
             value={customSlippage} inputMode="decimal" variant="filled" autoComplete="off" maxLength={5}
             onChange={event => {
               const text = event.target.value;
@@ -911,9 +918,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
               if (bps !== undefined) applySlippage({ mode: "custom", bps });
             }} onBlur={() => setSlippageTouched(true)}
             error={slippageTouched && customBps === undefined ? t("investment.slippageInvalid") : undefined} />
-          <p className="ds-ticket__message">{t("investment.slippageEntryHint")}</p>
         </>}
-      {slippageWarningVisible(slippage) && <p className="ds-ticket__message" role="status">
+      {slippageWarningVisible(slippage) && <p className="ds-ticket__warning" role="alert">
         {t("investment.slippageHigherWarning")}
       </p>}
     </div>

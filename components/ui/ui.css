@@ -494,6 +494,13 @@
 .ds-ticket__balance { display:flex; justify-content:space-between; gap:8px; margin:0; font-size:13px; color:var(--ds-color-text-muted); }
 
 .ds-ticket__costNote { font-size:12px; }
+.ds-ticket__warning {
+  display:flex; gap:6px; margin:0; padding:8px 10px; border-radius:var(--ds-radius-compact);
+  border:1px solid color-mix(in srgb, var(--ds-color-warning) 40%, transparent);
+  background:color-mix(in srgb, var(--ds-color-warning) 10%, transparent);
+  color:var(--ds-color-warning); font-size:13px; font-weight:500;
+}
+.ds-ticket__warning::before { content:"!"; font-weight:700; }
 .ds-order-settings { border:1px solid var(--ds-color-border); border-radius:var(--ds-radius-compact); background:var(--ds-color-surface); }
 .ds-order-settings__summary { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; cursor:pointer; list-style:none; font-size:14px; }
 .ds-order-settings__summary::-webkit-details-marker { display:none; }

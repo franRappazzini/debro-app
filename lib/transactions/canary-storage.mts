@@ -5,7 +5,7 @@ import { walletNetworks } from "../portfolio/networks.mts";
 import { integer, u64 } from "./amounts.mts";
 import { type RecoveryProgress, type RecoveryTarget, initialRecoveryProgress } from "./jupiter-recovery.mts";
 import { canaryPolicy, liveCanaryProfile, type CanaryOrder, type CanaryBalance, type GeneralCanaryOrder } from "./mainnet-canary.mts";
-import { checkExecutionOrder, withinInvestmentAuthorization, type ParentInvestmentAuthorization, type InvestmentExecutionPolicy } from "./investment-execution-policy.mts";
+import { checkExecutionOrder, withinInvestmentAuthorization, authorizeSlippage, d4aAuthorization, d4aInvestmentPolicy, type ParentInvestmentAuthorization, type InvestmentExecutionPolicy } from "./investment-execution-policy.mts";
 import type { IntentStatus } from "./intent.mts";
 import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction } from "./wire.mts";
@@ -48,7 +48,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     id: string; wallet: string; commitment: string; expires_at_ms: string;
     payload: { order: OrderEvidence; terms: { direction: "buy" | "sell"; assetId: string; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
       expiresAt: number; display: CanaryOrder["display"]; eligibleForExecution: false }; providerRequestId: string; transaction: string;
-      slippage?: SlippageSetting;
+      slippage?: SlippageSetting; authorization?: string; priceImpactPercent?: number;
       execution?: GeneralCanaryOrder["execution"] };
   };
   type OrderEvidence = Pick<CanaryOrder | GeneralCanaryOrder, "terms" | "spendAccount" | "profile" | "policy" | "inspection">;
@@ -74,6 +74,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       if (!policy || policy.version !== order.policy || digest(policy) !== execution.policyCommitment ||
           !("settlement" in order.inspection) || execution.verified.raw.requestId !== providerRequestId ||
           execution.verified.raw.transaction !== transaction) throw new Error("changed-investment-policy");
+      authorizeSlippage(policy, review.payload.slippage, review.payload.authorization);
       checkExecutionOrder(policy, execution.verified, execution.leg,
         slippageCeilingBps(review.payload.slippage, policy.maximumSlippageBps));
       return { ...order, inspection: order.inspection, effects: order.inspection.settlement };
@@ -105,9 +106,17 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
   const present = (row: StoredReview | undefined) => {
     if (!row || now() >= Number(row.expires_at_ms)) throw new CanaryReviewFailure("review_expired");
     const execution = row.payload.execution;
+    // Reviews persisted before the favorable flag existed still carry the
+    // signed Jupiter impact, so recover the historical sign from it.
+    const presentation = execution ? {
+      ...execution.presentation,
+      ...(execution.presentation.priceImpactFavorable === undefined && row.payload.priceImpactPercent !== undefined
+        ? { priceImpactFavorable: row.payload.priceImpactPercent > 0 } : {}),
+    } : undefined;
     return { operationId: row.id, commitment: row.commitment, terms: row.payload.terms,
       slippage: normalizeSlippageSetting(row.payload.slippage),
-      ...(execution ? { execution: execution.display, presentation: execution.presentation,
+      authorizationRevision: row.payload.authorization,
+      ...(execution ? { execution: execution.display, presentation,
         authorization: execution.parent ? { deadline: execution.parent.deadline } : undefined, messageCommitment: execution.verified.candidate.messageCommitment,
         requestInputAtoms: execution.requestInputAtoms } : {}) };
   };
@@ -163,6 +172,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         wallet: evidence.wallet, policy, balanceSlot: evidence.slot, balanceObservedAt: evidence.observedAt,
         orderCosts: order.orderCosts, slippageBps: order.slippageBps, priceImpactPercent: order.priceImpactPercent,
         slippage: normalizeSlippageSetting(slippage),
+        authorization: policy === d4aInvestmentPolicy.version ? d4aAuthorization.version : undefined,
         providerRequestId: order.providerRequestId, transaction: order.transaction,
         order: { terms: order.terms, spendAccount: order.spendAccount, profile: order.profile, policy, inspection },
         ...("execution" in order ? { execution: order.execution } : {}) };
@@ -318,6 +328,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           userId: owner.userId, sessionId: owner.sessionId, wallet: owner.wallet, messageCommitment, providerRequestId,
           policy: order.policy, profile: order.profile, signers: decoded.signers, inputMint, outputMint,
           slippage: normalizeSlippageSetting(review.payload.slippage),
+          authorization: review.payload.authorization,
           ...(execution ? { leg: execution.leg, ...(execution.parent ? { parent: execution.parent } : {}), policyCommitment: execution.policyCommitment } : {}) } };
         await tx`
           INSERT INTO debro_transactions.intents (id, user_id, wallet, network, idempotency_key, provider_request_id,

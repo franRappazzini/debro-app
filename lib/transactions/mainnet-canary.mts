@@ -388,7 +388,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       if (alternativeInputAtoms !== undefined) u64(alternativeInputAtoms);
     });
     return planManagedInvestment({ balance: await balance(token, selectedWallet, requestSignal), direction, inputAtoms, alternativeInputAtoms,
-      asset, rpc, orderGet, now, policy: previewPlanningPolicy, requestSignal, nativeValuations, slippage });
+      asset, rpc, orderGet, now, policy: previewPlanningPolicy, requestSignal, nativeValuations, slippage, canaryLimits: false });
   }
 
   async function planTicket(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,

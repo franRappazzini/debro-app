@@ -298,6 +298,18 @@ Follow these steps only after the Owner separately approves the integrated SHA,
 the scope below and the exact UTC authorization window. A merge, passing CI or
 Ready deployment conveys no financial authorization.
 
+> **Authorization revision.** The campaign key stays
+> `gecko-mainnet-d4a-v1`; the executable amendment is
+> `gecko-mainnet-d4a-authorization-v2` with a policy-scoped 10–500 bps Custom
+> range. It is compiled into the reviewed SHA, so activation is Owner-run:
+> deploy the approved SHA and open the approved UTC window with
+> `DEBRO_CANARY_POLICY_VERSION=gecko-mainnet-d4a-v1`. No SQL campaign scope,
+> campaign key, migration or environment variable for the revision changes.
+> Reviews written before the amendment have no revision and remain recoverable
+> with their reservations; new reviews record the revision in the immutable
+> review payload and approval terms and are revalidated at durable recheck. Do
+> not open a window until the Owner has approved the revision and its range.
+
 1. Verify CI passed on the integrated `gecko-mainnet` SHA, and confirm that the
    reviewed draft was integrated. Pin `APPROVED_GECKO_MAINNET_SHA` to that exact
    SHA. Verify Ready and matching Vercel SHA on the disabled Preview before

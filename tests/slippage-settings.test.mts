@@ -1,7 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { automaticSlippage, readSlippageSetting, slippageCeilingBps, slippageLimits,
-  slippageRequestBps, slippageWarningVisible } from "../lib/transactions/slippage-settings.mts";
+import { automaticSlippage, normalizeSlippageSetting, readSlippageSetting, sameSlippageSetting, signedPriceImpactBps, slippageCeilingBps,
+  slippageLimits, slippageRequestBps, slippageWarningVisible } from "../lib/transactions/slippage-settings.mts";
+import { authorizeSlippage, d4aAuthorization, d4aInvestmentPolicy, proposedInvestmentPolicy } from "../lib/transactions/investment-execution-policy.mts";
 
 test("automatic slippage is the default and never becomes a request parameter", () => {
   assert.deepEqual(readSlippageSetting(undefined), automaticSlippage);
@@ -28,4 +29,39 @@ test("custom slippage rejects malformed, fractional and out-of-range values", ()
     { mode: "custom", bps: "100" }, { mode: "custom" }, { mode: "other", bps: 100 },
     { mode: "auto", bps: 100 }, { bps: 100 }, "100", 100, [],
   ]) assert.throws(() => readSlippageSetting(value), /invalid-slippage-setting/u, JSON.stringify(value));
+});
+
+test("normalization and replay comparison treat a missing historical value as Auto", () => {
+  assert.deepEqual(normalizeSlippageSetting(undefined), automaticSlippage);
+  assert.deepEqual(normalizeSlippageSetting({ mode: "custom", bps: 250 }), { mode: "custom", bps: 250 });
+  assert.equal(sameSlippageSetting(undefined, automaticSlippage), true);
+  assert.equal(sameSlippageSetting(undefined, { mode: "custom", bps: 100 }), false);
+  assert.equal(sameSlippageSetting({ mode: "custom", bps: 250 }, { mode: "custom", bps: 250 }), true);
+  assert.equal(sameSlippageSetting({ mode: "custom", bps: 250 }, { mode: "custom", bps: 500 }), false);
+  assert.equal(sameSlippageSetting({ mode: "custom", bps: 250 }, automaticSlippage), false);
+});
+
+test("price impact keeps a neutral zero and a signed non-zero value", () => {
+  assert.equal(signedPriceImpactBps(0, false), 0);
+  assert.equal(signedPriceImpactBps(0, true), 0);
+  assert.equal(signedPriceImpactBps(37, false), -37);
+  assert.equal(signedPriceImpactBps(37, true), 37);
+  assert.equal(signedPriceImpactBps(37, undefined), -37);
+});
+
+test("the D4-A authorization revision keeps the campaign key and revalidates Custom durably", () => {
+  assert.equal(d4aAuthorization.campaign, d4aInvestmentPolicy.version);
+  assert.notEqual(d4aAuthorization.version, d4aInvestmentPolicy.version);
+  assert.deepEqual(d4aAuthorization.customSlippage, { minimumBps: 10, maximumBps: 500 });
+  const exact = { mode: "custom", bps: 500 } as const;
+  assert.deepEqual(authorizeSlippage(d4aInvestmentPolicy, exact, d4aAuthorization.version), exact);
+  // A historical review without the revision remains recoverable.
+  assert.deepEqual(authorizeSlippage(d4aInvestmentPolicy, exact, undefined), exact);
+  assert.throws(() => authorizeSlippage(d4aInvestmentPolicy, exact, "gecko-mainnet-d4a-authorization-v1"),
+    /unsupported-canary-authorization/u);
+  // The stored value itself is range-checked, not just the HTTP parser.
+  assert.throws(() => authorizeSlippage(d4aInvestmentPolicy, { mode: "custom", bps: 501 }, d4aAuthorization.version),
+    /invalid-slippage-setting/u);
+  // A non-D4-A policy keeps the general parser range.
+  assert.deepEqual(authorizeSlippage(proposedInvestmentPolicy, exact, undefined), exact);
 });

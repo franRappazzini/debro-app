@@ -146,6 +146,12 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
           } else fixture.operation = { operationId, status: "pending", uncertain: true };
         }
       }
+      if (lifecycle && !recovering && ["current", "status"].includes(body.action) && body.wallet === null) {
+        // The wallet/session is still initializing. Answering recovery now races
+        // the first render and can discard a finalized result; the next poll has
+        // the authenticated wallet.
+        return Promise.resolve(Response.json({ operationId: null }));
+      }
       if (lifecycle && ["current", "status"].includes(body.action) && fixture.statusFailures > 0) {
         fixture.statusFailures--;
         return Promise.resolve(Response.json({}, { status: 503 }));
@@ -235,12 +241,21 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       const stock = decimalAmount(stockAtoms * BigInt(1003802) / BigInt(1_000_000), 8);
       const presentedAt = Date.now();
       const expiresAt = presentedAt + 30_000;
+      const display = { input: buy ? cash : stock, output: buy ? stock : cash, minimum: buy ? stock : cash,
+        orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0", totalSettlement: cash };
+      const requestedSlippageBps = body.slippage?.mode === "custom" ? body.slippage.bps : null;
+      const priceImpactBps = fixture.reviewPriceImpactBps ?? 37;
       return Promise.resolve(Response.json({ canConfirm: Boolean(signingPacket), operationId,
         commitment: "a".repeat(64), messageCommitment: fixture.messageCommitment,
         presentedAt, terms: { inputAtoms: String(input),
         outputAtoms: String(buy ? stockAtoms : cashAtoms), minimumOutputAtoms: String(buy ? stockAtoms : cashAtoms), expiresAt,
-        display: { input: buy ? cash : stock, output: buy ? stock : cash, minimum: buy ? stock : cash,
-          orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0", totalSettlement: cash } } }));
+        display },
+        presentation: { inputAtoms: String(input), outputAtoms: String(buy ? stockAtoms : cashAtoms),
+          minimumOutputAtoms: String(buy ? stockAtoms : cashAtoms), expiresAt, display, direction: body.direction,
+          requestedSlippageBps, returnedSlippageBps: requestedSlippageBps ?? 0,
+          priceImpactBps, priceImpactFavorable: priceImpactBps > 0,
+          costs: { budget: cash, invested: cash, preparation: null, total: cash, sponsored: true, additional: "0", setup: "0",
+            setupRequired: false, network: "0", tradingRate: "0.0116", fundingTradingRate: null, alternative: null } } }));
     }
     if (url.pathname !== "/api/trading/quote") return Promise.reject(new Error("Unexpected endpoint"));
     if (fixture.failureStatus) return Promise.resolve(new Response(null, { status: fixture.failureStatus }));
@@ -353,6 +368,8 @@ if (lifecycle) {
   assert.doesNotMatch(evaluate(`${ticket}.textContent`), /0\.00568 AAPLx/u);
   click("Review order");
   await until(`${button("Confirm buy")}?.disabled === false`);
+  assert.match(evaluate(`${ticket}.textContent`), /Slippage toleranceAuto \(effective 0%\)/u);
+  assert.match(evaluate(`${ticket}.textContent`), /Price impact\+0\.37%/u);
   assert.equal(evaluate("investmentFixture.sdkCalls.length"), 0);
   act('investmentFixture.sdkMode = "success"; investmentFixture.statusFailures = 1;');
   act(`{ const confirm = ${button("Confirm buy")}; confirm.click(); confirm.click(); }`);
@@ -406,7 +423,7 @@ if (lifecycle) {
     sessionStorage.setItem("debro-fixture-journal", JSON.stringify(investmentFixture.operation));`);
   run("reload");
   await until(`${outcome("processing")}?.includes("Processing your order")`);
-  act(`Object.assign(investmentFixture.operation, { status: "finalized", stage: "investment-finalized",
+  act(`Object.assign(investmentFixture.operation, { status: "finalized", stage: "investment-finalized", wasPending: true,
     settlement: { direction: "sell", input: "0.00287509", output: "1.42", nativeCosts: "0.000005", additional: null } });
     sessionStorage.setItem("debro-fixture-journal", JSON.stringify(investmentFixture.operation));
     window.dispatchEvent(new Event("online"));`);
@@ -430,6 +447,27 @@ if (lifecycle) {
   run("reload");
   await until('typeof investmentFixture !== "undefined" && investmentFixture.calls.some(call => call.body?.action === "current")');
   assert.equal(evaluate(`Boolean(${ticket}?.querySelector("input"))`), true);
+  // Order settings stay usable on both directions and after failed discovery.
+  act('document.querySelectorAll(".ds-ticket [role=radio]")[0].click()');
+  const beforeSettings = evaluate("investmentFixture.calls.length");
+  fill("1");
+  await until(`investmentFixture.calls.length > ${beforeSettings}`);
+  act('document.querySelector(".ds-order-settings summary").click()');
+  await until('document.querySelector(".ds-order-settings").open === true');
+  act(`[...document.querySelectorAll(".ds-order-settings .ds-chip")].find(chip => chip.textContent.trim() === "Custom").click()`);
+  await until('document.querySelector(".ds-order-settings__value")?.textContent.includes("1%")');
+  act(`[...document.querySelectorAll(".ds-order-settings .ds-chip")].find(chip => chip.textContent.trim() === "2%").click()`);
+  await until('document.querySelector(".ds-order-settings__value")?.textContent.includes("2%")');
+  assert.match(evaluate('document.querySelector(".ds-order-settings").textContent'), /Higher slippage may result/u);
+  assert.equal(evaluate('getComputedStyle(document.querySelector(".ds-ticket__warning")).fontSize'), "13px");
+  captureBoth("order-settings", ".ds-order-settings");
+  act(`[...document.querySelectorAll(".ds-order-settings .ds-chip")].find(chip => chip.textContent.trim() === "Auto").click()`);
+  await until('document.querySelector(".ds-order-settings__value")?.textContent.includes("Auto")');
+  act("investmentFixture.failureStatus = 503");
+  act(`[...document.querySelectorAll(".ds-order-settings .ds-chip")].find(chip => chip.textContent.trim() === "Custom").click()`);
+  await until('document.querySelector(".ds-ticket").textContent.includes("Prices are temporarily unavailable")');
+  assert.equal(evaluate('Boolean(document.querySelector(".ds-order-settings"))'), true, "failed discovery keeps settings");
+  act("investmentFixture.failureStatus = null;");
   act('sessionStorage.removeItem("debro-browser-fixture"); sessionStorage.removeItem("debro-fixture-journal");');
   console.log("Passed: synthetic purchase and recovered sale modals, historical suppression, navigation, reload, Escape focus restoration, portfolio refresh and expired-order dismissal.");
   process.exit(0);
@@ -717,7 +755,8 @@ await until(`investmentFixture.calls.length > ${afterCustom}`);
 assert.equal(evaluate("investmentFixture.calls.at(-1).body.slippage"), undefined);
 
 run("viewport", ["--width", "390", "--height", "844", "--mobile"]);
-act('document.querySelector(".ds-order-settings summary").click()');
+await until('document.querySelector(".ds-order-settings").open === true');
+act('document.querySelector(".ds-order-settings").scrollIntoView({ block: "center" })');
 capture("order-settings-mobile");
 layoutFits();
 act(`document.documentElement.classList.add("ds-specimen");

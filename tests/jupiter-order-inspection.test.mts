@@ -7,7 +7,7 @@ import { postgresJupiterQuota } from "../lib/transactions/jupiter-postgres-quota
 import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter.mts";
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
-import { d4aInvestmentPolicy, proposedInvestmentPolicy, withinInvestmentAuthorization, type InvestmentExecutionPolicy, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
+import { d4aAuthorization, d4aInvestmentPolicy, proposedInvestmentPolicy, withinInvestmentAuthorization, type InvestmentExecutionPolicy, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
 import { validatePlanningQuote } from "../lib/transactions/jupiter-contract.mts";
 import { investmentFailureKind } from "../lib/transactions/investment-plan.mts";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
@@ -499,13 +499,15 @@ test("Owner review prepares a sponsored live-profile fixture with positive SOL a
   assert.equal(result.display.input, "10");
   assert.equal(result.inspection.simulation.effects.takerSolLamportsAfter, "42");
 
-  async function rejected(promise: Promise<unknown>, code: string, phase?: string, reason?: string, profileReason?: string) {
+  async function rejected(promise: Promise<unknown>, code: string, phase?: string, reason?: string, profileReason?: string,
+    metadata?: Record<string, number>) {
     await assert.rejects(promise, error => {
       const diagnostic = canaryReviewFailure(error, "unexpected_review_failure");
       assert.equal(diagnostic.code, code);
       assert.equal(diagnostic.phase, phase);
       assert.equal(diagnostic.reason, reason);
       assert.equal(diagnostic.profileReason, profileReason);
+      if (metadata) assert.deepEqual(diagnostic.metadata, metadata);
       assert.doesNotMatch(JSON.stringify(diagnostic), new RegExp([taker, maker, "fixture-token", "private-provider-text"].join("|")));
       return true;
     });
@@ -530,10 +532,13 @@ test("Owner review prepares a sponsored live-profile fixture with positive SOL a
   value.postBalances[2] += BigInt(1);
   await rejected(review(), "simulation_evidence", "simulation-effects", "unexpected-taker-sol-change");
   value.postBalances[2] -= BigInt(1);
-  await rejected(review({ ...good, priceImpact: -2 }), "policy_price_impact");
-  await rejected(review({ ...good, slippageBps: 1 }), "policy_slippage");
+  await rejected(review({ ...good, priceImpact: -2 }), "policy_price_impact", undefined, undefined, undefined,
+    { actual: 200, limit: 150 });
+  await rejected(review({ ...good, slippageBps: 1 }), "policy_slippage", undefined, undefined, undefined,
+    { actual: 1, limit: 0 });
   fixture.expectPacket(rfqPacket({ feeBps: 126 }));
-  await rejected(review({ ...good, feeBps: 126, transaction: rfqPacket({ feeBps: 126 }) }), "policy_trading_fee");
+  await rejected(review({ ...good, feeBps: 126, transaction: rfqPacket({ feeBps: 126 }) }), "policy_trading_fee", undefined, undefined, undefined,
+    { actual: 126, limit: 125 });
   mintEvidence = { ...mintEvidence, executable: true };
   await rejected(review(), "mint_evidence");
 });
@@ -817,6 +822,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   let final: { encoded: string; message: { accountKeys: unknown[] }; meta: unknown; signatures: string[] } | null = null;
   let finalCreditVariation = BigInt(0);
   const calls: { atoms: string; only: Parameters<ReturnType<typeof createJupiterDiagnosticOrderGet>>[2]; taker: boolean; funding: boolean }[] = [];
+  const pinsJupiterz = (only: typeof calls[number]["only"]) => only === "jupiterz" ||
+    (typeof only === "object" && only.excludeRouters?.length === 3 && !only.excludeRouters.includes("jupiterz"));
   const simulations: string[] = [];
   const metisTable = key(40);
   const liquidityProgram = key(60);
@@ -1006,7 +1013,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         inAmount: request.inputAtoms, outAmount: "23393", otherAmountThreshold: "23300", slippageBps: 50,
         priceImpact: 0, taker: null, transaction: null, ...valuationOverride,
       } };
-      if (stressRequests && funding && (withTaker ? only !== "jupiterz" : selectedSlippage === undefined)) {
+      if (stressRequests && funding && (withTaker ? !pinsJupiterz(only) : selectedSlippage === undefined)) {
         return { kind: "response", status: 200, body: {
           ...raw, ...request, transaction: withTaker ? "" : null, taker: withTaker ? taker : null,
           router: "metis", inAmount: request.inputAtoms, outAmount: "3700000", otherAmountThreshold: "3506860",
@@ -1145,7 +1152,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       currentOrder = response;
       orderPackets.set(response.transaction, response);
       return { kind: "response", body: { ...response, ...(missingFee ? { signatureFeeLamports: null } : {}),
-        router: only === "jupiterz" || excludes === def || funding ? "jupiterz" : def }, status: 200 };
+        router: pinsJupiterz(only) || excludes === def || funding ? "jupiterz" : def }, status: 200 };
     },
   });
   const reader = makeReader(async () => "0");
@@ -1221,7 +1228,7 @@ test("direct plans leave valuation unavailable for expired, wrong-intent, or inc
   for (const valuationOverride of [
     { expireAt: new Date(now).toISOString() }, { inputMint: input.mint }, { inAmount: "1" },
     { slippageBps: 101 }, { otherAmountThreshold: "100" }, { router: null },
-    { transaction: "private-provider-packet" }, { priceImpact: 1.51 },
+    { transaction: "private-provider-packet" },
   ]) {
     const plan = await planningFixture({ nativeBalance: 3_000_000, valuationOverride }).run();
     assert.equal(plan.kind, "direct-user-funded");
@@ -1229,6 +1236,18 @@ test("direct plans leave valuation unavailable for expired, wrong-intent, or inc
     assert.equal(plan.terms.userNativeCostUsdcAtoms, null);
     assert.equal(plan.attempts.at(-1)?.result, "rejected");
   }
+});
+
+test("general planning discloses a price impact that the temporary canary limit rejects", async () => {
+  const override = { priceImpact: 1.51 };
+  const general = await planningFixture({ nativeBalance: 3_000_000, valuationOverride: override }).run();
+  assert.equal(general.kind, "direct-user-funded");
+  assert.equal(general.terms.valuationSource, "sol-usdc-indicative-quote");
+  // The same observation under the temporary canary limit is not usable as
+  // valuation evidence, and the rejection reports the exact observed/allowed values.
+  const canary = planningFixture({ nativeBalance: 3_000_000, valuationOverride: override });
+  const ticket = await canary.planTicket("10000000");
+  assert.equal(ticket.terms?.costs.additional, null, JSON.stringify(ticket));
 });
 
 test("Metis observations can check ALT privileges, setup and signer metadata without treating the route as safe", async () => {
@@ -1687,6 +1706,20 @@ test("custom slippage is passed exactly and never silently widened", async () =>
   { maximumSlippageBps: 50, maximumPriceImpactBps: 150 }, 50), /policy_slippage/u);
 });
 
+test("custom slippage stays the selected mode on a JupiterZ-only fallback request", async () => {
+  const fixture = planningFixture({ existing: true, nativeBalance: 3_000_000, def: "jupiterz", managed: false,
+    avoidSponsoredFallback: true });
+  const reader = fixture.makeReader(async () => "0");
+  const policy = { ...proposedInvestmentPolicy, approved: true };
+  const order = await reader.prepareExecutionOrder("fixture", taker, "buy", "10000000", policy, undefined, undefined,
+    { mode: "custom", bps: 250 });
+  assert.ok(fixture.calls.length > 0);
+  assert.ok(fixture.calls.every(call => typeof call.only === "object" && call.only?.slippageBps === 250),
+    JSON.stringify(fixture.calls.map(call => call.only)));
+  assert.equal(order.execution.presentation.requestedSlippageBps, 250);
+  assert.equal(order.execution.presentation.returnedSlippageBps, 0);
+});
+
 test("general managed ExactIn sales are supported when the canary fixed-output policy is not applied", async () => {
   const policy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: false,
     requireFixedSaleOutput: false, maximumSellOutputAtoms: "2000000" };
@@ -2089,6 +2122,32 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     await fixture.land(signed.packet, signed.signed, BigInt(0));
     for (let i = 0; i < 2; i++) await flow.service.reconcile(walletToken, taker, review.operationId);
     assert.equal((await storage.operation(owner, review.operationId)).status, "finalized");
+  });
+
+  await t.test("D4-A authorization revision is bound and revalidated from durable evidence", async () => {
+    const executionPolicy = d4aInvestmentPolicy;
+    const flow = await setup({ executionPolicy, managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true },
+      "1000000", { mode: "custom", bps: 500 });
+    const { review, service, walletToken } = flow;
+    assert.equal(review.authorizationRevision, d4aAuthorization.version);
+    assert.notEqual(d4aAuthorization.version, executionPolicy.version);
+    const original = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`)[0].payload;
+    assert.equal(original.authorization, d4aAuthorization.version);
+    assert.equal(original.slippage.bps, 500);
+    // The stored value, not just the HTTP parser, is range-checked at the durable boundary.
+    await sql`UPDATE debro_transactions.canary_reviews SET payload = jsonb_set(payload, '{slippage,bps}', '501')
+      WHERE id = ${review.operationId}`;
+    await assert.rejects(service.approve(walletToken, taker, review.operationId, review.commitment), /invalid-slippage-setting/u);
+    // A review written before the amendment has no revision and stays recoverable.
+    await sql`UPDATE debro_transactions.canary_reviews
+      SET payload = jsonb_set(payload, '{slippage,bps}', '500') - 'authorization'
+      WHERE id = ${review.operationId}`;
+    const historical = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`)[0].payload;
+    assert.equal(historical.authorization, undefined);
+    const approved = await service.approve(walletToken, taker, review.operationId, review.commitment);
+    assert.equal(approved.status, "prepared");
+    const [intent] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+    assert.equal(intent.approval.terms.authorization, undefined);
   });
 
   await t.test("D4-A claims one exact buy and one bounded sale using finalized raw acquisition", async () => {

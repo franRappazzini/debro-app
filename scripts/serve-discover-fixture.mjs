@@ -90,7 +90,7 @@ const input = `${encode({ alg: "ES256", typ: "JWT", kid: "offline" })}.${encode(
   sub: signing ? env.DEBRO_CANARY_OWNER_ID : "did:privy:offline-a",
   sid: "offline-a",
   iat: now,
-  exp: now + 300,
+  exp: now + (signing ? 3600 : 300),
 })}`;
 const token = `${input}.${sign("sha256", Buffer.from(input), { key: keys.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 

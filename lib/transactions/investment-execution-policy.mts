@@ -1,6 +1,7 @@
 import { u64 } from "./amounts.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import { walletNetworks } from "../portfolio/networks.mts";
+import { readSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
 import type { InvestmentPlanningPolicy, VerifiedInvestmentOrder } from "./investment-plan.mts";
 
 export type InvestmentExecutionPolicy = InvestmentPlanningPolicy & {
@@ -68,6 +69,45 @@ export const d4aInvestmentPolicy = Object.freeze({
   fundingMarginCapLamports: "0",
   freshnessMs: 30_000,
 } as const satisfies InvestmentExecutionPolicy);
+
+/**
+ * The D4-A authorization amendment is versioned independently of the campaign
+ * key. The campaign ledger keeps `d4aInvestmentPolicy.version` so historical
+ * intents, reservations and recovery still resolve to the same SRID scope,
+ * while each new review records which authorization revision it was granted
+ * under. Explicit Custom slippage is bounded by this policy-scoped range and
+ * is revalidated from the durable review at reservation, signing and
+ * settlement evidence checks.
+ */
+export const d4aAuthorization = Object.freeze({
+  version: "gecko-mainnet-d4a-authorization-v2",
+  campaign: d4aInvestmentPolicy.version,
+  customSlippage: Object.freeze({ minimumBps: 10, maximumBps: 500 }),
+});
+
+/** True only for the versioned D4-A amendment that authorizes explicit Custom. */
+export function isD4aAuthorization(version: string | undefined): boolean {
+  return version === d4aAuthorization.version;
+}
+
+/**
+ * Revalidate a persisted slippage setting at a durable boundary. A historical
+ * review without an authorization revision stays recoverable; a review that
+ * claims the D4-A amendment must stay inside its policy-scoped Custom range.
+ */
+export function authorizeSlippage(policy: InvestmentExecutionPolicy, setting: SlippageSetting | undefined,
+  authorization: string | undefined): SlippageSetting {
+  const normalized = readSlippageSetting(setting);
+  if (normalized.mode === "auto" || policy.version !== d4aInvestmentPolicy.version || authorization === undefined) {
+    return normalized;
+  }
+  if (!isD4aAuthorization(authorization)) throw new Error("unsupported-canary-authorization");
+  if (normalized.bps < d4aAuthorization.customSlippage.minimumBps ||
+      normalized.bps > d4aAuthorization.customSlippage.maximumBps) {
+    throw new Error("slippage-outside-authorization");
+  }
+  return normalized;
+}
 
 const aaplxMint = verifiedAssets.find(asset => asset.assetId === "aaplx")!.mint;
 const usdcMint = walletNetworks.mainnet.usdcMint;

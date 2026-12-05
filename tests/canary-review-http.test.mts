@@ -32,7 +32,7 @@ test("review HTTP returns fixed diagnostics only after Owner authorization and l
         if (storageError) throw storageError;
         if (storedDirection) {
           const expiresAt = Date.now() + 30_000;
-          return { operationId: "test-review", commitment: "test-commitment", slippage: storedSlippage, terms: {
+          return { operationId: "test-review", commitment: "test-commitment", slippage: storedSlippage, authorizationRevision: undefined, terms: {
             direction: storedDirection, inputAtoms: "10000000", outputAtoms: "2800000", minimumOutputAtoms: "2800000",
             assetId: "aaplx", eligibleForExecution: false, expiresAt,
             display: { input: "10", output: "0.028", minimum: "0.028", orderPrice: "357", tradingRate: "0.0119",
