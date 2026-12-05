@@ -16,7 +16,7 @@
 - Privy local URL, if needed: http://localhost:3000
 
 ## Roles and models
-<!-- Role, Orca agent ID, exact model ID, effort (or unsupported) -->
+<!-- Role, Orca agent ID, exact model ID, requested effort (or omitted), and effective effort reported by Orca -->
 
 ## Editable scope
 <!-- Paths or components the builder may change -->

@@ -18,7 +18,7 @@ Confirm that Orca lists `opencode` and that `opencode models` lists the exact pi
 orca orchestration worker-start --environment local --spec-file .factory/templates/task.md --worktree current --agent opencode --model subq/subq-savant-1.4
 ```
 
-For Codex workers, use `--agent codex --model gpt-6.2-sol --effort medium` for orchestration or `--effort high` for security review and final approval. Orca does not support `--effort` for OpenCode. Model IDs and role assignments live in [models.json](models.json); role instructions are in [agents/](agents/).
+For Codex workers, use `--agent codex --model gpt-6.2-sol --effort medium` for orchestration or `--effort high` for security review and final approval. For OpenCode workers, use `--agent opencode --model subq/subq-savant-1.4` and omit `--effort`. Orca can report effective effort `high` for that launch. The Human Owner authorizes this effective value, so it passes the model gate. Record the requested and effective effort separately in the task record and final report. Model IDs and role assignments live in [models.json](models.json). Role instructions are in [agents/](agents/).
 
 Stop before dispatch if the requested agent or exact model ID is unavailable, Orca reports a launch failure, or a needed capability is unclear. Report the exact missing ID/capability and wait for the owner to decide. Never substitute a model, agent, effort, environment, branch or launch mode silently. Do not put credentials, tokens, private keys, user records or other secrets in prompts, files, logs or PRs.
 

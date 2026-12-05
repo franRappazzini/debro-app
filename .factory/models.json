@@ -16,7 +16,8 @@
     "open_code_work": {
       "agent": "opencode",
       "model": "subq/subq-savant-1.4",
-      "effort": null
+      "effort": null,
+      "allowed_effective_efforts": [null, "high"]
     },
     "security_review_and_final_agent_approval": {
       "agent": "codex",
@@ -33,5 +34,5 @@
     "security_reviewer": "security_review_and_final_agent_approval",
     "final_agent_approver": "security_review_and_final_agent_approval"
   },
-  "fallback_policy": "No silent substitution. If the exact agent, model, effort or launch capability is unavailable, stop before dispatch, report the exact blocker, and ask the Human Owner to choose."
+  "fallback_policy": "No silent substitution. Record requested and effective effort separately. For OpenCode, omit --effort and accept the listed effective efforts. If any other agent, model, effort or launch requirement cannot be met, stop, report the exact blocker, and ask the Human Owner to choose."
 }
