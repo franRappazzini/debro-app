@@ -117,7 +117,7 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
      liquidityUsd:hasStatistics?merged.liquidityUsd:null,fullyDilutedValuationUsd:hasStatistics?merged.fullyDilutedValuationUsd:null,
      availability:hasPrice||hasStatistics?merged.availability==="available"?"available":"partial":"unavailable",
      freshness:!hasPrice&&!hasStatistics?"unavailable":[metadataFreshness,priceFreshnessNow,statsFreshnessNow].includes("stale")?"stale":"fresh"};
-   latest.set(asset.assetId,value);
+   latest.set(asset.assetId,merged);
    return value;
   });
   return {assets:mapped,retrievedAt};

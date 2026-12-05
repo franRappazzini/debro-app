@@ -2,6 +2,7 @@
 import { useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { marketAssetOptions, marketDataOptions } from "@/lib/data/queries.mts";
+import { hasNewerMarketPrice } from "@/lib/market-data/contract.mts";
 import { marketAtElapsed } from "./market-freshness.mts";
 let clock=0;
 const listeners=new Set<()=>void>();
@@ -28,8 +29,7 @@ export function useMarketAsset(id: string) {
  const query = useQuery(options);
  const fromCatalog = catalog.data?.assets.find(asset => asset.assetId === id);
  const asset = query.data?.assets[0];
- const newer = fromCatalog?.priceRetrievedAt != null &&
-  (asset?.priceRetrievedAt == null || fromCatalog.priceRetrievedAt > asset.priceRetrievedAt);
+ const newer = hasNewerMarketPrice(fromCatalog, asset);
  return useMarketView(newer && catalog.data && fromCatalog ? {
   ...query, data: { ...catalog.data, assets: [fromCatalog] }, dataUpdatedAt: catalog.dataUpdatedAt,
  } : query);

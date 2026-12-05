@@ -9,7 +9,7 @@ import { getI18n } from "../lib/i18n/index.mts";
 import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
-import { investedView } from "../app/broker/home/home-view.mts";
+import { investedView, positionsView } from "../app/broker/home/home-view.mts";
 
 function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false } = {}) {
   const tables = [], refreshes = [];
@@ -29,14 +29,17 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name.includes("data/portfolio")) return { portfolioOptions };
         if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, portfolioState };
         if (name === "./portfolio-query" || name === "../app/broker/portfolio-query") return load("portfolio-query");
-        if (name === "./home/home-view" || name === "../app/broker/home/home-view" || name.includes("home-view")) return { investedView, allocationSegments: () => null };
-        if (name === "./portfolio/invested-assets-panel") return { default: ({ view }) => {
-          const { currency } = getI18n();
-          if (view.kind === "loading") return jsx("div", { children: "loading" });
-          if (view.kind === "empty") return jsx("div", { children: currency(0) });
-          if (view.kind === "value") return jsx("div", { children: currency(view.total) });
-          return jsx("div", { children: "—" });
-        } };
+        if (name === "./home/home-view" || name === "../app/broker/home/home-view" || name.includes("home-view")) return { investedView, positionsView };
+        if (name === "./portfolio/invested-assets-panel") return load("portfolio/invested-assets-panel");
+        if (name === "./home/invested-assets-panel") return load("home/invested-assets-panel");
+        if (name === "./allocation-bar") return { default: () => jsx("div", { children: "Allocation" }) };
+        if (name === "../wallet-session") return { WalletFunds: () => null };
+        if (name === "@/components/ui/FinancialText") return { default: ({ children }) => jsx("span", { children }) };
+        if (name === "./market-query") return { useMarketData: () => ({ viewState: "loading" }) };
+        if (name === "./market-presentation.mts") return {};
+        if (name === "./home/home-layout") return { default: ({ invested, positions, market }) => jsxs("main", { children: [invested, positions, market] }) };
+        if (name === "./home/market-panel") return { MarketPanelLoading: () => null };
+        if (name === "./home/positions-panel") return { default: ({ view }) => jsx("div", { children: view.rows?.map(row => row.asset.ticker).join(",") }) };
         if (name === "./portfolio/allocation-panel") return { default: () => jsx("div", { children: "Allocation" }) };
         if (name === "./portfolio-columns") return { createPortfolioColumns: () => [], portfolioMobileMeta: () => null, portfolioSortOptions: [], portfolioSortValue: s => `${s.key}:${s.direction}`, parsePortfolioSort: () => ({ key: "value", direction: "descending" }), portfolioAssetHref: id => `/assets/${id}`, PortfolioUnavailable: ({ description }) => jsx("span", { children: description }) };
         if (name === "next/link") return { default: props => jsx("a", props) };
@@ -47,7 +50,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "@/components/ui/Surface") return { default: ({ children, ...rest }) => jsx("div", { ...rest, children }) };
         if (name === "@/components/ui/Button") return { default: ({ children, ...rest }) => jsx("button", { ...rest, children }) };
         if (name === "@/components/ui/IconButton") return { default: props => jsx("button", { "aria-label": props.label, children: null }) };
-        if (name === "@/components/ui/StateMessage") return { default: ({ title, description }) => jsx("div", { children: [jsx("p", { children: title }), description ? jsx("p", { children: description }) : null] }) };
+        if (name === "@/components/ui/StateMessage") return { default: ({ title, description }) => jsxs("div", { children: [jsx("p", { children: title }), description ? jsx("p", { children: description }) : null] }) };
         if (name === "@/components/ui/Skeleton") return { default: ({ label }) => jsx("span", { "aria-label": label }) };
         if (name === "@/components/ui/Disclosure") return { default: ({ children }) => jsx("details", { children }) };
         if (name === "./icons") return { default: () => null };
@@ -75,7 +78,7 @@ test("Portfolio retains authorized content during refresh and shows stale/valuat
   assert.match(fresh, /\$12\.35/u); assert.match(fresh, /1\.23456789/u);
   assert.doesNotMatch(fresh, /Reading your Devnet portfolio|skeleton|Demo/u);
   for (const failed of [false, true]) {
-    const stale = render({ data, isError: failed }, prices, "portfolio-table", { now: failed ? 1_000 : 61_000 }).html;
+    const stale = render({ data, isError: failed }, prices, "portfolio-table", { now: failed ? 1_000 : 301_001 }).html;
     assert.match(stale, /Showing older holdings/u); assert.match(stale, /1\.23456789/u); assert.match(stale, /Value unavailable/u);
     assert.doesNotMatch(stale, /\$12\.35/u);
   }
@@ -117,14 +120,14 @@ test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified 
   const disabled = show({ data: { ...mainnet, fundsStatus: "disabled", positionsStatus: "unavailable", walletCount: 0 } });
   assert.match(disabled, /Mainnet balance reads are disabled/u);
   assert.doesNotMatch(disabled, /Wallet unavailable|No investments yet|\$0\.00/u);
-  const stale = show({ data: mainnet }, 121_001);
+  const stale = show({ data: mainnet }, 301_001);
   assert.match(stale, /Showing older holdings/u);
   assert.doesNotMatch(stale, /Mainnet checked|\$0\.00/u);
   assert.match(show({ data: mainnet }), /CoinGecko wallet data/u);
   assert.match(show({ data: mainnet }), /\$0\.00/u);
 });
 test("Mainnet shared portfolio query presents CoinGecko xStock valuation and retains stale values", () => {
-  const position = { asset: { id: "aaplx", ticker: "AAPLx", name: "Apple", underlying: "AAPL", exchange: null, type: "stock", priceUsd: null, change: null }, rawAmount: "286420", baseAmount: "0.0028642", uiAmount: "0.0057284", scaled: true, indicativePriceUsd: 150, indicativeValueUsd: 0.85926, quantityValidUntil: 30_000, multiplierChangeAt: 55_000 };
+  const position = { asset: { id: "aaplx", ticker: "AAPLx", name: "Apple", underlying: "AAPL", exchange: null, type: "stock", priceUsd: null, change: null }, rawAmount: "286420", baseAmount: "0.0028642", uiAmount: "0.0057284", scaled: true, indicativePriceUsd: 150, indicativeValueUsd: 0.85926, quantityValidUntil: 30_000, multiplierChangeAt: 255_000 };
   const data = { ...empty, cluster: "mainnet", fetchedAt: 1000, indexedAt: 1000, positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
   const fresh = render({ data }, new Map(), "portfolio-table", { now: 2000, mainnet: true });
   assert.equal(fresh.tables[0].rows[0].value, 0.85926);
@@ -136,10 +139,13 @@ test("Mainnet shared portfolio query presents CoinGecko xStock valuation and ret
   const expired = render({ data }, new Map(), "portfolio-table", { now: 30_001, mainnet: true });
   assert.doesNotMatch(expired.html, /Showing older holdings/u);
   assert.equal(expired.tables[0].rows[0].value, 0.85926);
-  const activation = render({ data }, new Map(), "portfolio-table", { now: 55_000, mainnet: true });
+  const lastCached = render({ data }, new Map(), "portfolio-table", { now: 254_999, mainnet: true });
+  assert.doesNotMatch(lastCached.html, /Showing older holdings/u);
+  assert.equal(lastCached.tables[0].rows[0].value, 0.85926);
+  const activation = render({ data }, new Map(), "portfolio-table", { now: 255_000, mainnet: true });
   assert.match(activation.html, /Showing older holdings/u);
   assert.equal(activation.tables[0].rows[0].value, null);
-  const staleProvider = render({ data: { ...data, fetchedAt: 180_000 } }, new Map(), "portfolio-table", { now: 181_000, mainnet: true });
+  const staleProvider = render({ data: { ...data, fetchedAt: 181_000 } }, new Map(), "portfolio-table", { now: 181_000, mainnet: true });
   assert.match(staleProvider.html, /Showing older holdings/u);
 });
 test("a missing provider observation and unavailable initial read never render an empty-wallet zero", () => {
@@ -147,4 +153,29 @@ test("a missing provider observation and unavailable initial read never render a
   const output = render({ data: missing }, new Map(), "portfolio-table", { now: 1000, mainnet: true }).html;
   assert.match(output, /Holdings unavailable/u);
   assert.doesNotMatch(output, /\$0\.00|No investments yet|No supported xStocks/u);
+});
+
+test("normally cached Home and Portfolio show the observation time, holdings, valuation and allocation without warnings", () => {
+  const fetchedAt = Date.UTC(2026, 11, 4, 18, 0);
+  const indexedAt = fetchedAt - 70_000;
+  const position = {
+    asset: { id: "aaplx", ticker: "AAPLx", name: "Apple", type: "stock" },
+    rawAmount: "1", baseAmount: "1", uiAmount: "1", scaled: false, indicativePriceUsd: 23, indicativeValueUsd: 23,
+  };
+  const data = { ...empty, cluster: "mainnet", fetchedAt, indexedAt, fundsStatus: "fresh", positionsStatus: "fresh", positions: [position] };
+  const { date } = getI18n();
+  const format = timestamp => date(new Date(timestamp), { dateStyle: "short", timeStyle: "short" });
+  for (const screen of ["home-overview", "portfolio-table"]) {
+    const options = { now: fetchedAt + 299_999, mainnet: true };
+    const cached = render({ data }, new Map(), screen, options).html;
+    assert.ok(cached.includes("Updated: " + format(indexedAt)));
+    assert.ok(!cached.includes("Updated: " + format(fetchedAt)));
+    assert.match(cached, /\$23\.00/u);
+    assert.match(cached, /aaplx/iu);
+    assert.match(cached, /Allocation/u);
+    assert.doesNotMatch(cached, /Showing older holdings|out of date/u);
+    const stale = render({ data: { ...data, positionsStatus: "stale", fundsStatus: "stale" } }, new Map(), screen, options).html;
+    assert.doesNotMatch(stale, /Allocation/u);
+    assert.match(stale, /out of date/u);
+  }
 });

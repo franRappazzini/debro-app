@@ -3,7 +3,10 @@ import test from "node:test";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { associationOptions, catchUpPortfolio, portfolioOptions, portfolioRefreshDue, portfolioRefreshMs, portfolioRoute, refreshAfterSettlement, refreshPortfolio } from "../lib/data/portfolio.mts";
 import { clearPrivateQueries, marketAssetOptions, marketDataOptions, RequestRateLimited } from "../lib/data/queries.mts";
+import { portfolioState } from "../lib/portfolio/view.mts";
 import type { Portfolio } from "../lib/portfolio/holdings.mts";
+import type { MarketDataResult } from "../lib/market-data/contract.mts";
+
 import { createCoinGeckoAdapter } from "../lib/market-data/coingecko/adapter.mts";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 
@@ -77,6 +80,24 @@ test("duplicate finalized responses share one refresh and discard work when the 
   assert.equal(client.getQueryData(portfolioOptions.queryKey), undefined);
 });
 
+test("a successful cached snapshot warns immediately when settlement is ahead of the index", async t => {
+  const client = new QueryClient();
+  t.after(() => clearPrivateQueries(client));
+  const now = 125_000;
+  const cached = { ...snapshot, fetchedAt: 1_000, indexedAt: 999 };
+  client.setQueryData(portfolioOptions.queryKey, cached);
+  let finish!: (value: Response) => void;
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(resolve => { finish = resolve; }));
+  assert.equal(portfolioState(client.getQueryData(portfolioOptions.queryKey), false, now), "empty");
+  const refresh = refreshAfterSettlement(client, "new-settlement", 110_000);
+  assert.equal(portfolioState(client.getQueryData(portfolioOptions.queryKey), false, now), "stale");
+  assert.equal(client.getQueryData(portfolioOptions.queryKey)?.indexedAt, 999);
+  finish(Response.json({ ...snapshot, fetchedAt: now, indexedAt: 114_000 }));
+  await refresh;
+  assert.equal(portfolioState(client.getQueryData(portfolioOptions.queryKey), false, now), "empty");
+  assert.equal(client.getQueryData(portfolioOptions.queryKey)?.indexedAt, 114_000);
+});
+
 test("catalog cache is shared across mounts and targeted prices batch and update the catalog in place", async t => {
   const client = new QueryClient();
   t.after(() => clearPrivateQueries(client));
@@ -142,4 +163,53 @@ test("catalog cache is shared across mounts and targeted prices batch and update
   const revisit = visit("aaplx").subscribe(() => {});
   revisit();
   assert.equal(internal.length, 2);
+});
+
+test("catalog and detail caches agree when responses contain out-of-order provider observations", async t => {
+  const client = new QueryClient();
+  t.after(() => clearPrivateQueries(client));
+  let clock = 110_000;
+  t.mock.method(Date, "now", () => clock);
+  const apple = verifiedAssets.find(asset => asset.assetId === "aaplx")!;
+  const market = (price: string, observedAt: number, priceRetrievedAt = clock): MarketDataResult => ({
+    retrievedAt: clock,
+    assets: [{
+      assetId: apple.assetId, mint: apple.mint, network: "solana-mainnet", symbol: apple.symbol, name: apple.name,
+      classification: apple.classification, imageUrl: null, indicativePriceUsd: price, change24hPercent: price,
+      volume24hUsd: null, marketCapUsd: null, liquidityUsd: null, fullyDilutedValuationUsd: null,
+      retrievedAt: priceRetrievedAt, providerTimestamp: new Date(observedAt).toISOString(),
+      providerTimestampSource: "coin_last_updated", priceScope: "individual_xstock",
+      metadataRetrievedAt: priceRetrievedAt, priceRetrievedAt, statisticsRetrievedAt: null,
+      availability: "partial", freshness: "fresh", priceFreshness: "fresh", metadataFreshness: "fresh",
+      statisticsFreshness: "unavailable", priceUnitCompatibility: "unverified", eligibleForValuation: false,
+    }],
+  });
+  let catalog = market("120", 100_000);
+  let detail = market("110", 90_000);
+  t.mock.method(globalThis, "fetch", async (url: string) => Response.json(url.includes("?asset=") ? detail : catalog));
+  await client.fetchQuery(marketDataOptions);
+  clock += 61_000;
+  detail = market("110", 90_000);
+  const key = () => marketAssetOptions(client, apple.assetId);
+  const [retained] = (await client.fetchQuery({ ...key(), staleTime: 0 })).assets;
+  assert.equal(retained.indicativePriceUsd, "120");
+  assert.equal(retained.priceRetrievedAt, 110_000);
+  assert.equal(retained.providerTimestamp, new Date(100_000).toISOString());
+
+  // The catalog can carry a more recent provider observation from an earlier
+  // retrieval, for example when an instance serves a cached response.
+  clock += 61_000;
+  detail = market("121", 120_000);
+  await client.fetchQuery({ ...key(), staleTime: 0 });
+  clock += 61_000;
+  catalog = market("122", 130_000, 170_000);
+  assert.equal((await client.fetchQuery(marketDataOptions)).assets[0].indicativePriceUsd, "122");
+  assert.equal(client.getQueryData(key().queryKey)?.assets[0].indicativePriceUsd, "122");
+  assert.equal(client.getQueryData(key().queryKey)?.assets[0].priceRetrievedAt, 170_000);
+
+  clock += 61_000;
+  const rwa = market("140", 80_000);
+  catalog = { ...rwa, assets: [{ ...rwa.assets[0], priceScope: "aggregated_rwa", providerTimestampSource: "rwa_tokenized_last_updated" }] };
+  assert.equal((await client.fetchQuery(marketDataOptions)).assets[0].priceScope, "aggregated_rwa");
+  assert.equal(client.getQueryData(key().queryKey)?.assets[0].indicativePriceUsd, "140");
 });

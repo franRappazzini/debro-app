@@ -1,5 +1,5 @@
 import { queryOptions, QueryClient } from "@tanstack/react-query";
-import { marketPriceMs, mergeMarketAsset, type MarketDataResult } from "../market-data/contract.mts";
+import { hasNewerMarketPrice, marketPriceMs, mergeMarketAsset, type MarketDataResult } from "../market-data/contract.mts";
 import type { Catalog } from "../xstocks/catalog.mts";
 
 export class SessionRejected extends Error {}
@@ -43,7 +43,7 @@ export const marketDataOptions = queryOptions({
       const key = ["private", "market-asset", asset.assetId];
       const targeted = client.getQueryData<MarketDataResult>(key)?.assets[0];
       const merged = mergeMarketAsset(previous.get(asset.assetId), mergeMarketAsset(targeted, asset));
-      if (targeted && (merged.priceRetrievedAt ?? 0) > (targeted.priceRetrievedAt ?? 0)) {
+      if (targeted && hasNewerMarketPrice(merged, targeted)) {
         client.setQueryData<MarketDataResult>(key, { ...data, assets: [merged] });
       }
       return merged;

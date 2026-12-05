@@ -63,3 +63,40 @@ test("transient upstream errors retry once without exposing credentials",async()
  const result=await createCoinGeckoAdapter({fetcher:async()=>{calls++;return new Response("fixture-secret",{status:503})}}).getMarketData();
  assert.equal(calls,8);assert.ok(result.assets.every(a=>a.indicativePriceUsd===null));assert.ok(!JSON.stringify(result).includes("fixture-secret"));
 });
+
+test("a targeted lookup cannot replace a newer observation with a later-retrieved older price", async () => {
+  process.env.COINGECKO_API_KEY = "fixture-secret";
+  const apple = fixtureAssets.find(asset => asset.assetId === "aaplx")!;
+  const get = createCoinGeckoAdapter({ assets: [apple], now: () => clock, fetcher: async input => {
+    const url = new URL(String(input));
+    if (!url.pathname.endsWith("/coins/markets")) return response(String(input));
+    paths.push(url);
+    return Response.json([{ id: apple.coinGeckoId, name: apple.name, current_price: price,
+      price_change_percentage_24h: change, last_updated: observedAt }]);
+  }}).getMarketData;
+  const at = Date.parse("2026-12-01T00:02:00Z");
+  let clock = at, price = "200", change = "5", observedAt = new Date(at - 5_000).toISOString();
+  const paths: URL[] = [];
+  const before = (await get()).assets[0];
+  clock += 61_000;
+  price = "150";
+  change = "-1";
+  observedAt = new Date(at - 15_000).toISOString();
+
+  const retained = await get(["aaplx"]);
+  assert.equal(retained.retrievedAt, clock);
+  assert.equal(retained.assets[0].priceRetrievedAt, at);
+  assert.equal(retained.assets[0].providerTimestamp, before.providerTimestamp);
+  assert.equal(retained.assets[0].indicativePriceUsd, "200");
+  assert.equal(retained.assets[0].change24hPercent, "5");
+  assert.equal(retained.assets[0].priceFreshness, "stale");
+  assert.equal(paths[1].searchParams.get("ids"), apple.coinGeckoId);
+
+  clock += 61_000;
+  price = "201";
+  observedAt = new Date(at + 500).toISOString();
+  const [updated] = (await get(["aaplx"])).assets;
+  assert.equal(updated.indicativePriceUsd, "201");
+  assert.equal(updated.priceRetrievedAt, clock);
+  assert.equal(updated.providerTimestamp, observedAt);
+});

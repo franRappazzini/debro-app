@@ -22,11 +22,36 @@ export const marketPriceMs = 60_000;
 export const marketMetadataMs = 24 * 60 * 60_000;
 export const marketStatisticsMs = 5 * 60_000;
 
+function sameMarketAsset(left: MarketAsset, right: MarketAsset) {
+  return left.assetId === right.assetId && left.mint === right.mint && left.network === right.network;
+}
+
+/** Compare observations only within the same feed and declared price unit. */
+export function hasNewerMarketPrice(candidate: MarketAsset | undefined, current: MarketAsset | undefined) {
+  if (!candidate || candidate.indicativePriceUsd === null || candidate.priceRetrievedAt === null) return false;
+  if (current && !sameMarketAsset(candidate, current)) return false;
+  if (!current || current.indicativePriceUsd === null || current.priceRetrievedAt === null) return true;
+
+  if (candidate.priceScope !== null && candidate.priceScope === current.priceScope &&
+      candidate.priceUnitCompatibility === current.priceUnitCompatibility &&
+      (candidate.providerTimestampSource === current.providerTimestampSource ||
+        candidate.providerTimestampSource === null || current.providerTimestampSource === null)) {
+    const observed = Date.parse(candidate.providerTimestamp ?? "");
+    const currentObserved = Date.parse(current.providerTimestamp ?? "");
+    if (Number.isFinite(observed) && Number.isFinite(currentObserved)) {
+      if (observed !== currentObserved) return observed > currentObserved;
+    } else if (Number.isFinite(observed) !== Number.isFinite(currentObserved)) {
+      return Number.isFinite(observed);
+    }
+  }
+  return candidate.priceRetrievedAt > current.priceRetrievedAt;
+}
+
 /** Keep each independently observed dataset when another request cannot refresh it. */
 export function mergeMarketAsset(previous: MarketAsset | undefined, next: MarketAsset): MarketAsset {
-  if (!previous || previous.mint !== next.mint || previous.network !== next.network) return next;
+  if (!previous || !sameMarketAsset(previous, next)) return next;
   const newer = (before: number | null, after: number | null) => before !== null && (after === null || before > after);
-  const price = newer(previous.priceRetrievedAt, next.priceRetrievedAt) ? previous : next;
+  const price = hasNewerMarketPrice(previous, next) ? previous : next;
   const stats = newer(previous.statisticsRetrievedAt, next.statisticsRetrievedAt) ? previous : next;
   const metadata = newer(previous.metadataRetrievedAt, next.metadataRetrievedAt) ? previous : next;
   return { ...next,

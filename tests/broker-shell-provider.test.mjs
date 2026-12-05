@@ -42,6 +42,7 @@ test("market display clock is mounted only within the authenticated session boun
 test("market display clock renders within the session query provider", async () => {
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const { marketDataOptions } = await import("../lib/data/queries.mts");
+  const contract = await import("../lib/market-data/contract.mts");
   const freshness = await import("../app/broker/market-freshness.mts");
   const source = ts.transpileModule(readFileSync(new URL("../app/broker/market-query.ts", import.meta.url), "utf8"), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -51,6 +52,7 @@ test("market display clock renders within the session query provider", async () 
     exports: compiled.exports, module: compiled,
     require(id) {
       if (id === "react") return React;
+      if (id === "@/lib/market-data/contract.mts") return contract;
       if (id === "./market-freshness.mts") return freshness;
       if (id === "@tanstack/react-query") return { useQuery };
       if (id === "@/lib/data/queries.mts") return { marketDataOptions };

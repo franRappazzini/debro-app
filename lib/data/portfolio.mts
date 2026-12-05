@@ -3,7 +3,9 @@ import { privateJson, RequestRateLimited, SessionRejected } from "./queries.mts"
 import { retainPortfolioEvidence } from "../portfolio/view.mts";
 import type { Portfolio } from "../portfolio/holdings.mts";
 
-export const portfolioRefreshMs = 5 * 60_000;
+import { portfolioRefreshMs } from "../portfolio/funds-view.mts";
+
+export { portfolioRefreshMs };
 export const associationValidityMs = 120_000;
 export const associationOptions = queryOptions({
   queryKey: ["private", "wallet-association"],

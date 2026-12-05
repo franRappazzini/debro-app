@@ -49,3 +49,13 @@ test("successful zero is rendered rather than unavailable", () => {
   const html = render("fresh", { ...wallet, solLamports: "0", usdcAvailableAtoms: "0" });
   assert.match(html, /0 USDC/u); assert.match(html, /0 SOL/u);
 });
+
+test("cached wallet balances keep exact amounts and neutral read-only copy", () => {
+  const html = render("cached");
+  assert.match(html, /Cached USDC/u);
+  assert.match(html, /12\.345678 USDC/u);
+  assert.match(html, /1\.25 SOL/u);
+  assert.match(html, /Read-only balance/u);
+  assert.doesNotMatch(html, /Wallet balances are stale|role="status"|Available USDC/u);
+  assert.match(html, /disabled/u);
+});

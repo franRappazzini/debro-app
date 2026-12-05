@@ -55,6 +55,7 @@ export const en = {
   "wallet.usdcBalance": "Wallet USDC",
   "wallet.indexedBalance": "CoinGecko indexed balance. Spendable funds are verified in the investment ticket.",
   "wallet.usdcAvailable": "Available USDC",
+  "wallet.cachedUsdc": "Cached USDC",
   "wallet.sol": "Network fee balance",
   "wallet.readOnly": "Read-only balance. Availability does not guarantee a transaction.",
   "wallet.loading": "Loading wallet balances…",
