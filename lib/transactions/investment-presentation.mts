@@ -22,6 +22,9 @@ export function presentInvestment(plan: Exclude<InvestmentPlan, { kind: "unavail
   return {
     inputAtoms: investment.inputAtoms, outputAtoms: investment.expectedOutputAtoms, minimumOutputAtoms: investment.minimumOutputAtoms,
     expiresAt, display, direction,
+    requestedSlippageBps: investment.requestedSlippageBps,
+    returnedSlippageBps: investment.returnedSlippageBps,
+    priceImpactBps: investment.priceImpactBps,
     costs: {
       budget: cash(plan.totalUsdcBudgetAtoms), invested: display.input,
       preparation: funding ? cash(funding.inputAtoms) : null,

@@ -3,6 +3,7 @@ import { createRequestLimit, privateHeaders } from "../portfolio/api.mts";
 import { CanaryReviewFailure, canaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { canaryAsset, type createCanaryReader } from "./mainnet-canary.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
+import { readSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
 
 const allow = createRequestLimit();
 
@@ -42,6 +43,8 @@ export async function handleCanaryReview(
   if (typeof wallet !== "string" || assetId !== canaryAsset.assetId || (direction !== "buy" && direction !== "sell") ||
       typeof inputAtoms !== "string" || !/^[1-9][0-9]{0,19}$/u.test(inputAtoms) ||
       typeof key !== "string" || !/^[a-z0-9-]{1,64}$/u.test(key)) return json({ error: "invalid_request" }, 400);
+  let slippage: SlippageSetting;
+  try { slippage = readSlippageSetting(body.slippage); } catch { return json({ error: "invalid_request" }, 400); }
   let identity;
   try {
     identity = await runtime.reader.authorize(token, wallet);
@@ -71,7 +74,9 @@ export async function handleCanaryReview(
     let order;
     try {
       request.signal.throwIfAborted();
-      order = await (runtime.investment.prepareReview ?? runtime.reader.prepareOrder)(token, wallet, direction, inputAtoms, request.signal);
+      order = runtime.investment.prepareReview
+        ? await runtime.investment.prepareReview(token, wallet, direction, inputAtoms, request.signal, slippage)
+        : await runtime.reader.prepareOrder(token, wallet, direction, inputAtoms, request.signal);
       request.signal.throwIfAborted();
     } catch (error) {
       return orderFailure(canaryReviewFailure(error, "unexpected_review_failure"),

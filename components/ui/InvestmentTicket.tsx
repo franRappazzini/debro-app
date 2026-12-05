@@ -24,6 +24,7 @@ type Edit = {
   percentages: { label: string; run: () => void; disabled: boolean; selected?: boolean }[];
   rows: readonly KeyValueItem[];
   status: ReactNode;
+  settings?: ReactNode;
   action: Action;
 };
 type Review = {
@@ -107,6 +108,7 @@ export default function InvestmentTicket(props: InvestmentTicketProps) {
       </CompactControlGroup>
       <KeyValueList items={props.rows} />
       <div className="ds-ticket__quoteStatus">{props.status}</div>
+      {props.settings}
       <Button size="lg" fullWidth disabled={props.action.disabled} loading={props.action.loading}
         onClick={props.action.run}>{props.action.label}</Button>
     </>}

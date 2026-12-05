@@ -8,6 +8,8 @@ import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { d4aInvestmentPolicy, proposedInvestmentPolicy, withinInvestmentAuthorization, type InvestmentExecutionPolicy, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
+import { validatePlanningQuote } from "../lib/transactions/jupiter-contract.mts";
+import { investmentFailureKind } from "../lib/transactions/investment-plan.mts";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
 import { test } from "node:test";
 import {
@@ -1250,7 +1252,7 @@ test("Metis observations can check ALT privileges, setup and signer metadata wit
 
 test("synthetic managed routes bind ExactIn amounts, ALT privileges, fees, actual rent and non-RFQ output", async () => {
   for (const settings of [
-    { nativeBalance: 3_000_000, metisSlippage: 522 },
+    { nativeBalance: 3_000_000, metisSlippage: 50 },
     { metisSponsor: true, existing: true, split: true, sharedRoute: true },
     { metisSponsor: true, nativeBalance: 3_000_000, metisSetup: true },
     { managedRouter: "okx", nativeBalance: 3_000_000, existing: true },
@@ -1269,9 +1271,12 @@ test("synthetic managed routes bind ExactIn amounts, ALT privileges, fees, actua
       "metisSponsor" in settings ? "fully-sponsored" : "user-funded");
     assert.equal(fixture.calls[0].only, undefined);
     if ("metisSlippage" in settings) {
-      assert.deepEqual(fixture.calls[1].only, { slippageBps: 50 });
-      assert.equal(plan.investment.requestedSlippageBps, 50);
+      // Automatic slippage is never widened by a fallback request.
+      assert.equal(plan.investment.requestedSlippageBps, null);
+      assert.equal(plan.investment.returnedSlippageBps, 50);
       assert.equal(plan.investment.minimumOutputAtoms, "2786000");
+      assert.ok(fixture.calls.every(call => call.only === undefined ||
+        typeof call.only === "object" && !("slippageBps" in call.only)));
     }
   }
 });
@@ -1306,12 +1311,13 @@ test("synthetic sponsored funding is debited from the original budget before a c
   assert.equal(fixture.calls.find(call => call.funding && call.taker)?.only, undefined);
 });
 
-test("managed planning stays within the twelve-request budget across alternate orders and funding", async () => {
+test("automatic slippage violations stop discovery instead of widening the request", async () => {
   const fixture = planningFixture({ managed: true, reduceUnavailable: true, metisSlippage: 522, stressRequests: true });
   const plan = await fixture.run(undefined, "9000000");
-  assert.equal(fixture.calls.length, 12, JSON.stringify(plan));
-  assert.equal(plan.kind, "funding-required", JSON.stringify(plan));
-  assert.equal(fixture.calls.filter(call => call.only === "jupiterz").length, 1);
+  assert.equal(plan.kind, "unavailable", JSON.stringify(plan));
+  assert.equal(plan.attempts[0].diagnostic?.code, "policy_slippage");
+  assert.ok(fixture.calls.every(call => call.only === undefined ||
+    typeof call.only === "object" && !("slippageBps" in call.only)));
 });
 
 test("zero-native wallet declines a funded plan when only unsupported Metis quotes the reduced budget", async () => {
@@ -1585,6 +1591,16 @@ test("temporary taker account refunds reduce net cost while preserving the requi
   assert.equal(costs.residualLamports, "1500000");
 });
 
+test("Preview failure classes distinguish routing, format, simulation, funds, slippage, canary, rate limit and timeout", () => {
+  for (const [code, expected] of [
+    ["jupiter_no_route", "no-provider-route"], ["jupiter_malformed_response", "unsupported-format"],
+    ["simulation_profile", "simulation-failure"],
+    ["policy_slippage", "slippage-restriction"], ["policy_sale_output_unverified", "canary-restriction"],
+    ["jupiter_rate_limited", "rate-limit"], ["jupiter_timeout", "timeout"],
+  ] as const) assert.equal(investmentFailureKind(code), expected, code);
+  assert.equal(investmentFailureKind(undefined, "funding-unavailable"), "insufficient-network-funds");
+});
+
 test("planning keeps all financial controls inactive", () => {
   for (const gate of ["approved", "approval", "reservation", "signing", "execution", "deposits", "withdrawals"] as const) {
     assert.equal(canaryPolicy[gate], false);
@@ -1634,6 +1650,50 @@ test("D4-A sale starts with unrestricted routing and requires output fixed at no
   await assert.rejects(managedOnly.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "sell", "2700000", executionPolicy));
   const over = planningFixture({ ...options, quotedOutput: "2000001" });
   await assert.rejects(over.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "sell", "2700000", executionPolicy), /policy_sell_volume/u);
+});
+
+test("custom slippage is passed exactly and never silently widened", async () => {
+  const fixture = planningFixture({ managed: true, existing: true, nativeBalance: 3_000_000 });
+  const reader = fixture.makeReader(async () => "0");
+  const review = await reader.planTicket("fixture-token", taker, "buy", "1000000", undefined, { mode: "custom", bps: 250 });
+  assert.ok(review.terms);
+  assert.equal(review.terms.requestedSlippageBps, 250);
+  assert.ok(review.terms.returnedSlippageBps <= 250);
+  assert.deepEqual(fixture.calls[0].only, { slippageBps: 250 });
+  assert.ok(fixture.calls.every(call => call.only === undefined || typeof call.only !== "object" || call.only.slippageBps === 250));
+
+  // A provider return above an explicit custom value is rejected, never
+  // requoted with a wider tolerance.
+  assert.throws(() => validatePlanningQuote({
+    router: "metis", inputMint: input.mint, outputMint: output.mint, inAmount: "1000000", outAmount: "2000000",
+    otherAmountThreshold: "1980000", swapMode: "ExactIn", taker: null, transaction: null,
+    priceImpact: 0, slippageBps: 100,
+  }, { inputMint: input.mint, outputMint: output.mint, inputAtoms: "1000000" }, null,
+  { maximumSlippageBps: 50, maximumPriceImpactBps: 150 }, 50), /policy_slippage/u);
+});
+
+test("general managed ExactIn sales are supported when the canary fixed-output policy is not applied", async () => {
+  const policy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: false,
+    requireFixedSaleOutput: false, maximumSellOutputAtoms: "2000000" };
+  const fixture = planningFixture({ sell: true, managed: true, existing: true, nativeBalance: 3_000_000,
+    executionPolicy: policy, quotedOutput: "1900000" });
+  const plan = await fixture.makeReader(async () => "0")
+    .planInvestment("fixture-token", taker, "sell", "2700000");
+  // The managed ExactIn sale is inspected and simulated rather than rejected
+  // before inspection as a non-JupiterZ simulation profile.
+  assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "verified"), JSON.stringify(plan.attempts));
+  assert.ok(fixture.simulations.includes("investment"));
+  assert.ok(plan.attempts.every(attempt => attempt.diagnostic?.code !== "simulation_profile"));
+});
+
+test("a canary managed sale is inspected before the fixed-output policy is applied", async () => {
+  const fixture = planningFixture({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true,
+    managed: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "1900000" });
+  await assert.rejects(fixture.makeReader(async () => "0")
+    .prepareExecutionOrder("fixture", taker, "sell", "2700000", d4aInvestmentPolicy),
+  error => error instanceof Error && error.message !== "simulation_profile");
+  // The old pre-inspection rejection never simulated the managed sale.
+  assert.ok(fixture.simulations.includes("investment"));
 });
 
 test("D4-A executable orders recover from route-specific HTTP 400s within the exact purchase policy", async () => {

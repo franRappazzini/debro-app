@@ -21,6 +21,7 @@ const paths = {
   "chevron-left": <path d="m15 5-7 7 7 7" />,
   "chevron-right": <path d="m9 5 7 7-7 7" />,
   refresh: <><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 5M20 7l-3-3" /></>,
+  settings: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
   alert: (
     <>
       <path d="M12 3 2 21h20L12 3Z" />

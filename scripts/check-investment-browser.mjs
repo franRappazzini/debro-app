@@ -665,7 +665,8 @@ assert.equal(evaluate("document.activeElement.textContent"), "Review order");
 assert.equal(evaluate(`${button("Confirm buy")}.disabled`), true);
 assert.equal(evaluate("document.querySelector('.ds-ticket').textContent.match(/Fees not yet confirmed/g).length"), 1);
 assert.equal(evaluate("document.querySelector('.ds-ticket').textContent.includes('0.1% Indicative rate')"), true);
-assert.equal(evaluate("/Fees covered|Gas fee|Transaction|\\$0\\.00|Slippage|Swap/u.test(document.querySelector('.ds-ticket').textContent)"), false);
+assert.equal(evaluate("/Fees covered|Gas fee|Transaction|\\$0\\.00|Swap/u.test(document.querySelector('.ds-ticket').textContent)"), false);
+assert.match(evaluate("document.querySelector('.ds-ticket').textContent"), /Slippage tolerance.*Price impact/u);
 assert.equal(evaluate("document.querySelector('.ds-ticket').textContent.includes('Additional feesFees not yet confirmed')"), true);
 assert.equal(evaluate("document.querySelector('.ds-ticket').textContent.includes('Total to payAwaiting fee confirmation')"), true);
 capture("buy-review");
@@ -694,7 +695,28 @@ assert.equal(evaluate("investmentFixture.calls[4].query.inputAtoms"), "9962123")
 assert.equal(evaluate(`${button("Confirm sell")}.disabled`), true);
 assert.equal(evaluate("investmentFixture.calls.every(call => call.path === '/api/trading/quote' && call.method === 'GET')"), true);
 
+click("Back");
+await until('!!document.querySelector(".ds-order-settings")');
+act('document.querySelector(".ds-order-settings summary").click()');
+await until('document.querySelector(".ds-order-settings").open === true');
+assert.match(evaluate("document.querySelector('.ds-order-settings').textContent"), /Automatically optimized by Jupiter/u);
+const beforeSettings = evaluate("investmentFixture.calls.length");
+act(`[...document.querySelectorAll(".ds-order-settings .ds-chip")].find(chip => chip.textContent.trim() === "Custom").click()`);
+await until(`investmentFixture.calls.length > ${beforeSettings}`);
+assert.equal(evaluate("investmentFixture.calls.at(-1).body.slippage.bps"), 100);
+act(`[...document.querySelectorAll(".ds-order-settings .ds-chip")].find(chip => chip.textContent.trim() === "2%").click()`);
+await until("investmentFixture.calls.at(-1).body.slippage.bps === 200");
+assert.match(evaluate("document.querySelector('.ds-order-settings').textContent"), /Higher slippage may result/u);
+capture("order-settings-desktop");
+const afterCustom = evaluate("investmentFixture.calls.length");
+act(`[...document.querySelectorAll(".ds-order-settings .ds-chip")].find(chip => chip.textContent.trim() === "Auto").click()`);
+await until(`investmentFixture.calls.length > ${afterCustom}`);
+assert.equal(evaluate("investmentFixture.calls.at(-1).body.slippage"), undefined);
+
 run("viewport", ["--width", "390", "--height", "844", "--mobile"]);
+act('document.querySelector(".ds-order-settings summary").click()');
+capture("order-settings-mobile");
+layoutFits();
 act(`document.documentElement.classList.add("ds-specimen");
 document.documentElement.dataset.theme = "dark";
 document.querySelector(".ds-ticket").scrollIntoView({ block: "center" })`);

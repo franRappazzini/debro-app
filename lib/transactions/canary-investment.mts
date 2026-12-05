@@ -6,6 +6,7 @@ import { createManagedJupiterExecute } from "./jupiter-adapter.mts";
 import { advanceManagedRecovery } from "./jupiter-recovery.mts";
 import { canaryPolicy, type createCanaryReader, type readCanaryConfiguration } from "./mainnet-canary.mts";
 import { decodeTransactionBase64, decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "./wire.mts";
+import type { SlippageSetting } from "./slippage-settings.mts";
 
 export function createCanaryInvestment(config: NonNullable<ReturnType<typeof readCanaryConfiguration>>,
   reader: ReturnType<typeof createCanaryReader>, storage: Awaited<ReturnType<typeof openCanaryStorage>>,
@@ -64,10 +65,11 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
 
   return {
     canConfirm,
-    async prepareReview(token: string, wallet: string, direction: "buy" | "sell", inputAtoms: string, requestSignal?: AbortSignal) {
+    async prepareReview(token: string, wallet: string, direction: "buy" | "sell", inputAtoms: string,
+      requestSignal?: AbortSignal, slippage?: SlippageSetting) {
       if (!config.executionPolicy?.approved || !financialCapabilities) return reader.prepareOrder(token, wallet, direction, inputAtoms, requestSignal);
       authorized();
-      return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy, undefined, requestSignal);
+      return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy, undefined, requestSignal, slippage);
     },
     async continueInvestment(token: string, wallet: string, fundingId: string, key: string, automatic = false) {
       authorized();

@@ -494,3 +494,13 @@
 .ds-ticket__balance { display:flex; justify-content:space-between; gap:8px; margin:0; font-size:13px; color:var(--ds-color-text-muted); }
 
 .ds-ticket__costNote { font-size:12px; }
+.ds-order-settings { border:1px solid var(--ds-color-border); border-radius:var(--ds-radius-compact); background:var(--ds-color-surface); }
+.ds-order-settings__summary { display:flex; align-items:center; justify-content:space-between; gap:8px; padding:10px 12px; cursor:pointer; list-style:none; font-size:14px; }
+.ds-order-settings__summary::-webkit-details-marker { display:none; }
+.ds-order-settings__summary:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; border-radius:var(--ds-radius-compact); }
+.ds-order-settings__label { display:inline-flex; align-items:center; gap:8px; font-weight:500; }
+.ds-order-settings__value { display:inline-flex; align-items:center; gap:4px; color:var(--ds-color-text-muted); font-variant-numeric:tabular-nums; }
+.ds-order-settings__chevron { transition:transform 150ms ease; }
+.ds-order-settings[open] .ds-order-settings__chevron { transform:rotate(90deg); }
+.ds-order-settings__body { display:flex; flex-direction:column; gap:10px; padding:0 12px 12px; border-top:1px solid var(--ds-color-border); padding-top:12px; }
+.ds-order-settings__title { margin:0; font-size:13px; font-weight:600; }

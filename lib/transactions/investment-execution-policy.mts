@@ -77,7 +77,8 @@ export type InvestmentLeg =
   | { kind: "investment"; totalBudgetAtoms: string; fundingId: string;
       fundingEvidence: { debitAtoms: string; creditLamports: string; slot: string } };
 
-export function checkExecutionOrder(policy: InvestmentExecutionPolicy, { candidate, settlement }: VerifiedInvestmentOrder, leg: InvestmentLeg) {
+export function checkExecutionOrder(policy: InvestmentExecutionPolicy, { candidate, settlement }: VerifiedInvestmentOrder,
+  leg: InvestmentLeg, maximumSlippageBps = policy.maximumSlippageBps) {
   const buy = candidate.inputMint === usdcMint;
   if (policy.exactBuyAtoms !== undefined && (leg.kind !== "direct" ||
       (buy ? candidate.outputMint !== aaplxMint || candidate.inputAtoms !== policy.exactBuyAtoms :
@@ -90,7 +91,7 @@ export function checkExecutionOrder(policy: InvestmentExecutionPolicy, { candida
     throw new Error("investment-execution-policy");
   }
   if (!policy.approved || candidate.verification !== "simulated" || !settlement.balanceEffectCommitment ||
-      candidate.returnedSlippageBps > policy.maximumSlippageBps ||
+      candidate.returnedSlippageBps > maximumSlippageBps ||
       candidate.costs.tradingFee.rateBps > policy.maximumTradingRateBps ||
       u64(settlement.feeLamports) > BigInt(policy.maximumNetworkLamports) ||
       u64(candidate.costs.setup.lamports) > BigInt(policy.maximumRentLamports) ||

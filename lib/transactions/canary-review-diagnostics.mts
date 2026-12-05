@@ -12,7 +12,8 @@ const codes = [
   "inspection_failed", "provider_expiry_missing", "order_expired", "simulation_profile",
   "simulation_rpc_error", "simulation_evidence", "policy_buy_amount", "policy_price_impact_invalid",
   "policy_price_impact", "policy_slippage", "policy_minimum_output", "policy_trading_fee",
-  "policy_network_fee", "policy_rent", "policy_sell_volume", "order_presentation", "unexpected_review_failure",
+  "policy_network_fee", "policy_rent", "policy_sell_volume", "policy_sale_output_unverified",
+  "order_presentation", "unexpected_review_failure",
   "valuation_reference_unavailable",
 ] as const;
 

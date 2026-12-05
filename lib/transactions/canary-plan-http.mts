@@ -3,6 +3,7 @@ import { u64 } from "./amounts.mts";
 import { canaryReviewFailure, readCanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import type { InvestmentPlan } from "./investment-plan.mts";
 import { canaryAsset, type createCanaryReader } from "./mainnet-canary.mts";
+import { readSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
 
 const allow = createRequestLimit();
 const authFailures = new Set(["authentication_failed", "session_expired", "session_changed",
@@ -30,7 +31,7 @@ function presentPlan(plan: InvestmentPlan, presentedAt: number) {
       expiresAt: plan.optionalAlternative.expiresAt,
     } : null,
   } as const;
-  if (plan.kind === "unavailable") return { ...summary, reason: plan.reason, terms: null };
+  if (plan.kind === "unavailable") return { ...summary, reason: plan.reason, failure: plan.failure, terms: null };
   const { investment, terms } = plan;
   const { tradingFee } = terms;
   return { ...summary, terms: {
@@ -38,7 +39,7 @@ function presentPlan(plan: InvestmentPlan, presentedAt: number) {
     investmentUsdcAtoms: investment.inputAtoms, expectedOutputAtoms: investment.expectedOutputAtoms,
     minimumOutputAtoms: investment.minimumOutputAtoms, simulatedOutputAtoms: investment.simulatedOutputAtoms,
     requestedSlippageBps: investment.requestedSlippageBps, returnedSlippageBps: investment.returnedSlippageBps,
-    observedAt: investment.observedAt,
+    priceImpactBps: investment.priceImpactBps, observedAt: investment.observedAt,
     nativeCosts: { signature: investment.costs.signature, priority: investment.costs.priority, setup: investment.costs.setup,
       temporaryFunding: investment.costs.temporaryFunding, temporaryRefund: investment.costs.temporaryRefund,
       reportedSetupLamports: investment.costs.reportedSetupLamports, upfrontLamports: investment.costs.upfrontLamports,
@@ -77,15 +78,16 @@ export async function handleCanaryPlan(
       length <= 0 || length > 1024) return json({ error: "invalid_request" }, 400);
   if (!token) return json({ error: "unauthorized" }, 401);
 
-  let wallet: string, inputAtoms: string, alternativeInputAtoms: string | undefined, direction: "buy" | "sell";
+  let wallet: string, inputAtoms: string, alternativeInputAtoms: string | undefined, direction: "buy" | "sell", slippage: SlippageSetting;
   try {
     const body = await request.json();
     if (!body || typeof body !== "object" || Array.isArray(body) ||
-        Object.keys(body).some(key => !(ticket ? ["wallet", "assetId", "inputAtoms", "direction"] : ["wallet", "assetId", "inputAtoms", "alternativeInputAtoms"]).includes(key)) ||
+        Object.keys(body).some(key => !(ticket ? ["wallet", "assetId", "inputAtoms", "direction", "slippage"] : ["wallet", "assetId", "inputAtoms", "alternativeInputAtoms", "slippage"]).includes(key)) ||
         typeof body.wallet !== "string" || body.wallet.length > 44 || body.assetId !== canaryAsset.assetId ||
         (ticket && body.direction !== "buy" && body.direction !== "sell") || !u64(body.inputAtoms) || (body.alternativeInputAtoms !== undefined && !u64(body.alternativeInputAtoms))) {
       return json({ error: "invalid_request" }, 400);
     }
+    slippage = readSlippageSetting(body.slippage);
     ({ wallet, inputAtoms, alternativeInputAtoms, direction } = body);
   } catch {
     return json({ error: "invalid_request" }, 400);
@@ -107,11 +109,11 @@ export async function handleCanaryPlan(
   if (!allow(identity.userId)) return json(ticket ? { error: "rate_limited" } : { error: "rate_limited", diagnostic: { code: "review_rate_limited" } }, 429);
   try {
     if (ticket) {
-      const result = await runtime.reader.planTicket?.(token, wallet, direction, inputAtoms, request.signal);
+      const result = await runtime.reader.planTicket?.(token, wallet, direction, inputAtoms, request.signal, slippage);
       if (identity.expiresAt * 1000 <= now()) return json({ error: "unauthorized" }, 401);
       return result ? json(result, 200) : json({ error: "unavailable" }, 404);
     }
-    const plan = await runtime.reader.planInvestment(token, wallet, "buy", inputAtoms, alternativeInputAtoms, request.signal);
+    const plan = await runtime.reader.planInvestment(token, wallet, "buy", inputAtoms, alternativeInputAtoms, request.signal, slippage);
     const presentedAt = now();
     if (identity.expiresAt * 1000 <= presentedAt) return json({ error: "unauthorized" }, 401);
     if (plan.kind !== "unavailable" && plan.expiresAt <= presentedAt) {

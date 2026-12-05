@@ -20,6 +20,7 @@ import { SOL_FEE_MINT } from "./jupiter-economics.mts";
 import { decimalAmount } from "../xstocks/mint-amounts.mts";
 import { validatedInvestmentDisplay } from "./investment-preview.mts";
 import { verifyInvestmentTokenSnapshot } from "./jupiter-simulation.mts";
+import { slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
 
 const network = walletNetworks.mainnet;
 const asset = verifiedAssets.find(row => row.assetId === "aaplx")!;
@@ -364,7 +365,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       profile: liveCanaryProfile, policy: canaryPolicy.version, eligibleForExecution: false as const };
   }
   async function planInvestment(token: string, selectedWallet: string, direction: "buy" | "sell",
-    inputAtoms: string, alternativeInputAtoms?: string, requestSignal?: AbortSignal) {
+    inputAtoms: string, alternativeInputAtoms?: string, requestSignal?: AbortSignal, slippage?: SlippageSetting) {
     if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
     if (direction !== "buy" && direction !== "sell") throw new CanaryReviewFailure("invalid_order_input");
     checked("invalid_order_input", () => {
@@ -372,15 +373,16 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       if (alternativeInputAtoms !== undefined) u64(alternativeInputAtoms);
     });
     return planManagedInvestment({ balance: await balance(token, selectedWallet, requestSignal), direction, inputAtoms, alternativeInputAtoms,
-      asset, rpc, orderGet, now, policy: previewPlanningPolicy, requestSignal, nativeValuations });
+      asset, rpc, orderGet, now, policy: previewPlanningPolicy, requestSignal, nativeValuations, slippage });
   }
 
-  async function planTicket(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string, requestSignal?: AbortSignal) {
+  async function planTicket(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,
+    requestSignal?: AbortSignal, slippage?: SlippageSetting) {
     if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
     const evidence = await balance(token, selectedWallet, requestSignal);
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms,
       asset, rpc, orderGet, now, policy: config.executionPolicy ?? previewPlanningPolicy,
-      directOnly: config.executionPolicy?.allowFunding === false, searchSponsored: true, ticket: true, requestSignal, nativeValuations });
+      directOnly: config.executionPolicy?.allowFunding === false, searchSponsored: true, ticket: true, requestSignal, nativeValuations, slippage });
     if (plan.kind === "unavailable") {
       const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
       return { reason: plan.reason, retryAfterMs };
@@ -395,7 +397,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
 
   async function prepareExecutionOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,
     policy: InvestmentExecutionPolicy, continuation?: Omit<Extract<InvestmentLeg, { kind: "investment" }>, "kind">,
-    requestSignal?: AbortSignal) {
+    requestSignal?: AbortSignal, slippage?: SlippageSetting) {
     if (!config.capabilities.orders || !policy.approved) throw new Error("investment-execution-unavailable");
     const observed = await balance(token, selectedWallet, requestSignal);
     if (continuation && u64(observed.slot) < u64(continuation.fundingEvidence.slot)) {
@@ -407,7 +409,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     let verified: VerifiedInvestmentOrder | undefined;
     let fundingValuation: ExactUsdc | undefined;
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms, asset, rpc, orderGet, now,
-      policy, requestSignal, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
+      policy, requestSignal, slippage, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
       selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
     if (plan.kind === "unavailable") {
       const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
@@ -426,7 +428,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     }
     const leg: InvestmentLeg = continuation ? { kind: "investment", ...continuation } :
       { kind: isFunding ? "funding" : "direct", totalBudgetAtoms: plan.totalUsdcBudgetAtoms };
-    checkExecutionOrder(policy, verified, leg);
+    checkExecutionOrder(policy, verified, leg, slippageCeilingBps(slippage, policy.maximumSlippageBps));
     if (direction === "buy" && !isFunding && candidate.inputAtoms !== inputAtoms) {
       throw new Error("investment-budget-changed");
     }
