@@ -413,7 +413,8 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       managedSale: direction === "sell" && config.executionPolicy?.version === d4aInvestmentPolicy.version });
     if (plan.kind === "unavailable") {
       const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
-      return { reason: plan.reason, retryAfterMs, failure: plan.failure, attempts: sanitizedAttempts(plan.attempts) };
+      return { reason: plan.reason, retryAfterMs, failure: plan.failure,
+        diagnostic: primaryCanaryDiagnostic(plan.attempts), attempts: sanitizedAttempts(plan.attempts) };
     }
     if (plan.kind !== "funding-required" && plan.investment.inputAtoms !== inputAtoms) {
       return { reason: "no-supported-route" };

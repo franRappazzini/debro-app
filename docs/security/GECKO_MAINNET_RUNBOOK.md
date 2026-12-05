@@ -151,11 +151,44 @@ following migrations after 0004.
 5. `db/migrations/0005_general_canary_execution.sql`
 6. `db/migrations/0006_replace_unsubmitted_continuations.sql`
 7. `db/migrations/0007_jupiter_main_quota.sql`
+8. `db/migrations/0008_canary_consent_provenance.sql`
 
 Check that `debro_transactions.canary_one_dispatchable_continuation` exists
 and `debro_transactions.canary_single_investment_continuation` has been
 replaced. Migrations 0005 and 0006 add no runtime grants. Grant the runtime role
 `SELECT, INSERT, UPDATE` on `debro_transactions.jupiter_main_quota` after 0007.
+After 0008 grant the runtime `SELECT, INSERT` on
+`debro_transactions.canary_approval_seals` and
+`debro_transactions.canary_finalized_receipts`, and `SELECT` only on
+`debro_transactions.canary_legacy_provenance`. The runtime must hold no
+`UPDATE`, `DELETE`, `TRUNCATE` or ownership on those three tables. Readiness
+rejects a runtime that can mutate append-only consent or legacy evidence.
+
+### D4-R.3 consent cutover (Owner only)
+
+Migration 0008 adds a trusted `canary_reviews.format` discriminator. Every new
+review is `current-v2` and may only authorize through an approval seal written
+atomically with its reservation. A `legacy` row is usable only with an explicit
+Owner-written `canary_legacy_provenance` record; absence of a marker, a JSON
+shape, a timestamp or a campaign key never grants legacy provenance.
+
+The cutover is forward-only and is not performed by this PR:
+
+1. Stop every old writer and dispatcher. Freeze and authenticate a
+   pre-D4-R.3 database snapshot or backup.
+2. Verify each candidate operation's identity, original review commitment,
+   original approval commitment, intent hash, packet/bounds/effects, accounting
+   and prior attempt against that frozen source. Record the authenticated
+   writer revision and source digest.
+3. Apply 0008, insert one provenance row per verified operation, and set only
+   those reviews to `format = 'legacy'`. Leave unverifiable, unsubmitted,
+   unknown-version or divergent rows untagged; they retain exposure and block
+   admission for Owner resolution.
+4. Legacy provenance is read-only to the runtime and authorizes only recovery
+   and historical reads. It never authorizes a new reservation, signature or
+   dispatch. A legacy row may adopt a stored checkpoint only when its target,
+   attempt and monotonic revision match the frozen source.
+
 The parent consent is in
 `intents.approval.terms.parent` on the funding row. The review commitment binds
 the consent and exact funding message. An automatic purchase approval records
@@ -322,7 +355,7 @@ Ready deployment conveys no financial authorization.
    associated with the exact selected wallet, and the isolated RPC and database
    enrollment match Mainnet genesis and the dedicated Privy app. Confirm the
    protected audit exception remains valid or the strict audit passes.
-2. Verify the recorded application of migrations 0001–0007 and the migration
+2. Verify the recorded application of migrations 0001–0008 and the migration
    rehearsal. Verify the isolated pre-migration Neon backup and recovery branch.
    Take an independent encrypted backup outside Neon before opening the window.
    Restore it in an isolated recovery environment with dispatch disabled.

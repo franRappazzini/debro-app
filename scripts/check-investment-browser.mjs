@@ -28,6 +28,11 @@ const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupit
 const asset = verifiedAssets.find(row => row.assetId === "aaplx");
 const usdc = walletNetworks.mainnet.usdcMint;
 
+function fixed(atoms, decimals) {
+  const digits = String(atoms).padStart(decimals + 1, "0");
+  return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`;
+}
+
 function run(command, args = []) {
   const result = JSON.parse(execFileSync(orca, [command, "--page", page, ...args, "--json"], { encoding: "utf8" }));
   assert.ok(result.ok, result.error?.code);
@@ -98,21 +103,24 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       const landed = lifecycle && fixture.operation?.status === "finalized";
       const selling = lifecycle && (fixture.lastReview?.presentation?.direction === "sell" ||
         fixture.operation?.settlement?.direction === "sell" || fixture.operation?.summary?.direction === "sell");
+      const isSell = sellFresh || selling;
       const sellDebit = BigInt(fixture.sellDebitAtoms ?? "0");
-      const sellProceeds = BigInt(fixture.sellProceedsAtoms ?? "0");
+      // Settlement is independent of the quoted output; a favorable actual
+      // credit must be reconciled rather than copied from the review.
+      const sellProceeds = BigInt(fixture.settlementProceedsAtoms ?? fixture.sellProceedsAtoms ?? "0");
       const startShares = BigInt("572840");
       // A Sell removes the exact reviewed debit and credits the actual USDC
       // proceeds; it never reuses the Buy delta or adds shares.
-      const total = lifecycle ? landed ? (selling ? String(BigInt(10000000) + sellProceeds) : "9000000") : "10000000" : "22000000";
-      const available = lifecycle ? fixture.operation?.status === "pending" ? (selling ? "10000000" : "8000000") : total : "20000000";
+      const total = lifecycle ? landed ? (isSell ? String(BigInt(10000000) + sellProceeds) : "9000000") : "10000000" : "22000000";
+      const available = lifecycle ? fixture.operation?.status === "pending" ? (isSell ? "10000000" : "8000000") : total : "20000000";
       if (url.pathname === "/api/trading/canary-balance") return Promise.resolve(Response.json({
         assetId: asset.assetId, planningAvailable: true, confirmationAvailable: Boolean(signingPacket || execution),
         buy: { ...evidence, mint: usdc, availableAtoms: available },
-        sell: { ...evidence, mint: asset.mint, availableAtoms: "2962123", mintEvidence: scale },
+        sell: { ...evidence, mint: asset.mint, availableAtoms: isSell ? String(startShares - (landed ? sellDebit : BigInt(0))) : "2962123", mintEvidence: scale },
       }));
       if (fixture.portfolioFails) return Promise.resolve(Response.json({}, { status: 503 }));
-      const shares = selling ? startShares - (landed ? sellDebit : BigInt(0)) : (landed ? BigInt(286420) : BigInt(0));
-      const positions = (landed || selling) ? [{
+      const shares = isSell ? startShares - (landed ? sellDebit : BigInt(0)) : (landed ? BigInt(286420) : BigInt(0));
+      const positions = (landed || selling || sellFresh) ? [{
         asset: { id: asset.assetId, ticker: asset.symbol, name: asset.name, mint: asset.mint, type: "stock", logo: "/demo-assets/apple.png" },
         rawAmount: String(shares), decimals: 8, baseAmount: decimalAmount(shares, 8), uiAmount: decimalAmount(shares * BigInt(1003802) / BigInt(1000000), 8),
         multiplier: 1.003802, scaled: true, accounts: 1, indicativeValueUsd: 1, indicativePriceUsd: 347.82,
@@ -380,6 +388,8 @@ if (sellFresh) {
   assert.equal(reviewTerms.outputAtoms, "1008771");
   assert.equal(reviewTerms.minimumOutputAtoms, "998683");
   assert.ok(BigInt(reviewTerms.minimumOutputAtoms) < BigInt(reviewTerms.outputAtoms));
+  assert.equal(evaluate("investmentFixture.sellDebitAtoms"), "286420");
+  assert.equal(evaluate("investmentFixture.sellProceedsAtoms"), reviewTerms.outputAtoms);
   assert.match(evaluate(`${ticket}.textContent`), /Slippage toleranceAuto \(effective 0%\)/u);
   assert.match(evaluate(`${ticket}.textContent`), /Price impact\+0\.37%/u);
   captureBoth("fresh-sell-review");
@@ -394,21 +404,32 @@ if (sellFresh) {
   assert.equal(evaluate("investmentFixture.sdkCalls.length"), 1);
   assert.equal(evaluate("investmentFixture.sdkCalls[0].showWalletUIs"), false);
   captureBoth("fresh-sell-processing");
-  // The completion path uses the exact reviewed Sell values, not injected ones.
+  // Settlement is independently observed: a favorable actual USDC credit that
+  // differs from the quote, with the exact raw debit and matching native cost.
+  const actualProceedsAtoms = "1008824";
+  const actualProceeds = fixed(BigInt(actualProceedsAtoms), 6);
+  assert.notEqual(actualProceedsAtoms, reviewTerms.outputAtoms);
+  act(`investmentFixture.settlementProceedsAtoms = ${JSON.stringify(actualProceedsAtoms)}`);
   act(`Object.assign(investmentFixture.operation, { summary: { direction: "sell", input: ${JSON.stringify(presentation.display.input)},
     output: ${JSON.stringify(presentation.display.output)} } });
     sessionStorage.setItem("debro-fixture-journal", JSON.stringify(investmentFixture.operation));`);
   act(`Object.assign(investmentFixture.operation, { status: "finalized", stage: "investment-finalized", wasPending: true,
-    settlement: { direction: "sell", input: ${JSON.stringify(presentation.display.input)}, output: ${JSON.stringify(presentation.display.output)},
+    settlement: { direction: "sell", input: ${JSON.stringify(presentation.display.input)}, output: ${JSON.stringify(actualProceeds)},
       nativeCosts: "0.000005", additional: null } });
     sessionStorage.setItem("debro-fixture-journal", JSON.stringify(investmentFixture.operation));
     window.dispatchEvent(new Event("online"));`);
   await until(`${modal}?.textContent.includes("Sale complete")`);
-  assert.ok(evaluate(`${modal}.textContent`).includes(`Received${presentation.display.output} USDC`));
+  assert.ok(evaluate(`${modal}.textContent`).includes(`Received${actualProceeds} USDC`));
+  assert.notEqual(actualProceeds, presentation.display.output);
+  assert.equal(evaluate("investmentFixture.lastReview.presentation.costs.network"), "0.000005");
   captureBoth("fresh-sell-success", ".investment-completion");
   act(`[...${modal}.querySelectorAll("button")].find(button => button.textContent === "View portfolio").click()`);
-  // The position loses exactly the reviewed debit and USDC gains the actual proceeds.
-  await until('location.pathname === "/portfolio" && document.body.textContent.includes("11.008771 USDC") && document.body.textContent.includes("$1.00")');
+  // The position loses exactly the reviewed debit and USDC gains the actual
+  // independently observed proceeds, not the quote.
+  const remainingShares = BigInt(572840) - BigInt(reviewTerms.inputAtoms);
+  const remainingDisplay = fixed(remainingShares * BigInt(1003802) / BigInt(1000000), 8);
+  const expectedUsdc = fixed(BigInt(10000000) + BigInt(actualProceedsAtoms), 6);
+  await until(`location.pathname === "/portfolio" && document.body.textContent.includes(${JSON.stringify(expectedUsdc + " USDC")}) && document.body.textContent.includes(${JSON.stringify(remainingDisplay)})`);
   const ackKeys = evaluate('Object.keys(localStorage).filter(key => key.startsWith("debro:mainnet:investment:acknowledged:"))');
   assert.equal(ackKeys.length, 1, "the completion dismissal must record one acknowledgement");
   assert.equal(evaluate(`localStorage.getItem(${JSON.stringify(ackKeys[0])})`), "1");

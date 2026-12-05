@@ -1,0 +1,6 @@
+{
+  "sourceCommit": "9a0e3bdeb5b55c5f58eff0e6b77ad89ed669dda5",
+  "sourcePath": "lib/transactions/canary-storage.mts",
+  "sha256": "65819e85d6fd1f9e29de662852800ead9d5a38db40611273f76c6357f4f49b12",
+  "note": "Byte-identical pre-D4-R.3 writer checked in so CI never fetches remote Git history. The test verifies this digest before executing it against a disposable pre-cutover schema."
+}

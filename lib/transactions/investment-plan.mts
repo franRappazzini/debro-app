@@ -388,16 +388,18 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       const feeBps = integer(raw.feeBps, 0, 10_000);
       if (canaryLimits && feeBps > policy.maximumTradingRateBps) throw new CanaryReviewFailure("policy_trading_fee",
         { metadata: { actual: feeBps, limit: policy.maximumTradingRateBps } });
-      if (direction === "sell" && u64(amounts.outputAtoms) > u64(policy.maximumSellOutputAtoms)) {
-        throw new CanaryReviewFailure("policy_sell_volume", { metadata: {
-          actual: exactDiagnosticAmount(amounts.outputAtoms), limit: exactDiagnosticAmount(policy.maximumSellOutputAtoms) } });
-      }
-
+      // A non-managed fixed-output sale above the policy cap is terminal. The
+      // D4-A managed sale is handled separately below so an over-cap quote can
+      // continue into the bounded alternate search.
       seenPackets.add(packet);
       const inspected = await inspectJupiterDiagnosticOrder({ rpc, simulationRpc: rpc, managedRpc: rpc, raw, request,
         taker: balance.wallet, input: inMint, output: outMint, observedAt, now, planning: true, requestSignal: inspectionSignal });
       if ("phase" in inspected) throw new CanaryReviewFailure("inspection_failed", { phase: inspected.phase, reason: inspected.reason });
       const managed = "managedSimulation" in inspected ? inspected.managedSimulation : undefined;
+      if (direction === "sell" && !(managedSale && managed) && u64(amounts.outputAtoms) > u64(policy.maximumSellOutputAtoms)) {
+        throw new CanaryReviewFailure("policy_sell_volume", { metadata: {
+          actual: exactDiagnosticAmount(amounts.outputAtoms), limit: exactDiagnosticAmount(policy.maximumSellOutputAtoms) } });
+      }
       if (!("providerExpiresAt" in inspected) || (!managed && !inspected.providerExpiresAt) ||
           u64(inspected.blockhashSlot) < balanceSlot) throw new CanaryReviewFailure("simulation_evidence");
       const sim = managed ?? inspected.simulation;
