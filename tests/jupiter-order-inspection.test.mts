@@ -20,7 +20,7 @@ import {
   address, createSolanaRpc, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder, getProgramDerivedAddress, type Slot,
 } from "@solana/kit";
 import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
-import { createCanaryReader, canaryAsset, canaryPolicy, readCanaryConfiguration } from "../lib/transactions/mainnet-canary.mts";
+import { createCanaryReader, canaryAsset, canaryPolicy, primaryCanaryDiagnostic, readCanaryConfiguration } from "../lib/transactions/mainnet-canary.mts";
 import { handleCanaryPlan } from "../lib/transactions/canary-plan-http.mts";
 import { handleCanaryReview } from "../lib/transactions/canary-review-http.mts";
 import { CanaryReviewFailure, canaryReviewFailure, readCanaryReviewDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
@@ -1900,6 +1900,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       await tx`GRANT SELECT, INSERT ON debro_transactions.canary_approval_seals TO d4a_fixture_runtime`;
       await tx`GRANT SELECT, INSERT ON debro_transactions.canary_finalized_receipts TO d4a_fixture_runtime`;
       await tx`GRANT SELECT ON debro_transactions.canary_legacy_provenance TO d4a_fixture_runtime`;
+      await tx`GRANT SELECT, INSERT ON debro_transactions.canary_reviews TO d4a_fixture_runtime`;
       await tx`SET LOCAL ROLE d4a_fixture_runtime`;
       await assert.rejects(assertCanarySchema(tx, true), /canary-quota-migration-or-grants-required/u);
       await tx`RESET ROLE`;
@@ -1917,7 +1918,29 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       await tx`GRANT INSERT ON debro_transactions.canary_legacy_provenance TO d4a_fixture_runtime`;
       await tx`SET LOCAL ROLE d4a_fixture_runtime`;
       await assert.rejects(assertCanarySchema(tx, true), /canary-consent-grants-required/u);
+      await tx`RESET ROLE`;
+      await tx`REVOKE INSERT ON debro_transactions.canary_legacy_provenance FROM d4a_fixture_runtime`;
+      // A column-only UPDATE grant is still forbidden even when the table ACL
+      // has no UPDATE, and the runtime cannot own the provenance.
+      await tx`GRANT UPDATE (imported_by) ON debro_transactions.canary_legacy_provenance TO d4a_fixture_runtime`;
+      await tx`SET LOCAL ROLE d4a_fixture_runtime`;
+      await assert.rejects(assertCanarySchema(tx, true), /canary-consent-grants-required/u);
+      await tx`RESET ROLE`;
+      await tx`REVOKE UPDATE (imported_by) ON debro_transactions.canary_legacy_provenance FROM d4a_fixture_runtime`;
+      // TRUNCATE is denied by readiness and by the database trigger itself.
+      await tx`GRANT TRUNCATE ON debro_transactions.canary_approval_seals TO d4a_fixture_runtime`;
+      await tx`SET LOCAL ROLE d4a_fixture_runtime`;
+      await assert.rejects(assertCanarySchema(tx, true), /canary-consent-grants-required/u);
+      await tx`RESET ROLE`;
+      await tx`REVOKE TRUNCATE ON debro_transactions.canary_approval_seals FROM d4a_fixture_runtime`;
+      await tx`ALTER TABLE debro_transactions.canary_approval_seals OWNER TO d4a_fixture_runtime`;
+      await tx`SET LOCAL ROLE d4a_fixture_runtime`;
+      await assert.rejects(assertCanarySchema(tx, true), /canary-consent-grants-required/u);
+      await tx`RESET ROLE`;
+      await tx`ALTER TABLE debro_transactions.canary_approval_seals OWNER TO CURRENT_USER`;
     });
+    // The migration owner itself is not a valid runtime, even with every grant.
+    await assert.rejects(assertCanarySchema(sql, true), /canary-consent-grants-required/u);
   });
 
   await t.test("independent PostgreSQL connections share Jupiter reservations and provider backoff", async () => {
@@ -2009,6 +2032,18 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     }
     return { fixture, order, review, owner, storage, service, signReview, build, walletToken, dispatches: () => dispatches };
   }
+
+  await t.test("the managed cap diagnostic survives later fallback policy and transport failures", () => {
+    const cap = { code: "policy_sale_output_quoted" as const, metadata: { actual: "2000001", limit: "2000000" } };
+    const later = { code: "policy_sell_volume" as const, metadata: { actual: "2000002", limit: "2000000" } };
+    const chosen = primaryCanaryDiagnostic([{ diagnostic: cap }, { diagnostic: later }]);
+    assert.equal(chosen?.code, "policy_sale_output_quoted");
+    assert.deepEqual(chosen?.metadata, cap.metadata);
+    assert.equal(primaryCanaryDiagnostic([{ diagnostic: { code: "jupiter_rate_limited" } }, { diagnostic: cap }])?.code,
+      "policy_sale_output_quoted");
+    assert.equal(primaryCanaryDiagnostic([{ diagnostic: { code: "jupiter_timeout" } }, { diagnostic: later }])?.code,
+      "policy_sell_volume");
+  });
 
   await t.test("a genuine pre-D4-R.3 writer row is authenticated only by Owner legacy provenance", async () => {
     const host = process.env.DEBRO_TEST_POSTGRES_SOCKET!;
@@ -2387,7 +2422,8 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       WHERE id = ${autoReview.operationId}`;
     await assert.rejects(service.approve(walletToken, taker, autoReview.operationId, autoReview.commitment),
       /canary-legacy-provenance-required|legacy-review-not-authorizing/u);
-    await sql`UPDATE debro_transactions.canary_reviews SET format = 'current-v2' WHERE id = ${autoReview.operationId}`;
+    // The discriminator is forward-only: clean up instead of relabeling back.
+    await sql`DELETE FROM debro_transactions.canary_reviews WHERE id = ${autoReview.operationId}`;
   });
 
   await t.test("D4-A claims one exact buy and one bounded sale using finalized raw acquisition", async () => {

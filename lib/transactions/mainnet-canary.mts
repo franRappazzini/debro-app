@@ -55,7 +55,12 @@ const specificCanaryCodes = new Set<string>([
   "policy_rent", "policy_slippage",
 ]);
 export function primaryCanaryDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
-  return [...attempts].reverse().find(attempt => attempt.diagnostic && specificCanaryCodes.has(attempt.diagnostic.code))?.diagnostic
+  // The managed quoted-output cap is the actionable cause of the whole search,
+  // independent of later fallback outcomes. Preserve the first one even when a
+  // later attempt reports another policy refusal or transport failure.
+  const managedCap = attempts.find(attempt => attempt.diagnostic?.code === "policy_sale_output_quoted")?.diagnostic;
+  if (managedCap) return managedCap;
+  return attempts.find(attempt => attempt.diagnostic && specificCanaryCodes.has(attempt.diagnostic.code))?.diagnostic
     ?? attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
 }
 

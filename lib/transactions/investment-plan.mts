@@ -567,6 +567,10 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       }
       if (stage === "funding" && options !== "jupiterz" && !excluded.has("jupiterz")) {
         options = "jupiterz";
+      } else if (code === "policy_sale_output_quoted" && !excluded.has("jupiterz")) {
+        // The approved bounded alternate for an over-cap managed sale is the
+        // RFQ leg, not a generic re-quote against an excluded router.
+        options = "jupiterz";
       } else if (excluded.size > 0) {
         const [first] = excluded;
         options = excluded.size === 1 ? { excludeRouter: first } : { excludeRouters: [...excluded] };

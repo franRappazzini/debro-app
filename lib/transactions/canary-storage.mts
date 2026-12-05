@@ -45,24 +45,66 @@ export async function assertCanarySchema(sql: Sql | TransactionSql, financial: b
       to_regclass('debro_transactions.canary_approval_seals') IS NOT NULL
         AND to_regclass('debro_transactions.canary_legacy_provenance') IS NOT NULL
         AND to_regclass('debro_transactions.canary_finalized_receipts') IS NOT NULL AS tables_ready,
-      (SELECT CASE WHEN c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user) THEN true ELSE
-          has_table_privilege(current_user, c.oid, 'SELECT') AND has_table_privilege(current_user, c.oid, 'INSERT') AND
-          NOT has_table_privilege(current_user, c.oid, 'UPDATE') AND NOT has_table_privilege(current_user, c.oid, 'DELETE') AND
-          NOT has_table_privilege(current_user, c.oid, 'TRUNCATE') END
+      -- The runtime must never be the owner (directly or through a reachable
+      -- role) and must never be a superuser. Owning the table would bypass
+      -- every append-only trigger.
+      (SELECT current_setting('is_superuser') <> 'on'
+          AND c.relowner <> (SELECT oid FROM pg_roles WHERE rolname = current_user)
+          AND NOT pg_has_role(current_user, c.relowner, 'MEMBER')
+          AND has_table_privilege(current_user, c.oid, 'SELECT') AND has_table_privilege(current_user, c.oid, 'INSERT')
+          AND NOT has_table_privilege(current_user, c.oid, 'UPDATE') AND NOT has_table_privilege(current_user, c.oid, 'DELETE')
+          AND NOT has_table_privilege(current_user, c.oid, 'TRUNCATE') AND NOT has_table_privilege(current_user, c.oid, 'REFERENCES')
+          AND NOT has_table_privilege(current_user, c.oid, 'TRIGGER')
+          AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            AND (has_column_privilege(current_user, c.oid, a.attnum, 'UPDATE')
+              OR has_column_privilege(current_user, c.oid, a.attnum, 'REFERENCES')))
         FROM pg_class c WHERE c.oid = to_regclass('debro_transactions.canary_approval_seals')) AS seals_ready,
-      (SELECT CASE WHEN c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user) THEN true ELSE
-          has_table_privilege(current_user, c.oid, 'SELECT') AND NOT has_table_privilege(current_user, c.oid, 'INSERT') AND
-          NOT has_table_privilege(current_user, c.oid, 'UPDATE') AND NOT has_table_privilege(current_user, c.oid, 'DELETE') AND
-          NOT has_table_privilege(current_user, c.oid, 'TRUNCATE') END
+      (SELECT current_setting('is_superuser') <> 'on'
+          AND c.relowner <> (SELECT oid FROM pg_roles WHERE rolname = current_user)
+          AND NOT pg_has_role(current_user, c.relowner, 'MEMBER')
+          AND has_table_privilege(current_user, c.oid, 'SELECT') AND NOT has_table_privilege(current_user, c.oid, 'INSERT')
+          AND NOT has_table_privilege(current_user, c.oid, 'UPDATE') AND NOT has_table_privilege(current_user, c.oid, 'DELETE')
+          AND NOT has_table_privilege(current_user, c.oid, 'TRUNCATE') AND NOT has_table_privilege(current_user, c.oid, 'REFERENCES')
+          AND NOT has_table_privilege(current_user, c.oid, 'TRIGGER')
+          AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            AND (has_column_privilege(current_user, c.oid, a.attnum, 'INSERT')
+              OR has_column_privilege(current_user, c.oid, a.attnum, 'UPDATE')
+              OR has_column_privilege(current_user, c.oid, a.attnum, 'REFERENCES')))
         FROM pg_class c WHERE c.oid = to_regclass('debro_transactions.canary_legacy_provenance')) AS legacy_ready,
-      (SELECT CASE WHEN c.relowner = (SELECT oid FROM pg_roles WHERE rolname = current_user) THEN true ELSE
-          has_table_privilege(current_user, c.oid, 'SELECT') AND has_table_privilege(current_user, c.oid, 'INSERT') AND
-          NOT has_table_privilege(current_user, c.oid, 'UPDATE') AND NOT has_table_privilege(current_user, c.oid, 'DELETE') AND
-          NOT has_table_privilege(current_user, c.oid, 'TRUNCATE') END
-        FROM pg_class c WHERE c.oid = to_regclass('debro_transactions.canary_finalized_receipts')) AS receipts_ready
+      (SELECT current_setting('is_superuser') <> 'on'
+          AND c.relowner <> (SELECT oid FROM pg_roles WHERE rolname = current_user)
+          AND NOT pg_has_role(current_user, c.relowner, 'MEMBER')
+          AND has_table_privilege(current_user, c.oid, 'SELECT') AND has_table_privilege(current_user, c.oid, 'INSERT')
+          AND NOT has_table_privilege(current_user, c.oid, 'UPDATE') AND NOT has_table_privilege(current_user, c.oid, 'DELETE')
+          AND NOT has_table_privilege(current_user, c.oid, 'TRUNCATE') AND NOT has_table_privilege(current_user, c.oid, 'REFERENCES')
+          AND NOT has_table_privilege(current_user, c.oid, 'TRIGGER')
+          AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            AND (has_column_privilege(current_user, c.oid, a.attnum, 'UPDATE')
+              OR has_column_privilege(current_user, c.oid, a.attnum, 'REFERENCES')))
+        FROM pg_class c WHERE c.oid = to_regclass('debro_transactions.canary_finalized_receipts')) AS receipts_ready,
+      (SELECT current_setting('is_superuser') <> 'on'
+          AND c.relowner <> (SELECT oid FROM pg_roles WHERE rolname = current_user)
+          AND NOT pg_has_role(current_user, c.relowner, 'MEMBER')
+          AND has_table_privilege(current_user, c.oid, 'SELECT') AND has_table_privilege(current_user, c.oid, 'INSERT')
+          AND NOT has_table_privilege(current_user, c.oid, 'UPDATE') AND NOT has_table_privilege(current_user, c.oid, 'DELETE')
+          AND NOT has_table_privilege(current_user, c.oid, 'TRUNCATE')
+          AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped
+            AND has_column_privilege(current_user, c.oid, a.attnum, 'UPDATE'))
+        FROM pg_class c WHERE c.oid = to_regclass('debro_transactions.canary_reviews')) AS reviews_ready,
+      (SELECT count(*) = 5 FROM pg_trigger
+        WHERE tgrelid IN (to_regclass('debro_transactions.canary_approval_seals'), to_regclass('debro_transactions.canary_legacy_provenance'),
+            to_regclass('debro_transactions.canary_finalized_receipts'), to_regclass('debro_transactions.intents'))
+          AND tgname IN ('canary_approval_seals_append_only', 'canary_legacy_provenance_append_only',
+            'canary_finalized_receipts_append_only', 'canary_intent_consent_provenance', 'canary_intent_finalized_receipt')
+          AND tgenabled = 'O') AND
+      (SELECT count(*) = 3 FROM pg_trigger
+        WHERE tgrelid IN (to_regclass('debro_transactions.canary_approval_seals'), to_regclass('debro_transactions.canary_legacy_provenance'),
+            to_regclass('debro_transactions.canary_finalized_receipts'))
+          AND tgname IN ('canary_approval_seals_no_truncate', 'canary_legacy_provenance_no_truncate',
+            'canary_finalized_receipts_no_truncate') AND tgenabled = 'O') AS invariants_ready
   `;
-  if (!consent?.format_ready || !consent.tables_ready) throw new Error("canary-journal-migration-required");
-  if (!consent.legacy_ready || (financial && (!consent.seals_ready || !consent.receipts_ready))) {
+  if (!consent?.format_ready || !consent.tables_ready || !consent.invariants_ready) throw new Error("canary-journal-migration-required");
+  if (!consent.legacy_ready || !consent.reviews_ready || (financial && (!consent.seals_ready || !consent.receipts_ready))) {
     throw new Error("canary-consent-grants-required");
   }
 }
@@ -89,8 +131,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     reconciliation: { inputDebitAtoms?: string; outputCreditAtoms?: string; partial?: boolean; slot?: string; blockTimeMs?: number; userNetworkLamports?: string; userSetupLamports?: string } | null;
     leg: GeneralCanaryOrder["execution"]["leg"] | null; submission_at_ms?: string | null; attempt_id: string | null; parent: ParentInvestmentAuthorization | null; session_id: string; user_native_atoms: string | null };
   const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
-  async function legacyProvenance(operationId: string) {
-    const [row] = await sql<LegacyProvenance[]>`
+  async function legacyProvenance(operationId: string, query: Sql | TransactionSql = sql) {
+    const [row] = await query<LegacyProvenance[]>`
       SELECT operation_id, original_review_commitment, original_approval_commitment, original_intent_hash,
         original_checkpoint, writer_revision, source_digest
       FROM debro_transactions.canary_legacy_provenance
@@ -107,8 +149,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     `;
     return row;
   }
-  async function loadReview(owner: Owner, operationId: string) {
-    const [review] = await sql<StoredReview[]>`
+  async function loadReview(owner: Owner, operationId: string, query: Sql | TransactionSql = sql) {
+    const [review] = await query<StoredReview[]>`
       SELECT id, wallet, expires_at_ms, commitment, payload, format FROM debro_transactions.canary_reviews
       WHERE id = ${operationId} AND environment = ${environment} AND user_id = ${owner.userId}
         AND session_id = ${owner.sessionId} AND wallet = ${owner.wallet}
@@ -118,7 +160,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       // Genuine history is authenticated by the Owner-written provenance only.
       // It can never be inferred from a missing marker or a modern row's shape.
       verifyLegacyProvenance({ operationId: review.id, reviewCommitment: review.commitment },
-        await legacyProvenance(review.id));
+        await legacyProvenance(review.id, query));
     } else if (review.commitment !== canonicalDigest({ reviewId: review.id, payload: review.payload })) {
       // Current consent always binds its review ID canonically. A row whose
       // format marker or payload was changed fails closed here.
@@ -161,6 +203,28 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       direction: order.terms.direction, inputAtoms: order.terms.inputAtoms,
       expectedOutputAtoms: order.terms.expectedOutputAtoms, minimumOutputAtoms: order.terms.minimumOutputAtoms,
     };
+  }
+  type LockedIntent = { approval: { terms?: Record<string, unknown>; origin?: unknown } | null;
+    effect_commitment: string; account_commitment: string; expires_at_ms: string; bounds: unknown };
+  /**
+   * One verifier for every durable financial boundary. It locks the intent and
+   * recomputes the canonical projection from the frozen review plus the
+   * persisted row, then compares it with the append-only seal. A partial SQL
+   * predicate list is never the sole consent check.
+   */
+  async function verifyLockedConsent(tx: TransactionSql, review: StoredReview, operationId: string, missing: string) {
+    const [intent] = await tx<LockedIntent[]>`
+      SELECT approval, effect_commitment, account_commitment, expires_at_ms, bounds
+      FROM debro_transactions.intents
+      WHERE id = ${operationId} AND canary_policy IS NOT NULL
+      FOR UPDATE
+    `;
+    if (!intent) throw new Error(missing);
+    const terms = intent.approval && typeof intent.approval.terms === "object" ? intent.approval.terms : null;
+    if (!terms) throw new Error("changed-canary-approval");
+    verifyApprovalSeal(projectionInput(review, operationId, terms, intent.approval?.origin, intent.effect_commitment,
+      intent.account_commitment, Number(intent.expires_at_ms), intent.bounds), await approvalSeal(tx, operationId));
+    return intent;
   }
   function evidence(review: StoredReview, policy?: InvestmentExecutionPolicy | null) {
     const { order } = review.payload;
@@ -265,10 +329,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           )
           THEN (i.approval #>> '{terms,parent,remainingAtoms}')::numeric ELSE 0 END
       ), 0)::text AS held FROM debro_transactions.intents i
-      WHERE i.network = 'mainnet' AND i.spend_account = ${account}
-        AND (EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
-            WHERE s.review_id = i.canary_review_id AND s.intent_id = i.id)
-          OR EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p WHERE p.operation_id = i.id))
+      WHERE i.network = 'mainnet' AND i.spend_account = ${account} AND i.canary_policy IS NOT NULL
     `;
     return held;
   }
@@ -290,6 +351,11 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         WHERE network = 'mainnet' AND spend_account = ${scope.account} AND canary_policy IS NOT NULL
           AND status IN ('prepared', 'signing') AND reservation = 'held' AND expires_at_ms <= ${at}
           AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
+          AND (EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
+              WHERE s.review_id = debro_transactions.intents.canary_review_id AND s.intent_id = debro_transactions.intents.id
+                AND s.commitment = debro_transactions.intents.payload_hash)
+            OR EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p
+              WHERE p.operation_id = debro_transactions.intents.id))
       `;
       return heldForAccount(sql, scope.account, scope.observedAt);
     },
@@ -374,6 +440,19 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           if (!seal || seal.intent_id !== operationId || seal.commitment !== commitment) throw new Error("changed-canary-approval");
           return { operationId, status: existing.status };
         }
+        const [unproven] = await tx`
+          SELECT 1 FROM debro_transactions.intents i
+          WHERE i.wallet = ${owner.wallet} AND i.canary_policy IS NOT NULL
+            AND NOT EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
+              WHERE s.review_id = i.canary_review_id AND s.intent_id = i.id)
+            AND NOT EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p WHERE p.operation_id = i.id)
+            AND (i.reservation = 'held' OR i.status <> 'expired' OR i.attempt_id IS NOT NULL)
+          LIMIT 1
+        `;
+        // An unknown or unauthenticated obligation retains exposure and blocks
+        // admission until the Owner resolves or imports it. It must never be
+        // silently excluded from the campaign limits.
+        if (unproven) throw new Error("unresolved-canary-campaign");
         // The wallet-wide unique index also protects simultaneous reservations.
         // A finalized funding leg can still hold a continuation budget without a held intent.
         const [otherCampaignHold] = await tx`
@@ -548,70 +627,87 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     },
     async startSigning(owner: Owner, operationId: string, commitment: string) {
       const at = now();
-      const review = currentReview(await loadReview(owner, operationId));
-      if (review.commitment !== commitment) throw new Error("changed-canary-review");
-      const consent = consentBoundary(review);
-      const [row] = await sql`
-        UPDATE debro_transactions.intents SET status = 'signing', updated_at_ms = ${at}
-        WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
-          AND approval->>'commitment' = ${commitment} AND approval #>> '{terms,sessionId}' = ${owner.sessionId}
-          AND payload_hash = ${commitment}
-          AND EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
-            WHERE s.review_id = debro_transactions.intents.canary_review_id AND s.intent_id = debro_transactions.intents.id
-              AND s.commitment = debro_transactions.intents.payload_hash
-              AND s.message_commitment = debro_transactions.intents.message_commitment
-              AND s.effect_commitment = debro_transactions.intents.effect_commitment)
-          AND approval #>> '{terms,authorization}' IS NOT DISTINCT FROM ${consent.authorization}::text
-          AND approval #>> '{terms,managedSaleAuthorization}' IS NOT DISTINCT FROM ${consent.managedSale}::text
-          AND approval #>> '{terms,messageCommitment}' = ${consent.messageCommitment}
-          AND approval #>> '{terms,policyCommitment}' IS NOT DISTINCT FROM ${consent.policyCommitment}::text
-          AND effect_commitment = ${consent.effectCommitment}
-          AND approval #>> '{terms,direction}' = ${consent.direction}
-          AND approval #>> '{terms,inputAtoms}' = ${consent.inputAtoms}
-          AND approval #>> '{terms,expectedOutputAtoms}' = ${consent.expectedOutputAtoms}
-          AND approval #>> '{terms,minimumOutputAtoms}' = ${consent.minimumOutputAtoms}
-          AND status = 'prepared' AND attempt_id IS NULL AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
-        RETURNING id
-      `;
-      if (!row) throw new Error("canary-signing-unavailable");
+      return sql.begin(async tx => {
+        const review = currentReview(await loadReview(owner, operationId, tx));
+        if (review.commitment !== commitment) throw new Error("changed-canary-review");
+        const consent = consentBoundary(review);
+        await verifyLockedConsent(tx, review, operationId, "canary-signing-unavailable");
+        const [row] = await tx`
+          UPDATE debro_transactions.intents SET status = 'signing', updated_at_ms = ${at}
+          WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
+            AND approval->>'commitment' = ${commitment} AND approval #>> '{terms,sessionId}' = ${owner.sessionId}
+            AND payload_hash = ${commitment}
+            AND EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
+              WHERE s.review_id = debro_transactions.intents.canary_review_id AND s.intent_id = debro_transactions.intents.id
+                AND s.commitment = debro_transactions.intents.payload_hash
+                AND s.message_commitment = debro_transactions.intents.message_commitment
+                AND s.effect_commitment = debro_transactions.intents.effect_commitment)
+            AND approval #>> '{terms,authorization}' IS NOT DISTINCT FROM ${consent.authorization}::text
+            AND approval #>> '{terms,managedSaleAuthorization}' IS NOT DISTINCT FROM ${consent.managedSale}::text
+            AND approval #>> '{terms,messageCommitment}' = ${consent.messageCommitment}
+            AND approval #>> '{terms,policyCommitment}' IS NOT DISTINCT FROM ${consent.policyCommitment}::text
+            AND effect_commitment = ${consent.effectCommitment}
+            AND approval #>> '{terms,direction}' = ${consent.direction}
+            AND approval #>> '{terms,inputAtoms}' = ${consent.inputAtoms}
+            AND approval #>> '{terms,expectedOutputAtoms}' = ${consent.expectedOutputAtoms}
+            AND approval #>> '{terms,minimumOutputAtoms}' = ${consent.minimumOutputAtoms}
+            AND status = 'prepared' AND attempt_id IS NULL AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
+          RETURNING id
+        `;
+        if (!row) throw new Error("canary-signing-unavailable");
+      });
     },
     async claimSubmission(owner: Owner, operationId: string, commitment: string, slots: (string | null)[]) {
       const at = now();
       const attemptId = randomUUID();
-      const review = currentReview(await loadReview(owner, operationId));
-      if (review.commitment !== commitment) throw new Error("changed-canary-review");
-      const consent = consentBoundary(review);
-      const [row] = await sql`
-        UPDATE debro_transactions.intents SET status = 'pending', updated_at_ms = ${at}, submission_at_ms = ${at},
-          attempt_id = ${attemptId}, signer_slots = ${sql.json(slots)}, signature = ${slots[0]}
-        WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
-          AND approval->>'commitment' = ${commitment} AND approval #>> '{terms,sessionId}' = ${owner.sessionId}
-          AND payload_hash = ${commitment}
-          AND EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
-            WHERE s.review_id = debro_transactions.intents.canary_review_id AND s.intent_id = debro_transactions.intents.id
-              AND s.commitment = debro_transactions.intents.payload_hash
-              AND s.message_commitment = debro_transactions.intents.message_commitment
-              AND s.effect_commitment = debro_transactions.intents.effect_commitment)
-          AND approval #>> '{terms,authorization}' IS NOT DISTINCT FROM ${consent.authorization}::text
-          AND approval #>> '{terms,managedSaleAuthorization}' IS NOT DISTINCT FROM ${consent.managedSale}::text
-          AND approval #>> '{terms,messageCommitment}' = ${consent.messageCommitment}
-          AND approval #>> '{terms,policyCommitment}' IS NOT DISTINCT FROM ${consent.policyCommitment}::text
-          AND effect_commitment = ${consent.effectCommitment}
-          AND approval #>> '{terms,direction}' = ${consent.direction}
-          AND approval #>> '{terms,inputAtoms}' = ${consent.inputAtoms}
-          AND approval #>> '{terms,expectedOutputAtoms}' = ${consent.expectedOutputAtoms}
-          AND approval #>> '{terms,minimumOutputAtoms}' = ${consent.minimumOutputAtoms}
-          AND status = 'signing' AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
-        RETURNING id
-      `;
-      if (!row) throw new Error("canary-submission-unavailable");
-      return attemptId;
+      return sql.begin(async tx => {
+        const review = currentReview(await loadReview(owner, operationId, tx));
+        if (review.commitment !== commitment) throw new Error("changed-canary-review");
+        const consent = consentBoundary(review);
+        await verifyLockedConsent(tx, review, operationId, "canary-submission-unavailable");
+        const [row] = await tx<{ id: string; attempt_id: string; provider_request_id: string; signer_slots: (string | null)[];
+          signature: string | null; message_commitment: string; bounds: { inputAtoms?: string; quotedOutputAtoms?: string;
+            minimumOutputAtoms?: string } | null; expires_at_ms: string }[]>`
+          UPDATE debro_transactions.intents SET status = 'pending', updated_at_ms = ${at}, submission_at_ms = ${at},
+            attempt_id = ${attemptId}, signer_slots = ${tx.json(slots)}, signature = ${slots[0]}
+          WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
+            AND approval->>'commitment' = ${commitment} AND approval #>> '{terms,sessionId}' = ${owner.sessionId}
+            AND payload_hash = ${commitment}
+            AND EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
+              WHERE s.review_id = debro_transactions.intents.canary_review_id AND s.intent_id = debro_transactions.intents.id
+                AND s.commitment = debro_transactions.intents.payload_hash
+                AND s.message_commitment = debro_transactions.intents.message_commitment
+                AND s.effect_commitment = debro_transactions.intents.effect_commitment)
+            AND approval #>> '{terms,authorization}' IS NOT DISTINCT FROM ${consent.authorization}::text
+            AND approval #>> '{terms,managedSaleAuthorization}' IS NOT DISTINCT FROM ${consent.managedSale}::text
+            AND approval #>> '{terms,messageCommitment}' = ${consent.messageCommitment}
+            AND approval #>> '{terms,policyCommitment}' IS NOT DISTINCT FROM ${consent.policyCommitment}::text
+            AND effect_commitment = ${consent.effectCommitment}
+            AND approval #>> '{terms,direction}' = ${consent.direction}
+            AND approval #>> '{terms,inputAtoms}' = ${consent.inputAtoms}
+            AND approval #>> '{terms,expectedOutputAtoms}' = ${consent.expectedOutputAtoms}
+            AND approval #>> '{terms,minimumOutputAtoms}' = ${consent.minimumOutputAtoms}
+            AND status = 'signing' AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
+          RETURNING id, attempt_id, provider_request_id, signer_slots, signature, message_commitment, bounds, expires_at_ms
+        `;
+        if (!row) throw new Error("canary-submission-unavailable");
+        if (row.bounds?.inputAtoms === undefined || row.bounds.quotedOutputAtoms === undefined ||
+            row.bounds.minimumOutputAtoms === undefined) throw new Error("incomplete-claimed-packet");
+        // Dispatch only the exact claimed snapshot, never the pre-claim review.
+        return { attemptId: row.attempt_id, providerRequestId: row.provider_request_id, signerSlots: row.signer_slots,
+          signature: row.signature, messageCommitment: row.message_commitment, expiresAt: Number(row.expires_at_ms),
+          inputAtoms: row.bounds.inputAtoms, outputAtoms: row.bounds.quotedOutputAtoms,
+          minimumOutputAtoms: row.bounds.minimumOutputAtoms };
+      });
     },
     async recordOutcome(operationId: string, attemptId: string, outcome: ExecuteResult) {
       await sql`
         UPDATE debro_transactions.intents SET provider_outcome = ${sql.json(outcome)}
         WHERE id = ${operationId} AND attempt_id = ${attemptId} AND canary_policy IS NOT NULL
           AND status IN ('pending', 'finalized', 'failed') AND provider_outcome IS NULL
+          AND EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
+            WHERE s.review_id = debro_transactions.intents.canary_review_id
+              AND s.intent_id = debro_transactions.intents.id AND s.commitment = debro_transactions.intents.payload_hash)
       `;
     },
     async unresolved(owner: Pick<Owner, "userId" | "wallet">) {
@@ -632,6 +728,11 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
           AND status IN ('prepared', 'signing') AND expires_at_ms <= ${at}
           AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
+          AND (EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
+              WHERE s.review_id = debro_transactions.intents.canary_review_id AND s.intent_id = debro_transactions.intents.id
+                AND s.commitment = debro_transactions.intents.payload_hash)
+            OR EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p
+              WHERE p.operation_id = debro_transactions.intents.id))
       `;
       const [row] = await sql<(Journal & { provider_signature: string | null; provider_kind: string | null;
         payload: StoredReview["payload"]; approval: Record<string, unknown> | null; effect_commitment: string;
@@ -683,6 +784,11 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND approval #>> '{terms,leg,fundingId}' = ${fundingId}
           AND status IN ('prepared', 'signing') AND expires_at_ms <= ${at}
           AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
+          AND (EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
+              WHERE s.review_id = debro_transactions.intents.canary_review_id AND s.intent_id = debro_transactions.intents.id
+                AND s.commitment = debro_transactions.intents.payload_hash)
+            OR EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p
+              WHERE p.operation_id = debro_transactions.intents.id))
       `;
       const [row] = await sql<{ budget: string; debit: string; credit: string; slot: string }[]>`
         SELECT i.approval #>> '{terms,leg,totalBudgetAtoms}' AS budget, i.reconciliation->>'inputDebitAtoms' AS debit,
@@ -744,15 +850,29 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         if (!checkpoint) return false;
         // The terminal write re-verifies immutable consent and the recovery
         // target under the same lock/CAS protocol as the checkpoint.
-        const [consent] = await tx<{ proven: boolean; legacy_checkpoint: unknown }[]>`
-          SELECT EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
-              WHERE s.review_id = i.canary_review_id AND s.intent_id = i.id AND s.commitment = i.payload_hash) AS proven,
+        const [consent] = await tx<{ id: string; payload_hash: string; approval: Record<string, unknown> | null;
+          effect_commitment: string; account_commitment: string; expires_at_ms: string; bounds: unknown;
+          canary_review_id: string; format: "current-v2" | "legacy"; payload: StoredReview["payload"];
+          review_commitment: string; legacy_checkpoint: unknown }[]>`
+          SELECT i.id, i.payload_hash, i.approval, i.effect_commitment, i.account_commitment, i.expires_at_ms, i.bounds,
+            i.canary_review_id, r.format, r.payload, r.commitment AS review_commitment,
             (SELECT p.original_checkpoint FROM debro_transactions.canary_legacy_provenance p WHERE p.operation_id = i.id) AS legacy_checkpoint
-          FROM debro_transactions.intents i WHERE i.id = ${operationId}
+          FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id
+          WHERE i.id = ${operationId}
+          FOR UPDATE OF i
         `;
-        const legacyCheckpoint = consent?.legacy_checkpoint;
-        if (!consent?.proven && (legacyCheckpoint === null || legacyCheckpoint === undefined ||
-            digest(target) !== digest(legacyCheckpoint))) return false;
+        if (!consent) return false;
+        if (consent.format === "legacy") {
+          const legacyCheckpoint = consent.legacy_checkpoint;
+          if (legacyCheckpoint === null || legacyCheckpoint === undefined || digest(target) !== digest(legacyCheckpoint)) return false;
+        } else {
+          const terms = consent.approval && typeof consent.approval.terms === "object"
+            ? consent.approval.terms as Record<string, unknown> : null;
+          if (!terms || !consent.approval) return false;
+          verifyApprovalSeal(projectionInput({ id: consent.canary_review_id, commitment: consent.review_commitment,
+            payload: consent.payload } as StoredReview, consent.id, terms, consent.approval.origin, consent.effect_commitment,
+            consent.account_commitment, Number(consent.expires_at_ms), consent.bounds), await approvalSeal(tx, consent.canary_review_id));
+        }
         const [updated] = await tx`
           UPDATE debro_transactions.intents SET status = ${reconciliation.kind === "finalized-success" ? "finalized" : "failed"},
             reservation = 'settled', settled_day = ${isoDay(at)},
@@ -799,6 +919,10 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         UPDATE debro_transactions.canary_recovery SET revision = revision + 1, progress = ${sql.json(progress)}
         WHERE environment = ${environment} AND id = ${id} AND target_commitment = ${digest(target)}
           AND revision = ${integer(revision, 0)}
+          AND NOT EXISTS (SELECT 1 FROM debro_transactions.intents i WHERE i.id = ${id}
+            AND (i.attempt_id IS NULL OR NOT (EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
+                WHERE s.review_id = i.canary_review_id AND s.intent_id = i.id AND s.commitment = i.payload_hash)
+              OR EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p WHERE p.operation_id = i.id))))
         RETURNING revision
       `;
       return Boolean(row);

@@ -73,7 +73,7 @@ function layoutFits() {
   assert.equal(evaluate("document.documentElement.scrollWidth > innerWidth"), false);
   assert.equal(evaluate("document.querySelector('.ds-ticket').scrollWidth > document.querySelector('.ds-ticket').clientWidth"), false);
 }
-function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering = false, lifecycle = false) {
+function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering = false, lifecycle = false, sellFresh = false) {
   function decimalAmount(atoms, decimals) {
     const digits = String(atoms).padStart(decimals + 1, "0");
     return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`.replace(/\.?0+$/u, "");
@@ -109,6 +109,11 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       // credit must be reconciled rather than copied from the review.
       const sellProceeds = BigInt(fixture.settlementProceedsAtoms ?? fixture.sellProceedsAtoms ?? "0");
       const startShares = BigInt("572840");
+      // The native balance reflects exactly the approved loss: the historical
+      // purchase's 1,559,560 setup + 5,159 network lamports, or the fresh Sell's
+      // 5,000 lamport network effect.
+      const nativeLossLamports = isSell ? BigInt("5000") : BigInt("1564719");
+      const solLamports = landed ? String(BigInt("42218061") - nativeLossLamports) : "42218061";
       // A Sell removes the exact reviewed debit and credits the actual USDC
       // proceeds; it never reuses the Buy delta or adds shares.
       const total = lifecycle ? landed ? (isSell ? String(BigInt(10000000) + sellProceeds) : "9000000") : "10000000" : "22000000";
@@ -120,6 +125,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       }));
       if (fixture.portfolioFails) return Promise.resolve(Response.json({}, { status: 503 }));
       const shares = isSell ? startShares - (landed ? sellDebit : BigInt(0)) : (landed ? BigInt(286420) : BigInt(0));
+      fixture.nativeLamports = solLamports;
       const positions = (landed || selling || sellFresh) ? [{
         asset: { id: asset.assetId, ticker: asset.symbol, name: asset.name, mint: asset.mint, type: "stock", logo: "/demo-assets/apple.png" },
         rawAmount: String(shares), decimals: 8, baseAmount: decimalAmount(shares, 8), uiAmount: decimalAmount(shares * BigInt(1003802) / BigInt(1000000), 8),
@@ -127,7 +133,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       }] : [];
       return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions,
         positionsStatus: "fresh", fundsStatus: "fresh", status: "fresh", fetchedAt: now, indexedAt: now, associationVerifiedAt: now,
-        walletBalances: [{ address: wallet, solLamports: landed ? "40653342" : "42218061", usdcTotalAtoms: total, usdcAvailableAtoms: available }],
+        walletBalances: [{ address: wallet, solLamports, usdcTotalAtoms: total, usdcAvailableAtoms: available }],
 
       }));
     }
@@ -265,7 +271,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       const presentedAt = Date.now();
       const expiresAt = presentedAt + 30_000;
       const display = { input: buy ? cash : stock, output: buy ? stock : cash, minimum,
-        orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0.000005", totalSettlement: cash };
+        orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0.00075", totalSettlement: cash };
       const requestedSlippageBps = body.slippage?.mode === "custom" ? body.slippage.bps : null;
       const priceImpactBps = fixture.reviewPriceImpactBps ?? 37;
       const review = { canConfirm: Boolean(signingPacket), operationId,
@@ -277,8 +283,8 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
           minimumOutputAtoms: String(minimumAtoms), expiresAt, display, direction: body.direction,
           requestedSlippageBps, returnedSlippageBps: requestedSlippageBps ?? 0,
           priceImpactBps, priceImpactFavorable: priceImpactBps > 0,
-          costs: { budget: cash, invested: cash, preparation: null, total: cash, sponsored: false, additional: "0.000005", setup: "0",
-            setupRequired: false, network: "0.000005", tradingRate: "0.0116", fundingTradingRate: null, alternative: null } } };
+          costs: { budget: cash, invested: cash, preparation: null, total: cash, sponsored: false, additional: "0.00075", setup: "0",
+            setupRequired: false, network: "0.00075", tradingRate: "0.0116", fundingTradingRate: null, alternative: null } } };
       fixture.lastReview = review;
       return Promise.resolve(Response.json(review));
     }
@@ -324,7 +330,7 @@ if (signing) {
   signingPacket = { transaction, expected, messageCommitment, wallet, signed: signed.toString("base64") };
 }
 function fixtureArguments(recovering = false) {
-  return [asset, usdc, canary, execution, signingPacket ?? null, recovering, lifecycle];
+  return [asset, usdc, canary, execution, signingPacket ?? null, recovering, lifecycle, sellFresh];
 }
 function installFixture(recovering = false) {
   act(`(${quoteFixture.toString()})(...${JSON.stringify(fixtureArguments(recovering))})`);
@@ -392,6 +398,7 @@ if (sellFresh) {
   assert.equal(evaluate("investmentFixture.sellProceedsAtoms"), reviewTerms.outputAtoms);
   assert.match(evaluate(`${ticket}.textContent`), /Slippage toleranceAuto \(effective 0%\)/u);
   assert.match(evaluate(`${ticket}.textContent`), /Price impact\+0\.37%/u);
+  assert.match(evaluate(`${ticket}.textContent`), /Additional costs≈ 0\.00075 USDC/u);
   captureBoth("fresh-sell-review");
   const presentation = evaluate("investmentFixture.lastReview.presentation");
   assert.equal(presentation.direction, "sell");
@@ -421,7 +428,10 @@ if (sellFresh) {
   await until(`${modal}?.textContent.includes("Sale complete")`);
   assert.ok(evaluate(`${modal}.textContent`).includes(`Received${actualProceeds} USDC`));
   assert.notEqual(actualProceeds, presentation.display.output);
-  assert.equal(evaluate("investmentFixture.lastReview.presentation.costs.network"), "0.000005");
+  // Review and settlement display the same unit-converted network cost:
+  // 0.000005 SOL at 150 USD/SOL is 0.00075 USDC in both surfaces.
+  assert.equal(evaluate("investmentFixture.lastReview.presentation.costs.network"), "0.00075");
+  assert.match(evaluate(`${modal}.textContent`), /0\.00075 USDC/u);
   captureBoth("fresh-sell-success", ".investment-completion");
   act(`[...${modal}.querySelectorAll("button")].find(button => button.textContent === "View portfolio").click()`);
   // The position loses exactly the reviewed debit and USDC gains the actual
@@ -430,6 +440,8 @@ if (sellFresh) {
   const remainingDisplay = fixed(remainingShares * BigInt(1003802) / BigInt(1000000), 8);
   const expectedUsdc = fixed(BigInt(10000000) + BigInt(actualProceedsAtoms), 6);
   await until(`location.pathname === "/portfolio" && document.body.textContent.includes(${JSON.stringify(expectedUsdc + " USDC")}) && document.body.textContent.includes(${JSON.stringify(remainingDisplay)})`);
+  assert.equal(BigInt("42218061") - BigInt(evaluate("investmentFixture.nativeLamports")), 5000n,
+    "the fixture native balance must lose exactly the approved 5,000 lamport Sell network effect");
   const ackKeys = evaluate('Object.keys(localStorage).filter(key => key.startsWith("debro:mainnet:investment:acknowledged:"))');
   assert.equal(ackKeys.length, 1, "the completion dismissal must record one acknowledgement");
   assert.equal(evaluate(`localStorage.getItem(${JSON.stringify(ackKeys[0])})`), "1");

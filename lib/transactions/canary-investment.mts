@@ -158,13 +158,13 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       const slots = await validateWalletSignature(decodeTransactionBase64(review.transaction),
         decodeTransactionBase64(signedTransaction), wallet);
       if (now() >= review.deadline) throw new Error("expired-canary-order");
-      const attempt = await storage.claimSubmission(review.owner, id, review.commitment, slots);
-      if (now() >= review.deadline) return { status: "pending" as const };
-      const outcome = await execute({ requestId: review.providerRequestId, signedTransaction,
-        lastValidBlockHeight: review.order.inspection.providerLastValidBlockHeight, inputAtoms: review.order.terms.inputAtoms,
-        outputAtoms: review.order.terms.expectedOutputAtoms,
-        ...(review.execution?.verified.settlement.managed ? { minimumOutputAtoms: review.order.terms.minimumOutputAtoms } : {}) });
-      await storage.recordOutcome(id, attempt, outcome);
+      const claim = await storage.claimSubmission(review.owner, id, review.commitment, slots);
+      if (now() >= claim.expiresAt) return { status: "pending" as const };
+      const outcome = await execute({ requestId: claim.providerRequestId, signedTransaction,
+        lastValidBlockHeight: review.order.inspection.providerLastValidBlockHeight, inputAtoms: claim.inputAtoms,
+        outputAtoms: claim.outputAtoms,
+        ...(review.execution?.verified.settlement.managed ? { minimumOutputAtoms: claim.minimumOutputAtoms } : {}) });
+      await storage.recordOutcome(id, claim.attemptId, outcome);
       return { status: "pending" as const };
     },
     async reconcile(token: string, wallet: string, id: string) {

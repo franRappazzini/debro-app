@@ -163,6 +163,11 @@ After 0008 grant the runtime `SELECT, INSERT` on
 `debro_transactions.canary_legacy_provenance`. The runtime must hold no
 `UPDATE`, `DELETE`, `TRUNCATE` or ownership on those three tables. Readiness
 rejects a runtime that can mutate append-only consent or legacy evidence.
+`canary_reviews` is SELECT/INSERT only for the runtime, with no table or column
+UPDATE. Readiness also rejects a superuser, a table owner and any role that can
+reach the owner through membership, and it verifies the append-only, TRUNCATE
+denial, consent and receipt triggers are enabled. A runtime that inherits a
+column-only UPDATE grant fails even when its table ACL has no UPDATE.
 
 ### D4-R.3 consent cutover (Owner only)
 
