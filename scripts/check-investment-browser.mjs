@@ -20,7 +20,8 @@ const origin = originArgument ? originArgument.slice("--origin=".length) :
 const canary = process.argv.includes("--canary");
 const execution = process.argv.includes("--execution");
 const signing = process.argv.includes("--signing");
-const lifecycle = process.argv.includes("--lifecycle");
+const sellFresh = process.argv.includes("--sell-fresh-lifecycle");
+const lifecycle = process.argv.includes("--lifecycle") || sellFresh;
 assert.ok(!signing || canary && !execution, "Use --canary --signing with the isolated signing fixture server");
 const d4r3 = process.argv.includes("--d4-r3");
 const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (d4r3 ? "d4-r3" : lifecycle ? "d4-r" : canary ? "c3.2" : "c2");
@@ -140,8 +141,10 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         } else if (body.action === "submit") {
           if (lifecycle) {
             if (body.signedTransaction !== fixture.signed) return Promise.resolve(Response.json({}, { status: 422 }));
+            const presentation = fixture.lastReview?.presentation;
             fixture.operation = { operationId, status: "pending", stage: "investment-pending", submittedAt: Date.now(),
-              summary: { direction: "buy", input: "1", output: "0.00287510" } };
+              summary: presentation ? { direction: presentation.direction, input: presentation.display.input,
+                output: presentation.display.output } : { direction: "buy", input: "1", output: "0.00287510" } };
             sessionStorage.setItem(journal, JSON.stringify(fixture.operation));
           } else fixture.operation = { operationId, status: "pending", uncertain: true };
         }
@@ -245,7 +248,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         orderPrice: "351.42", tradingRate: "0.0116", additionalFees: "0", totalSettlement: cash };
       const requestedSlippageBps = body.slippage?.mode === "custom" ? body.slippage.bps : null;
       const priceImpactBps = fixture.reviewPriceImpactBps ?? 37;
-      return Promise.resolve(Response.json({ canConfirm: Boolean(signingPacket), operationId,
+      const review = { canConfirm: Boolean(signingPacket), operationId,
         commitment: "a".repeat(64), messageCommitment: fixture.messageCommitment,
         presentedAt, terms: { inputAtoms: String(input),
         outputAtoms: String(buy ? stockAtoms : cashAtoms), minimumOutputAtoms: String(buy ? stockAtoms : cashAtoms), expiresAt,
@@ -255,7 +258,9 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
           requestedSlippageBps, returnedSlippageBps: requestedSlippageBps ?? 0,
           priceImpactBps, priceImpactFavorable: priceImpactBps > 0,
           costs: { budget: cash, invested: cash, preparation: null, total: cash, sponsored: true, additional: "0", setup: "0",
-            setupRequired: false, network: "0", tradingRate: "0.0116", fundingTradingRate: null, alternative: null } } }));
+            setupRequired: false, network: "0", tradingRate: "0.0116", fundingTradingRate: null, alternative: null } } };
+      fixture.lastReview = review;
+      return Promise.resolve(Response.json(review));
     }
     if (url.pathname !== "/api/trading/quote") return Promise.reject(new Error("Unexpected endpoint"));
     if (fixture.failureStatus) return Promise.resolve(new Response(null, { status: fixture.failureStatus }));
@@ -337,6 +342,63 @@ if (lifecycle) {
   act('sessionStorage.removeItem("debro-fixture-journal"); sessionStorage.removeItem("debro-browser-fixture"); sessionStorage.removeItem("debro:investment:dismissed:aaplx:did:privy:offline"); Object.keys(localStorage).filter(key => key.startsWith("debro:mainnet:investment:acknowledged:")).forEach(key => localStorage.removeItem(key));');
 }
 await openTicket();
+if (sellFresh) {
+  const ticket = '[...document.querySelectorAll(".ds-ticket")].find(ticket => ticket.getClientRects().length)';
+  const modal = 'document.querySelector(".investment-completion[open]")';
+  function captureBoth(name, selector = ".ds-ticket") {
+    for (const [mode, width, height] of [["desktop", 1440, 1000], ["mobile", 390, 844]]) {
+      run("viewport", ["--width", String(width), "--height", String(height), ...(mode === "mobile" ? ["--mobile"] : [])]);
+      act(`[...document.querySelectorAll(${JSON.stringify(selector)})].find(el => el.getClientRects().length).scrollIntoView({block:"center"});`);
+      assert.equal(evaluate("document.documentElement.scrollWidth > innerWidth"), false);
+      capture(`${name}-${mode}`);
+    }
+    run("viewport", ["--width", "1440", "--height", "1000"]);
+  }
+  act('document.querySelector(".ds-ticket [role=radio]:last-of-type").click()');
+  await until('!!document.querySelector(".ds-ticket input")');
+  fill("0.00287509");
+  await until(`${button("Review order")}?.disabled === false`);
+  click("Review order");
+  await until(`${button("Confirm sell")}?.disabled === false`);
+  const review = evaluate('investmentFixture.calls.filter(call => call.path === "/api/trading/canary-review").map(call => call.body).at(-1)');
+  assert.equal(review.direction, "sell");
+  assert.equal(review.inputAtoms, "286420");
+  assert.match(evaluate(`${ticket}.textContent`), /Slippage toleranceAuto \(effective 0%\)/u);
+  assert.match(evaluate(`${ticket}.textContent`), /Price impact\+0\.37%/u);
+  captureBoth("fresh-sell-review");
+  const presentation = evaluate("investmentFixture.lastReview.presentation");
+  assert.equal(presentation.direction, "sell");
+  act('investmentFixture.sdkMode = "success"');
+  act(`{ const confirm = ${button("Confirm sell")}; confirm.click(); confirm.click(); }`);
+  await until(`${ticket}?.textContent.includes("Processing your order") && investmentFixture.operation?.status === "pending"`);
+  const writes = evaluate('investmentFixture.calls.filter(call => ["approve","sign","submit"].includes(call.body?.action)).map(call => call.body)');
+  assert.deepEqual(writes.map(write => write.action), ["approve", "sign", "submit"]);
+  assert.equal(writes.at(-1).signedTransaction, signingPacket.signed);
+  assert.equal(evaluate("investmentFixture.sdkCalls.length"), 1);
+  assert.equal(evaluate("investmentFixture.sdkCalls[0].showWalletUIs"), false);
+  captureBoth("fresh-sell-processing");
+  // The completion path uses the exact reviewed Sell values, not injected ones.
+  act(`Object.assign(investmentFixture.operation, { summary: { direction: "sell", input: ${JSON.stringify(presentation.display.input)},
+    output: ${JSON.stringify(presentation.display.output)} } });
+    sessionStorage.setItem("debro-fixture-journal", JSON.stringify(investmentFixture.operation));`);
+  act(`Object.assign(investmentFixture.operation, { status: "finalized", stage: "investment-finalized", wasPending: true,
+    settlement: { direction: "sell", input: ${JSON.stringify(presentation.display.input)}, output: ${JSON.stringify(presentation.display.output)},
+      nativeCosts: "0.000005", additional: null } });
+    sessionStorage.setItem("debro-fixture-journal", JSON.stringify(investmentFixture.operation));
+    window.dispatchEvent(new Event("online"));`);
+  await until(`${modal}?.textContent.includes("Sale complete")`);
+  assert.ok(evaluate(`${modal}.textContent`).includes(`Received${presentation.display.output} USDC`));
+  captureBoth("fresh-sell-success", ".investment-completion");
+  act(`[...${modal}.querySelectorAll("button")].find(button => button.textContent === "View portfolio").click()`);
+  await until('location.pathname === "/portfolio" && document.body.textContent.includes("9 USDC") && document.body.textContent.includes("$1.00")');
+  const ackKeys = evaluate('Object.keys(localStorage).filter(key => key.startsWith("debro:mainnet:investment:acknowledged:"))');
+  assert.equal(ackKeys.length, 1, "the completion dismissal must record one acknowledgement");
+  assert.equal(evaluate(`localStorage.getItem(${JSON.stringify(ackKeys[0])})`), "1");
+  captureBoth("fresh-sell-portfolio", ".portfolio-invested");
+  act('sessionStorage.removeItem("debro-browser-fixture"); sessionStorage.removeItem("debro-fixture-journal");');
+  console.log("Passed: fresh Sell review, confirmation, approve/sign/submit dispatch with validated signed bytes, simulated settlement, Sale complete acknowledgement and refreshed portfolio.");
+  process.exit(0);
+}
 if (lifecycle) {
   const ticket = '[...document.querySelectorAll(".ds-ticket")].find(ticket => ticket.getClientRects().length)';
   const outcome = state => `${ticket}?.querySelector('[data-state="${state}"]')?.textContent`;

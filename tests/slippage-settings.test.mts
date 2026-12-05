@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { automaticSlippage, normalizeSlippageSetting, readSlippageSetting, sameSlippageSetting, signedPriceImpactBps, slippageCeilingBps,
   slippageLimits, slippageRequestBps, slippageWarningVisible } from "../lib/transactions/slippage-settings.mts";
-import { authorizeSlippage, d4aAuthorization, d4aInvestmentPolicy, proposedInvestmentPolicy } from "../lib/transactions/investment-execution-policy.mts";
+import { authorizeSlippage, d4aAuthorization, d4aInvestmentPolicy, d4aManagedSaleAuthorization, proposedInvestmentPolicy } from "../lib/transactions/investment-execution-policy.mts";
 
 test("automatic slippage is the default and never becomes a request parameter", () => {
   assert.deepEqual(readSlippageSetting(undefined), automaticSlippage);
@@ -53,10 +53,18 @@ test("the D4-A authorization revision keeps the campaign key and revalidates Cus
   assert.equal(d4aAuthorization.campaign, d4aInvestmentPolicy.version);
   assert.notEqual(d4aAuthorization.version, d4aInvestmentPolicy.version);
   assert.deepEqual(d4aAuthorization.customSlippage, { minimumBps: 10, maximumBps: 500 });
+  // The managed-sale consent is distinct but shares the stable campaign key.
+  assert.equal(d4aManagedSaleAuthorization.campaign, d4aInvestmentPolicy.version);
+  assert.notEqual(d4aManagedSaleAuthorization.version, d4aAuthorization.version);
+  assert.equal(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms, "2000000");
   const exact = { mode: "custom", bps: 500 } as const;
   assert.deepEqual(authorizeSlippage(d4aInvestmentPolicy, exact, d4aAuthorization.version), exact);
-  // A historical review without the revision remains recoverable.
-  assert.deepEqual(authorizeSlippage(d4aInvestmentPolicy, exact, undefined), exact);
+  // Custom now requires v2 provenance; a missing revision is never Custom consent.
+  assert.throws(() => authorizeSlippage(d4aInvestmentPolicy, exact, undefined), /unsupported-canary-authorization/u);
+  // A historical unversioned Auto review remains recoverable and stays Auto.
+  assert.deepEqual(authorizeSlippage(d4aInvestmentPolicy, { mode: "auto" }, undefined), { mode: "auto" });
+  assert.throws(() => authorizeSlippage(d4aInvestmentPolicy, { mode: "auto" }, "gecko-mainnet-d4a-authorization-v1"),
+    /unsupported-canary-authorization/u);
   assert.throws(() => authorizeSlippage(d4aInvestmentPolicy, exact, "gecko-mainnet-d4a-authorization-v1"),
     /unsupported-canary-authorization/u);
   // The stored value itself is range-checked, not just the HTTP parser.

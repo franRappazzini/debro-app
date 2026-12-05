@@ -8,6 +8,7 @@ import { canaryPolicy, type createCanaryReader, type readCanaryConfiguration } f
 import { decodeTransactionBase64, decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "./wire.mts";
 import type { SlippageSetting } from "./slippage-settings.mts";
 import { CanaryReviewFailure } from "./canary-review-diagnostics.mts";
+import { d4aInvestmentPolicy, isD4aAuthorization, isD4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
 
 export function createCanaryInvestment(config: NonNullable<ReturnType<typeof readCanaryConfiguration>>,
   reader: ReturnType<typeof createCanaryReader>, storage: Awaited<ReturnType<typeof openCanaryStorage>>,
@@ -150,6 +151,18 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       const identity = await reader.authorize(token, wallet);
       const owner = { userId: identity.userId, wallet: config.wallet };
       const row = await storage.operation(owner, id);
+      // Recovery revalidates the authorization provenance carried by the
+      // durable approval before trusting its settlement commitment.
+      if (row.payload.order?.policy === d4aInvestmentPolicy.version) {
+        if (row.payload.slippage?.mode === "custom" && !isD4aAuthorization(row.payload.authorization)) {
+          throw new Error("changed-investment-authorization");
+        }
+        if (row.payload.order.terms.direction === "sell" &&
+            row.payload.execution?.verified.settlement.managed !== undefined &&
+            (!isD4aAuthorization(row.payload.authorization) || !isD4aManagedSaleAuthorization(row.payload.managedSaleAuthorization))) {
+          throw new Error("changed-investment-authorization");
+        }
+      }
       const leg = row.leg;
       const state = async (status: typeof row.status, recovery = false, settlement = row.reconciliation) => {
         const expiredUnsubmitted = status === "expired" && row.attempt_id === null;

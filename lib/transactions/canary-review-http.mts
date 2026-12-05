@@ -19,9 +19,9 @@ export async function handleCanaryReview(
 ) {
   const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
   const failure = (error: string, status: number, diagnostic: CanaryReviewDiagnostic, ownerVerified = false,
-    recovery?: { retryAfterMs: number; newReviewKey?: true }) => {
+    recovery?: { retryAfterMs: number; newReviewKey?: true }, attempts?: readonly unknown[]) => {
     console.warn(JSON.stringify({ event: "canary_review_failed", ...diagnostic }));
-    return json(ownerVerified ? { error, diagnostic, recovery } : { error }, status);
+    return json(ownerVerified ? { error, diagnostic, recovery, ...(attempts?.length ? { attempts } : {}) } : { error }, status);
   };
   let runtime;
   try {
@@ -53,7 +53,7 @@ export async function handleCanaryReview(
   }
   if (!allow(identity.userId)) return failure("rate_limited", 429, { code: "review_rate_limited" }, true);
   const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet: runtime.config.wallet };
-  const orderFailure = (diagnostic: CanaryReviewDiagnostic, retryAt?: number) => {
+  const orderFailure = (diagnostic: CanaryReviewDiagnostic, retryAt?: number, attempts?: readonly unknown[]) => {
     const unauthorized = diagnostic.code === "authentication_failed" || diagnostic.code === "session_expired" ||
       diagnostic.code === "session_changed" || diagnostic.code === "wallet_not_associated" ||
       diagnostic.code === "wallet_association_unavailable" || diagnostic.code === "wallet_selection_mismatch";
@@ -62,7 +62,7 @@ export async function handleCanaryReview(
       retryAt !== undefined ? { retryAfterMs: Math.max(100, retryAt - Date.now()) } : undefined;
     const limited = diagnostic.code === "jupiter_rate_limited";
     return failure(unauthorized ? "unauthorized" : limited ? "rate_limited" : "order_unavailable",
-      unauthorized ? 401 : limited ? 429 : 422, diagnostic, !unauthorized, recovery);
+      unauthorized ? 401 : limited ? 429 : 422, diagnostic, !unauthorized, recovery, attempts);
   };
   let review;
   try {
@@ -80,7 +80,8 @@ export async function handleCanaryReview(
       request.signal.throwIfAborted();
     } catch (error) {
       return orderFailure(canaryReviewFailure(error, "unexpected_review_failure"),
-        error instanceof CanaryReviewFailure ? error.retryAt : undefined);
+        error instanceof CanaryReviewFailure ? error.retryAt : undefined,
+        error instanceof CanaryReviewFailure ? error.attempts : undefined);
     }
     if (order.evidence.sessionId !== owner.sessionId) return orderFailure({ code: "session_changed" });
     try {

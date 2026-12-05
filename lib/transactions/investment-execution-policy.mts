@@ -85,20 +85,40 @@ export const d4aAuthorization = Object.freeze({
   customSlippage: Object.freeze({ minimumBps: 10, maximumBps: 500 }),
 });
 
+/**
+ * The managed-sale consent is versioned separately while the campaign ledger
+ * keeps `gecko-mainnet-d4a-v1`. A managed ExactIn sale is authorized only when
+ * its quoted and independently simulated output are both within this cap.
+ */
+export const d4aManagedSaleAuthorization = Object.freeze({
+  version: "gecko-mainnet-d4a-managed-sale-v1",
+  campaign: d4aInvestmentPolicy.version,
+  maximumQuotedOutputAtoms: "2000000",
+});
+
 /** True only for the versioned D4-A amendment that authorizes explicit Custom. */
 export function isD4aAuthorization(version: string | undefined): boolean {
   return version === d4aAuthorization.version;
 }
 
+/** True only for the versioned D4-A managed-sale consent. */
+export function isD4aManagedSaleAuthorization(version: string | undefined): boolean {
+  return version === d4aManagedSaleAuthorization.version;
+}
+
+export type ExecutionAuthorization = { slippage?: string; managedSale?: string };
+
 /**
  * Revalidate a persisted slippage setting at a durable boundary. A historical
- * review without an authorization revision stays recoverable; a review that
- * claims the D4-A amendment must stay inside its policy-scoped Custom range.
+ * unversioned Auto review stays recoverable, but Custom now requires the v2
+ * provenance so a missing revision can never be read as Custom consent.
  */
 export function authorizeSlippage(policy: InvestmentExecutionPolicy, setting: SlippageSetting | undefined,
   authorization: string | undefined): SlippageSetting {
   const normalized = readSlippageSetting(setting);
-  if (normalized.mode === "auto" || policy.version !== d4aInvestmentPolicy.version || authorization === undefined) {
+  if (policy.version !== d4aInvestmentPolicy.version) return normalized;
+  if (normalized.mode === "auto") {
+    if (authorization !== undefined && !isD4aAuthorization(authorization)) throw new Error("unsupported-canary-authorization");
     return normalized;
   }
   if (!isD4aAuthorization(authorization)) throw new Error("unsupported-canary-authorization");
@@ -118,17 +138,32 @@ export type InvestmentLeg =
       fundingEvidence: { debitAtoms: string; creditLamports: string; slot: string } };
 
 export function checkExecutionOrder(policy: InvestmentExecutionPolicy, { candidate, settlement }: VerifiedInvestmentOrder,
-  leg: InvestmentLeg, maximumSlippageBps = policy.maximumSlippageBps) {
+  leg: InvestmentLeg, maximumSlippageBps = policy.maximumSlippageBps, authorization: ExecutionAuthorization = {}) {
   const buy = candidate.inputMint === usdcMint;
   if (policy.exactBuyAtoms !== undefined && (leg.kind !== "direct" ||
       (buy ? candidate.outputMint !== aaplxMint || candidate.inputAtoms !== policy.exactBuyAtoms :
         candidate.inputMint !== aaplxMint || candidate.outputMint !== usdcMint))) {
     throw new Error("investment-execution-policy");
   }
-  if (!buy && policy.requireFixedSaleOutput && (candidate.profile !== "jupiterz-investment-v0" ||
+  // Managed ExactIn only encodes an output floor. The Owner's amended policy
+  // therefore admits it for D4-A only with an explicit, versioned consent and
+  // only while both the quoted and independently simulated output are within
+  // the quoted-output cap. Realized settlement may still be favorable above it.
+  const managedSale = !buy && policy.version === d4aInvestmentPolicy.version &&
+    candidate.profile === "managed-swap-v0" && settlement.managed !== undefined &&
+    isD4aAuthorization(authorization.slippage) && isD4aManagedSaleAuthorization(authorization.managedSale);
+  if (!buy && policy.requireFixedSaleOutput && !managedSale && (candidate.profile !== "jupiterz-investment-v0" ||
       !settlement.transfer || settlement.managed || candidate.simulatedOutputAtoms !== candidate.expectedOutputAtoms ||
       u64(candidate.expectedOutputAtoms) > u64(policy.maximumSellOutputAtoms))) {
     throw new Error("investment-execution-policy");
+  }
+  if (managedSale) {
+    const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
+    if (candidate.inputMint !== aaplxMint || candidate.outputMint !== usdcMint ||
+        candidate.simulatedOutputAtoms === null || u64(candidate.expectedOutputAtoms) > cap ||
+        u64(candidate.simulatedOutputAtoms) > cap) {
+      throw new Error("investment-execution-policy");
+    }
   }
   if (!policy.approved || candidate.verification !== "simulated" || !settlement.balanceEffectCommitment ||
       candidate.returnedSlippageBps > maximumSlippageBps ||

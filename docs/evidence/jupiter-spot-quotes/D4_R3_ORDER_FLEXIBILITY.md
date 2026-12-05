@@ -64,30 +64,46 @@ was used.
   `simulation_profile`. The general planning path supports them with an exact
   input debit and the independently verified on-chain minimum.
 - A temporary canary policy may still require a fixed sale output. Managed
-  ExactIn establishes a floor, not a hard maximum, so the canary rejects it
-  with `policy_sale_output_unverified` and `{actual, limit}` metadata. The
-  most specific canary diagnostic is preserved even when a later fallback
-  attempt fails for a generic transport reason.
-- Protected Preview responses keep sanitized attempts when no plan exists,
-  including the ticket route, and expose a precise failure class
+  ExactIn establishes a floor, not a hard maximum, so a sale without the
+  managed-sale consent is rejected with `policy_sale_output_unverified` and
+  `{actual, limit}` metadata. The most specific canary diagnostic is preserved
+  even when a later fallback attempt fails for a generic transport reason, but
+  a rate-limit outcome reports its own code and never inherits an earlier cap's
+  values.
+- Protected Preview and failed executable review responses keep sanitized
+  attempts, and expose a precise failure class
   (`no-provider-route`, `unsupported-format`, `simulation-failure`,
   `insufficient-network-funds`, `slippage-restriction`, `canary-restriction`,
   `rate-limit`, `timeout`, `provider-failure`, `insufficient-balance`,
   `stale-evidence`) alongside the legacy reason. Insufficient lamports from a
   simulation error map to `insufficient-network-funds`.
 
-## Canary maximum-output decision (not applied)
+## Applied D4-A managed-sale policy
 
-The hard 2,000,000-atom (2 USDC) finalized sale output cap remains in force.
-Managed ExactIn only encodes a minimum-output floor, so neither a quote nor a
-simulation below 2 USDC proves a hard maximum at settlement. The smallest
-Owner-approved change that would admit variable-output managed sales is a
-**2 USDC quoted-output cap for variable sales only**: the canary could accept a
-managed sale whose quoted and simulated output is at most 2,000,000 atoms
-while still enforcing exact input debit and the on-chain minimum. This is
-documented only and is not applied. It is not a settlement guarantee: realized
-output can exceed the quoted amount, so the finalized-output check would still
-have to treat any excess as an incident rather than a success.
+The Owner approved a separate managed-sale consent,
+`gecko-mainnet-d4a-managed-sale-v1`, while the campaign ledger keeps
+`gecko-mainnet-d4a-v1`. For an independently verified variable-output managed
+D4-A sale, the hard 2 USDC finalized cap is replaced by a **2,000,000-atom
+quoted-output cap**: both the quoted and independently simulated output must be
+at most 2,000,000 atoms before approval, including the exact boundary, and the
+approval binds the ExactIn instruction's own minimum-output floor rather than a
+possibly looser provider threshold. Exact AAPLx debit and the USDC credit floor
+are still independently checked.
+
+The cap is an approval bound, not a settlement maximum. Managed ExactIn only
+encodes a floor, so finalized proceeds can legitimately be favorable and exceed
+2,000,000 atoms. Finalized reconciliation accepts output at or below the cap and
+favorable output above it when the exact input debit and the on-chain minimum
+are independently verified; invalid debit or below-minimum credit is still
+rejected. A favorable fill is a success, never an incident. The historical
+fixed-output RFQ settlement checks and commitments are unchanged.
+
+The managed-sale consent and the v2 Custom authorization are carried in the
+immutable review payload and approval terms and revalidated at reservation,
+signing, submission and recovery. D4-A Custom requires v2 provenance at every
+durable boundary; an unversioned historical Auto review stays recoverable and is
+never classified as Custom. A missing revision cannot authorize a new managed
+sale.
 
 ## Checks actually run
 
@@ -96,11 +112,11 @@ Final verification used Node v26.13.1.
 | Check | Result |
 | --- | --- |
 | `node --test` | 428 tests, 426 passed, 2 skipped (PostgreSQL-dependent), 0 failed. |
-| `bash scripts/check-transaction-postgres.sh` | 100 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, and durable revalidation of the D4-A authorization revision. |
+| `bash scripts/check-transaction-postgres.sh` | 101 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, durable revalidation of the D4-A authorization revision, and a legacy Auto 286,420-atom purchase replayed through v2 managed sales below, at and above the cap with recovery. |
 | `npx tsc --noEmit` | Passed. |
 | `npm run lint` | Passed. |
 | `npm run build` | Passed. |
-| Signing browser lifecycle on `localhost:3000` | Passed: fresh Buy and recovered Sell settlements, completion modals, portfolio refresh, expired dismissal, and Buy-side settings with a failed discovery. |
+| Signing browser lifecycle on `localhost:3000` | Passed: fresh Buy, recovered Sell and fresh Sell settlements, completion modals, portfolio refresh, expired dismissal, and Buy-side settings with a failed discovery. |
 
 The offline browser fixture server is `scripts/serve-discover-fixture.mjs`.
 It now accepts `--port`, and the browser harness accepts `--origin` and
@@ -115,7 +131,9 @@ passes fresh Buy through review, confirmation, simulated settlement, completion
 and portfolio refresh, then a recovered Sell through its settlement modal,
 acknowledgement, inventory and event-driven refresh, historical suppression,
 expired-order dismissal, and Buy-side Order settings including failed
-discovery.
+discovery. A separate `--sell-fresh-lifecycle` run exercises a fresh Sell from
+review through confirmation, validated signed bytes, dispatch, simulated
+finality, Sale complete and portfolio refresh using the exact reviewed values.
 
 | File | Surface |
 | --- | --- |
@@ -123,7 +141,11 @@ discovery.
 | `processing-{desktop,mobile}.png` | Submitted order |
 | `checking-{desktop,mobile}.png` | Recovered pending order |
 | `success-{desktop,mobile}.png` | Investment complete |
-| `sale-success-{desktop,mobile}.png` | Sale complete |
+| `sale-success-{desktop,mobile}.png` | Recovered Sale complete |
+| `fresh-sell-review-{desktop,mobile}.png` | Fresh Sell review with exact input and effective slippage |
+| `fresh-sell-processing-{desktop,mobile}.png` | Fresh Sell submitted |
+| `fresh-sell-success-{desktop,mobile}.png` | Fresh Sale complete |
+| `fresh-sell-portfolio-{desktop,mobile}.png` | Refreshed portfolio after the fresh sale |
 | `portfolio-{desktop,mobile}.png` | Refreshed portfolio |
 | `expired-{desktop,mobile}.png` | Expired unsubmitted order |
 | `order-settings-{desktop,mobile}.png` | Expanded Custom 2% with the warning |
@@ -132,8 +154,10 @@ discovery.
 
 - Live Jupiter route verification is still a residual blocker. The default
   unrestricted router set is exercised with offline fixtures only.
-- Canary managed sales remain blocked until an instruction-level hard maximum
-  output can be established or the Owner approves a different safe policy.
+- Managed ExactIn still provides no instruction-level hard maximum at
+  settlement. The approved policy bounds quoted and simulated output before
+  approval and reconciles favorable finalized proceeds as a success; it is not
+  a settlement ceiling.
 - The legacy read-only canary review path has no execution terms to bind a
   Custom tolerance to, so it rejects Custom explicitly instead of silently
   downgrading it to Auto.

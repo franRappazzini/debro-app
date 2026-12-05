@@ -212,13 +212,21 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           diagnostic };
       }
       const body = await response.json();
-      if (!body.terms) return {
-        issue: body.reason === "sell-requires-existing-funds" ? "nativeFundsRequired" as const :
-          body.reason === "insufficient-balance" ? request.direction === "buy" ? "insufficientFunds" as const : "insufficientQuantity" as const :
-          body.reason === "invalid-budget" ? "invalidAmount" as const :
-          body.reason === "rate-limited" ? "rateLimited" as const : "orderUnavailable" as const,
-        retryAfterMs: typeof body.retryAfterMs === "number" ? Number(body.retryAfterMs) : undefined,
-      };
+      if (!body.terms) {
+        // Keep the primary attempt's diagnostic when the ticket has no plan;
+        // the sanitized attempt list itself stays in the HTTP envelope.
+        const attempts = Array.isArray(body.attempts) ? body.attempts : [];
+        const primary = readCanaryReviewDiagnostic(body.diagnostic) ??
+          readCanaryReviewDiagnostic(attempts.findLast((attempt: { diagnostic?: unknown }) => attempt?.diagnostic)?.diagnostic);
+        return {
+          issue: body.reason === "sell-requires-existing-funds" ? "nativeFundsRequired" as const :
+            body.reason === "insufficient-balance" ? request.direction === "buy" ? "insufficientFunds" as const : "insufficientQuantity" as const :
+            body.reason === "invalid-budget" ? "invalidAmount" as const :
+            body.reason === "rate-limited" ? "rateLimited" as const : "orderUnavailable" as const,
+          retryAfterMs: typeof body.retryAfterMs === "number" ? Number(body.retryAfterMs) : undefined,
+          diagnostic: primary,
+        };
+      }
       const quote = reviewedQuote(executable ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
         request.asset.assetId, request.direction, began);
       if (executable) {

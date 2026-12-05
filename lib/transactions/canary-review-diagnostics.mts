@@ -13,6 +13,9 @@ const codes = [
   "simulation_rpc_error", "simulation_evidence", "policy_buy_amount", "policy_price_impact_invalid",
   "policy_price_impact", "policy_slippage", "policy_minimum_output", "policy_trading_fee",
   "policy_network_fee", "policy_rent", "policy_sell_volume", "policy_sale_output_unverified",
+  "policy_sale_output_quoted", "policy_authorization", "policy_managed_sale_authorization",
+  "policy_campaign_operations", "policy_campaign_native_cost", "policy_quoted_volume", "policy_reservation",
+  "policy_campaign_unresolved",
   "order_presentation", "unexpected_review_failure",
   "valuation_reference_unavailable",
 ] as const;
@@ -134,14 +137,28 @@ export function readCanaryReviewDiagnostic(value: unknown): CanaryReviewDiagnost
   return result;
 }
 
+/** Sanitized route attempts are safe to return to the Owner-facing review. */
+export type CanaryReviewAttempt = {
+  router: string | null;
+  stage: string;
+  result: string;
+  route: readonly { label: string; bps: number | null }[];
+  requestedSlippageBps: number | null;
+  returnedSlippageBps: number | null;
+  diagnostic?: CanaryReviewDiagnostic;
+};
+
 export class CanaryReviewFailure extends Error {
   readonly diagnostic: CanaryReviewDiagnostic;
   readonly retryAt?: number;
+  readonly attempts?: readonly CanaryReviewAttempt[];
 
-  constructor(code: Code, details?: Omit<CanaryReviewDiagnostic, "code">, retryAt?: number) {
+  constructor(code: Code, details?: Omit<CanaryReviewDiagnostic, "code">, retryAt?: number,
+    attempts?: readonly CanaryReviewAttempt[]) {
     super(code);
     this.diagnostic = readCanaryReviewDiagnostic({ ...details, code })!;
     this.retryAt = retryAt;
+    this.attempts = attempts;
   }
 }
 

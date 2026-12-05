@@ -7,7 +7,7 @@ import { postgresJupiterQuota } from "../lib/transactions/jupiter-postgres-quota
 import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter.mts";
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
-import { d4aAuthorization, d4aInvestmentPolicy, proposedInvestmentPolicy, withinInvestmentAuthorization, type InvestmentExecutionPolicy, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
+import { d4aAuthorization, d4aInvestmentPolicy, d4aManagedSaleAuthorization, proposedInvestmentPolicy, withinInvestmentAuthorization, type InvestmentExecutionPolicy, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
 import { validatePlanningQuote } from "../lib/transactions/jupiter-contract.mts";
 import { investmentFailureKind } from "../lib/transactions/investment-plan.mts";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
@@ -792,7 +792,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   returnedVersion = 0, managedRouter = "metis", unknownSigner = false, unsafeWritable = false,
   transient = [], throttleSuggestion = false, requestCapacity = Infinity,
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
-  executionPolicy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: !sell }, quotedOutput = amountOut,
+  executionPolicy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: !sell }, quotedOutput = amountOut, simulatedCredit = 0,
 }: { nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
@@ -804,7 +804,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   transient?: ("no-route" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request")[];
   throttleSuggestion?: boolean; requestCapacity?: number;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
-  executionPolicy?: InvestmentExecutionPolicy; quotedOutput?: string } = {}) {
+  executionPolicy?: InvestmentExecutionPolicy; quotedOutput?: string; simulatedCredit?: number } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
   const rent = 1_559_560;
   const walletRent = 650_240;
@@ -899,7 +899,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       const to = assetTo;
       const fee = BigInt(currentOrder.signatureFeeLamports + (currentOrder.prioritizationFeeLamports ?? priority));
       const payer = currentOrder.rentFeePayer;
-      const receive = BigInt(currentOrder.outAmount) - (managedPacket ? BigInt(belowMinimum ? 50_000 : 1000) : BigInt(0)) + finalCreditVariation;
+      const receive = BigInt(currentOrder.outAmount) - (managedPacket ? BigInt(belowMinimum ? 50_000 : 1000) : BigInt(0)) +
+        (managedPacket ? BigInt(simulatedCredit) : BigInt(0)) + finalCreditVariation;
       const debit = BigInt(currentOrder.inAmount);
       const before = new Map(binary);
       if (inconsistentNative) before.set(taker, snapshot(system, nativeBalance + 1));
@@ -1240,13 +1241,14 @@ test("direct plans leave valuation unavailable for expired, wrong-intent, or inc
 
 test("general planning discloses a price impact that the temporary canary limit rejects", async () => {
   const override = { priceImpact: 1.51 };
-  const general = await planningFixture({ nativeBalance: 3_000_000, valuationOverride: override }).run();
+  // Warm the shared reader/cache with the permissive general request first.
+  const fixture = planningFixture({ nativeBalance: 3_000_000, valuationOverride: override });
+  const general = await fixture.run();
   assert.equal(general.kind, "direct-user-funded");
   assert.equal(general.terms.valuationSource, "sol-usdc-indicative-quote");
   // The same observation under the temporary canary limit is not usable as
   // valuation evidence, and the rejection reports the exact observed/allowed values.
-  const canary = planningFixture({ nativeBalance: 3_000_000, valuationOverride: override });
-  const ticket = await canary.planTicket("10000000");
+  const ticket = await fixture.planTicket("10000000");
   assert.equal(ticket.terms?.costs.additional, null, JSON.stringify(ticket));
 });
 
@@ -1734,15 +1736,31 @@ test("general managed ExactIn sales are supported when the canary fixed-output p
   assert.ok(plan.attempts.every(attempt => attempt.diagnostic?.code !== "simulation_profile"));
 });
 
-test("a canary managed sale is inspected before the fixed-output policy is applied", async () => {
-  const fixture = planningFixture({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true,
+test("a D4-A managed sale binds its instruction floor and the amended quoted-output cap", async () => {
+  const read = (options: Parameters<typeof planningFixture>[0]) => planningFixture(options)
+    .makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "sell", "2700000", d4aInvestmentPolicy);
+  const order = await read({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true,
     managed: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "1900000" });
-  await assert.rejects(fixture.makeReader(async () => "0")
-    .prepareExecutionOrder("fixture", taker, "sell", "2700000", d4aInvestmentPolicy),
-  error => error instanceof CanaryReviewFailure && error.message === "policy_sale_output_unverified" &&
-    error.diagnostic.metadata?.actual === 1_900_000 && error.diagnostic.metadata?.limit === 2_000_000);
-  // The old pre-inspection rejection never simulated the managed sale.
-  assert.ok(fixture.simulations.includes("investment"));
+  assert.equal(order.profile, "managed-swap-v0");
+  assert.equal(order.execution?.managedSaleAuthorization, d4aManagedSaleAuthorization.version);
+  assert.equal(order.execution?.authorization, d4aAuthorization.version);
+  // The approval minimum is the instruction's ExactIn floor, not merely the
+  // provider's possibly looser threshold.
+  assert.equal(order.minimumOutputAtoms, "1881000");
+  // The exact boundary is admitted while one atom of quoted output above it is not.
+  assert.equal((await read({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true, managed: true,
+    avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000000" })).outputAtoms, "2000000");
+  const overQuoted = await read({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true, managed: true,
+    avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000001" }).catch(error => error);
+  assert.ok(overQuoted instanceof CanaryReviewFailure);
+  assert.ok(["policy_sell_volume", "policy_sale_output_quoted"].includes(overQuoted.message));
+  assert.deepEqual(overQuoted.diagnostic.metadata, { actual: 2_000_001, limit: 2_000_000 });
+  // Independently simulated output is capped separately from the quote.
+  const overSimulated = await read({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true, managed: true,
+    avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000000", simulatedCredit: 2000 }).catch(error => error);
+  assert.ok(overSimulated instanceof CanaryReviewFailure);
+  assert.equal(overSimulated.message, "policy_sale_output_quoted");
+  assert.deepEqual(overSimulated.diagnostic.metadata, { actual: 2_001_000, limit: 2_000_000 });
 });
 
 test("D4-A executable orders recover from route-specific HTTP 400s within the exact purchase policy", async () => {
@@ -1937,7 +1955,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     const competing = await storage.saveReview(flow.order, "duplicate-funding");
     assert.notEqual(competing.commitment, review.commitment);
     await assert.rejects(service.approve(walletToken, taker, competing.operationId, review.commitment), /changed-canary-review/u);
-    await assert.rejects(service.approve(walletToken, taker, competing.operationId, competing.commitment), /investment-campaign-limit/u);
+    await assert.rejects(service.approve(walletToken, taker, competing.operationId, competing.commitment), /policy_campaign_unresolved/u);
     const secondConnection = connect();
     sub.after(() => secondConnection.end());
     const restarted = await openCanaryStorage(secondConnection, "fixture", fixture.now);
@@ -2006,7 +2024,8 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal((await service.cancelInvestment(walletToken, taker, review.operationId)).status, "partial-completion");
     assert.equal((await service.reconcile(walletToken, taker, review.operationId)).stage, "partial-completion");
     assert.equal((await storage.operation(owner, review.operationId)).reconciliation?.outputCreditAtoms, row.reconciliation?.outputCreditAtoms);
-    await assert.rejects(service.approve(walletToken, taker, next.operationId, next.commitment), /investment-campaign-limit/u);
+    await assert.rejects(service.approve(walletToken, taker, next.operationId, next.commitment),
+      /policy_campaign_|investment-continuation-unauthorized/u);
     assert.equal(flow.dispatches(), 1);
   });
 
@@ -2128,7 +2147,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     const executionPolicy = d4aInvestmentPolicy;
     const flow = await setup({ executionPolicy, managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true },
       "1000000", { mode: "custom", bps: 500 });
-    const { review, service, walletToken } = flow;
+    const { review, service, storage, walletToken } = flow;
     assert.equal(review.authorizationRevision, d4aAuthorization.version);
     assert.notEqual(d4aAuthorization.version, executionPolicy.version);
     const original = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`)[0].payload;
@@ -2138,16 +2157,26 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     await sql`UPDATE debro_transactions.canary_reviews SET payload = jsonb_set(payload, '{slippage,bps}', '501')
       WHERE id = ${review.operationId}`;
     await assert.rejects(service.approve(walletToken, taker, review.operationId, review.commitment), /invalid-slippage-setting/u);
-    // A review written before the amendment has no revision and stays recoverable.
+    // Custom without v2 provenance is not consent, even for a stored review.
     await sql`UPDATE debro_transactions.canary_reviews
       SET payload = jsonb_set(payload, '{slippage,bps}', '500') - 'authorization'
       WHERE id = ${review.operationId}`;
-    const historical = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`)[0].payload;
+    const unversionedCustom = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`)[0].payload;
+    assert.equal(unversionedCustom.authorization, undefined);
+    await assert.rejects(service.approve(walletToken, taker, review.operationId, review.commitment), /policy_authorization/u);
+    // A historical unversioned Auto review stays recoverable and is never read as Custom.
+    const autoOrder = await service.prepareReview(walletToken, taker, "buy", "1000000", undefined, { mode: "auto" });
+    const autoReview = await storage.saveReview(autoOrder, "historical-auto-review");
+    await sql`UPDATE debro_transactions.canary_reviews SET payload = payload - 'authorization'
+      WHERE id = ${autoReview.operationId}`;
+    const historical = (await sql`SELECT payload FROM debro_transactions.canary_reviews WHERE id = ${autoReview.operationId}`)[0].payload;
     assert.equal(historical.authorization, undefined);
-    const approved = await service.approve(walletToken, taker, review.operationId, review.commitment);
+    assert.deepEqual(historical.slippage, { mode: "auto" });
+    const approved = await service.approve(walletToken, taker, autoReview.operationId, autoReview.commitment);
     assert.equal(approved.status, "prepared");
-    const [intent] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+    const [intent] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${autoReview.operationId}`;
     assert.equal(intent.approval.terms.authorization, undefined);
+    assert.deepEqual(intent.approval.terms.slippage, { mode: "auto" });
   });
 
   await t.test("D4-A claims one exact buy and one bounded sale using finalized raw acquisition", async () => {
@@ -2160,7 +2189,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     const saleReview = async (amount: string, key: string, investment = exit) =>
       storage.saveReview(await investment.prepareReview(walletToken, taker, "sell", amount), key);
     const early = await saleReview("2799000", "sale-before-acquisition");
-    await assert.rejects(exit.approve(walletToken, taker, early.operationId, early.commitment), /investment-campaign-limit/u);
+    await assert.rejects(exit.approve(walletToken, taker, early.operationId, early.commitment), /policy_campaign_unresolved/u);
     const buy = await flow.signReview(review);
     assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "pending");
 
@@ -2181,9 +2210,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(purchase.inputDebitAtoms, "1000000");
     assert.equal(purchase.outputCreditAtoms, "2799000");
     const secondBuy = await storage.saveReview(flow.order, "second-purchase");
-    await assert.rejects(service.approve(walletToken, taker, secondBuy.operationId, secondBuy.commitment), /investment-campaign-limit/u);
+    await assert.rejects(service.approve(walletToken, taker, secondBuy.operationId, secondBuy.commitment), /policy_campaign_operations/u);
     const tooMany = await saleReview("2799001", "sale-above-finalized");
-    await assert.rejects(exit.approve(walletToken, taker, tooMany.operationId, tooMany.commitment), /investment-campaign-limit/u);
+    await assert.rejects(exit.approve(walletToken, taker, tooMany.operationId, tooMany.commitment), /policy_sell_volume/u);
     const signedSale = await flow.signReview(early, false, exit);
     await sale.land(signedSale.packet, signedSale.signed);
     for (let i = 0; i < 3; i++) await exit.reconcile(walletToken, taker, early.operationId);
@@ -2192,7 +2221,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(sold.reconciliation?.inputDebitAtoms, purchase.outputCreditAtoms);
     assert.equal(sold.reconciliation?.outputCreditAtoms, "2000000");
     const again = await saleReview("1", "second-sale");
-    await assert.rejects(exit.approve(walletToken, taker, again.operationId, again.commitment), /investment-campaign-limit/u);
+    await assert.rejects(exit.approve(walletToken, taker, again.operationId, again.commitment), /policy_campaign_operations/u);
     assert.equal(flow.dispatches(), 2);
     assert.deepEqual([...(await sql`
       SELECT canary_policy, count(attempt_id)::int AS attempts,
@@ -2200,6 +2229,98 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
           ELSE (bounds->>'quotedOutputAtoms')::numeric END)::text AS turnover
       FROM debro_transactions.intents GROUP BY canary_policy
     `)], [{ canary_policy: executionPolicy.version, attempts: 2, turnover: "3000000" }]);
+  });
+
+  await t.test("a persisted legacy Auto purchase replays through v2 managed sales below, at and above the cap", async () => {
+    for (const [label, variation] of [["below", -BigInt(1000)], ["at", BigInt(1000)], ["above", BigInt(1001)]] as const) {
+      const flow = await setup({ executionPolicy: d4aInvestmentPolicy, managed: true, nativeBalance: 3_000_000,
+        avoidSponsoredFallback: true, quotedOutput: "287420" }, "1000000");
+      const { fixture, storage, service, review, owner, walletToken } = flow;
+      // Old writer: an Auto review persisted before the v2 amendment existed.
+      await sql`UPDATE debro_transactions.canary_reviews
+        SET payload = jsonb_set(payload, '{slippage}', '{"mode":"auto"}') - 'authorization'
+        WHERE id = ${review.operationId}`;
+      const buy = await flow.signReview(review);
+      await fixture.land(buy.packet, buy.signed);
+      fixture.advance(2_100);
+      assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "finalized");
+      const purchase = (await storage.operation(owner, review.operationId)).reconciliation!;
+      assert.equal(purchase.inputDebitAtoms, "1000000");
+      assert.equal(purchase.outputCreditAtoms, "286420");
+      const [legacyApproval] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+      assert.equal(legacyApproval.approval.terms.authorization, undefined);
+      assert.equal(legacyApproval.approval.terms.slippage.mode, "auto");
+      // No additional purchase.
+      const secondPurchase = await storage.saveReview(flow.order, "second-purchase");
+      await assert.rejects(service.approve(walletToken, taker, secondPurchase.operationId, secondPurchase.commitment),
+        /policy_campaign_operations/u);
+
+      const sale = planningFixture({ executionPolicy: d4aInvestmentPolicy, sell: true, existing: true, managed: true,
+        avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000000" });
+      sale.advance(2_100);
+      sale.replaceManagedOrder();
+      const exit = flow.build(storage, sale);
+      const saleOrder = await exit.prepareReview(walletToken, taker, "sell", purchase.outputCreditAtoms!);
+      const saleReview = await storage.saveReview(saleOrder, `v2-managed-sale-${label}`);
+      const readSalePayload = async () => (await sql`SELECT payload FROM debro_transactions.canary_reviews
+        WHERE id = ${saleReview.operationId}`)[0].payload;
+      assert.equal((await readSalePayload()).authorization, d4aAuthorization.version);
+      assert.equal((await readSalePayload()).managedSaleAuthorization, d4aManagedSaleAuthorization.version);
+      // A mismatched managed-sale amendment and missing v2 provenance both fail.
+      await sql`UPDATE debro_transactions.canary_reviews
+        SET payload = jsonb_set(payload, '{managedSaleAuthorization}', to_jsonb(${"gecko-mainnet-d4a-managed-sale-v0"}::text))
+        WHERE id = ${saleReview.operationId}`;
+      await assert.rejects(exit.approve(walletToken, taker, saleReview.operationId, saleReview.commitment),
+        /policy_managed_sale_authorization/u);
+      await sql`UPDATE debro_transactions.canary_reviews
+        SET payload = jsonb_set(payload, '{managedSaleAuthorization}', to_jsonb(${d4aManagedSaleAuthorization.version}::text)) - 'authorization'
+        WHERE id = ${saleReview.operationId}`;
+      await assert.rejects(exit.approve(walletToken, taker, saleReview.operationId, saleReview.commitment),
+        /policy_authorization/u);
+      await sql`UPDATE debro_transactions.canary_reviews
+        SET payload = jsonb_set(payload, '{authorization}', to_jsonb(${d4aAuthorization.version}::text))
+        WHERE id = ${saleReview.operationId}`;
+      assert.equal((await exit.approve(walletToken, taker, saleReview.operationId, saleReview.commitment)).status, "prepared");
+      const [saleApproval] = await sql`SELECT approval FROM debro_transactions.intents WHERE id = ${saleReview.operationId}`;
+      assert.equal(saleApproval.approval.terms.managedSaleAuthorization, d4aManagedSaleAuthorization.version);
+      // Recovery revalidates the same provenance before trusting the approval.
+      await sql`UPDATE debro_transactions.canary_reviews SET payload = payload - 'managedSaleAuthorization'
+        WHERE id = ${saleReview.operationId}`;
+      await assert.rejects(exit.reconcile(walletToken, taker, saleReview.operationId), /changed-investment-authorization/u);
+      await sql`UPDATE debro_transactions.canary_reviews
+        SET payload = jsonb_set(payload, '{managedSaleAuthorization}', to_jsonb(${d4aManagedSaleAuthorization.version}::text))
+        WHERE id = ${saleReview.operationId}`;
+
+      const signed = await flow.signReview(saleReview, true, exit);
+      // Recovery reads the persisted v1 campaign and the v2 sale consent.
+      assert.equal((await exit.reconcile(walletToken, taker, saleReview.operationId)).status, "pending");
+      await sale.land(signed.packet, signed.signed, variation);
+      let result;
+      for (let i = 0; i < 6; i++) {
+        sale.advance(1_000);
+        result = await exit.reconcile(walletToken, taker, saleReview.operationId);
+        if (result.status === "finalized") break;
+      }
+      assert.ok(result);
+      assert.equal(result.status, "finalized");
+      const settled = (await storage.operation(owner, saleReview.operationId)).reconciliation!;
+      assert.equal(settled.inputDebitAtoms, "286420");
+      assert.equal(settled.outputCreditAtoms, String(BigInt(1_999_000) + variation));
+      // Favorable output above the old 2 USDC cap is a settled success, not an incident.
+      if (label === "above") assert.ok(BigInt(settled.outputCreditAtoms!) > BigInt(2_000_000));
+      // Replay from the persisted journal is idempotent and still cross-version.
+      assert.equal((await exit.reconcile(walletToken, taker, saleReview.operationId)).status, "finalized");
+      const [turnover] = await sql`
+        SELECT count(attempt_id)::int AS attempts,
+          sum(CASE WHEN approval #>> '{terms,direction}' = 'buy' THEN spend_atoms
+            ELSE (bounds->>'quotedOutputAtoms')::numeric END)::text AS turnover
+        FROM debro_transactions.intents`;
+      assert.deepEqual(turnover, { attempts: 2, turnover: "3000000" });
+      const secondSale = await storage.saveReview(await exit.prepareReview(walletToken, taker, "sell", "1"), "second-managed-sale");
+      await assert.rejects(exit.approve(walletToken, taker, secondSale.operationId, secondSale.commitment),
+        /policy_campaign_operations|canary-review-or-funds-expired/u);
+      assert.equal((await sql`SELECT count(*)::int AS count FROM debro_transactions.intents`)[0].count, 2);
+    }
   });
 
   await t.test("D4-A restores an expired signing intent after reload with execution disabled", async () => {

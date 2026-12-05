@@ -299,16 +299,19 @@ the scope below and the exact UTC authorization window. A merge, passing CI or
 Ready deployment conveys no financial authorization.
 
 > **Authorization revision.** The campaign key stays
-> `gecko-mainnet-d4a-v1`; the executable amendment is
+> `gecko-mainnet-d4a-v1`; the executable amendments are
 > `gecko-mainnet-d4a-authorization-v2` with a policy-scoped 10–500 bps Custom
-> range. It is compiled into the reviewed SHA, so activation is Owner-run:
-> deploy the approved SHA and open the approved UTC window with
+> range and `gecko-mainnet-d4a-managed-sale-v1` for variable-output managed
+> sales with a 2,000,000-atom quoted-output cap. They are compiled into the
+> reviewed SHA, so activation is Owner-run: deploy the approved SHA and open
+> the approved UTC window with
 > `DEBRO_CANARY_POLICY_VERSION=gecko-mainnet-d4a-v1`. No SQL campaign scope,
-> campaign key, migration or environment variable for the revision changes.
-> Reviews written before the amendment have no revision and remain recoverable
-> with their reservations; new reviews record the revision in the immutable
-> review payload and approval terms and are revalidated at durable recheck. Do
-> not open a window until the Owner has approved the revision and its range.
+> campaign key, migration or environment variable for the revisions changes.
+> Reviews written before the amendments have no revision and remain recoverable
+> as Auto with their reservations; new reviews record the revisions in the
+> immutable review payload and approval terms and are revalidated at durable
+> recheck. D4-A Custom requires v2 provenance at every durable boundary. Do not
+> open a window until the Owner has approved the revisions and their ranges.
 
 1. Verify CI passed on the integrated `gecko-mainnet` SHA, and confirm that the
    reviewed draft was integrated. Pin `APPROVED_GECKO_MAINNET_SHA` to that exact
@@ -421,18 +424,23 @@ Ready deployment conveys no financial authorization.
    values and refresh Portfolio and available balances at or after the finalized
    slot before considering the sale.
 8. While still inside the same approved window, the Owner may separately review
-   and authorize one direct AAPLx sale. Enter a quantity whose **raw** token
-   input is at most the purchase's finalized raw credit and currently available.
-   Use Sell Max only when the available raw AAPLx is within the acquired
-   quantity. Verify the exact raw review input if scaling or existing holdings
-   affect the displayed quantity. Require a supported fixed-output JupiterZ v0
-   quote for at most 2,000,000 raw USDC atoms. Initial discovery is unrestricted.
-   Managed ExactIn sale packets protect a minimum output, so they are ineligible
-   for the hard proceeds ceiling. Stop if a conforming sale is unavailable.
-   Review costs and balances again. The Owner confirms and signs the exact sale
-   once. Apply the same independent finalized RPC and journal checks as for the
-   purchase, including actual AAPLx debit and exact reviewed USDC credit.
-   Refresh Portfolio and available balances again.
+   and authorize one AAPLx sale. Enter a quantity whose **raw** token input is at
+   most the purchase's finalized raw credit and currently available. Use Sell
+   Max only when the available raw AAPLx is within the acquired quantity. Verify
+   the exact raw review input if scaling or existing holdings affect the
+   displayed quantity. A supported fixed-output JupiterZ v0 quote for at most
+   2,000,000 raw USDC atoms remains eligible. A managed ExactIn sale is eligible
+   only when its quoted **and** independently simulated output are both at most
+   2,000,000 USDC atoms, its approved minimum is the instruction-derived floor,
+   and the review carries `gecko-mainnet-d4a-managed-sale-v1` plus the v2
+   authorization. Initial discovery is unrestricted. Stop if no conforming
+   sale is available. Review costs and balances again. The Owner confirms and
+   signs the exact sale once. Apply the same independent finalized RPC and
+   journal checks as for the purchase, including exact AAPLx debit and
+   on-chain minimum USDC credit. Managed settlement may be favorable and exceed
+   2,000,000 atoms; accept it only after the exact debit and minimum are
+   independently verified, never as an incident by itself. Reject invalid debit
+   or below-minimum credit. Refresh Portfolio and available balances again.
 9. Shut down on completion, expiry or any stop condition. Immediately block
    access to every financial-enabled Preview URL, including the direct URLs for
    superseded deployments. Set `DEBRO_CANARY_READ_ONLY=true`, set

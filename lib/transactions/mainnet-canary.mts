@@ -13,7 +13,9 @@ import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterNetworkCosts, jupiterRequestId } from "./jupiter-contract.mts";
 import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy, type NativeValuations, type VerifiedInvestmentOrder } from "./investment-plan.mts";
-import { checkExecutionOrder, d4aInvestmentPolicy, proposedInvestmentPolicy, type InvestmentExecutionPolicy, type InvestmentLeg } from "./investment-execution-policy.mts";
+import { checkExecutionOrder, d4aAuthorization, d4aInvestmentPolicy, d4aManagedSaleAuthorization,
+  proposedInvestmentPolicy, type ExecutionAuthorization, type InvestmentExecutionPolicy,
+  type InvestmentLeg } from "./investment-execution-policy.mts";
 import type { ResolvedTransaction } from "./wire.mts";
 import { usdcEquivalent, type ExactUsdc } from "./investment-costs.mts";
 import { SOL_FEE_MINT } from "./jupiter-economics.mts";
@@ -55,6 +57,16 @@ const specificCanaryCodes = new Set<string>([
 export function primaryCanaryDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
   return [...attempts].reverse().find(attempt => attempt.diagnostic && specificCanaryCodes.has(attempt.diagnostic.code))?.diagnostic
     ?? attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
+}
+
+type AttemptLike = { router: string | null; stage: string; result: string; diagnostic?: CanaryReviewDiagnostic;
+  route: readonly { label: string; bps: number | null }[]; requestedSlippageBps: number | null; returnedSlippageBps: number | null };
+
+/** Route attempts projected onto the closed diagnostic vocabulary. */
+function sanitizedAttempts(attempts: readonly AttemptLike[]) {
+  return attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps }) => ({
+    router, stage, result, route, requestedSlippageBps, returnedSlippageBps, diagnostic: readCanaryReviewDiagnostic(diagnostic),
+  }));
 }
 
 const previewPlanningPolicy: InvestmentPlanningPolicy = Object.freeze({
@@ -397,13 +409,11 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     const evidence = await balance(token, selectedWallet, requestSignal);
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms,
       asset, rpc, orderGet, now, policy: config.executionPolicy ?? previewPlanningPolicy,
-      directOnly: config.executionPolicy?.allowFunding === false, searchSponsored: true, ticket: true, requestSignal, nativeValuations, slippage });
+      directOnly: config.executionPolicy?.allowFunding === false, searchSponsored: true, ticket: true, requestSignal, nativeValuations, slippage,
+      managedSale: direction === "sell" && config.executionPolicy?.version === d4aInvestmentPolicy.version });
     if (plan.kind === "unavailable") {
       const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
-      return { reason: plan.reason, retryAfterMs, failure: plan.failure,
-        attempts: plan.attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps }) => ({
-          router, stage, result, route, requestedSlippageBps, returnedSlippageBps, diagnostic: readCanaryReviewDiagnostic(diagnostic),
-        })) };
+      return { reason: plan.reason, retryAfterMs, failure: plan.failure, attempts: sanitizedAttempts(plan.attempts) };
     }
     if (plan.kind !== "funding-required" && plan.investment.inputAtoms !== inputAtoms) {
       return { reason: "no-supported-route" };
@@ -417,6 +427,14 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     policy: InvestmentExecutionPolicy, continuation?: Omit<Extract<InvestmentLeg, { kind: "investment" }>, "kind">,
     requestSignal?: AbortSignal, slippage?: SlippageSetting) {
     if (!config.capabilities.orders || !policy.approved) throw new Error("investment-execution-unavailable");
+    const requestedAtoms = checked("invalid_order_input", () => u64(inputAtoms));
+    if (!requestedAtoms) throw new CanaryReviewFailure("invalid_order_input");
+    if (direction === "buy" && policy.exactBuyAtoms !== undefined && requestedAtoms !== u64(policy.exactBuyAtoms)) {
+      throw policyFailure("policy_buy_amount", requestedAtoms, u64(policy.exactBuyAtoms));
+    }
+    if (direction === "buy" && requestedAtoms > u64(policy.maximumBuyAtoms)) {
+      throw policyFailure("policy_buy_amount", requestedAtoms, u64(policy.maximumBuyAtoms));
+    }
     const observed = await balance(token, selectedWallet, requestSignal);
     if (continuation && u64(observed.slot) < u64(continuation.fundingEvidence.slot)) {
       throw new Error("stale-funding-balance-evidence");
@@ -428,14 +446,21 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     let fundingValuation: ExactUsdc | undefined;
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms, asset, rpc, orderGet, now,
       policy, requestSignal, slippage, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
+      managedSale: direction === "sell" && policy.version === d4aInvestmentPolicy.version,
       selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
     if (plan.kind === "unavailable") {
+      const attempts = sanitizedAttempts(plan.attempts);
+      if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance", undefined, undefined, attempts);
+      if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input", undefined, undefined, attempts);
+      if (plan.reason === "sell-requires-existing-funds") throw new CanaryReviewFailure("sale_native_funds_required", undefined, undefined, attempts);
+      if (plan.reason === "rate-limited") {
+        // The rate-limit outcome owns its own diagnostic; never attach an
+        // earlier cap's observed/allowed values to it.
+        const rate = [...plan.attempts].reverse().find(attempt => attempt.diagnostic?.code === "jupiter_rate_limited")?.diagnostic;
+        throw new CanaryReviewFailure("jupiter_rate_limited", rate, plan.retryAt, attempts);
+      }
       const diagnostic = primaryCanaryDiagnostic(plan.attempts);
-      if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance");
-      if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input");
-      if (plan.reason === "sell-requires-existing-funds") throw new CanaryReviewFailure("sale_native_funds_required");
-      throw new CanaryReviewFailure(plan.reason === "rate-limited" ? "jupiter_rate_limited" :
-        diagnostic?.code ?? "simulation_evidence", diagnostic, plan.retryAt);
+      throw new CanaryReviewFailure(diagnostic?.code ?? "simulation_evidence", diagnostic, plan.retryAt, attempts);
     }
     if (!verified) throw new CanaryReviewFailure("simulation_evidence");
     const { candidate, settlement, raw } = verified;
@@ -446,7 +471,12 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     }
     const leg: InvestmentLeg = continuation ? { kind: "investment", ...continuation } :
       { kind: isFunding ? "funding" : "direct", totalBudgetAtoms: plan.totalUsdcBudgetAtoms };
-    checkExecutionOrder(policy, verified, leg, slippageCeilingBps(slippage, policy.maximumSlippageBps));
+    const authorization: ExecutionAuthorization = policy.version === d4aInvestmentPolicy.version ? {
+      slippage: d4aAuthorization.version,
+      ...(direction === "sell" && candidate.profile === "managed-swap-v0"
+        ? { managedSale: d4aManagedSaleAuthorization.version } : {}),
+    } : {};
+    checkExecutionOrder(policy, verified, leg, slippageCeilingBps(slippage, policy.maximumSlippageBps), authorization);
     if (direction === "buy" && !isFunding && candidate.inputAtoms !== inputAtoms) {
       throw new Error("investment-budget-changed");
     }
@@ -493,6 +523,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       policy: policy.version, slippageBps: candidate.returnedSlippageBps, priceImpactPercent: Number(raw.priceImpact),
       orderCosts: candidate.costs, eligibleForExecution: false as const,
       execution: { leg, verified, parent, presentation, policyCommitment: digest(policy), requestInputAtoms: inputAtoms,
+        authorization: authorization.slippage, managedSaleAuthorization: authorization.managedSale,
         display: { kind: leg.kind, budget: decimalAmount(u64(leg.totalBudgetAtoms), 6),
           accountSetup: isFunding || candidate.costs.setup.payer !== "taker" ? "0" : usdcDisplay(plan.terms.accountSetupUsdcAtoms),
           networkFees: isFunding ? "0" : usdcDisplay(plan.terms.additionalNetworkCostUsdcAtoms),

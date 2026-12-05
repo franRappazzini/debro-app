@@ -4,7 +4,8 @@ import { mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
 import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure } from "./canary-review-diagnostics.mts";
 import { investmentCosts, usdcEquivalent, type ExactUsdc, type InvestmentCosts, type NativeCost } from "./investment-costs.mts";
-import { isJupiterRouter, jupiterExpiry, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterRouteSummary, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
+import { d4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
+import { isJupiterRouter, jupiterExpiry, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterRouteSummary, slippageFloor, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 import { SOL_FEE_MINT } from "./jupiter-economics.mts";
 import { inspectJupiterDiagnosticOrder, takerTokenAddress, type TradeMint } from "./jupiter-order-inspection.mts";
 import type { createJupiterDiagnosticOrderGet, JupiterGetBudget, OrderOptions } from "./jupiter-quote-transport.mts";
@@ -123,7 +124,9 @@ export function investmentFailureKind(code: string | undefined, reason?: Unavail
     case "policy_slippage": return "slippage-restriction";
     case "policy_buy_amount": case "policy_sell_volume": case "policy_price_impact": case "policy_price_impact_invalid":
     case "policy_trading_fee": case "policy_network_fee": case "policy_rent": case "policy_minimum_output":
-    case "policy_sale_output_unverified": return "canary-restriction";
+    case "policy_sale_output_unverified": case "policy_sale_output_quoted": case "policy_authorization":
+    case "policy_managed_sale_authorization": case "policy_campaign_operations": case "policy_campaign_native_cost":
+    case "policy_quoted_volume": case "policy_reservation": case "policy_campaign_unresolved": return "canary-restriction";
     case "jupiter_rate_limited": case "review_rate_limited": return "rate-limit";
     case "jupiter_timeout": return "timeout";
     case "jupiter_provider_failure": case "jupiter_missing_credentials": case "jupiter_http_rejection": return "provider-failure";
@@ -159,7 +162,7 @@ function prefer(a: Candidate, b: Candidate) {
   return a;
 }
 
-export async function planInvestment({ balance, direction, inputAtoms, alternativeInputAtoms, asset, rpc, orderGet, now, policy, selected, directOnly = false, searchSponsored = false, requestSignal, ticket = false, nativeValuations, slippage, canaryLimits = true }: {
+export async function planInvestment({ balance, direction, inputAtoms, alternativeInputAtoms, asset, rpc, orderGet, now, policy, selected, directOnly = false, searchSponsored = false, requestSignal, ticket = false, nativeValuations, slippage, canaryLimits = true, managedSale = false }: {
   balance: PlanningBalance; direction: "buy" | "sell"; inputAtoms: string; alternativeInputAtoms?: string;
   asset: TradeMint; rpc: Rpc; orderGet: ReturnType<typeof createJupiterDiagnosticOrderGet>;
   now: () => number; policy: InvestmentPlanningPolicy; slippage?: SlippageSetting;
@@ -167,6 +170,8 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   searchSponsored?: boolean; selected?: (order: VerifiedInvestmentOrder, fundingValuation?: ExactUsdc) => void; directOnly?: boolean;
   /** Temporary canary limits gate executable authority. General planning still verifies shape, economics and solvency. */
   canaryLimits?: boolean;
+  /** The D4-A managed-sale consent permits an independently verified ExactIn sale within its quoted-output cap. */
+  managedSale?: boolean;
 }): Promise<InvestmentPlan> {
   if (typeof window !== "undefined") throw new Error("investment-server-only");
   const attempts: RouteAttempt[] = [];
@@ -332,14 +337,22 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
           maximumSlippageBps: slippageCeilingBps(slippage, policy.maximumSlippageBps) }, requested);
     } catch (error) {
       const reason = error instanceof Error ? error.message : "";
-      const limit = requested ?? slippageCeilingBps(slippage, policy.maximumSlippageBps);
+      const returned = safe(raw.slippageBps);
+      // JupiterZ RFQ packets have zero effective output tolerance, so their
+      // own allowed value is zero rather than the requested or Auto ceiling.
+      const limit = raw.router === "jupiterz" ? 0 : requested ?? slippageCeilingBps(slippage, policy.maximumSlippageBps);
       if (reason === "policy_slippage") throw new CanaryReviewFailure(reason, {
-        metadata: { actual: safe(raw.slippageBps), limit } });
+        metadata: { actual: returned, limit } });
       if (reason === "policy_price_impact" || reason === "policy_price_impact_invalid") throw new CanaryReviewFailure(reason, {
         metadata: { actual: safe(typeof raw.priceImpact === "number" ? Math.ceil(Math.abs(raw.priceImpact) * 100) : undefined),
           limit: policy.maximumPriceImpactBps } });
-      if (reason === "policy_minimum_output") throw new CanaryReviewFailure(reason, {
-        metadata: { actual: safe(raw.otherAmountThreshold), limit: safe(raw.outAmount) } });
+      if (reason === "policy_minimum_output") {
+        const bps = returned ?? limit;
+        let floor: number | undefined;
+        try { floor = safe(slippageFloor(u64(raw.outAmount), bps)); } catch { floor = undefined; }
+        throw new CanaryReviewFailure(reason, { metadata: {
+          actual: safe(raw.otherAmountThreshold), limit: floor } });
+      }
       throw new CanaryReviewFailure("inspection_failed", { phase: "order-metadata", reason });
     }
   }
@@ -411,6 +424,16 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       if (stage !== "funding" && !inspected.mints.some(row => row.mint === mint.mint && row.multiplier === mint.multiplier)) {
         throw new CanaryReviewFailure("mint_scale_changed");
       }
+      // Managed ExactIn instructions carry their own output floor. Bind that
+      // floor rather than trusting a possibly looser provider threshold.
+      const instructionMinimum = managed && "effects" in sim && sim.effects &&
+        "authorizedMinimumOutputAtoms" in sim.effects && typeof sim.effects.authorizedMinimumOutputAtoms === "string"
+        ? sim.effects.authorizedMinimumOutputAtoms : undefined;
+      if (instructionMinimum !== undefined && u64(instructionMinimum) < u64(amounts.minimumOutputAtoms)) {
+        throw new CanaryReviewFailure("policy_minimum_output", { metadata: {
+          actual: Number(instructionMinimum), limit: Number(amounts.minimumOutputAtoms) } });
+      }
+      const authorizedMinimumOutputAtoms = instructionMinimum ?? amounts.minimumOutputAtoms;
       const metadata = jupiterNetworkCosts(raw);
       const fee = BigInt(metadata.signature.lamports!) + BigInt(metadata.priority.lamports!);
       if (canaryLimits && fee > BigInt(policy.maximumNetworkLamports)) throw new CanaryReviewFailure("policy_network_fee",
@@ -451,7 +474,19 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       // A temporary canary policy may require a fixed sale output. Managed
       // ExactIn only enforces a floor, so reject it with a precise diagnostic
       // instead of mislabelling the failure as a missing simulation profile.
-      if (direction === "sell" && policy.requireFixedSaleOutput && (amounts.router !== "jupiterz" || managed)) {
+      // The Owner's D4-A managed-sale consent replaces that fixed-output rule
+      // with a quoted-output cap enforced before approval.
+      if (direction === "sell" && managedSale && managed) {
+        const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
+        const quoted = u64(amounts.outputAtoms);
+        const simulated = verified?.outputCreditAtoms;
+        if (quoted > cap || simulated !== undefined && u64(simulated) > cap) {
+          throw new CanaryReviewFailure("policy_sale_output_quoted", { metadata: {
+            actual: Number(quoted > cap ? quoted : simulated ?? "0"), limit: Number(cap) } });
+        }
+      }
+      if (direction === "sell" && policy.requireFixedSaleOutput && !(managedSale && managed) &&
+          (amounts.router !== "jupiterz" || managed)) {
         throw new CanaryReviewFailure("policy_sale_output_unverified", { metadata: { actual: Number(amounts.outputAtoms),
           limit: Number(policy.maximumSellOutputAtoms) } });
       }
@@ -466,7 +501,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
         simulatedOutputAtoms: verified?.outputCreditAtoms ?? null,
         verification: verified ? "simulated" : "conditional",
         inputMint: request.inputMint, outputMint: request.outputMint, inputAtoms: request.inputAtoms,
-        expectedOutputAtoms: amounts.outputAtoms, minimumOutputAtoms: amounts.minimumOutputAtoms,
+        expectedOutputAtoms: amounts.outputAtoms, minimumOutputAtoms: authorizedMinimumOutputAtoms,
         costs, nativeOutput: verified?.nativeOutput === true, observedAt, expiresAt, rpcSlot: sim.slot,
         messageCommitment: inspected.messageCommitment, balanceEffectCommitment: verified?.balanceEffectCommitment ?? null,
         blockhashSlot: inspected.blockhashSlot, providerLastValidBlockHeight: inspected.providerLastValidBlockHeight };
@@ -576,8 +611,12 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   async function nativeRate(order: Candidate) {
     const cost = order.costs.netNativeConsumptionLamports;
     if (cost === "0") return null;
+    // A valuation admitted under general (permissive) planning must never be
+    // reused by a stricter protected ticket sharing the same reader.
     const key = JSON.stringify([native.mint, usdc.mint, cost, policy.maximumSlippageBps,
-      slippageRequestBps(slippage) ?? "auto", policy.requoteSlippageBps, policy.maximumPriceImpactBps, policy.freshnessMs]);
+      slippageRequestBps(slippage) ?? "auto", policy.requoteSlippageBps,
+      canaryLimits ? policy.maximumPriceImpactBps : "general", policy.maximumTradingRateBps,
+      policy.maximumNetworkLamports, policy.maximumRentLamports, policy.freshnessMs]);
     const cached = nativeValuations?.get(key);
     if (cached && now() < cached.cacheUntil) return { rate: cached.rate, expiresAt: Math.min(balance.expiresAt, cached.expiresAt) };
     if (!nativeRates.has(cost)) {

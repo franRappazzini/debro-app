@@ -124,6 +124,6 @@ export async function handleCanaryPlan(
     const diagnostic = canaryReviewFailure(error, "unexpected_review_failure");
     if (authFailures.has(diagnostic.code) || identity.expiresAt * 1000 <= now()) return json({ error: "unauthorized" }, 401);
     console.warn(JSON.stringify({ event: "canary_plan_failed", ...diagnostic }));
-    return json(ticket ? { error: "plan_unavailable" } : { error: "plan_unavailable", diagnostic }, 422);
+    return json({ error: "plan_unavailable", diagnostic }, 422);
   }
 }

@@ -5,12 +5,14 @@ import { walletNetworks } from "../portfolio/networks.mts";
 import { integer, u64 } from "./amounts.mts";
 import { type RecoveryProgress, type RecoveryTarget, initialRecoveryProgress } from "./jupiter-recovery.mts";
 import { canaryPolicy, liveCanaryProfile, type CanaryOrder, type CanaryBalance, type GeneralCanaryOrder } from "./mainnet-canary.mts";
-import { checkExecutionOrder, withinInvestmentAuthorization, authorizeSlippage, d4aAuthorization, d4aInvestmentPolicy, type ParentInvestmentAuthorization, type InvestmentExecutionPolicy } from "./investment-execution-policy.mts";
+import { checkExecutionOrder, withinInvestmentAuthorization, authorizeSlippage, d4aAuthorization, d4aInvestmentPolicy,
+  d4aManagedSaleAuthorization, isD4aAuthorization, isD4aManagedSaleAuthorization, type ExecutionAuthorization,
+  type ParentInvestmentAuthorization, type InvestmentExecutionPolicy } from "./investment-execution-policy.mts";
 import type { IntentStatus } from "./intent.mts";
 import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction } from "./wire.mts";
 import { digest } from "./reconciliation.mts";
-import { CanaryReviewFailure } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { automaticSlippage, normalizeSlippageSetting, slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
 
 const environment = "gecko-mainnet";
@@ -48,8 +50,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     id: string; wallet: string; commitment: string; expires_at_ms: string;
     payload: { order: OrderEvidence; terms: { direction: "buy" | "sell"; assetId: string; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
       expiresAt: number; display: CanaryOrder["display"]; eligibleForExecution: false }; providerRequestId: string; transaction: string;
-      slippage?: SlippageSetting; authorization?: string; priceImpactPercent?: number;
-      execution?: GeneralCanaryOrder["execution"] };
+      slippage?: SlippageSetting; authorization?: string; managedSaleAuthorization?: string;
+      priceImpactPercent?: number; execution?: GeneralCanaryOrder["execution"] };
   };
   type OrderEvidence = Pick<CanaryOrder | GeneralCanaryOrder, "terms" | "spendAccount" | "profile" | "policy" | "inspection">;
   type Journal = { id: string; status: IntentStatus; reservation: string; signature: string | null;
@@ -74,9 +76,44 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       if (!policy || policy.version !== order.policy || digest(policy) !== execution.policyCommitment ||
           !("settlement" in order.inspection) || execution.verified.raw.requestId !== providerRequestId ||
           execution.verified.raw.transaction !== transaction) throw new Error("changed-investment-policy");
-      authorizeSlippage(policy, review.payload.slippage, review.payload.authorization);
-      checkExecutionOrder(policy, execution.verified, execution.leg,
-        slippageCeilingBps(review.payload.slippage, policy.maximumSlippageBps));
+      const authorization: ExecutionAuthorization = { slippage: review.payload.authorization,
+        managedSale: review.payload.managedSaleAuthorization };
+      try {
+        authorizeSlippage(policy, review.payload.slippage, authorization.slippage);
+      } catch (error) {
+        if (error instanceof Error && error.message === "invalid-slippage-setting") throw error;
+        if (error instanceof Error && error.message === "slippage-outside-authorization") {
+          throw new CanaryReviewFailure("policy_slippage", { metadata: {
+            actual: review.payload.slippage?.mode === "custom" ? review.payload.slippage.bps : undefined,
+            limit: d4aAuthorization.customSlippage.maximumBps } });
+        }
+        throw new CanaryReviewFailure("policy_authorization");
+      }
+      const managedSale = order.terms.direction === "sell" && execution.verified.settlement.managed !== undefined;
+      if (policy.version === d4aInvestmentPolicy.version && managedSale &&
+          !isD4aAuthorization(authorization.slippage)) {
+        throw new CanaryReviewFailure("policy_authorization");
+      }
+      if (policy.version === d4aInvestmentPolicy.version && managedSale &&
+          !isD4aManagedSaleAuthorization(authorization.managedSale)) {
+        throw new CanaryReviewFailure("policy_managed_sale_authorization", { metadata: {
+          actual: Number(execution.verified.candidate.expectedOutputAtoms),
+          limit: Number(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms) } });
+      }
+      try {
+        checkExecutionOrder(policy, execution.verified, execution.leg,
+          slippageCeilingBps(review.payload.slippage, policy.maximumSlippageBps), authorization);
+      } catch (error) {
+        const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
+        const simulated = execution.verified.candidate.simulatedOutputAtoms;
+        if (managedSale && (u64(execution.verified.candidate.expectedOutputAtoms) > cap ||
+            simulated !== null && u64(simulated) > cap)) {
+          throw new CanaryReviewFailure("policy_sale_output_quoted", { metadata: {
+            actual: Number(u64(execution.verified.candidate.expectedOutputAtoms) > cap ? execution.verified.candidate.expectedOutputAtoms : simulated),
+            limit: Number(cap) } });
+        }
+        throw error;
+      }
       return { ...order, inspection: order.inspection, effects: order.inspection.settlement };
     }
     if (policy) throw new Error("changed-investment-policy");
@@ -172,7 +209,9 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         wallet: evidence.wallet, policy, balanceSlot: evidence.slot, balanceObservedAt: evidence.observedAt,
         orderCosts: order.orderCosts, slippageBps: order.slippageBps, priceImpactPercent: order.priceImpactPercent,
         slippage: normalizeSlippageSetting(slippage),
-        authorization: policy === d4aInvestmentPolicy.version ? d4aAuthorization.version : undefined,
+        authorization: "execution" in order ? order.execution.authorization :
+          policy === d4aInvestmentPolicy.version ? d4aAuthorization.version : undefined,
+        managedSaleAuthorization: "execution" in order ? order.execution.managedSaleAuthorization : undefined,
         providerRequestId: order.providerRequestId, transaction: order.transaction,
         order: { terms: order.terms, spendAccount: order.spendAccount, profile: order.profile, policy, inspection },
         ...("execution" in order ? { execution: order.execution } : {}) };
@@ -273,21 +312,48 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           const hasContinuation = prior.some(row => row.leg?.kind === "investment" && (row.status !== "expired" || row.attempt_id !== null));
           const nativeAuthorized = counted.reduce((sum, row) => sum + u64(row.user_native_atoms ?? "0"),
             u64(order.terms.costs.userPayableAdditionalLamports));
-          if (counted.some(row => row.reservation === "held" || row.status === "failed") || counted.length >= policy.maximumOrders ||
-              nativeAuthorized > u64(policy.maximumCampaignUserNativeLamports) ||
-              (direction === "buy" ? leg.kind === "investment"
-                ? !funding || funding.id !== leg.fundingId || funding.reconciliation?.partial || hasContinuation ||
+          const fail = (code: CanaryReviewDiagnostic["code"],
+            actual: number | bigint | string, limit: number | bigint | string) => {
+            throw new CanaryReviewFailure(code, { metadata: { actual: Number(actual), limit: Number(limit) } });
+          };
+          if (counted.some(row => row.reservation === "held" || row.status === "failed")) {
+            fail("policy_campaign_unresolved", counted.length, 0);
+          }
+          if (counted.length >= policy.maximumOrders) {
+            fail("policy_campaign_operations", counted.length, policy.maximumOrders);
+          }
+          if (nativeAuthorized > u64(policy.maximumCampaignUserNativeLamports)) {
+            fail("policy_campaign_native_cost", nativeAuthorized, u64(policy.maximumCampaignUserNativeLamports));
+          }
+          if (direction === "buy") {
+            if (leg.kind === "investment") {
+              if (!funding || funding.id !== leg.fundingId || funding.reconciliation?.partial || hasContinuation ||
                   !fundingDebit || funding.leg?.totalBudgetAtoms !== leg.totalBudgetAtoms ||
                   leg.fundingEvidence.debitAtoms !== funding.reconciliation?.inputDebitAtoms ||
                   leg.fundingEvidence.creditLamports !== funding.reconciliation?.outputCreditAtoms ||
-                  leg.fundingEvidence.slot !== funding.reconciliation?.slot || fundingDebit + u64(inputAtoms) !== u64(leg.totalBudgetAtoms)
-                : counted.length !== 0 || (leg.kind === "funding"
-                  ? u64(inputAtoms) >= u64(leg.totalBudgetAtoms) : inputAtoms !== leg.totalBudgetAtoms)
-                : leg.kind !== "direct" || counted.some(row => row.direction === "sell") ||
-                  policy.saleRequiresCampaignPurchase && (!eligiblePurchase || u64(inputAtoms) > u64(filledBuy.reconciliation?.outputCreditAtoms ?? "0")) ||
-                  u64(expectedOutputAtoms) > u64(policy.maximumSellOutputAtoms) ||
-                  fundingDebit + buyVolume + u64(expectedOutputAtoms) > u64(policy.maximumQuotedVolumeUsdcAtoms))) {
-            throw new Error("investment-campaign-limit");
+                  leg.fundingEvidence.slot !== funding.reconciliation?.slot || fundingDebit + u64(inputAtoms) !== u64(leg.totalBudgetAtoms)) {
+                throw new Error("investment-continuation-unauthorized");
+              }
+            } else {
+              if (counted.length !== 0) fail("policy_campaign_operations", counted.length, 1);
+              if (leg.kind === "funding" ? u64(inputAtoms) >= u64(leg.totalBudgetAtoms) : inputAtoms !== leg.totalBudgetAtoms) {
+                fail("policy_buy_amount", inputAtoms, leg.totalBudgetAtoms);
+              }
+            }
+          } else {
+            if (leg.kind !== "direct") throw new Error("investment-campaign-limit");
+            if (counted.some(row => row.direction === "sell")) fail("policy_campaign_operations", 1, 1);
+            if (policy.saleRequiresCampaignPurchase && !eligiblePurchase) fail("policy_campaign_unresolved", 0, 1);
+            if (policy.saleRequiresCampaignPurchase &&
+                u64(inputAtoms) > u64(filledBuy?.reconciliation?.outputCreditAtoms ?? "0")) {
+              fail("policy_sell_volume", inputAtoms, filledBuy?.reconciliation?.outputCreditAtoms ?? "0");
+            }
+            if (u64(expectedOutputAtoms) > u64(policy.maximumSellOutputAtoms)) {
+              fail("policy_sell_volume", expectedOutputAtoms, policy.maximumSellOutputAtoms);
+            }
+            if (fundingDebit + buyVolume + u64(expectedOutputAtoms) > u64(policy.maximumQuotedVolumeUsdcAtoms)) {
+              fail("policy_quoted_volume", fundingDebit + buyVolume + u64(expectedOutputAtoms), policy.maximumQuotedVolumeUsdcAtoms);
+            }
           }
           if (derived) {
             const parent = funding?.parent;
@@ -314,8 +380,11 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const held = await heldForAccount(tx, spend.account, balance.observedAt,
           execution?.leg.kind === "investment" ? execution.leg.fundingId : null);
         const created = now();
-        if (created < at || created >= deadline || BigInt(held) + u64(execution?.parent?.budgetAtoms ?? inputAtoms) > u64(spend.atoms)) {
-          throw new Error("canary-reservation-unavailable");
+        if (created < at || created >= deadline) throw new Error("canary-reservation-unavailable");
+        const requested = BigInt(held) + u64(execution?.parent?.budgetAtoms ?? inputAtoms);
+        if (requested > u64(spend.atoms)) {
+          throw new CanaryReviewFailure("policy_reservation", { metadata: {
+            actual: Number(requested), limit: Number(u64(spend.atoms)) } });
         }
         const decoded = decodeV0Transaction(review.payload.transaction);
         const [inputMint, outputMint] = execution ? [execution.verified.candidate.inputMint, execution.verified.candidate.outputMint] : direction === "buy" ? [walletNetworks.mainnet.usdcMint, order.terms.assetMint] :
@@ -329,6 +398,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           policy: order.policy, profile: order.profile, signers: decoded.signers, inputMint, outputMint,
           slippage: normalizeSlippageSetting(review.payload.slippage),
           authorization: review.payload.authorization,
+          managedSaleAuthorization: review.payload.managedSaleAuthorization,
           ...(execution ? { leg: execution.leg, ...(execution.parent ? { parent: execution.parent } : {}), policyCommitment: execution.policyCommitment } : {}) } };
         await tx`
           INSERT INTO debro_transactions.intents (id, user_id, wallet, network, idempotency_key, provider_request_id,
