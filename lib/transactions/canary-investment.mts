@@ -176,6 +176,8 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         }
         const terms = row.payload.order.terms;
         return { status, stage, settlement: result,
+          wasPending: row.status === "pending",
+          settledAt: status === "finalized" ? settlement?.blockTimeMs : undefined,
           submittedAt: row.submission_at_ms == null ? null : Number(row.submission_at_ms),
           summary: leg.kind === "funding" || !row.payload.terms.display ? undefined : {
             direction: terms.direction, input: row.payload.terms.display.input, output: row.payload.terms.display.output,

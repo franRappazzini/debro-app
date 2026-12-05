@@ -241,11 +241,22 @@ try {
   }
   assert.equal((await request("/api/portfolio", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
   assert.equal((await request("/api/portfolio?address=untrusted", a)).status, 400); passed++;
+  const association = await request("/api/portfolio?view=association", a);
+  assert.equal(association.status, 200);
+  assert.match(association.headers.get("cache-control"), /private.*no-store/u);
+  const associated = await association.json();
+  assert.deepEqual(Object.keys(associated).sort(), ["associatedWallets", "associationVerifiedAt"]);
+  assert.ok(associated.associationVerifiedAt > 0);
+  assert.equal((await request("/api/portfolio?view=association")).status, 401);
+  assert.equal((await request("/api/portfolio?view=association&address=untrusted", a)).status, 400);
+  assert.equal((await request("/api/assets/market-data?asset=unverified", a)).status, 400);
+  passed += 4;
   const portfolio = await request("/api/portfolio", a);
   assert.match(portfolio.headers.get("cache-control"), /no-store/u);
   {
     assert.equal(portfolio.status, 200);
     const data = await portfolio.json();
+    assert.deepEqual(associated.associatedWallets, data.associatedWallets);
     assert.equal(data.walletCount, process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? 2 : 1); assert.equal(data.cluster, "devnet");
     const failedFunds = ["rpc-error", "balance-error"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE);
     assert.deepEqual(data.associatedWallets, ["SysvarC1ock11111111111111111111111111111111", ...(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? ["SysvarRent111111111111111111111111111111111"] : [])]);

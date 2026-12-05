@@ -6,10 +6,11 @@ import { useSignTransaction, useWallets } from "@privy-io/react-auth/solana";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { privateJson } from "@/lib/data/queries.mts";
 import type { InvestmentBalances } from "@/lib/portfolio/holdings.mts";
-import { settledCostUsdc } from "@/lib/transactions/settled-cost-reference.mts";
+import { claimCompletion, completesActiveInvestment, completionKey } from "@/lib/transactions/investment-completion.mts";
+import InvestmentCompletion from "./investment-completion";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { Button, FinancialText, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
-import { portfolioOptions } from "@/lib/data/portfolio.mts";
+import { refreshAfterSettlement } from "@/lib/data/portfolio.mts";
 import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/transactions/canary-review-diagnostics.mts";
 import { investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
 import type { InvestmentPresentation } from "@/lib/transactions/investment-presentation.mts";
@@ -94,7 +95,7 @@ export default function InvestmentOrder(props: Props) {
     queryKey: ["private", "investment-balances", selectedWallet],
     queryFn: ({ signal }): Promise<InvestmentBalances> => privateJson("/api/trading/canary-balance", signal),
     enabled: process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" && !!selectedWallet && props.asset.assetId === "aaplx",
-    staleTime: 15_000, refetchInterval: 20_000, retry: false,
+    staleTime: 15_000, refetchInterval: 20_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
   const wireBalances = balancesQuery.isError ? undefined : balancesQuery.data;
   const canaryBalances = wireBalances?.assetId === props.asset.assetId ? wireBalances : undefined;
@@ -120,10 +121,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const { signTransaction } = useSignTransaction();
   const queryClient = useQueryClient();
   const [operation, setOperation] = useState<Operation>();
+  const [completion, setCompletion] = useState<{ key: string; settlement: NonNullable<Operation["settlement"]> }>();
   const costPrices = useQuery({ queryKey: ["private", "settled-cost-reference"],
     queryFn: ({ signal }): Promise<{ solUsd: number; usdcUsd: number }> => privateJson("/api/trading/reference-costs", signal),
-    enabled: operation?.stage === "investment-finalized" && operation.settlement?.nativeCosts !== undefined,
-    staleTime: 60_000, retry: false });
+    enabled: completion?.settlement.nativeCosts !== undefined && completion.settlement.nativeCosts !== "0",
+    staleTime: 60_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const [dismissedId, setDismissedId] = useState<string>();
   const [statusReady, setStatusReady] = useState(false);
   const dismissalKey = `debro:investment:dismissed:${asset.assetId}:${user?.id ?? ""}`;
@@ -442,9 +444,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       const summary = review && { direction: review.direction, input: review.input, output: review.output };
       setReview(undefined);
       setOperation({ id, state: "pending", observedAt: currentTime(), summary });
-      void queryClient.invalidateQueries({ queryKey: portfolioOptions.queryKey });
       await canaryAction(wallet, "submit", { ...params, signedTransaction: btoa(String.fromCharCode(...signed)) }, attempt.signal);
-      if (mounted.current) void queryClient.invalidateQueries({ queryKey: portfolioOptions.queryKey });
     } catch (error) {
       activeFundingId.current = null;
       const reason = attempt.signal.aborted ? "unmounted" : error instanceof PrivySigningFailure ? error.reason :
@@ -507,6 +507,31 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       void reviewAfterFunding(fundingId, "continue-authorized");
     }
   });
+  const finish = useEffectEvent((id: string, result: {
+    status: IntentStatus; stage?: ExecutionStage; settlement?: Operation["settlement"]; wasPending?: boolean; submittedAt?: number; settledAt?: number;
+  }, tracked: boolean) => {
+    if (result.status !== "finalized" || !(tracked || result.wasPending)) return;
+    const settledAt = result.settledAt ?? result.submittedAt;
+    if (typeof settledAt === "number") void refreshAfterSettlement(queryClient, id, settledAt);
+    void queryClient.invalidateQueries({ queryKey: ["private", "investment-balances"] });
+    if (!user || !result.settlement || !completesActiveInvestment(result, tracked)) return;
+    const key = completionKey(user.id, id);
+    let storage: Storage | undefined;
+    try { storage = localStorage; } catch { /* Storage can be unavailable. */ }
+    if (!claimCompletion(key, storage)) return;
+    clearTimeout(timer.current);
+    requests.cancel();
+    executableTarget.current = null;
+    setPending(false);
+    setIssue(undefined);
+    setDiagnostic(undefined);
+    setReview(undefined);
+    setAmount("");
+    setPreview(undefined);
+    setShortcut(undefined);
+    setPercent(undefined);
+    setCompletion({ key, settlement: result.settlement });
+  });
   const operationId = operation?.id;
   const operationState = operation?.state;
   const operationStage = operation?.stage;
@@ -519,8 +544,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const controller = new AbortController();
     let timeout: ReturnType<typeof setTimeout>;
     let checking = false;
+    let finished = false;
     async function check() {
-      if (checking || controller.signal.aborted) return;
+      if (checking || finished || controller.signal.aborted) return;
       checking = true;
       clearTimeout(timeout);
       let repeat = true;
@@ -542,13 +568,14 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
             canResumeSigning: result.canResumeSigning, settlement: result.settlement, summary: result.summary,
             submittedAt: result.submittedAt, observedAt: operationObservedAt ?? currentTime() });
           if (result.stage === "funding-finalized") continueActiveFlow(result.fundingId);
-          if (["pending", "finalized", "failed", "expired"].includes(result.status)) void queryClient.invalidateQueries({ queryKey: portfolioOptions.queryKey });
-          if (result.status === "finalized") void queryClient.invalidateQueries({ queryKey: ["private", "investment-balances"] });
+          finish(id, result, Boolean(operationId));
+          if (result.status === "finalized" && result.stage === "investment-finalized") setReview(undefined);
         }
       } catch {
         // Keep the latest durable state visible during intermittent failures.
       } finally {
         checking = false;
+        finished = !repeat;
         if (!controller.signal.aborted && repeat && document.visibilityState === "visible") timeout = setTimeout(check, 8_000);
       }
     }
@@ -726,50 +753,36 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   }
 
   const processing = signingInProgress || operation?.state === "pending";
-  const settlement = operation?.stage === "investment-finalized" ? operation.settlement : undefined;
   const checking = operation?.state === "pending" && (operation.stage === "recovery-required" ||
     (began !== undefined && now - began >= extendedProcessingMs));
-  const summary = settlement ?? operation?.summary ?? (review && { input: review.input, output: review.output, direction: review.direction });
+  const summary = operation?.summary ?? (review && { input: review.input, output: review.output, direction: review.direction });
   const sale = summary?.direction === "sell";
-  const settledUsdc = settlement?.nativeCosts === undefined ? null : settledCostUsdc(settlement.nativeCosts, costPrices.data);
   const statusRows = summary ? [
-    { label: t(settlement ? sale ? "investment.sold" : "investment.spent" : sale ? "investment.sellAmount" : "investment.buyAmount"),
-      value: financial(format(summary.input, !sale)) },
-    { label: t(settlement ? sale ? "investment.received" : "investment.purchased" : sale ? "investment.estimatedProceeds" : "investment.estimatedShares"),
-      value: financial(format(summary.output, sale)) },
-    ...(settlement?.nativeCosts !== undefined ? [{
-      label: t("investment.additionalCosts"), value: settledUsdc === 0 ? t("investment.free") : settledUsdc !== null
-        ? "≈ " + number(settledUsdc, { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + " USDC" : t("investment.costUnknown"),
-    }] : settlement ? [{
-      label: t("investment.additionalCosts"), value: settlement.sponsored ? t("investment.free") : settlement.additional !== null
-        ? "≈ " + format(settlement.additional, true) : t("investment.costUnknown"),
-    }] : []),
+    { label: t(sale ? "investment.sellAmount" : "investment.buyAmount"), value: financial(format(summary.input, !sale)) },
+    { label: t(sale ? "investment.estimatedProceeds" : "investment.estimatedShares"), value: financial(format(summary.output, sale)) },
   ] : undefined;
 
-  if (processing || operation?.id && operation.id !== dismissedId) {
+  if (processing || operation?.id && operation.id !== dismissedId && operation.stage !== "investment-finalized") {
     const id = operation?.id;
     const dismissible = id && !processing && !canDecline && !operation.canResumeSigning &&
       (operation.state === "expired" || operation.state === "failed" || operation.state === "finalized");
     const continues = operation?.fundingId && !processing &&
       ["funding-finalized", "partial-completion", "refreshed-investment-review"].includes(operation.stage ?? "");
-    const state = settlement ? "success" : checking ? "checking" : processing ? "processing" : "notice";
-    return <InvestmentTicket {...shared} kind="status" state={state}
-      title={t(settlement ? sale ? "investment.saleSuccessTitle" : "investment.successTitle"
-        : checking ? "investment.checkingTitle" : processing ? "investment.orderProcessing"
+    return <InvestmentTicket {...shared} kind="status" state={checking ? "checking" : processing ? "processing" : "notice"}
+      title={t(checking ? "investment.checkingTitle" : processing ? "investment.orderProcessing"
         : operation?.state === "expired" ? "investment.expiredTitle" : operation?.state === "failed" ? "investment.failedTitle" : "investment.orderStatus")}
       description={checking ? t("investment.checkingDescription") : processing
         ? t(sale ? "investment.processingSale" : "investment.processingDescription")
-        : settlement ? undefined : operation?.expiredUnsubmitted ? t("investment.expiredUnsubmitted")
+        : operation?.expiredUnsubmitted ? t("investment.expiredUnsubmitted")
         : operation?.state === "signing" ? t("investment.signingAwaitingExpiry") : operationTitle}
-      rows={processing || settlement ? statusRows : undefined}
+      rows={processing ? statusRows : undefined}
       actions={<>
-        {settlement?.nativeCosts !== undefined && <details><summary>{t("investment.costDetails")}</summary><p>{formatAmount(settlement.nativeCosts, false)} SOL</p></details>}
         {continues && <p className="ds-ticket__message">{t("investment.fundsRemain")}</p>}
         {signingStatus}
         {fundingActions}
         {issue && !processing && <StateMessage kind="unavailable" title={t(`investment.${issue}`)} />}
         {processing && !checking && <Button size="lg" fullWidth disabled>{t("investment.processingAction")}</Button>}
-        {(checking || settlement) && <Link href="/portfolio"
+        {checking && <Link href="/portfolio"
           className="ds-button ds-button--primary ds-button--lg ds-button--full">{t("broker.portfolio.link")}</Link>}
         {dismissible && <Button size="md" variant="secondary" fullWidth onClick={() => {
           dismiss(id);
@@ -785,7 +798,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     : live ? t("investment.available")
     : parsed.kind !== "valid" ? t(buying ? "investment.enterAmount" : "investment.enterQuantity") : undefined;
   const planAtoms = !insufficient && buying && parsed.kind === "valid" ? shortcut ?? parsed.input.inputAtoms : undefined;
-  return <InvestmentTicket {...shared} kind="edit" side={side} changeSide={direction => {
+  return <><InvestmentTicket {...shared} kind="edit" side={side} changeSide={direction => {
     if (direction !== side) edit("", direction);
   }} sideLabel={t("detail.side")} buy={t("broker.buy")} sell={t("broker.sell")}
     field={{ id: inputId, value: amount, label: amountLabel, denomination: denomination(buying),
@@ -810,5 +823,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     action={{ label: t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
       disabled: (canary && !statusReady) || (!live && !needsPrice) || (Boolean(statusIssue) && !retry), loading: pending,
       run: statusIssue || !live ? refresh : openReview }}
-  />;
+  />
+    {completion && <InvestmentCompletion settlement={completion.settlement} symbol={asset.symbol} reference={costPrices.data} returnFocusId={inputId} dismiss={() => {
+      try { localStorage.setItem(completion.key, "1"); } catch { /* Storage can be unavailable. */ }
+      setCompletion(undefined);
+    }} />}
+  </>;
 }

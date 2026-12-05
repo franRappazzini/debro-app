@@ -20,7 +20,7 @@ test("unauthenticated broker shell renders without a query provider", () => {
     exports: compiled.exports, module: compiled,
     require(id) {
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
-      if (id === "./market-query") return { MarketDataRefresh: () => { useQuery({ queryKey: ["market"], queryFn: async () => null }); return null; } };
+      if (id === "./market-query") return { MarketDataClock: () => { useQuery({ queryKey: ["market"], queryFn: async () => null }); return null; } };
       if (id === "@/lib/i18n/index.mts") return { getI18n: () => ({ t: (key) => key }) };
       if (id === "@/components/shell") return { ApplicationShell: ({ children }) => jsx("div", { children }) };
       if (id === "./navigation-history") return { PreviewHistory: ({ children }) => jsx(React.Fragment, { children }) };
@@ -32,14 +32,14 @@ test("unauthenticated broker shell renders without a query provider", () => {
   assert.match(html, /recovery/);
 });
 
-test("market refresh is mounted only within the authenticated session boundary", () => {
+test("market display clock is mounted only within the authenticated session boundary", () => {
   const layout = readFileSync(new URL("../app/(application)/(broker)/layout.tsx", import.meta.url), "utf8");
   const unauthenticated = layout.slice(layout.indexOf("if (!identity)"), layout.indexOf("return (", layout.indexOf("if (!identity)")));
-  assert.doesNotMatch(unauthenticated, /MarketDataRefresh/);
-  assert.match(layout, /<BrokerSession\b[^>]*>\s*<MarketDataRefresh\s*\/>/u);
+  assert.doesNotMatch(unauthenticated, /MarketDataClock/);
+  assert.match(layout, /<BrokerSession\b[^>]*>\s*<MarketDataClock\s*\/>/u);
 });
 
-test("market refresh renders within the session query provider", async () => {
+test("market display clock renders within the session query provider", async () => {
   const { QueryClient, QueryClientProvider } = await import("@tanstack/react-query");
   const { marketDataOptions } = await import("../lib/data/queries.mts");
   const freshness = await import("../app/broker/market-freshness.mts");
@@ -58,6 +58,6 @@ test("market refresh renders within the session query provider", async () => {
     },
   });
   const client = new QueryClient();
-  assert.doesNotThrow(() => renderToStaticMarkup(jsx(QueryClientProvider, { client, children: jsx(compiled.exports.MarketDataRefresh, {}) })));
+  assert.doesNotThrow(() => renderToStaticMarkup(jsx(QueryClientProvider, { client, children: jsx(compiled.exports.MarketDataClock, {}) })));
   client.clear();
 });

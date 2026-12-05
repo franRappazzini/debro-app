@@ -44,6 +44,10 @@ export function retainPortfolioEvidence(previous: Portfolio | undefined, next: P
     ...next,
     ...(keepPositions && { positions: previous.positions, positionsStatus: "stale",
       positionsFetchedAt: previous.positionsFetchedAt ?? previous.fetchedAt }),
-    ...(keepFunds && { fundsStatus: "stale", walletBalances: previous.walletBalances }),
+    ...(keepFunds && { fundsStatus: "stale", walletBalances: previous.walletBalances,
+      solLamports: previous.solLamports, usdcTotalAtoms: previous.usdcTotalAtoms, usdcAvailableAtoms: previous.usdcAvailableAtoms,
+      fundsFetchedAt: previous.fundsFetchedAt ?? previous.fetchedAt,
+      fundsIndexedAt: previous.fundsIndexedAt === undefined ? previous.indexedAt : previous.fundsIndexedAt }),
+    ...(keepPositions && { indexedAt: previous.indexedAt }),
   };
 }

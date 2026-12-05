@@ -1,4 +1,5 @@
 import type { Identity } from "../auth/identity.mts";
+import { RateLimited } from "../market-data/coingecko/client.mts";
 import type { Portfolio } from "./holdings.mts";
 
 export const privateHeaders = { "Cache-Control": "private, no-store, max-age=0", Vary: "Cookie, Authorization" };
@@ -29,11 +30,14 @@ export function createPortfolioHandler({ verify, load, allow = createRequestLimi
       if (!identity || identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
       // No address, RPC endpoint, network or other client selection is accepted.
       if (new URL(request.url).search || request.headers.get("content-length") && request.headers.get("content-length") !== "0") return json({ error: "invalid_request" }, 400);
-      if (!allow(identity.userId)) return json({ error: "rate_limited" }, 429);
+      if (!allow(identity.userId)) return Response.json({ error: "rate_limited" }, { status: 429, headers: { ...privateHeaders, "Retry-After": "60" } });
       const result = await load(identity.userId);
       if (identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
       return json(result, 200);
-    } catch {
+    } catch (error) {
+      if (error instanceof RateLimited) return Response.json({ error: "rate_limited" }, {
+        status: 429, headers: { ...privateHeaders, "Retry-After": error.retryAfter ?? "60" },
+      });
       // Never return provider errors, credentials, addresses or partial balances.
       return json({ error: "portfolio_unavailable" }, 503);
     }
@@ -70,7 +74,8 @@ export function createCanaryPortfolioLoader({ wallet, authorize, read, now = Dat
     try {
       const result = await read(wallet);
       return { ...result, associatedWallets: [wallet], associationVerifiedAt };
-    } catch {
+    } catch (error) {
+      if (error instanceof RateLimited) throw error;
       return { cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], associationVerifiedAt,
         fetchedAt: now(), status: "fresh", fundsStatus: "unavailable", positionsStatus: "unavailable", positions: [] };
     }

@@ -143,5 +143,6 @@ export default function BrokerSession({ userId, cacheScope, initialExpiresAt, ch
     <StateMessage kind="error" title={t("auth.error")} />
     <Button size="lg" fullWidth onClick={() => window.location.assign(loginDestination(pathname))}>{t("auth.retry")}</Button>
   </AuthCard>;
-  return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}><WalletSession key={userId} sessionValid={ready && authenticated && user?.id === userId} expiresAt={expiresAt}>{children}</WalletSession></QueryClientProvider></AccountContext>;
+  const walletLinkKey = user?.linkedAccounts?.flatMap(account => account.type === "wallet" && account.chainType === "solana" ? [account.address] : []).sort().join(",");
+  return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}><WalletSession key={userId} walletLinkKey={walletLinkKey ?? ""} sessionValid={ready && authenticated && user?.id === userId} expiresAt={expiresAt}>{children}</WalletSession></QueryClientProvider></AccountContext>;
 }

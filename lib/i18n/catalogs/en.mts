@@ -139,8 +139,6 @@ export const en = {
   "investment.signingAwaitingExpiry": "The signing request is still recorded. This order can be replaced once it expires.",
   "investment.expiredUnsubmitted": "This order expired before submission. Its reservation was released.",
   "investment.fundsRemain": "Any funds converted during preparation remain in your wallet.",
-  "investment.purchased": "Purchased",
-  "investment.sold": "Sold",
   "investment.spent": "Spent",
   "investment.received": "Received",
 
@@ -157,6 +155,7 @@ export const en = {
   "investment.processingAction": "Processing…",
   "investment.checkingTitle": "We're checking your order",
   "investment.checkingDescription": "Your order is saved. You can leave this page and return later to check its status.",
+  "investment.done": "Done",
   "investment.successTitle": "Investment complete",
   "investment.saleSuccessTitle": "Sale complete",
   "investment.expiredTitle": "Order expired",

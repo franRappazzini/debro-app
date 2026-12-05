@@ -9,19 +9,42 @@ import { createPortfolioHandler, createAssociatedPortfolioLoader, createRequestL
 
 let resolveWallets: ReturnType<typeof createWalletResolver> | undefined;
 const readPortfolio = createPortfolioReader();
-const load = createAssociatedPortfolioLoader({ resolve: userId => {
+const resolve = (userId: string) => {
   resolveWallets ??= createWalletResolver({ appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!, appSecret: process.env.PRIVY_APP_SECRET! });
   return resolveWallets(userId);
-}, catalog: getCatalog, read: readPortfolio });
+};
+const load = createAssociatedPortfolioLoader({ resolve, catalog: getCatalog, read: readPortfolio });
+const allowAssociation = createRequestLimit();
 const allowCanary = createRequestLimit();
 const handle = createPortfolioHandler({ verify: verifyIdentity, load });
 export async function GET(request: NextRequest) {
   if (!authenticationConfigured()) return NextResponse.json({ error: "authentication_unavailable" }, { status: 503, headers: privateHeaders });
   const token = request.cookies.get("privy-token")?.value;
   const config = readCanaryConfiguration(process.env);
-  if (!config) return handle(request, token);
   const authorization = request.headers.get("authorization");
   const selectedToken = authorization === null ? token : /^Bearer ([^\s]+)$/u.exec(authorization)?.[1];
+  if (request.nextUrl.search === "?view=association") {
+    const json = (body: unknown, status: number) => NextResponse.json(body, { status, headers: privateHeaders });
+    try {
+      const identity = await verifyIdentity(selectedToken);
+      if (!identity || identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
+      if (!allowAssociation(identity.userId)) return json({ error: "rate_limited" }, 429);
+      let wallets: string[];
+      if (config) {
+        const runtime = await getCanaryRuntime();
+        if (!runtime) return json({ error: "association_unavailable" }, 503);
+        await runtime.reader.authorize(selectedToken!, config.wallet);
+        wallets = [config.wallet];
+      } else {
+        wallets = await resolve(identity.userId);
+      }
+      if (identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
+      return json({ associatedWallets: wallets, associationVerifiedAt: Date.now() }, 200);
+    } catch {
+      return json({ error: "association_unavailable" }, 503);
+    }
+  }
+  if (!config) return handle(request, token);
   const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary,
     load: async () => {
       if (!config.capabilities.balances) return {

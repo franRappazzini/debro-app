@@ -23,7 +23,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
       require: name => {
         if (name === "react") return { useState: value => [value === 0 ? now : value, () => {}], useEffect: () => {} };
         if (name === "react/jsx-runtime") return { jsx, jsxs, Fragment };
-        if (name === "@tanstack/react-query") return { useQueryClient: () => ({ invalidateQueries: () => {} }), useQueries: ({ queries }) => queries.map(() => ({})), useQuery: options => { assert.equal(options, portfolioOptions); return { refetch: () => refreshes.push(true), ...query }; } };
+        if (name === "@tanstack/react-query") return { useQueryClient: () => ({ invalidateQueries: () => {} }), useQueries: ({ queries }) => queries.map(() => ({})), useQuery: options => { assert.equal(options.queryKey, portfolioOptions.queryKey); return { refetch: () => refreshes.push(true), ...query }; } };
         if (name.includes("i18n")) return { getI18n };
         if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); } };
         if (name.includes("data/portfolio")) return { portfolioOptions };

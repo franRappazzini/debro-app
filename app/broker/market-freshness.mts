@@ -1,17 +1,17 @@
-import type { Freshness, MarketAsset, MarketDataResult } from "../../lib/market-data/contract.mts";
+import { marketMetadataMs, marketPriceMs, marketStatisticsMs, type Freshness, type MarketAsset, type MarketDataResult } from "../../lib/market-data/contract.mts";
 import { verifiedAssets } from "../../lib/market-data/verified-assets.mts";
 const names=new Map(verifiedAssets.map(asset=>[asset.assetId,asset.name]));
-const ageState=(at:number|null,serverNow:number,elapsed:number,ttl:number):Freshness=>{
+const ageState=(at:number|null,serverNow:number,elapsed:number,ttl:number,retention=900_000):Freshness=>{
  if(at===null||!Number.isFinite(at))return "unavailable";
- const age=Math.max(0,serverNow-at)+Math.max(0,elapsed);
- return age>900_000?"unavailable":age<ttl?"fresh":"stale";
+ const age=Math.max(0,serverNow-at+Math.max(0,elapsed));
+ return age>retention?"unavailable":age<ttl?"fresh":"stale";
 };
 /** Advance dataset age after delivery without assuming client and server clocks match. */
 export function marketAtElapsed(data:MarketDataResult,elapsed:number):MarketDataResult {
  return {...data,assets:data.assets.map((asset):MarketAsset=>{
-  const metadataFreshness=ageState(asset.metadataRetrievedAt,data.retrievedAt,elapsed,300_000);
-  const priceFreshness=ageState(asset.priceRetrievedAt,data.retrievedAt,elapsed,60_000);
-  const statisticsFreshness=ageState(asset.statisticsRetrievedAt,data.retrievedAt,elapsed,300_000);
+  const metadataFreshness=ageState(asset.metadataRetrievedAt,data.retrievedAt,elapsed,marketMetadataMs,Infinity);
+  const priceFreshness=ageState(asset.priceRetrievedAt,data.retrievedAt,elapsed,marketPriceMs);
+  const statisticsFreshness=ageState(asset.statisticsRetrievedAt,data.retrievedAt,elapsed,marketStatisticsMs);
   const price=priceFreshness==="unavailable"?null:asset.indicativePriceUsd;
   const volume=statisticsFreshness==="unavailable"?null:asset.volume24hUsd;
   const cap=statisticsFreshness==="unavailable"?null:asset.marketCapUsd;

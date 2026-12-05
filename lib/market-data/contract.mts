@@ -17,4 +17,24 @@ export type MarketAsset = {
   priceUnitCompatibility: PriceUnitCompatibility; eligibleForValuation: false;
 };
 export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number };
-export type MarketDataProvider = { getMarketData(): Promise<MarketDataResult> };
+
+export const marketPriceMs = 60_000;
+export const marketMetadataMs = 24 * 60 * 60_000;
+export const marketStatisticsMs = 5 * 60_000;
+
+/** Keep each independently observed dataset when another request cannot refresh it. */
+export function mergeMarketAsset(previous: MarketAsset | undefined, next: MarketAsset): MarketAsset {
+  if (!previous || previous.mint !== next.mint || previous.network !== next.network) return next;
+  const newer = (before: number | null, after: number | null) => before !== null && (after === null || before > after);
+  const price = newer(previous.priceRetrievedAt, next.priceRetrievedAt) ? previous : next;
+  const stats = newer(previous.statisticsRetrievedAt, next.statisticsRetrievedAt) ? previous : next;
+  const metadata = newer(previous.metadataRetrievedAt, next.metadataRetrievedAt) ? previous : next;
+  return { ...next,
+    name: metadata.name, imageUrl: metadata.imageUrl, metadataRetrievedAt: metadata.metadataRetrievedAt, metadataFreshness: metadata.metadataFreshness,
+    indicativePriceUsd: price.indicativePriceUsd, change24hPercent: price.change24hPercent,
+    priceRetrievedAt: price.priceRetrievedAt, priceScope: price.priceScope, priceFreshness: price.priceFreshness,
+    providerTimestamp: price.providerTimestamp, providerTimestampSource: price.providerTimestampSource,
+    volume24hUsd: stats.volume24hUsd, marketCapUsd: stats.marketCapUsd, liquidityUsd: stats.liquidityUsd,
+    fullyDilutedValuationUsd: stats.fullyDilutedValuationUsd, statisticsRetrievedAt: stats.statisticsRetrievedAt, statisticsFreshness: stats.statisticsFreshness,
+  };
+}

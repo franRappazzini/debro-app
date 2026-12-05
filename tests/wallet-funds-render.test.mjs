@@ -13,6 +13,7 @@ const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-ses
 const compiled = { exports: {} };
 vm.runInNewContext(source, { process: { env: {} }, exports: compiled.exports, module: compiled, require: id => {
   if (id === "react") return React;
+  if (id === "next/navigation") return {};
   if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
   if (id === "@privy-io/react-auth/solana") return {};
   if (id.includes("funding-preview")) return {};
