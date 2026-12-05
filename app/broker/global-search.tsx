@@ -19,7 +19,8 @@ export default function GlobalSearch() {
   const trigger = useRef<HTMLButtonElement>(null);
   const previousOverflow = useRef("");
   const [query, setQuery] = useState("");
-  const market=useMarketData();
+  const [open, setOpen] = useState(false);
+  const market=useMarketData(open);
   const status=(market.isError && !market.data) || !market.data || market.data.assets.every(a=>a.availability==="unavailable") ? "error" : market.data.assets.some(a=>a.freshness==="stale") ? "stale" : "fresh";
   const results=searchMarket(query, market.data?.assets??[]).map(marketView);
   useEffect(() => {
@@ -38,15 +39,16 @@ export default function GlobalSearch() {
   }, []);
   function restoreFocus() {
     if (dialog.current?.open) return;
+    setOpen(false);
     document.body.style.overflow = previousOverflow.current;
     trigger.current?.focus();
   }
   function close() { dialog.current?.close(); restoreFocus(); }
   return <>
     <button ref={trigger} className="broker-searchTrigger" aria-label={t("broker.search")} aria-haspopup="dialog" onClick={() => {
-      setQuery(""); previousOverflow.current = document.body.style.overflow; dialog.current?.showModal(); document.body.style.overflow = "hidden"; fitDialogToViewport(dialog.current); input.current?.focus();
+      setOpen(true); setQuery(""); previousOverflow.current = document.body.style.overflow; dialog.current?.showModal(); document.body.style.overflow = "hidden"; fitDialogToViewport(dialog.current); input.current?.focus();
     }}><Icon name="search" /><span>{t("broker.search.placeholder")}</span></button>
-    <dialog ref={dialog} className="broker-searchDialog" onClose={restoreFocus} aria-labelledby="global-search-title" onKeyDown={event => {
+    <dialog ref={dialog} className="broker-modal broker-searchDialog" onClose={restoreFocus} aria-labelledby="global-search-title" onKeyDown={event => {
       if (event.key === "Escape") { event.preventDefault(); close(); }
       if (event.key === "Tab") {
         const controls = [...event.currentTarget.querySelectorAll<HTMLElement>("button:not(:disabled), input, a[href]")];

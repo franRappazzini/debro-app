@@ -53,7 +53,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
   type Journal = { id: string; status: IntentStatus; reservation: string; signature: string | null;
     signer_slots: (string | null)[] | null; message_commitment: string;
     direction: "buy" | "sell"; input_atoms: string; output_atoms: string; commitment: string;
-    reconciliation: { inputDebitAtoms?: string; outputCreditAtoms?: string; partial?: boolean; slot?: string; userNetworkLamports?: string; userSetupLamports?: string } | null;
+    reconciliation: { inputDebitAtoms?: string; outputCreditAtoms?: string; partial?: boolean; slot?: string; blockTimeMs?: number; userNetworkLamports?: string; userSetupLamports?: string } | null;
     leg: GeneralCanaryOrder["execution"]["leg"] | null; submission_at_ms?: string | null; attempt_id: string | null; parent: ParentInvestmentAuthorization | null; session_id: string; user_native_atoms: string | null };
   const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
   async function loadReview(owner: Owner, operationId: string) {

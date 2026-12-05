@@ -4,6 +4,8 @@ import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { clearPrivateQueries, SessionRejected } from "../lib/data/queries.mts";
 import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
+import { portfolioDisplayFreshness } from "../lib/portfolio/funds-view.mts";
+
 import type { Portfolio, Position } from "../lib/portfolio/holdings.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 const empty: Portfolio = { status: "fresh", cluster: "devnet", fetchedAt: 1_000, walletCount: 1, positions: [] };
@@ -12,7 +14,7 @@ test("no wallet, empty, loading, unavailable and stale are distinct", () => {
   assert.equal(portfolioState(undefined, true, 1_000), "unavailable");
   assert.equal(portfolioState({ ...empty, walletCount: 0 }, false, 1_000), "noWallet");
   assert.equal(portfolioState(empty, false, 1_000), "empty");
-  assert.equal(portfolioState(empty, false, 61_000), "stale");
+  assert.equal(portfolioState(empty, false, 61_000), "empty");
   assert.equal(portfolioState(empty, true, 1_000), "stale");
 });
 test("indicative valuations require compatible units and a complete finite portfolio", () => {
@@ -83,16 +85,30 @@ test("Portfolio transport uses private request policy and rejects authorization 
   } finally { globalThis.fetch = original; }
 });
 
-test("Mainnet display allows indexing delay and request latency across refresh cycles but remains bounded", () => {
-  const data: Portfolio = { ...empty, cluster: "mainnet", positionsStatus: "fresh", indexedAt: 1_000, fetchedAt: 50_000 };
-  assert.equal(portfolioState(data, false, 169_999), "empty");
-  assert.equal(portfolioState(data, false, 170_000), "stale");
-  assert.equal(portfolioState({ ...data, indexedAt: null }, false, 50_000), "stale");
-  const lagged: Portfolio = { ...data, indexedAt: 90_000, fetchedAt: 150_000 };
-  assert.equal(portfolioState(lagged, false, 209_999), "empty");
-  assert.equal(portfolioState(lagged, false, 215_000), "empty");
-  const refreshed = { ...lagged, indexedAt: 150_000, fetchedAt: 215_000 };
-  assert.equal(portfolioState(refreshed, false, 274_999), "empty");
-  assert.equal(portfolioState(refreshed, false, 330_000), "stale");
-  assert.equal(portfolioState({ ...refreshed, fetchedAt: 260_000 }, false, 330_000), "stale");
+test("a complete five-minute cycle retains successful holdings and uses the next observation after refresh", () => {
+  const snapshot: Portfolio = { ...empty, cluster: "mainnet", positionsStatus: "fresh", fundsStatus: "fresh",
+    indexedAt: 40_000, fetchedAt: 50_000 };
+  const cycle = [
+    [50_000, "fresh"], [169_999, "fresh"], [170_000, "cached"],
+    [220_000, "cached"], [349_999, "cached"], [350_000, "cached"], [350_001, "stale"],
+  ] as const;
+  for (const [now, freshness] of cycle) {
+    assert.equal(portfolioDisplayFreshness(snapshot.fetchedAt, snapshot.indexedAt, now, false), freshness);
+    assert.equal(portfolioState(snapshot, false, now), freshness === "stale" ? "stale" : "empty");
+  }
+  const refreshed = { ...snapshot, indexedAt: 345_000, fetchedAt: 352_000 };
+  assert.equal(portfolioDisplayFreshness(refreshed.fetchedAt, refreshed.indexedAt, 352_000, false), "fresh");
+  assert.equal(refreshed.indexedAt, 345_000);
+});
+
+test("an old provider response, failed refresh or catch-up snapshot cannot pass as normally cached", () => {
+  const snapshot: Portfolio = { ...empty, cluster: "mainnet", positionsStatus: "fresh", fundsStatus: "fresh",
+    indexedAt: 20_000, fetchedAt: 50_000 };
+  assert.equal(portfolioDisplayFreshness(snapshot.fetchedAt, snapshot.indexedAt, 199_999, false), "cached");
+  for (const now of [51_000, 250_000]) {
+    assert.equal(portfolioState(snapshot, true, now), "stale");
+    assert.equal(portfolioState({ ...snapshot, positionsStatus: "stale", fundsStatus: "stale" }, false, now), "stale");
+  }
+  assert.equal(portfolioState({ ...snapshot, indexedAt: null }, false, 50_000), "stale");
+  assert.equal(portfolioState({ ...snapshot, fetchedAt: 200_000 }, false, 200_000), "stale");
 });

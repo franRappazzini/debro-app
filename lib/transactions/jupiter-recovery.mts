@@ -291,6 +291,11 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
       ...(target.managed || target.transfer ? { feeLamports: effects.feeLamports,
         userNetworkLamports: wire.feePayer === target.wallet ? effects.feeLamports : "0" } : {}) } as const;
   }
+  // Optional observation for the portfolio indexer. Financial reconciliation
+  // still depends on finalized slots, signatures and exact balance effects.
+  const blockTimeMs = result.blockTime === undefined || result.blockTime === null || result.blockTime !== parsed.blockTime
+    ? undefined : Number(result.blockTime) * 1000;
+  const observation = blockTimeMs !== undefined && Number.isSafeInteger(blockTimeMs) && blockTimeMs > 0 ? { blockTimeMs } : {};
   if (target.managed) {
     try {
       const actual = managedBalanceEffects(effects, target.managed);
@@ -299,7 +304,7 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
         u64(target.managed.rentLamports), target.managed.size);
       if (actual.commitment !== target.balanceEffectCommitment || parsedActual.commitment !== actual.commitment ||
           actual.outputCreditAtoms !== parsedActual.outputCreditAtoms || String(credit) !== actual.outputCreditAtoms) throw new Error("unexpected-managed-settlement");
-      return { kind: "finalized-success", signature: id, slot, feeLamports: effects.feeLamports, ...actual } as const;
+      return { kind: "finalized-success", signature: id, slot, feeLamports: effects.feeLamports, ...actual, ...observation } as const;
     } catch {
       throw new FinalizedMismatch("unexpected-finalized-managed-effects", slot);
     }
@@ -321,7 +326,7 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
     }
     return { kind: "finalized-success", signature: id, slot, inputDebitAtoms: String(input), outputCreditAtoms: String(output),
       feeLamports: effects.feeLamports, userNetworkLamports: wire.feePayer === target.wallet ? effects.feeLamports : "0",
-      accountSetupLamports: target.transfer.accountSetupLamports, userSetupLamports: target.transfer.userSetupLamports } as const;
+      accountSetupLamports: target.transfer.accountSetupLamports, userSetupLamports: target.transfer.userSetupLamports, ...observation } as const;
   }
   return { kind: "finalized-success", signature: id, slot: String(result.slot) } as const;
 }

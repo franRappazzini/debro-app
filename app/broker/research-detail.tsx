@@ -8,14 +8,14 @@ import { verifiedAssets } from "@/lib/market-data/verified-assets.mts";
 import { instrumentDetails } from "./chart-data.mts";
 import { marketCompact, marketPrice } from "./market-presentation.mts";
 import FinancialChange from "./financial-change";
-import { useMarketData } from "./market-query";
+import { useMarketAsset } from "./market-query";
 import AssetLogo from "./asset-logo";
 import BackButton from "./back-button";
 import ChartPanel from "./chart-panel";
 import AssetActivity from "./asset-activity";
 import InvestmentOrder from "./investment-order";
 export default function ResearchDetail({id}:{id:string}) {
- const {t}=getI18n(), query=useMarketData();
+ const {t}=getI18n(), query=useMarketAsset(id);
  const [tab,setTab]=useState<"chart"|"about">("chart"),[source,setSource]=useState<"token"|"underlying">("token");
  const verified=verifiedAssets.find(a=>a.assetId===id);
  useEffect(()=>{if(verified)document.title=`${verified.name} | ${getI18n().t("brand.name")}`},[verified]);

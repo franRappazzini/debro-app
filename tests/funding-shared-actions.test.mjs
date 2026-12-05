@@ -16,7 +16,8 @@ function load(path, overrides) {
   const source = ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const compiled = { exports: {} };
   vm.runInNewContext(source, { process: { env: {} }, exports: compiled.exports, module: compiled, require: id => {
-    if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
+    if (id === "next/navigation") return {};
+  if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (id in overrides) return overrides[id];
     if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
     if (id.includes("Button") || id.includes("Icon") || id === "./icons") return { default: "button" };

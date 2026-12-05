@@ -1,17 +1,41 @@
-export class RateLimited extends Error { readonly retryAfter: string | null; constructor(retryAfter: string | null) { super("market_data_rate_limited"); this.retryAfter = retryAfter; } }
-const base="https://pro-api.coingecko.com/api/v3";
-export async function cgGet(path:string, fetcher:typeof fetch=fetch):Promise<unknown>{
-  const key=process.env.DEBRO_ENVIRONMENT === "gecko-mainnet"
-    ? process.env.DEBRO_CANARY_COINGECKO_API_KEY : process.env.COINGECKO_API_KEY;
-  if(!key) throw new Error("market_data_unavailable");
-  for(let attempt=0;attempt<2;attempt++){
-    let response:Response;
-    try{response=await fetcher(`${base}${path}`,{method:"GET",headers:{"x-cg-pro-api-key":key,Accept:"application/json"},cache:"no-store",redirect:"error",signal:AbortSignal.timeout(10_000)});}
-    catch{if(attempt===0)continue;throw new Error("market_data_unavailable");}
-    if(response.status===429)throw new RateLimited(response.headers.get("retry-after"));
-    if(response.status===401||response.status===403)throw new Error("market_data_unavailable");
-    if(response.status>=500&&response.status<=599&&attempt===0)continue;
-    if(!response.ok)throw new Error("market_data_unavailable");
+export class RateLimited extends Error {
+  readonly retryAfter: string | null;
+  constructor(retryAfter: string | null) { super("market_data_rate_limited"); this.retryAfter = retryAfter; }
+}
+
+const base = "https://pro-api.coingecko.com/api/v3";
+const cooldowns = new WeakMap<typeof fetch, Map<string, number>>();
+
+export function retryAfterDeadline(value: string | null, now: number) {
+  const deadline = value && /^\d+$/u.test(value) ? now + Number(value) * 1000 : Date.parse(value ?? "");
+  return Number.isFinite(deadline) ? Math.max(now + 1000, deadline) : now + 60_000;
+}
+
+export async function cgGet(path: string, fetcher: typeof fetch = fetch, now = Date.now): Promise<unknown> {
+  const environment = process.env.DEBRO_ENVIRONMENT === "gecko-mainnet" ? "canary" : "default";
+  const key = environment === "canary" ? process.env.DEBRO_CANARY_COINGECKO_API_KEY : process.env.COINGECKO_API_KEY;
+  if (!key) throw new Error("market_data_unavailable");
+  let limits = cooldowns.get(fetcher);
+  if (!limits) { limits = new Map(); cooldowns.set(fetcher, limits); }
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const remaining = (limits.get(environment) ?? 0) - now();
+    if (remaining > 0) throw new RateLimited(String(Math.ceil(remaining / 1000)));
+    let response: Response;
+    try {
+      response = await fetcher(`${base}${path}`, { method: "GET", headers: { "x-cg-pro-api-key": key, Accept: "application/json" },
+        cache: "no-store", redirect: "error", signal: AbortSignal.timeout(10_000) });
+    } catch {
+      if (attempt === 0) continue;
+      throw new Error("market_data_unavailable");
+    }
+    if (response.status === 429) {
+      const time = now();
+      const until = Math.max(limits.get(environment) ?? 0, retryAfterDeadline(response.headers.get("retry-after"), time));
+      limits.set(environment, until);
+      throw new RateLimited(String(Math.ceil((until - time) / 1000)));
+    }
+    if (response.status >= 500 && response.status <= 599 && attempt === 0) continue;
+    if (!response.ok) throw new Error("market_data_unavailable");
     return response.json();
   }
   throw new Error("market_data_unavailable");

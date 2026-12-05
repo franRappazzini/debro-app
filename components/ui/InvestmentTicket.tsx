@@ -46,7 +46,7 @@ type Review = {
 type Status = {
   kind: "status";
   title: string;
-  state: "processing" | "checking" | "success" | "notice";
+  state: "processing" | "checking" | "notice";
   description?: string;
   rows?: readonly KeyValueItem[];
   actions?: ReactNode;
@@ -83,7 +83,7 @@ export default function InvestmentTicket(props: InvestmentTicketProps) {
     {props.kind === "status" && <>
       <div className="ds-ticket__outcome" data-state={props.state} role="status" aria-atomic="true">
         <div className="ds-ticket__reviewHeader">
-          {props.state !== "notice" && <Icon name={props.state === "success" ? "check" : props.state === "checking" ? "clock" : "loader"}
+          {props.state !== "notice" && <Icon name={props.state === "checking" ? "clock" : "loader"}
             className="ds-ticket__outcomeIcon" size={20} />}
           <h2>{props.title}</h2>
         </div>

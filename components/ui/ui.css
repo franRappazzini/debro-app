@@ -488,7 +488,6 @@
 .ds-ticket__quoteStatus { min-height:2.5em; }
 .ds-ticket__outcome { display:grid; gap:8px; }
 .ds-ticket__outcome .ds-ticket__reviewHeader { justify-content:flex-start; }
-.ds-ticket__outcome[data-state="success"] .ds-ticket__outcomeIcon { color:var(--ds-color-positive); }
 @media (prefers-reduced-motion: no-preference) {
   .ds-ticket__outcome[data-state="processing"] .ds-ticket__outcomeIcon { animation:ds-spin 1.2s linear infinite; }
 }

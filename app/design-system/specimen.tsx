@@ -366,13 +366,12 @@ export default function Specimen({ initialTheme, initialSide, initialPercent, in
             {([
               { state: "processing", title: t("investment.orderProcessing"), description: t("investment.processingDescription") },
               { state: "checking", title: t("investment.checkingTitle"), description: t("investment.checkingDescription") },
-              { state: "success", title: t("investment.successTitle"), description: undefined },
               { state: "notice", title: t("investment.expiredTitle"), description: t("investment.expiredUnsubmitted") },
             ] as const).map(status => <OrderStatusTicket key={status.state} kind="status" {...status}
               logo={null} ticker="AAPLx" name="Apple xStock"
               rows={status.state === "notice" ? undefined : [
-                { label: t(status.state === "success" ? "investment.spent" : "investment.buyAmount"), value: "1.00 USDC" },
-                { label: t(status.state === "success" ? "investment.purchased" : "investment.estimatedShares"), value: "0.003 AAPLx" },
+                { label: t("investment.buyAmount"), value: "1.00 USDC" },
+                { label: t("investment.estimatedShares"), value: "0.003 AAPLx" },
               ]}
               actions={<Button fullWidth disabled={status.state === "processing"}>
                 {t(status.state === "processing" ? "investment.processingAction" :

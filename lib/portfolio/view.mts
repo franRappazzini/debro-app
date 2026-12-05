@@ -1,13 +1,12 @@
-import { indexedFundsFresh } from "./funds-view.mts";
+import { fundsFresh, portfolioDisplayFreshness } from "./funds-view.mts";
 import type { Portfolio, Position } from "./holdings.mts";
-export const portfolioFreshMs = 60_000;
 export function portfolioState(data: Portfolio | undefined, failed: boolean, now: number) {
   if (!data) return failed ? "unavailable" : "loading";
-  if (data.fundsStatus === "disabled") return failed || now - data.fetchedAt >= portfolioFreshMs ? "unavailable" : "disabled";
+  if (data.fundsStatus === "disabled") return !fundsFresh(data.fetchedAt, now, failed) ? "unavailable" : "disabled";
   if (data.positionsStatus === "stale") return "stale";
   if (data.cluster === "mainnet" && data.positionsStatus !== "fresh") return "unavailable";
-  if (data.cluster === "mainnet" ? !indexedFundsFresh(data.fetchedAt, data.indexedAt, now, failed)
-    : failed || now - data.fetchedAt >= portfolioFreshMs) return "stale";
+  const observedAt = data.cluster === "mainnet" ? data.indexedAt ?? null : undefined;
+  if (portfolioDisplayFreshness(data.positionsFetchedAt ?? data.fetchedAt, observedAt, now, failed) === "stale") return "stale";
   if (data.positionsStatus === "unavailable" || data.fundsStatus === "unavailable") return "unavailable";
   if (!data.walletCount) return "noWallet";
   return data.positions.length ? "holdings" : "empty";
@@ -44,6 +43,10 @@ export function retainPortfolioEvidence(previous: Portfolio | undefined, next: P
     ...next,
     ...(keepPositions && { positions: previous.positions, positionsStatus: "stale",
       positionsFetchedAt: previous.positionsFetchedAt ?? previous.fetchedAt }),
-    ...(keepFunds && { fundsStatus: "stale", walletBalances: previous.walletBalances }),
+    ...(keepFunds && { fundsStatus: "stale", walletBalances: previous.walletBalances,
+      solLamports: previous.solLamports, usdcTotalAtoms: previous.usdcTotalAtoms, usdcAvailableAtoms: previous.usdcAvailableAtoms,
+      fundsFetchedAt: previous.fundsFetchedAt ?? previous.fetchedAt,
+      fundsIndexedAt: previous.fundsIndexedAt === undefined ? previous.indexedAt : previous.fundsIndexedAt }),
+    ...(keepPositions && { indexedAt: previous.indexedAt }),
   };
 }
