@@ -15,7 +15,7 @@ import { canonicalDigest, digest } from "./reconciliation.mts";
 import { CanaryReviewFailure, exactDiagnosticAmount, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { automaticSlippage, normalizeSlippageSetting, slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
 import { approvalProjection, approvalProjectionCommitment, verifyApprovalSeal, verifyLegacyProvenance,
-  type ApprovalSeal, type LegacyProvenance } from "./canary-consent.mts";
+  type ApprovalSeal, type LegacyProvenance, type RefreshedSimulation } from "./canary-consent.mts";
 
 const environment = "gecko-mainnet";
 type JSONValue = Parameters<Sql["json"]>[0];
@@ -147,7 +147,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
   async function approvalSeal(query: Sql | TransactionSql, reviewId: string) {
     const [row] = await query<ApprovalSeal[]>`
       SELECT review_id, intent_id, commitment, projection_commitment, authorization_revision AS authorization,
-        managed_sale_authorization, policy_commitment, message_commitment, effect_commitment
+        managed_sale_authorization, policy_commitment, message_commitment, effect_commitment, sealed_at_ms, projection
       FROM debro_transactions.canary_approval_seals
       WHERE environment = ${environment} AND review_id = ${reviewId}
     `;
@@ -177,14 +177,15 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     return review;
   }
   function projectionInput(review: StoredReview, intentId: string, terms: Record<string, unknown>, origin: unknown,
-    effectCommitment: string, cpiCommitment: string, expiresAt: number, bounds: unknown) {
+    effectCommitment: string, cpiCommitment: string, expiresAt: number, bounds: unknown,
+    simulation?: RefreshedSimulation | null) {
     return {
       environment, reviewId: review.id, reviewCommitment: review.commitment, intentId,
       userId: String(terms.userId ?? ""), sessionId: String(terms.sessionId ?? ""), wallet: String(terms.wallet ?? ""),
       network: String(terms.network ?? "mainnet"),
       terms: terms as Parameters<typeof approvalProjectionCommitment>[0]["terms"],
       origin, effectCommitment, cpiCommitment, expiresAt,
-      transactionCommitment: canonicalDigest(review.payload.transaction), bounds,
+      transactionCommitment: canonicalDigest(review.payload.transaction), bounds, simulation,
     };
   }
   /** The durable consent fields a signing or dispatch boundary must match. */
@@ -216,7 +217,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
    * persisted row, then compares it with the append-only seal. A partial SQL
    * predicate list is never the sole consent check.
    */
-  async function verifyLockedConsent(tx: TransactionSql, review: StoredReview, operationId: string, missing: string) {
+  async function verifyLockedConsent(tx: TransactionSql, review: StoredReview, operationId: string, missing: string,
+    simulation?: RefreshedSimulation | null) {
     const [intent] = await tx<LockedIntent[]>`
       SELECT approval, effect_commitment, account_commitment, expires_at_ms, bounds
       FROM debro_transactions.intents
@@ -227,8 +229,36 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     const terms = intent.approval && typeof intent.approval.terms === "object" ? intent.approval.terms : null;
     if (!terms) throw new Error("changed-canary-approval");
     verifyApprovalSeal(projectionInput(review, operationId, terms, intent.approval?.origin, intent.effect_commitment,
-      intent.account_commitment, Number(intent.expires_at_ms), intent.bounds), await approvalSeal(tx, operationId));
+      intent.account_commitment, Number(intent.expires_at_ms), intent.bounds, simulation), await approvalSeal(tx, operationId));
     return intent;
+  }
+  /**
+   * The refreshed simulation is an observation, so its costs are checked
+   * against the approved policy here instead of being trusted because the
+   * approval terms were derived from the same candidate.
+   */
+  function checkRefreshedPolicy(simulation: RefreshedSimulation | null | undefined,
+    policy: InvestmentExecutionPolicy | null | undefined, execution: StoredReview["payload"]["execution"],
+    direction: "buy" | "sell") {
+    if (!simulation || !policy) return;
+    const fail = (code: CanaryReviewDiagnostic["code"], actual: string, limit: string | number) => {
+      throw new CanaryReviewFailure(code, { metadata: {
+        actual: exactDiagnosticAmount(actual), limit: exactDiagnosticAmount(limit) } });
+    };
+    if (u64(simulation.costs.feeLamports) > BigInt(policy.maximumNetworkLamports)) {
+      fail("policy_network_fee", simulation.costs.feeLamports, policy.maximumNetworkLamports);
+    }
+    if (u64(simulation.costs.rentLamports) > BigInt(policy.maximumRentLamports)) {
+      fail("policy_rent", simulation.costs.rentLamports, policy.maximumRentLamports);
+    }
+    if (u64(simulation.costs.userPayableAdditionalLamports) > u64(policy.maximumUserNativeLamports)) {
+      fail("policy_campaign_native_cost", simulation.costs.userPayableAdditionalLamports, policy.maximumUserNativeLamports);
+    }
+    if (policy.version === d4aInvestmentPolicy.version && direction === "sell" &&
+        execution?.verified.settlement.managed !== undefined) {
+      const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
+      if (u64(simulation.outputCreditAtoms) > cap) fail("policy_sale_output_quoted", simulation.outputCreditAtoms, String(cap));
+    }
   }
   type ConsentRow = { id: string; canary_review_id: string; payload_hash: string; approval: Record<string, unknown> | null;
     effect_commitment: string; account_commitment: string; expires_at_ms: string; bounds: unknown;
@@ -477,7 +507,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     async getReview(owner: Owner, operationId: string) {
       return present(await loadReview(owner, operationId));
     },
-    async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: CanaryBalance, authorizationUntil: number, policy?: InvestmentExecutionPolicy | null, derived = false) {
+    async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: CanaryBalance, authorizationUntil: number, policy?: InvestmentExecutionPolicy | null, derived = false, simulation?: RefreshedSimulation | null) {
       const review = currentReview(await loadReview(owner, operationId));
       if (review.commitment !== commitment) throw new Error("changed-canary-review");
       return sql.begin(async tx => {
@@ -510,6 +540,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           if (existing.commitment !== commitment) throw new Error("changed-canary-approval");
           const seal = await approvalSeal(tx, operationId);
           if (!seal || seal.intent_id !== operationId || seal.commitment !== commitment) throw new Error("changed-canary-approval");
+          await verifyLockedConsent(tx, review, operationId, "changed-canary-approval", simulation);
+          checkRefreshedPolicy(simulation, policy, review.payload.execution, review.payload.order.terms.direction);
           return { operationId, status: existing.status };
         }
         const [unproven] = await tx`
@@ -659,22 +691,28 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           managedSaleAuthorization: review.payload.managedSaleAuthorization,
           ...(execution ? { leg: execution.leg, ...(execution.parent ? { parent: execution.parent } : {}), policyCommitment: execution.policyCommitment } : {}) } };
         // The seal is written once, atomically with the reservation, and is
-        // never derived from caller-supplied state alone.
+        // never derived from caller-supplied state alone. Executable approvals
+        // must carry the independently refreshed simulation they were reviewed
+        // against so the seal binds its identity, debit, floor and costs.
+        if (execution && simulation == null) throw new Error("canary-refreshed-simulation-required");
         const projectionCommitment = approvalProjectionCommitment(projectionInput(review, operationId, approval.terms,
-          origin, order.effects.balanceEffectCommitment, order.effects.cpiCommitment, deadline, bounds));
+          origin, order.effects.balanceEffectCommitment, order.effects.cpiCommitment, deadline, bounds, simulation));
         await tx`
           INSERT INTO debro_transactions.canary_approval_seals (environment, review_id, intent_id, commitment,
             projection, projection_commitment, authorization_revision, managed_sale_authorization, policy_commitment,
             message_commitment, effect_commitment, sealed_at_ms)
           VALUES (${environment}, ${operationId}, ${operationId}, ${commitment}, ${tx.json(approvalProjection(projectionInput(review, operationId, approval.terms,
-            origin, order.effects.balanceEffectCommitment, order.effects.cpiCommitment, deadline, bounds)) as JSONValue)}, ${projectionCommitment},
+            origin, order.effects.balanceEffectCommitment, order.effects.cpiCommitment, deadline, bounds, simulation)) as JSONValue)}, ${projectionCommitment},
             ${review.payload.authorization ?? null}, ${review.payload.managedSaleAuthorization ?? null},
             ${execution?.policyCommitment ?? null}, ${messageCommitment}, ${order.effects.balanceEffectCommitment}, ${created})
           ON CONFLICT (environment, review_id) DO NOTHING
         `;
         const seal = await approvalSeal(tx, operationId);
         verifyApprovalSeal(projectionInput(review, operationId, approval.terms, origin, order.effects.balanceEffectCommitment,
-          order.effects.cpiCommitment, deadline, bounds), seal);
+          order.effects.cpiCommitment, deadline, bounds, simulation), seal);
+        // The 2 USDC cap applies to the managed sale quote and every
+        // pre-approval simulation, so the refreshed credit is capped too.
+        checkRefreshedPolicy(simulation, policy, execution, direction);
         await tx`
           INSERT INTO debro_transactions.intents (id, user_id, wallet, network, idempotency_key, provider_request_id,
             payload_hash, message_commitment, account_commitment, effect_commitment, bounds, status, created_at_ms,

@@ -2853,8 +2853,21 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     const reader = fixture.makeReader(storage.heldAtoms);
     // The review itself was within the cap; only the independently refreshed
     // pre-approval simulation returns 2,000,001 atoms.
-    const refreshed = { ...reader, revalidateExecutionOrder: async () => ({ managed: true,
-      outputCreditAtoms: "2000001", authorizedMinimumOutputAtoms: review.terms.minimumOutputAtoms }) };
+    const refreshed = { ...reader, revalidateExecutionOrder: async () => ({ managed: true, simulation: {
+      // The cap guard rejects before any seal verification, so only the
+      // refreshed output is meaningful for this case.
+      messageCommitment: "0".repeat(64),
+      transactionCommitment: "0".repeat(64),
+      balanceEffectCommitment: "0".repeat(64),
+      cpiCommitment: "0".repeat(64),
+      inputDebitAtoms: review.terms.inputAtoms,
+      outputCreditAtoms: "2000001",
+      minimumOutputAtoms: review.terms.minimumOutputAtoms,
+      slot: "1",
+      observedAt: fixture.now(),
+      costs: { feeLamports: "0", rentLamports: "0",
+        userPayableAdditionalLamports: "0", tradingRateBps: 0 },
+    } }) };
     const guarded = createCanaryInvestment(fixture.config, refreshed, storage, fixture.rpc,
       async () => assert.fail("an above-cap approval cannot dispatch"), fixture.now);
     await assert.rejects(guarded.approve(walletToken, taker, review.operationId, review.commitment),

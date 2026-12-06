@@ -103,7 +103,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         const exact = await fresh(token, wallet, review.operationId, review.commitment);
         try {
           const approval = await storage.reserveApproved(exact.owner, review.operationId, review.commitment,
-            exact.balance, authorizationUntil, config.executionPolicy, true);
+            exact.balance, authorizationUntil, config.executionPolicy, true, exact.refreshed?.simulation);
           return { ...review, ...approval, continuationApproved: approval.status === "prepared",
             presentedAt: now(), canConfirm: canConfirm() };
         } catch (error) {
@@ -133,13 +133,14 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         // The refreshed pre-approval simulation is authoritative: an earlier
         // review simulation within the cap cannot authorize a new above-cap one.
         const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
-        const refreshedOutput = review.refreshed?.outputCreditAtoms;
+        const refreshedOutput = review.refreshed?.simulation.outputCreditAtoms;
         if (refreshedOutput !== null && refreshedOutput !== undefined && u64(refreshedOutput) > cap) {
           throw new CanaryReviewFailure("policy_sale_output_quoted", { metadata: {
             actual: exactDiagnosticAmount(refreshedOutput), limit: exactDiagnosticAmount(cap) } });
         }
       }
-      return storage.reserveApproved(review.owner, id, commitment, review.balance, authorizationUntil, config.executionPolicy);
+      return storage.reserveApproved(review.owner, id, commitment, review.balance, authorizationUntil, config.executionPolicy,
+        false, review.refreshed?.simulation);
     },
     async startSigning(token: string, wallet: string, id: string) {
       authorized();

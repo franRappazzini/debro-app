@@ -130,18 +130,37 @@ durable boundary; an unversioned historical Auto review stays recoverable and is
 never classified as Custom. A missing revision cannot authorize a new managed
 sale.
 
+## Approval-seal simulation binding
+
+The append-only approval seal now binds the independently refreshed simulation
+observed at approval, not only the frozen review's original simulation. The
+canonical projection (`canary-approval-projection-v2`) records the refreshed
+message/packet identity, transaction commitment, balance-effect and CPI
+commitments, exact input debit, minimum and positive output credit, observation
+slot and time, and the user-payable and trading-fee costs. Seal verification
+rejects evidence that is missing for an executable approval, stale past the
+approved expiry, altered (debit, floor, credit or costs) or mismatched to
+another transaction or effect. Later boundaries (signing, dispatch, recovery and
+settlement) re-derive the projection from the sealed row and verify it again, so
+a changed simulation cannot be substituted after approval. The D4-A
+2,000,000-atom quoted-output cap is applied to the refreshed credit at
+reservation as well as in the approval UI. Six disposable-PostgreSQL
+regressions cover the missing, stale, altered, mismatched, above-limit cost and
+valid round-trip cases (`tests/financial-regression/canary-simulation-binding.test.mts`).
+
 ## Checks actually run
 
 Final verification used Node v26.13.1.
 
 | Check | Result |
 | --- | --- |
-| `node --test` | 431 tests, 429 passed, 2 skipped (PostgreSQL-dependent), 0 failed. |
-| `bash scripts/check-transaction-postgres.sh` | 107 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, durable revalidation of the D4-A authorization revision, and a legacy Auto 286,420-atom purchase replayed through v2 managed sales below, at and above the cap with recovery. |
-| `npm run typecheck` (`next typegen && tsc --noEmit`) | Passed. |
-| `npm run lint` | Passed. |
+| `node --test` | 450 tests, 436 passed, 14 skipped (PostgreSQL-dependent), 0 failed. |
+| `bash scripts/check-transaction-postgres.sh` | 114 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, durable revalidation of the D4-A authorization revision, and a legacy Auto 286,420-atom purchase replayed through v2 managed sales below, at and above the cap with recovery. |
+| `tests/financial-regression/run.sh` | 12 passed, 0 skipped: six durable-boundary regressions plus six approval-seal simulation-binding regressions (missing, stale, altered, mismatched, above-limit costs, valid round-trip). |
+| `npx tsc --noEmit` | Passed. |
+| `npx eslint lib tests app components` | Passed. |
 | `npm run build` | Passed. |
-| Signing browser lifecycle on `localhost:3000` | Passed in the isolated signing fixture build: fresh Buy, recovered Sell and fresh Sell settlements, completion modals, portfolio refresh, expired dismissal, Buy-side settings with a failed discovery, and signing recovery. Balances read back after each settlement are reconciled against the offline holdings/settlement snapshots below, not against review fields. |
+| Signing browser lifecycles on `localhost:3000` | Passed under Node v26.13.1 in the isolated signing fixture build: the Buy + recovered Sell lifecycle (completion modals, portfolio refresh, expired dismissal, settings with failed discovery) and the fresh Sell lifecycle (review, confirmation, approve/sign/submit with validated signed bytes, simulated settlement, Sale complete, refreshed portfolio). Captures were regenerated. Balances read back after each settlement are reconciled against the offline holdings/settlement snapshots below, not against review fields. |
 
 ### Observed browser reconciliation
 

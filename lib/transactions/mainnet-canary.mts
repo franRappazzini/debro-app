@@ -7,7 +7,7 @@ import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
 import { CanaryReviewFailure, exactDiagnosticAmount, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
-import { digest } from "./reconciliation.mts";
+import { digest, canonicalDigest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
@@ -23,6 +23,7 @@ import { decimalAmount } from "../xstocks/mint-amounts.mts";
 import { validatedInvestmentDisplay } from "./investment-preview.mts";
 import { verifyInvestmentTokenSnapshot } from "./jupiter-simulation.mts";
 import { slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
+import type { RefreshedSimulation } from "./canary-consent.mts";
 
 const network = walletNetworks.mainnet;
 const asset = verifiedAssets.find(row => row.assetId === "aaplx")!;
@@ -548,7 +549,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
 
   async function revalidateExecutionOrder(verified: VerifiedInvestmentOrder, evidence: Awaited<ReturnType<typeof balance>>,
     loadedAddresses: ResolvedTransaction["loadedAddresses"]): Promise<{
-      managed: boolean; outputCreditAtoms: string | null; authorizedMinimumOutputAtoms: string | null }> {
+      managed: boolean; simulation: RefreshedSimulation }> {
     const { candidate, raw, settlement } = verified;
     const direction = candidate.inputMint === usdc.mint ? "buy" : "sell";
     const [input, output] = candidate.nativeOutput ? [usdc, { mint: SOL_FEE_MINT, tokenProgram: usdc.tokenProgram, decimals: 9 }] :
@@ -567,12 +568,29 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
         simulation.effects.inputAtomsBefore !== spend.atoms || u64(simulation.slot) < u64(evidence.slot) ||
         (!candidate.nativeOutput && !("mints" in inspected && inspected.mints.some(mint => mint.mint === evidence.xstock.mint.mint &&
           mint.multiplier === evidence.xstock.mint.multiplier)))) throw new Error("changed-execution-evidence");
-    const effects = "effects" in simulation ? simulation.effects : null;
-    return { managed: settlement.managed !== undefined,
-      outputCreditAtoms: effects && "outputCreditAtoms" in effects && typeof effects.outputCreditAtoms === "string"
-        ? effects.outputCreditAtoms : null,
-      authorizedMinimumOutputAtoms: effects && "authorizedMinimumOutputAtoms" in effects &&
-        typeof effects.authorizedMinimumOutputAtoms === "string" ? effects.authorizedMinimumOutputAtoms : null };
+    const effects = simulation.effects;
+    if (!("inputDebitAtoms" in effects) || typeof effects.inputDebitAtoms !== "string" ||
+        !("outputCreditAtoms" in effects) || typeof effects.outputCreditAtoms !== "string" ||
+        !effects.balanceEffectCommitment || !effects.cpiCommitment) throw new Error("changed-execution-evidence");
+    const authorizedMinimumOutputAtoms = "authorizedMinimumOutputAtoms" in effects &&
+      typeof effects.authorizedMinimumOutputAtoms === "string" ? effects.authorizedMinimumOutputAtoms : null;
+    return { managed: settlement.managed !== undefined, simulation: {
+      messageCommitment: inspected.messageCommitment,
+      transactionCommitment: canonicalDigest(raw.transaction),
+      balanceEffectCommitment: effects.balanceEffectCommitment,
+      cpiCommitment: effects.cpiCommitment,
+      inputDebitAtoms: effects.inputDebitAtoms,
+      outputCreditAtoms: effects.outputCreditAtoms,
+      minimumOutputAtoms: authorizedMinimumOutputAtoms ?? candidate.minimumOutputAtoms,
+      slot: simulation.slot,
+      observedAt: now(),
+      costs: {
+        feeLamports: String(effects.feeLamports ?? "0"),
+        rentLamports: String(effects.ata?.rentLamports ?? "0"),
+        userPayableAdditionalLamports: candidate.costs.netNativeConsumptionLamports,
+        tradingRateBps: candidate.costs.tradingFee.rateBps,
+      },
+    } };
   }
 
   return { authorize, balance, prepareOrder, planInvestment, planTicket, prepareExecutionOrder, revalidateExecutionOrder };

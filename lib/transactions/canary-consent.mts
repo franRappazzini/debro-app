@@ -9,7 +9,7 @@ import { canonicalDigest } from "./reconciliation.mts";
  * it with the trusted approval seal. No boundary may trust a caller-supplied
  * hash or a mutable approval JSON field on its own.
  */
-export const approvalProjectionVersion = "canary-approval-projection-v1";
+export const approvalProjectionVersion = "canary-approval-projection-v2";
 
 export type ApprovalTerms = {
   direction: "buy" | "sell";
@@ -47,7 +47,29 @@ export type ApprovalProjectionInput = {
   expiresAt: number;
   transactionCommitment: string;
   bounds: unknown;
+  /** Independently refreshed simulation evidence, when one was observed. */
+  simulation?: RefreshedSimulation | null;
 };
+
+function normalizedSimulation(simulation: RefreshedSimulation) {
+  return {
+    messageCommitment: String(simulation.messageCommitment),
+    transactionCommitment: String(simulation.transactionCommitment),
+    balanceEffectCommitment: String(simulation.balanceEffectCommitment),
+    cpiCommitment: String(simulation.cpiCommitment),
+    inputDebitAtoms: String(simulation.inputDebitAtoms),
+    outputCreditAtoms: String(simulation.outputCreditAtoms),
+    minimumOutputAtoms: String(simulation.minimumOutputAtoms),
+    slot: String(simulation.slot),
+    observedAt: Number(simulation.observedAt),
+    costs: {
+      feeLamports: String(simulation.costs?.feeLamports ?? ""),
+      rentLamports: String(simulation.costs?.rentLamports ?? ""),
+      userPayableAdditionalLamports: String(simulation.costs?.userPayableAdditionalLamports ?? ""),
+      tradingRateBps: Number(simulation.costs?.tradingRateBps),
+    },
+  };
+}
 
 /**
  * Normalize every consent field to a JSON primitive. jsonb does not preserve
@@ -92,6 +114,7 @@ export function approvalProjection(input: ApprovalProjectionInput) {
     leg: terms.leg ?? null,
     signers: [...(terms.signers ?? [])],
     bounds: input.bounds ?? null,
+    simulation: input.simulation ? normalizedSimulation(input.simulation) : null,
   };
 }
 
@@ -109,11 +132,65 @@ export type ApprovalSeal = {
   policy_commitment: string | null;
   message_commitment: string;
   effect_commitment: string;
+  sealed_at_ms?: string | number | null;
+  /** The append-only projection, including any bound refreshed simulation. */
+  projection?: unknown;
 };
+
+const atomsPattern = /^\d+$/u;
+function atoms(value: unknown): bigint | null {
+  return typeof value === "string" && atomsPattern.test(value) ? BigInt(value) : null;
+}
+
+/**
+ * Verify independently refreshed simulation evidence against the reviewed
+ * consent. Transaction identity, exact debit, minimum credit, positive output,
+ * costs and freshness metadata must all match. The slot is an observation
+ * marker, not a clock, so freshness is bounded by the approved expiry.
+ */
+export function verifyRefreshedSimulation(input: ApprovalProjectionInput, simulation: RefreshedSimulation,
+  sealedAt = input.expiresAt): void {
+  if (!simulation || typeof simulation !== "object" ||
+      simulation.messageCommitment !== input.terms.messageCommitment ||
+      simulation.transactionCommitment !== input.transactionCommitment ||
+      simulation.balanceEffectCommitment !== input.effectCommitment ||
+      simulation.cpiCommitment !== input.cpiCommitment) {
+    throw new Error("changed-canary-simulation");
+  }
+  const debit = atoms(simulation.inputDebitAtoms);
+  const credit = atoms(simulation.outputCreditAtoms);
+  const minimum = atoms(simulation.minimumOutputAtoms);
+  if (!atomsPattern.test(simulation.slot) || !Number.isSafeInteger(simulation.observedAt) ||
+      simulation.observedAt < 0 || simulation.observedAt > input.expiresAt ||
+      simulation.observedAt > sealedAt) {
+    throw new Error("stale-canary-simulation");
+  }
+  if (debit === null || credit === null || minimum === null ||
+      simulation.inputDebitAtoms !== input.terms.inputAtoms ||
+      minimum < BigInt(input.terms.minimumOutputAtoms) ||
+      credit <= BigInt(0) || credit < minimum || credit < BigInt(input.terms.minimumOutputAtoms)) {
+    throw new Error("altered-canary-simulation");
+  }
+  if (atoms(simulation.costs?.feeLamports) === null || atoms(simulation.costs?.rentLamports) === null ||
+      atoms(simulation.costs?.userPayableAdditionalLamports) === null ||
+      simulation.costs.userPayableAdditionalLamports !== (input.terms.costs?.userPayableAdditionalLamports ?? "0") ||
+      simulation.costs.tradingRateBps !== (input.terms.costs?.tradingRateBps ?? 0)) {
+    throw new Error("changed-canary-simulation-costs");
+  }
+}
 
 /** Compare a recomputed projection with the immutable seal row. */
 export function verifyApprovalSeal(input: ApprovalProjectionInput, seal: ApprovalSeal | undefined): void {
   if (!seal) throw new Error("canary-approval-seal-required");
+  const stored = seal.projection && typeof seal.projection === "object"
+    ? (seal.projection as { simulation?: unknown }).simulation : undefined;
+  // Boundaries that do not re-run the simulation read the sealed evidence
+  // back from the append-only projection; the approval boundary supplies it
+  // explicitly so a missing or different observation cannot be substituted.
+  const simulation = input.simulation !== undefined ? input.simulation :
+    stored === undefined || stored === null ? null : stored as RefreshedSimulation;
+  if (simulation !== null) verifyRefreshedSimulation({ ...input, simulation }, simulation,
+    seal.sealed_at_ms == null ? input.expiresAt : Number(seal.sealed_at_ms));
   if (seal.review_id !== input.reviewId || seal.intent_id !== input.intentId ||
       seal.commitment !== input.reviewCommitment ||
       seal.message_commitment !== input.terms.messageCommitment ||
@@ -121,7 +198,7 @@ export function verifyApprovalSeal(input: ApprovalProjectionInput, seal: Approva
       seal.authorization !== (input.terms.authorization ?? null) ||
       seal.managed_sale_authorization !== (input.terms.managedSaleAuthorization ?? null) ||
       seal.policy_commitment !== (input.terms.policyCommitment ?? null) ||
-      seal.projection_commitment !== approvalProjectionCommitment(input)) {
+      seal.projection_commitment !== approvalProjectionCommitment({ ...input, simulation })) {
     throw new Error("changed-canary-approval");
   }
 }
@@ -168,6 +245,12 @@ export type RefreshedSimulation = {
   minimumOutputAtoms: string;
   slot: string;
   observedAt: number;
+  costs: {
+    feeLamports: string;
+    rentLamports: string;
+    userPayableAdditionalLamports: string;
+    tradingRateBps: number;
+  };
 };
 
 export type LegacySnapshot = {
