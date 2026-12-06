@@ -165,5 +165,5 @@ export const OFFLINE_SWAP_FIXTURE_PROGRAM = "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzu
 export function jupiterNoRoute(raw: Record<string, unknown>) {
   const error = raw.error ?? raw.errorMessage;
   return (raw.transaction == null || raw.transaction === "") && typeof error === "string" &&
-    /^(?:NO_ROUTES_FOUND|COULD_NOT_FIND_ANY_ROUTE|no routes? found|no routes? available|could not find any route|no quote available)\.?$/iu.test(error);
+    /^(?:NO_ROUTES_FOUND|COULD_NOT_FIND_ANY_ROUTE|no routes? found|no routes? available|could not find any route|no quote available|failed to get quotes?)\.?$/iu.test(error);
 }

@@ -2,7 +2,7 @@ import { address, type createSolanaRpc, type Slot, type TransactionMessageBytesB
 import { walletNetworks } from "../portfolio/networks.mts";
 import { mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
-import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure, exactDiagnosticAmount } from "./canary-review-diagnostics.mts";
+import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure, exactDiagnosticAmount, lastMeaningfulDiagnostic } from "./canary-review-diagnostics.mts";
 import { investmentCosts, usdcEquivalent, type ExactUsdc, type InvestmentCosts, type NativeCost } from "./investment-costs.mts";
 import { d4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
 import { isJupiterRouter, jupiterExpiry, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterRouteSummary, slippageFloor, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
@@ -201,7 +201,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   const unavailable = (reason: UnavailableReason) => {
     const diagnostic = [...attempts].reverse().find(attempt => attempt.diagnostic &&
       ["canary-restriction", "slippage-restriction"].includes(investmentFailureKind(attempt.diagnostic.code)))?.diagnostic
-      ?? attempts.at(-1)?.diagnostic;
+      ?? lastMeaningfulDiagnostic(attempts);
     return ({ ...shared(), kind: "unavailable", reason,
       failure: investmentFailureKind(diagnostic?.code, reason, diagnostic),
       ...(retryAt === undefined || !["rate-limited", "provider-temporary", "no-supported-route", "funding-unavailable",

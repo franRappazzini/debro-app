@@ -138,11 +138,13 @@ type Evidence = Terms & {
 
 export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer"> & {
   minimumOutputAtoms?: string;
-}, e: ManagedEffects["terms"], rent: bigint, size: number) {
+}, e: ManagedEffects["terms"] & { feeBps?: number }, rent: bigint, size: number) {
   const { input, output, taker } = e;
+  const feeBps = e.feeBps ?? 0;
   requireEvidence(Array.isArray(groups) && groups.length === (rent ? 2 : 1), "unsupported-cpi-groups");
   let spent = zero;
   let received = zero;
+  let platformFee = zero;
   if (rent) {
     const setup = object(groups[0]);
     requireEvidence(rpcInteger(setup.index) === BigInt(plan.setupIndex) && Array.isArray(setup.instructions) &&
@@ -182,14 +184,28 @@ export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<type
     if (!Object.values(info).some(key => typeof key === "string" && protectedKeys.has(key)) &&
         !Object.values(info).some(key => Array.isArray(key) && key.some(value => protectedKeys.has(value)))) continue;
     if ((parsed.type === "getAccountDataSize" || parsed.type === "amountToUiAmount") && tokenPrograms.some(token => token === program)) continue;
+    const checked = parsed.type === "transferChecked";
+    const transfer = checked || parsed.type === "transfer";
+    const amount = checked ? object(info.tokenAmount) : { amount: info.amount };
+    // Managed ExactIn routes may collect their declared platform fee from the
+    // output account after crediting it. This is not a second wallet debit:
+    // the fee is bounded by the order's own rate and deducted from net output.
+    const feeDebit = transfer && info.source === output.ata && info.authority === taker &&
+      typeof info.destination === "string" && !protectedKeys.has(info.destination);
+    if (feeDebit) {
+      requireEvidence(program === output.tokenProgram && (checked || program === tokenPrograms[0]),
+        "unexpected-wallet-cpi");
+      requireEvidence(!checked || info.mint === output.mint && rpcInteger(amount.decimals) === BigInt(output.decimals),
+        "unexpected-wallet-cpi");
+      platformFee += u64(amount.amount);
+      continue;
+    }
     const debit = info.source === input.ata && info.authority === taker && typeof info.destination === "string" && !protectedKeys.has(info.destination);
     const credit = info.destination === output.ata && typeof info.source === "string" && !protectedKeys.has(info.source);
     const leg = debit ? input : output;
-    const checked = parsed.type === "transferChecked";
     requireEvidence((debit || credit) && program === leg.tokenProgram && typeof info.source === "string" &&
       typeof info.destination === "string" && (checked || parsed.type === "transfer" && program === tokenPrograms[0]),
     "unexpected-wallet-cpi");
-    const amount = checked ? object(info.tokenAmount) : { amount: info.amount };
     requireEvidence(!checked || info.mint === leg.mint && rpcInteger(amount.decimals) === BigInt(leg.decimals), "unexpected-wallet-cpi");
     if (debit) spent += u64(amount.amount);
     else received += u64(amount.amount);
@@ -198,8 +214,10 @@ export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<type
   // threshold may only be looser. Both are independently enforced here.
   const authorized = plan.minimumOutputAtoms === undefined ? u64(e.minimumOutputAtoms) :
     u64(plan.minimumOutputAtoms) > u64(e.minimumOutputAtoms) ? u64(plan.minimumOutputAtoms) : u64(e.minimumOutputAtoms);
-  requireEvidence(spent === u64(e.inputAtoms) && received >= authorized, "unexpected-managed-swap-effects");
-  return received;
+  requireEvidence(platformFee <= received * BigInt(feeBps) / BigInt(10_000), "unexpected-managed-platform-fee");
+  const netReceived = received - platformFee;
+  requireEvidence(spent === u64(e.inputAtoms) && netReceived >= authorized, "unexpected-managed-swap-effects");
+  return netReceived;
 }
 
 type ManagedEffects = {

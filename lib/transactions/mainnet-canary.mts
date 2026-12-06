@@ -6,7 +6,7 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
-import { CanaryReviewFailure, exactDiagnosticAmount, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, exactDiagnosticAmount, lastMeaningfulDiagnostic, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { digest, canonicalDigest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
@@ -62,7 +62,7 @@ export function primaryCanaryDiagnostic(attempts: readonly { diagnostic?: Canary
   const managedCap = attempts.find(attempt => attempt.diagnostic?.code === "policy_sale_output_quoted")?.diagnostic;
   if (managedCap) return managedCap;
   return attempts.find(attempt => attempt.diagnostic && specificCanaryCodes.has(attempt.diagnostic.code))?.diagnostic
-    ?? attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
+    ?? lastMeaningfulDiagnostic(attempts);
 }
 
 type AttemptLike = { router: string | null; stage: string; result: string; diagnostic?: CanaryReviewDiagnostic;

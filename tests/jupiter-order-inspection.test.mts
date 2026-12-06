@@ -797,6 +797,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   transient = [], throttleSuggestion = false, requestCapacity = Infinity,
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
   executionPolicy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: !sell }, quotedOutput = amountOut, fallbackOutput, simulatedCredit = 0,
+  platformFeeBps,
 }: { nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
@@ -808,7 +809,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   transient?: ("no-route" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request")[];
   throttleSuggestion?: boolean; requestCapacity?: number;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
-  executionPolicy?: InvestmentExecutionPolicy; quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number } = {}) {
+  executionPolicy?: InvestmentExecutionPolicy; quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
   const rent = 1_559_560;
   const walletRent = 650_240;
@@ -947,9 +948,11 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         const initialDestination = before.get(to.ata);
         const destinationBefore = initialDestination ? Buffer.from(initialDestination.data[0], "base64").readBigUInt64LE(64) : BigInt(0);
         const poolOutput = Buffer.from(before.get(to.makerAta)!.data[0], "base64").readBigUInt64LE(64);
-        after.set(to.ata, token(to, taker, String(receive + destinationBefore)));
+        const platformFee = managedPacket && platformFeeBps ? receive * BigInt(platformFeeBps) / BigInt(10_000) : BigInt(0);
+        after.set(to.ata, token(to, taker, String(receive + destinationBefore - platformFee)));
         after.set(to.makerAta, token(to, maker, String(poolOutput - receive)));
         fill.push(transfer(to, to.makerAta, to.ata, maker, receive));
+        if (platformFee) fill.push(transfer(to, to.ata, key(21), taker, platformFee));
       }
       if (managedPacket) {
         fill.unshift({ programId: liquidityProgram, stackHeight: 2, parsed: { type: "syntheticSwap", info: {} } });
@@ -1085,7 +1088,9 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
           expireAt: null, lastValidBlockHeight: String(slot + BigInt(10)), gasless: metisSponsor,
           signatureFeePayer: feePayer, prioritizationFeePayer: null, prioritizationFeeLamports: 0,
           signatureFeeLamports: 5000 * signers.length, rentFeePayer: rentPayer, rentFeeLamports: rentPayer ? rent165 : 0,
-          outAmount: quotedOutput, otherAmountThreshold: String(BigInt(quotedOutput) * BigInt(10_000 - slippageBps) / BigInt(10_000)), routePlan };
+          outAmount: quotedOutput, otherAmountThreshold: String(BigInt(quotedOutput) * BigInt(10_000 - slippageBps) / BigInt(10_000)), routePlan,
+          ...(platformFeeBps === undefined ? {} : { feeBps: platformFeeBps, feeMint: assetTo.mint,
+            platformFee: { feeBps: platformFeeBps, feeMint: assetTo.mint } }) };
         currentOrder = body;
         orderPackets.set(body.transaction, body);
         return { kind: "response", status: 200, body };
@@ -1975,6 +1980,20 @@ test("general managed ExactIn sales are supported when the canary fixed-output p
   assert.ok(plan.attempts.every(attempt => attempt.diagnostic?.code !== "simulation_profile"));
 });
 
+test("a managed sale platform fee is bounded by the order rate and netted from output", async () => {
+  const policy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: false,
+    requireFixedSaleOutput: false, maximumSellOutputAtoms: "2000000" };
+  const fixture = planningFixture({ sell: true, managed: true, existing: true, nativeBalance: 3_000_000,
+    executionPolicy: policy, quotedOutput: "1900000", platformFeeBps: 10 });
+  const plan = await fixture.makeReader(async () => "0")
+    .planInvestment("fixture-token", taker, "sell", "2700000");
+  assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "verified"),
+    JSON.stringify(plan.attempts));
+  assert.ok(fixture.simulations.includes("investment"));
+  assert.ok(plan.attempts.every(attempt => attempt.diagnostic?.code !== "simulation_evidence"),
+    JSON.stringify(plan.attempts));
+});
+
 test("a D4-A managed sale binds its instruction floor and the amended quoted-output cap", async () => {
   const read = (options: Parameters<typeof planningFixture>[0]) => planningFixture(options)
     .makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "sell", "2700000", d4aInvestmentPolicy);
@@ -2016,7 +2035,9 @@ test("D4-A executable orders recover from route-specific HTTP 400s within the ex
     assert.ok(orders.length <= 3 && orders.every(order => order.atoms === "1000000" && !order.funding));
   }
 
-  for (const [failure, code] of [["invalid-request", "jupiter_http_rejection"], ["balance", "insufficient_balance"]] as const) {
+  // The earlier route-specific no-route stays primary over the later generic
+  // HTTP rejection; a permanent balance response still supersedes it.
+  for (const [failure, code] of [["invalid-request", "jupiter_no_route"], ["balance", "insufficient_balance"]] as const) {
     const fixture = planningFixture({ existing: true, transient: ["no-route", failure], executionPolicy: d4aInvestmentPolicy });
     await assert.rejects(fixture.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, "buy", "1000000", d4aInvestmentPolicy),
       { message: code, retryAt: undefined });

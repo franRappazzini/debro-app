@@ -1,0 +1,79 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { address, getBase58Decoder } from "@solana/kit";
+import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
+import { walletNetworks } from "../lib/portfolio/networks.mts";
+import { tokenPrograms } from "../lib/xstocks/catalog.mts";
+import { primaryCanaryDiagnostic } from "../lib/transactions/mainnet-canary.mts";
+import { jupiterNoRoute } from "../lib/transactions/jupiter-contract.mts";
+import { validateManagedTrace } from "../lib/transactions/jupiter-managed-swap.mts";
+
+const key = (byte: number) => address(getBase58Decoder().decode(new Uint8Array(32).fill(byte)));
+const aaplx = verifiedAssets.find(asset => asset.assetId === "aaplx")!;
+const taker = key(2);
+const input = { ata: key(10), mint: address(aaplx.mint), tokenProgram: aaplx.tokenProgram, decimals: aaplx.decimals };
+const output = { ata: key(11), mint: address(walletNetworks.mainnet.usdcMint),
+  tokenProgram: walletNetworks.mainnet.usdcProgram, decimals: walletNetworks.mainnet.usdcDecimals };
+const poolInput = key(12);
+const poolOutput = key(13);
+const poolAuthority = key(14);
+const feeAccount = key(15);
+const plan = { routeIndex: 3, setupIndex: -1, setupPayer: null };
+const terms = { taker, input, output, inputAtoms: "286420", minimumOutputAtoms: "983468", feeBps: 10 };
+
+/**
+ * Structure observed from a live Metis/Raydium CLMM AAPLx -> USDC sell
+ * simulation: exact Token-2022 input debit, USDC credit to the taker ATA, then
+ * the 10-bps platform fee swept from that ATA by the taker.
+ */
+type TraceOptions = {
+  fee?: string; feeType?: "transfer" | "transferChecked"; feeAuthority?: ReturnType<typeof key>;
+  feeProgram?: string; feeDestination?: ReturnType<typeof key>; feeMint?: string;
+};
+function observedTrace({ fee = "994", feeType = "transfer", feeAuthority = taker,
+  feeProgram = output.tokenProgram, feeDestination = feeAccount, feeMint = output.mint }: TraceOptions = {}) {
+  return [{ index: 3, instructions: [
+    { programId: input.tokenProgram, parsed: { type: "transferChecked", info: {
+      source: input.ata, destination: poolInput, authority: taker, mint: input.mint,
+      tokenAmount: { amount: "286420", decimals: 8 } } } },
+    { programId: output.tokenProgram, parsed: { type: "transferChecked", info: {
+      source: poolOutput, destination: output.ata, authority: poolAuthority, mint: output.mint,
+      tokenAmount: { amount: "994397", decimals: 6 } } } },
+    { programId: feeProgram, parsed: feeType === "transfer"
+      ? { type: "transfer", info: { source: output.ata, destination: feeDestination, authority: feeAuthority, amount: fee } }
+      : { type: "transferChecked", info: { source: output.ata, destination: feeDestination, authority: feeAuthority,
+        mint: feeMint, tokenAmount: { amount: fee, decimals: 6 } } } },
+  ] }];
+}
+
+test("observed Metis sell trace admits only the declared platform fee", () => {
+  assert.equal(validateManagedTrace(observedTrace(), plan, terms, BigInt(0), 0), BigInt(993403));
+  assert.equal(validateManagedTrace(observedTrace({ feeType: "transferChecked" }), plan, terms, BigInt(0), 0), BigInt(993403));
+});
+
+test("observed Metis sell trace rejects unauthorized or unbounded fee effects", () => {
+  for (const [trace, reason] of [
+    [observedTrace({ fee: "995" }), /unexpected-managed-platform-fee/u],
+    [observedTrace({ feeAuthority: poolAuthority }), /unexpected-wallet-cpi/u],
+    [observedTrace({ feeProgram: tokenPrograms[1] }), /unexpected-wallet-cpi/u],
+    [observedTrace({ feeDestination: output.ata }), /unexpected-wallet-cpi/u],
+    [observedTrace({ feeType: "transferChecked", feeMint: input.mint }), /unexpected-wallet-cpi/u],
+  ] as const) {
+    assert.throws(() => validateManagedTrace(trace, plan, terms, BigInt(0), 0), reason);
+  }
+  // The rate comes from the order, not from the packet.
+  assert.throws(() => validateManagedTrace(observedTrace(), plan,
+    { ...terms, feeBps: 9 }, BigInt(0), 0), /unexpected-managed-platform-fee/u);
+  // Net output after the fee, not the gross credit, must meet the floor.
+  assert.throws(() => validateManagedTrace(observedTrace(), plan,
+    { ...terms, minimumOutputAtoms: "993404" }, BigInt(0), 0), /unexpected-managed-swap-effects/u);
+});
+
+test("a final transport rejection does not mask route-specific validation", () => {
+  const simulation = { code: "simulation_evidence" as const, phase: "simulation-effects", reason: "unexpected-wallet-cpi" };
+  const http = { code: "jupiter_http_rejection" as const, metadata: { httpStatus: 400 } };
+  assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: simulation }, { diagnostic: http }]), simulation);
+  assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: http }]), http);
+  assert.equal(jupiterNoRoute({ error: "Failed to get quotes", transaction: null }), true);
+  assert.equal(jupiterNoRoute({ error: "Invalid input mint", transaction: null }), false);
+});
