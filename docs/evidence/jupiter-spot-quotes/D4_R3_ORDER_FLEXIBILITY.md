@@ -144,9 +144,10 @@ another transaction or effect. Later boundaries (signing, dispatch, recovery and
 settlement) re-derive the projection from the sealed row and verify it again, so
 a changed simulation cannot be substituted after approval. The D4-A
 2,000,000-atom quoted-output cap is applied to the refreshed credit at
-reservation as well as in the approval UI. Six disposable-PostgreSQL
-regressions cover the missing, stale, altered, mismatched, above-limit cost and
-valid round-trip cases (`tests/financial-regression/canary-simulation-binding.test.mts`).
+reservation as well as in the approval UI. Eight focused regressions cover the
+missing, stale, altered, mismatched, above-limit cost, valid round-trip,
+idempotent-retry and tampered-stored-projection cases
+(`tests/financial-regression/canary-simulation-binding.test.mts`).
 
 ## Checks actually run
 
@@ -154,9 +155,9 @@ Final verification used Node v26.13.1.
 
 | Check | Result |
 | --- | --- |
-| `node --test` | 450 tests, 436 passed, 14 skipped (PostgreSQL-dependent), 0 failed. |
+| `node --test` | 452 tests, 437 passed, 15 skipped (PostgreSQL-dependent), 0 failed. |
 | `bash scripts/check-transaction-postgres.sh` | 114 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, durable revalidation of the D4-A authorization revision, and a legacy Auto 286,420-atom purchase replayed through v2 managed sales below, at and above the cap with recovery. |
-| `tests/financial-regression/run.sh` | 12 passed, 0 skipped: six durable-boundary regressions plus six approval-seal simulation-binding regressions (missing, stale, altered, mismatched, above-limit costs, valid round-trip). |
+| `tests/financial-regression/run.sh` | 14 passed, 0 skipped: six durable-boundary regressions plus eight approval-seal simulation-binding regressions (missing, stale, altered, mismatched, above-limit costs, valid round-trip, idempotent retry, tampered stored projection). |
 | `npx tsc --noEmit` | Passed. |
 | `npx eslint lib tests app components` | Passed. |
 | `npm run build` | Passed. |

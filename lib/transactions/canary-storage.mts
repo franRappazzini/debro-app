@@ -540,8 +540,12 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           if (existing.commitment !== commitment) throw new Error("changed-canary-approval");
           const seal = await approvalSeal(tx, operationId);
           if (!seal || seal.intent_id !== operationId || seal.commitment !== commitment) throw new Error("changed-canary-approval");
-          await verifyLockedConsent(tx, review, operationId, "changed-canary-approval", simulation);
-          checkRefreshedPolicy(simulation, policy, review.payload.execution, review.payload.order.terms.direction);
+          await verifyLockedConsent(tx, review, operationId, "changed-canary-approval");
+          // A retry re-derives a fresh observation, so replay authenticates and
+          // bounds the sealed evidence, never the newly observed one.
+          const sealedSimulation = seal.projection && typeof seal.projection === "object"
+            ? (seal.projection as { simulation?: RefreshedSimulation | null }).simulation ?? null : null;
+          checkRefreshedPolicy(sealedSimulation, policy, review.payload.execution, review.payload.order.terms.direction);
           return { operationId, status: existing.status };
         }
         const [unproven] = await tx`

@@ -5,7 +5,8 @@ import { canaryAsset } from "../../lib/transactions/mainnet-canary.mts";
 import { d4aInvestmentPolicy } from "../../lib/transactions/investment-execution-policy.mts";
 import { investmentCosts } from "../../lib/transactions/investment-costs.mts";
 import { canonicalDigest, digest } from "../../lib/transactions/reconciliation.mts";
-import type { RefreshedSimulation } from "../../lib/transactions/canary-consent.mts";
+import { approvalProjection, approvalProjectionCommitment, verifyApprovalSeal,
+  type ApprovalProjectionInput, type RefreshedSimulation } from "../../lib/transactions/canary-consent.mts";
 import { walletNetworks } from "../../lib/portfolio/networks.mts";
 import { appId, createDatabase, enroll, fixtureOrder, key, makePacket, now } from "./fixtures.mts";
 
@@ -104,12 +105,15 @@ test("approval rejects stale refreshed simulation evidence", { skip: !enabled },
 
 test("approval rejects altered refreshed debit or credit", { skip: !enabled }, async t => {
   const { storage, fixture, review } = await setup(t, "sim_altered");
-  for (const overrides of [{ inputDebitAtoms: "999999" }, { outputCreditAtoms: "1" },
-    { minimumOutputAtoms: "1" }, { costs: { feeLamports: "5000", rentLamports: "1559560",
-      userPayableAdditionalLamports: "1", tradingRateBps: 1 } }]) {
+  for (const [overrides, expected] of [
+    [{ inputDebitAtoms: "999999" }, /altered-canary-simulation/u],
+    [{ outputCreditAtoms: "1" }, /altered-canary-simulation/u],
+    [{ minimumOutputAtoms: "1" }, /altered-canary-simulation/u],
+    [{ costs: { feeLamports: "5000", rentLamports: "1559560",
+      userPayableAdditionalLamports: "1", tradingRateBps: 1 } }, /changed-canary-simulation-costs/u],
+  ] as const) {
     await assert.rejects(storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-      fixture.balance, now + 60_000, policy, false, simulation(fixture, overrides)),
-    /altered-canary-simulation|changed-canary-simulation-costs/u);
+      fixture.balance, now + 60_000, policy, false, simulation(fixture, overrides)), expected);
   }
 });
 
@@ -150,4 +154,53 @@ test("the append-only seal binds the refreshed simulation for later boundaries",
     SELECT status FROM debro_transactions.intents WHERE id = ${review.operationId}
   `;
   assert.equal(intent.status, "signing");
+});
+
+test("a retried approval stays idempotent against the sealed simulation", { skip: !enabled }, async t => {
+  const { storage, fixture, review } = await setup(t, "sim_replay");
+  assert.equal((await storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
+    fixture.balance, now + 60_000, policy, false, simulation(fixture))).status, "prepared");
+  // The caller re-derives a fresh observation on retry; replay must authenticate
+  // the sealed one and return the durable status instead of rejecting.
+  assert.equal((await storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
+    fixture.balance, now + 60_000, policy, false, simulation(fixture, { observedAt: now + 1, slot: "201" }))).status,
+  "prepared");
+});
+
+test("seal verification rejects a removed or tampered stored simulation", () => {
+  const terms = {
+    direction: "buy" as const, inputMint: walletNetworks.mainnet.usdcMint, outputMint: canaryAsset.mint,
+    inputAtoms: "1000000", expectedOutputAtoms: "286420", minimumOutputAtoms: "286420",
+    policy: "test-policy", providerRequestId: "test-request", messageCommitment: "a".repeat(64),
+    costs: { userPayableAdditionalLamports: "0", tradingRateBps: 1 },
+  };
+  const refreshed: RefreshedSimulation = {
+    messageCommitment: terms.messageCommitment, transactionCommitment: "b".repeat(64),
+    balanceEffectCommitment: "c".repeat(64), cpiCommitment: "d".repeat(64),
+    inputDebitAtoms: "1000000", outputCreditAtoms: "286420", minimumOutputAtoms: "286420",
+    slot: "200", observedAt: now,
+    costs: { feeLamports: "5000", rentLamports: "0", userPayableAdditionalLamports: "0", tradingRateBps: 1 },
+  };
+  const input: ApprovalProjectionInput = {
+    environment: "gecko-mainnet", reviewId: "review", reviewCommitment: "e".repeat(64), intentId: "intent",
+    userId: "user", sessionId: "session", wallet: "wallet", network: "mainnet", terms, origin: null,
+    effectCommitment: refreshed.balanceEffectCommitment, cpiCommitment: refreshed.cpiCommitment,
+    expiresAt: now + 30_000, transactionCommitment: refreshed.transactionCommitment, bounds: null,
+    simulation: refreshed,
+  };
+  const projection = approvalProjection(input) as Record<string, unknown>;
+  const seal = {
+    review_id: input.reviewId, intent_id: input.intentId, commitment: input.reviewCommitment,
+    projection_commitment: approvalProjectionCommitment(input), authorization: null,
+    managed_sale_authorization: null, policy_commitment: null, message_commitment: terms.messageCommitment,
+    effect_commitment: input.effectCommitment, sealed_at_ms: now + 1, projection,
+  };
+  verifyApprovalSeal(input, seal);
+  const withoutSimulation = { ...projection };
+  delete withoutSimulation.simulation;
+  assert.throws(() => verifyApprovalSeal({ ...input, simulation: undefined },
+    { ...seal, projection: withoutSimulation }), /changed-canary-approval/u);
+  assert.throws(() => verifyApprovalSeal({ ...input, simulation: undefined },
+    { ...seal, projection: { ...projection, simulation: { ...refreshed, outputCreditAtoms: "1" } } }),
+  /altered-canary-simulation/u);
 });
