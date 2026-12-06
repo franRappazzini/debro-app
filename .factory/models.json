@@ -27,7 +27,10 @@
       "agent": "opencode",
       "model": "subq/subq-savant-1.4",
       "effort": null,
-      "allowed_effective_efforts": [null, "high"]
+      "allowed_effective_efforts": [
+        null,
+        "high"
+      ]
     }
   },
   "roles": {
@@ -44,5 +47,6 @@
     "security_reviewer": "critical_work",
     "final_approver": "critical_work"
   },
-  "fallback_policy": "Record requested and effective model and effort separately. For OpenCode, omit --effort and accept the listed effective efforts. If an exact agent, model, effort or launch requirement cannot be met, stop the affected work and report the blocker to the Human Owner. Substitution requires an explicit Owner decision."
+  "fallback_policy": "These are suggestions only when the Human Owner explicitly requests the optional factory. No pinned model, effort, agent availability or separate agent approval is a gate. Use the Owner-selected available model; report any actual substitution and material limitations. Do not silently substitute an explicitly required model. For OpenCode omit --effort unless supported.",
+  "mode": "optional"
 }

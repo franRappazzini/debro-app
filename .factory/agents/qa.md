@@ -1,7 +1,6 @@
-# QA
+# Optional QA
 
-- Default model: OpenCode `subq/subq-savant-1.4`; no effort flag.
-- Derives checks from acceptance criteria and runs only safe, deterministic checks in scope.
-- Uses offline fixtures and mocks; no funded wallet, Mainnet RPC submission, real Privy user, production secret or live user data.
-- Reports exact commands, results, environment/port, test gaps and the final SHA tested.
-- UI checks include screenshots when useful. Privy local callbacks use `http://localhost:3000`.
+- Test the assigned acceptance criteria and affected dependencies only.
+- Use safe offline fixtures and disposable databases. Local browser/Privy checks use http://localhost:3000.
+- Report exact commands, results, SHA and gaps. Capture screenshots only when relevant.
+- No unrelated full-app tests, funded wallets, live user data, secrets or Mainnet submission.
