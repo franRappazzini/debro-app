@@ -1,6 +1,6 @@
 import type { Address } from "@solana/kit";
 import { createRequestLimit, privateHeaders } from "../portfolio/api.mts";
-import { CanaryReviewFailure, canaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, canaryReviewFailure, type CanaryReviewAttempt, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { canaryAsset, type createCanaryReader } from "./mainnet-canary.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 import { readSlippageSetting, sameSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
@@ -70,6 +70,7 @@ export async function handleCanaryReview(
   } catch (error) {
     return orderFailure(canaryReviewFailure(error, "db_review_lookup"));
   }
+  let attempts: readonly CanaryReviewAttempt[] | undefined;
   if (!review) {
     let order;
     try {
@@ -84,6 +85,9 @@ export async function handleCanaryReview(
         error instanceof CanaryReviewFailure ? error.attempts : undefined);
     }
     if (order.evidence.sessionId !== owner.sessionId) return orderFailure({ code: "session_changed" });
+    // Attempt history is presentation-only: it is returned for this fresh
+    // review and is never stored, committed or used to authorize anything.
+    attempts = "attempts" in order ? order.attempts : undefined;
     try {
       review = await runtime.storage.saveReview(order, key, slippage);
     } catch (error) {
@@ -91,6 +95,7 @@ export async function handleCanaryReview(
       try {
         // A concurrent request might have committed this key during inspection.
         review = await runtime.storage.getReviewByRequest(owner, key);
+        attempts = undefined;
       } catch (recoveryError) {
         return orderFailure(canaryReviewFailure(recoveryError, "db_review_recovery"));
       }
@@ -103,5 +108,6 @@ export async function handleCanaryReview(
   }
   const presentedAt = Date.now();
   if (presentedAt >= review.terms.expiresAt) return orderFailure({ code: "review_expired" });
-  return json({ ...review, presentedAt, canConfirm: runtime.investment.canConfirm() }, 200);
+  return json({ ...review, presentedAt, canConfirm: runtime.investment.canConfirm(),
+    ...(attempts?.length ? { attempts } : {}) }, 200);
 }

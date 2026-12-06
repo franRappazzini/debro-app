@@ -4,6 +4,29 @@ Offline evidence for the Owner-approved Buy/Sell order settings and Jupiter
 routing parity work. No Mainnet signing, submission, live quote or deployment
 was used.
 
+## Evidence scope: offline browser vs independent ledger rehearsal
+
+This document mixes two deliberately different kinds of evidence and they must
+not be read as substitutes for each other.
+
+- **Offline browser evidence** runs the built application on
+  `http://localhost:3000` against synthetic Privy/session material and HTTP
+  trading fixtures from `scripts/serve-discover-fixture.mjs --signing`. It
+  exercises the real Next.js pages, ticket, review, completion and portfolio
+  rendering, but it never opens a database, contacts Jupiter, signs with a real
+  wallet or submits a transaction. Its balances are offline snapshots declared
+  in the browser harness, so they prove the application's read-back and
+  reconciliation behavior, not on-chain effects.
+- **Independent ledger rehearsal** is the disposable-PostgreSQL run
+  (`bash scripts/check-transaction-postgres.sh`) against the durable canary
+  storage. It exercises approval, reservation, signing, submission, settlement,
+  replay and recovery state transitions with SQL and transaction fixtures. It
+  does not render the browser UI.
+
+The browser's before/after debit, credit and network-cost observations come from
+the holdings and settlement snapshots below, not from the review or quote
+fields. The review's own numbers are only cross-checked against them.
+
 ## Behavior
 
 - Order discovery starts unrestricted across Metis, JupiterZ, DFlow and OKX.
@@ -67,9 +90,11 @@ was used.
   ExactIn establishes a floor, not a hard maximum, so a sale without the
   managed-sale consent is rejected with `policy_sale_output_unverified` and
   `{actual, limit}` metadata. The most specific canary diagnostic is preserved
-  even when a later fallback attempt fails for a generic transport reason, but
-  a rate-limit outcome reports its own code and never inherits an earlier cap's
-  values.
+  even when a later fallback attempt fails for a generic transport reason. A
+  rate-limited fallback also keeps an earlier managed cap as the primary
+  diagnostic: the cap's code and its own metadata are never merged with the
+  429 metadata, while the rate-limit outcome and retry hint stay independently
+  visible in the sanitized attempt history.
 - Protected Preview and failed executable review responses keep sanitized
   attempts, and expose a precise failure class
   (`no-provider-route`, `unsupported-format`, `simulation-failure`,
@@ -111,17 +136,43 @@ Final verification used Node v26.13.1.
 
 | Check | Result |
 | --- | --- |
-| `node --test` | 428 tests, 426 passed, 2 skipped (PostgreSQL-dependent), 0 failed. |
-| `bash scripts/check-transaction-postgres.sh` | 101 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, durable revalidation of the D4-A authorization revision, and a legacy Auto 286,420-atom purchase replayed through v2 managed sales below, at and above the cap with recovery. |
-| `npx tsc --noEmit` | Passed. |
+| `node --test` | 431 tests, 429 passed, 2 skipped (PostgreSQL-dependent), 0 failed. |
+| `bash scripts/check-transaction-postgres.sh` | 107 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, durable revalidation of the D4-A authorization revision, and a legacy Auto 286,420-atom purchase replayed through v2 managed sales below, at and above the cap with recovery. |
+| `npm run typecheck` (`next typegen && tsc --noEmit`) | Passed. |
 | `npm run lint` | Passed. |
 | `npm run build` | Passed. |
-| Signing browser lifecycle on `localhost:3000` | Passed: fresh Buy, recovered Sell and fresh Sell settlements, completion modals, portfolio refresh, expired dismissal, and Buy-side settings with a failed discovery. |
+| Signing browser lifecycle on `localhost:3000` | Passed in the isolated signing fixture build: fresh Buy, recovered Sell and fresh Sell settlements, completion modals, portfolio refresh, expired dismissal, Buy-side settings with a failed discovery, and signing recovery. Balances read back after each settlement are reconciled against the offline holdings/settlement snapshots below, not against review fields. |
+
+### Observed browser reconciliation
+
+The harness declares holdings and settlement effects as offline snapshots
+(`ledgerSnapshot()` in `scripts/check-investment-browser.mjs`) and the fixture
+serves balances from them. The application then reads those balances back, and
+the checks assert the observed deltas. Review and quote fields are never the
+source of the balances; they are only cross-checked (for example, the fresh
+Sell's reviewed debit equals the declared debit, while its finalized USDC credit
+deliberately does not equal the quoted output).
+
+| Scenario | Holdings before (AAPLx atoms / USDC atoms / lamports) | Observed settlement | Holdings after |
+| --- | --- | --- | --- |
+| Fresh Buy | 0 / 10,000,000 / 42,218,061 | −1,000,000 USDC, +286,420 AAPLx, −1,564,719 lamports (5,159 network + 1,559,560 account setup) | 286,420 / 9,000,000 / 40,653,342 |
+| Fresh Sell | 572,840 / 10,000,000 / 42,218,061 | −286,420 AAPLx, +1,008,824 USDC (quoted 1,008,771), −5,000 lamports | 286,420 / 11,008,824 / 42,213,061 |
+| Recovered Sell | 286,420 / 9,000,000 / 40,653,342 | −286,420 AAPLx, +1,420,000 USDC, −5,000 lamports | 0 / 10,420,000 / 40,648,342 |
+| Signing recovery | unchanged | no settlement applied; approve/sign only for rejection, cancellation and timeout, and a successful sign submits but stays unfinalized | unchanged |
+
+Network cost in USDC is computed independently as lamports × 150 USD/SOL ÷
+10⁹; 5,000 lamports is 0.00075 USDC. The review shows the same value because
+both surfaces derive from the declared lamport snapshot, not because settlement
+copied the review. These are offline browser observations of the application's
+read-back, not on-chain balances; no real wallet was funded and no transaction
+was submitted.
 
 The offline browser fixture server is `scripts/serve-discover-fixture.mjs`.
 It now accepts `--port`, and the browser harness accepts `--origin` and
 `--d4-r3`, so both fixture lifecycles can use `http://localhost:3000` and a
 dedicated D4-R.3 evidence directory without changing environment variables.
+Verification used an isolated Orca browser profile and the synthetic signing
+cookie; `.env.local` and the default browser profile were not used.
 
 ## Screenshots
 
@@ -133,7 +184,10 @@ acknowledgement, inventory and event-driven refresh, historical suppression,
 expired-order dismissal, and Buy-side Order settings including failed
 discovery. A separate `--sell-fresh-lifecycle` run exercises a fresh Sell from
 review through confirmation, validated signed bytes, dispatch, simulated
-finality, Sale complete and portfolio refresh using the exact reviewed values.
+finality, Sale complete and portfolio refresh. Its finalized USDC credit is
+reconciled from an independently declared settlement snapshot and deliberately
+differs from the quoted output; the reviewed fields are not used as the balance
+source.
 
 | File | Surface |
 | --- | --- |
@@ -173,9 +227,16 @@ finality, Sale complete and portfolio refresh using the exact reviewed values.
 - D4-A negative settlement regressions cover a below-minimum credit and an
   invalid finalized debit without releasing the reservation, plus an
   above-cap refreshed approval simulation.
-- The fresh Sell browser fixture now starts from the AAPLx position, removes
-  the exact reviewed debit and credits actual USDC proceeds, with a minimum
-  below the quote and review/settlement network costs that agree.
+- The fresh Sell browser fixture starts from an offline AAPLx/USDC/SOL
+  holdings snapshot and applies an independently declared settlement snapshot
+  (raw debit, favorable USDC credit, network lamports); the review's fields are
+  not the source of the balances it reads back. Its minimum stays below the
+  quote, and review and settlement network costs agree because both are
+  converted from the same declared lamport snapshot at 150 USD/SOL.
+- The recovered Sell now starts from the post-Buy snapshot rather than a fixed
+  share count, so a full liquidation ends at zero AAPLx and the stale portfolio
+  state correctly reports that invested value is unavailable instead of
+  retaining a $1.00 position.
 
 ## Remaining limitations
 
@@ -185,6 +246,10 @@ finality, Sale complete and portfolio refresh using the exact reviewed values.
   settlement. The approved policy bounds quoted and simulated output before
   approval and reconciles favorable finalized proceeds as a success; it is not
   a settlement ceiling.
+- The browser evidence converts lamports at the fixture reference price of
+  150 USD/SOL and uses synthetic holdings; it does not observe live chain
+  balances. Independent ledger rehearsal covers durable storage behavior, but
+  neither substitutes for live Jupiter routing verification.
 - The legacy read-only canary review path has no execution terms to bind a
   Custom tolerance to, so it rejects Custom explicitly instead of silently
   downgrading it to Auto.

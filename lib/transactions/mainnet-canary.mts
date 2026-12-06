@@ -460,10 +460,14 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input", undefined, undefined, attempts);
       if (plan.reason === "sell-requires-existing-funds") throw new CanaryReviewFailure("sale_native_funds_required", undefined, undefined, attempts);
       if (plan.reason === "rate-limited") {
-        // The rate-limit outcome owns its own diagnostic; never attach an
-        // earlier cap's observed/allowed values to it.
+        // A rate-limited fallback never replaces an earlier managed-cap
+        // refusal. Keep the cap as the primary, actionable diagnostic while the
+        // rate-limit outcome stays independently visible in the attempt history
+        // and its retry hint.
+        const primary = primaryCanaryDiagnostic(plan.attempts);
         const rate = [...plan.attempts].reverse().find(attempt => attempt.diagnostic?.code === "jupiter_rate_limited")?.diagnostic;
-        throw new CanaryReviewFailure("jupiter_rate_limited", rate, plan.retryAt, attempts);
+        const diagnostic = primary?.code === "policy_sale_output_quoted" ? primary : rate;
+        throw new CanaryReviewFailure(diagnostic?.code ?? "jupiter_rate_limited", diagnostic, plan.retryAt, attempts);
       }
       const diagnostic = primaryCanaryDiagnostic(plan.attempts);
       throw new CanaryReviewFailure(diagnostic?.code ?? "simulation_evidence", diagnostic, plan.retryAt, attempts);
@@ -536,6 +540,9 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
           retainedFunds: isFunding ? null : usdcDisplay(plan.terms.residualNetworkReserveUsdcAtoms) } },
       inspection: { messageCommitment: candidate.messageCommitment, blockhashSlot: candidate.blockhashSlot,
         providerLastValidBlockHeight: candidate.providerLastValidBlockHeight, settlement },
+      // Presentation-only history of the routes this review actually tried;
+      // it is returned in the HTTP response and never persisted or authorized.
+      attempts: sanitizedAttempts(plan.attempts),
     };
   }
 

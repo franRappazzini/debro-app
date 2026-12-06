@@ -1,5 +1,5 @@
 import {
-  address, getBase58Decoder, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder,
+  address, getBase58Decoder, getBase58Encoder, getCompiledTransactionMessageDecoder, getCompiledTransactionMessageEncoder,
   getPublicKeyFromAddress, signatureBytes, verifySignature,
 } from "@solana/kit";
 
@@ -76,6 +76,25 @@ export async function verifyV0Signatures({ signers, slots, messageBytes }: Retur
   for (const [index, slot] of slots.entries()) {
     if (slot.some(Boolean)) await verifySlot(signers[index], slot, messageBytes);
   }
+}
+
+/**
+ * Verify base58 signature slots claimed for dispatch against the exact wire
+ * message and its signer order. An empty slot stays empty; a claimed slot must
+ * be a valid signature by the corresponding message signer.
+ */
+export async function verifyClaimedSignatures(transaction: string, slots: readonly (string | null)[]) {
+  const parsed = decodeV0Transaction(transaction);
+  if (slots.length !== parsed.slots.length) throw new Error("invalid-signature-slots");
+  const encoder = getBase58Encoder();
+  const claimed = parsed.slots.map((slot, index) => {
+    const value = slots[index];
+    if (value === null) return new Uint8Array(slot.length);
+    const bytes = Uint8Array.from(encoder.encode(value));
+    if (bytes.length !== slot.length) throw new Error("invalid-transaction-signature");
+    return bytes;
+  });
+  await verifyV0Signatures({ ...parsed, slots: claimed });
 }
 
 /** Resolve v0 accounts without changing the original wire message or signatures. */

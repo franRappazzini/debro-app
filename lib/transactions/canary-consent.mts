@@ -132,6 +132,10 @@ export type LegacyProvenance = {
   original_approval_commitment: string;
   original_intent_hash: string;
   original_checkpoint: unknown;
+  checkpoint_commitment: string | null;
+  checkpoint_revision: number | null;
+  original_snapshot: LegacySnapshot;
+  snapshot_commitment: string;
   writer_revision: string;
   source_digest: string;
 };
@@ -152,4 +156,26 @@ export function verifyLegacyProvenance(record: {
         provenance.original_approval_commitment !== record.approvalCommitment)) {
     throw new Error("unauthenticated-legacy-operation");
   }
+}
+
+export type RefreshedSimulation = {
+  messageCommitment: string;
+  transactionCommitment: string;
+  balanceEffectCommitment: string;
+  cpiCommitment: string;
+  inputDebitAtoms: string;
+  outputCreditAtoms: string;
+  minimumOutputAtoms: string;
+  slot: string;
+  observedAt: number;
+};
+
+export type LegacySnapshot = {
+  version: "canary-legacy-snapshot-v1";
+  review: Record<string, unknown>;
+  intent: Record<string, unknown>;
+};
+
+export function legacySnapshot(review: Record<string, unknown>, intent: Record<string, unknown>): LegacySnapshot {
+  return { version: "canary-legacy-snapshot-v1", review, intent };
 }

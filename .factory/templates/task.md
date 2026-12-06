@@ -16,13 +16,13 @@
 - Privy local URL, if needed: http://localhost:3000
 
 ## Roles and models
-<!-- Role, Orca agent ID, exact model ID, requested effort (or omitted), and effective effort reported by Orca -->
+<!-- Name one accountable Primary Builder. For every assignment record Orca agent ID, exact model, requested effort (or omitted) and effective effort. -->
 
 ## Editable scope
-<!-- Paths or components the builder may change -->
+<!-- Paths each Builder may change and Support Builder handoffs -->
 
 ## Verification and evidence
-<!-- Safe fixtures, checks, screenshots, required final-SHA CI -->
+<!-- Baseline failing regression tests, critical subsystem checks, safe fixtures, screenshots and final-SHA CI -->
 
 ## Review gates
-<!-- Independent reviewers, owner decisions and branch merge gate -->
+<!-- High-risk design and Security gates, targeted correction reviews, correction budget, independent final-SHA approval and Owner gates -->
