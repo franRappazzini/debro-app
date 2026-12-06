@@ -22,7 +22,9 @@ const execution = process.argv.includes("--execution");
 const signing = process.argv.includes("--signing");
 const sellFresh = process.argv.includes("--sell-fresh-lifecycle");
 const lifecycle = process.argv.includes("--lifecycle") || sellFresh;
+const historicalReview = process.argv.includes("--historical-finalized-review");
 assert.ok(!signing || canary && !execution, "Use --canary --signing with the isolated signing fixture server");
+assert.ok(!historicalReview || canary, "Use --canary with --historical-finalized-review");
 const d4r3 = process.argv.includes("--d4-r3");
 const directory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/jupiter-spot-quotes/" + (d4r3 ? "d4-r3" : lifecycle ? "d4-r" : canary ? "c3.2" : "c2");
 const asset = verifiedAssets.find(row => row.assetId === "aaplx");
@@ -105,7 +107,8 @@ function setFixtureHoldings(holdings) {
     const stored = sessionStorage.getItem(key);
     if (stored) {
       const args = JSON.parse(stored);
-      args[args.length - 1] = { ...args[args.length - 1], holdings: ${JSON.stringify(holdings)} };
+      const ledgerIndex = args.length > 9 ? 8 : args.length - 1;
+      args[ledgerIndex] = { ...args[ledgerIndex], holdings: ${JSON.stringify(holdings)} };
       sessionStorage.setItem(key, JSON.stringify(args));
     }
     if (window.investmentFixture?.ledger) investmentFixture.ledger.holdings = ${JSON.stringify(holdings)};
@@ -152,13 +155,14 @@ function layoutFits() {
   assert.equal(evaluate("document.documentElement.scrollWidth > innerWidth"), false);
   assert.equal(evaluate("document.querySelector('.ds-ticket').scrollWidth > document.querySelector('.ds-ticket').clientWidth"), false);
 }
-function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering = false, lifecycle = false, sellFresh = false, ledger = null) {
+function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering = false, lifecycle = false, sellFresh = false, ledger = null, historical = false) {
   function decimalAmount(atoms, decimals) {
     const digits = String(atoms).padStart(decimals + 1, "0");
     return `${digits.slice(0, -decimals)}.${digits.slice(-decimals)}`.replace(/\.?0+$/u, "");
   }
   const nativeFetch = window.fetch.bind(window);
-  const fixture = { calls: [], sdkCalls: [], duration: 30_000, outputDelta: BigInt(0), failureStatus: null, ledger, ...signingPacket };
+  const fixture = { calls: [], sdkCalls: [], duration: 30_000, outputDelta: BigInt(0), failureStatus: null, ledger,
+    holdCurrent: false, ...signingPacket };
   const solUsd = BigInt(fixture.ledger?.solUsd ?? 150);
   // Independent network-cost conversion from the settlement lamports, not from
   // any value the review or quote response returned. 6-decimal USDC atoms.
@@ -170,7 +174,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
   const wallet = fixture.wallet ?? "11111111111111111111111111111111"; // Synthetic browser display data.
   const operationId = "00000000-0000-4000-8000-000000000003";
   const journal = "debro-fixture-journal";
-  if (lifecycle) fixture.operation = JSON.parse(sessionStorage.getItem(journal) ?? "null");
+  if (lifecycle || historical) fixture.operation = JSON.parse(sessionStorage.getItem(journal) ?? "null");
   if (recovering) fixture.operation = { operationId, status: "expired", expiredUnsubmitted: true, canResumeSigning: false };
   const validFor = 60_000;
   window.fetch = (input, options) => {
@@ -275,6 +279,17 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         fixture.statusFailures--;
         return Promise.resolve(Response.json({}, { status: 503 }));
       }
+      if (body.action === "current" && fixture.holdCurrent) {
+        // Hold the historical recovery response so the review opens first, then
+        // release it to prove an older finalized investment cannot dismiss it.
+        return new Promise(resolve => {
+          fixture.releaseCurrent = () => {
+            fixture.holdCurrent = false;
+            fixture.currentReleased = (fixture.currentReleased ?? 0) + 1;
+            resolve(Response.json(fixture.operation ?? { operationId: null }));
+          };
+        });
+      }
       if (execution && body.action === "continue-authorized") {
         const presentedAt = Date.now(), expiresAt = presentedAt + 30_000;
         return Promise.resolve(Response.json({ canConfirm: true, presentedAt,
@@ -284,6 +299,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
             display: { input: "9.85", output: "0.028", minimum: "0.02772", orderPrice: "351.78", tradingRate: "0.001" } } }));
       }
       if (execution && body.action === "decline") return Promise.resolve(Response.json({ status: "partial-completion" }));
+      if (body.action === "current") fixture.currentResolved = (fixture.currentResolved ?? 0) + 1;
       return Promise.resolve(Response.json(fixture.operation ?? { operationId: null }));
     }
     if (canary && url.pathname === "/api/trading/canary-plan") {
@@ -328,12 +344,13 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         inputAtoms: String(invested), outputAtoms: "2800000", minimumOutputAtoms: "2700000", expiresAt,
         display: { input: buy ? decimalAmount(invested, 6) : stock, output: buy ? stock : cash,
           minimum: buy ? "0.01350" : "10.15", orderPrice: "351.58", tradingRate: "0.0116" },
-        costs: { budget: cash, invested: decimalAmount(invested, 6), preparation: sequential ? "0.15" : null, total: cash,
+        ...(fixture.omitPlanCosts ? {} : { costs: {
+          budget: cash, invested: decimalAmount(invested, 6), preparation: sequential ? "0.15" : null, total: cash,
           sponsored, additional: sponsored ? "0" : fixture.scenario === "unknown" ? null : "0.11",
           setup: sponsored ? "0" : "0.109", setupRequired: !sponsored, network: sponsored ? "0" : "0.001",
           tradingRate: "0.0116", fundingTradingRate: sequential ? "0.0002" : null,
           alternative: buy && atoms < BigInt(8500000) && !sponsored && fixture.scenario !== "unknown"
-            ? { amount: "8.5", expiresAt: presentedAt + (fixture.scenario === "expired" ? -1 : 29_000) } : null },
+            ? { amount: "8.5", expiresAt: presentedAt + (fixture.scenario === "expired" ? -1 : 29_000) } : null } }),
       } });
       if (body.inputAtoms === fixture.delayPlanAtoms) return new Promise(resolve => setTimeout(() => {
         fixture.delayedPlanDelivered = true;
@@ -423,15 +440,15 @@ if (signing) {
   sign(null, wire.messageBytes, keys.privateKey).copy(signed, 1 + 64 * 2);
   signingPacket = { transaction, expected, messageCommitment, wallet, signed: signed.toString("base64") };
 }
-function fixtureArguments(recovering = false) {
-  return [asset, usdc, canary, execution, signingPacket ?? null, recovering, lifecycle, sellFresh, ledger];
+function fixtureArguments(recovering = false, historical = false) {
+  return [asset, usdc, canary, execution, signingPacket ?? null, recovering, lifecycle, sellFresh, ledger, historical];
 }
-function installFixture(recovering = false) {
-  act(`(${quoteFixture.toString()})(...${JSON.stringify(fixtureArguments(recovering))})`);
+function installFixture(recovering = false, historical = false) {
+  act(`(${quoteFixture.toString()})(...${JSON.stringify(fixtureArguments(recovering, historical))})`);
   act('window.dispatchEvent(new Event("online"))');
 }
-function setupReload(recovering = false) {
-  act(`sessionStorage.setItem("debro-browser-fixture", ${JSON.stringify(JSON.stringify(fixtureArguments(recovering)))})`);
+function setupReload(recovering = false, historical = false) {
+  act(`sessionStorage.setItem("debro-browser-fixture", ${JSON.stringify(JSON.stringify(fixtureArguments(recovering, historical)))})`);
 }
 async function openTicket(recovering = false) {
   if (signing) setupReload(recovering);
@@ -460,6 +477,69 @@ async function openTicket(recovering = false) {
 if (lifecycle) {
   run("goto", ["--url", origin]);
   act('sessionStorage.removeItem("debro-fixture-journal"); sessionStorage.removeItem("debro-browser-fixture"); sessionStorage.removeItem("debro:investment:dismissed:aaplx:did:privy:offline"); Object.keys(localStorage).filter(key => key.startsWith("debro:mainnet:investment:acknowledged:")).forEach(key => localStorage.removeItem(key));');
+}
+if (historicalReview) {
+  const ticket = '[...document.querySelectorAll(".ds-ticket")].find(ticket => ticket.getClientRects().length)';
+  const historicalBuy = {
+    operationId: "00000000-0000-4000-8000-000000000010", status: "finalized", stage: "investment-finalized",
+    summary: { direction: "buy", input: "1", output: "0.00287509" },
+    settlement: { direction: "buy", input: "1", output: "0.00287509", additional: null, nativeCosts: "0.00156971", scaled: true },
+  };
+  async function loadHistoricalTicket() {
+    run("goto", ["--url", origin]);
+    act(`sessionStorage.removeItem("debro-fixture-journal"); sessionStorage.removeItem("debro-browser-fixture");
+      sessionStorage.removeItem("debro:investment:dismissed:aaplx:did:privy:offline");
+      sessionStorage.setItem("debro-fixture-journal", ${JSON.stringify(JSON.stringify(historicalBuy))});`);
+    setupReload(false, true);
+    run("goto", ["--url", origin + "/assets/aaplx?network=mainnet"]);
+    run("viewport", ["--width", "1440", "--height", "1000"]);
+    await until("!!document.querySelector('.ds-ticket input') && typeof investmentFixture !== 'undefined'");
+    await until("investmentFixture.currentResolved > 0");
+    assert.equal(evaluate("document.hidden"), false);
+  }
+  async function beginReview(direction) {
+    act(`document.querySelector(".ds-ticket [role=radio]:${direction === "sell" ? "last" : "first"}-of-type").click()`);
+    await until(`document.querySelector(".ds-ticket label")?.textContent.includes(${JSON.stringify(direction === "sell" ? "Quantity to sell" : "Amount to invest")})`);
+    fill(direction === "sell" ? "0.002" : "1");
+    await until(`${button("Review order")}?.disabled === false`);
+    // The historical recovery has already settled statusReady. Hold the next
+    // recovery read so the review is open when that older response returns.
+    act('investmentFixture.holdCurrent = true; delete investmentFixture.releaseCurrent; delete investmentFixture.currentReleased;');
+    click("Review order");
+    const confirm = direction === "sell" ? "Confirm sell" : "Confirm buy";
+    await until(`!!${button(confirm)}`);
+    await until('typeof investmentFixture.releaseCurrent === "function"');
+    assert.equal(evaluate(`!!${ticket}?.querySelector("input")`), false, `${direction} review must replace the edit ticket`);
+    return confirm;
+  }
+  function assertOpenReview(confirm, direction) {
+    assert.equal(evaluate(`!!${button(confirm)}`), true, `${direction} review closed after historical recovery`);
+    assert.equal(evaluate(`${ticket}?.textContent.includes("Review order")`), true);
+    assert.equal(evaluate(`${button(confirm)}?.disabled`), !signing, `${direction} confirmation availability`);
+  }
+  await loadHistoricalTicket();
+  // Force the read-only ticket through requestPrice instead of the direct
+  // preview path so its recovery read and the historical response also race.
+  if (!signing) act("investmentFixture.omitPlanCosts = true;");
+  const sell = await beginReview("sell");
+  assertOpenReview(sell, "sell");
+  act("investmentFixture.releaseCurrent()");
+  await until("investmentFixture.currentReleased > 0");
+  await pause(250);
+  assertOpenReview(sell, "sell");
+  click("Back");
+  await until('!!document.querySelector(".ds-ticket input")');
+  const buy = await beginReview("buy");
+  assertOpenReview(buy, "buy");
+  act("investmentFixture.releaseCurrent()");
+  await until("investmentFixture.currentReleased > 0");
+  await pause(250);
+  assertOpenReview(buy, "buy");
+  click("Back");
+  await until('!!document.querySelector(".ds-ticket input")');
+  act('sessionStorage.removeItem("debro-browser-fixture"); sessionStorage.removeItem("debro-fixture-journal");');
+  console.log(`Passed: historical finalized Buy recovery leaves ${signing ? "execution-enabled" : "read-only"} Buy and Sell reviews open.`);
+  process.exit(0);
 }
 await openTicket();
 if (sellFresh) {

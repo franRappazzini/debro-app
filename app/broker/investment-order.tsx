@@ -652,8 +652,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
             canResumeSigning: result.canResumeSigning, settlement: result.settlement, summary: result.summary,
             submittedAt: result.submittedAt, observedAt: operationObservedAt ?? currentTime() });
           if (result.stage === "funding-finalized") continueActiveFlow(result.fundingId);
-          finish(id, result, Boolean(operationId));
-          if (result.status === "finalized" && result.stage === "investment-finalized") setReview(undefined);
+          const tracked = Boolean(operationId);
+          finish(id, result, tracked);
+          // `current` can return an older finalized investment; only the operation
+          // this ticket is tracking may close the review the Owner is editing.
+          if (tracked && result.status === "finalized" && result.stage === "investment-finalized") setReview(undefined);
         }
       } catch {
         // Keep the latest durable state visible during intermittent failures.
