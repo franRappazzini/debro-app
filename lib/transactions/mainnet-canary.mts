@@ -572,6 +572,14 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (!("inputDebitAtoms" in effects) || typeof effects.inputDebitAtoms !== "string" ||
         !("outputCreditAtoms" in effects) || typeof effects.outputCreditAtoms !== "string" ||
         !effects.balanceEffectCommitment || !effects.cpiCommitment) throw new Error("changed-execution-evidence");
+    // Reconcile the observed costs with the reviewed settlement before they are
+    // sealed: the fee must equal the reviewed fee, and a taker-paid setup must
+    // equal the observed rent. The caller also bounds them by policy.
+    if (String(effects.feeLamports) !== String(settlement.feeLamports) ||
+        (candidate.costs.setup.payer === "taker" &&
+          String(effects.ata?.rentLamports ?? "0") !== candidate.costs.setup.lamports)) {
+      throw new Error("changed-execution-costs");
+    }
     const authorizedMinimumOutputAtoms = "authorizedMinimumOutputAtoms" in effects &&
       typeof effects.authorizedMinimumOutputAtoms === "string" ? effects.authorizedMinimumOutputAtoms : null;
     return { managed: settlement.managed !== undefined, simulation: {

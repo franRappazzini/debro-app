@@ -144,10 +144,33 @@ another transaction or effect. Later boundaries (signing, dispatch, recovery and
 settlement) re-derive the projection from the sealed row and verify it again, so
 a changed simulation cannot be substituted after approval. The D4-A
 2,000,000-atom quoted-output cap is applied to the refreshed credit at
-reservation as well as in the approval UI. Eight focused regressions cover the
-missing, stale, altered, mismatched, above-limit cost, valid round-trip,
-idempotent-retry and tampered-stored-projection cases
+reservation as well as in the approval UI. The approval path also enforces the
+existing freshness window on the refreshed observation (it may not predate the
+balance snapshot or be older than `freshnessMs`); replay and recovery verify the
+sealed evidence instead of re-ageing it. Nine focused regressions cover the
+missing, stale, excessively old, altered, mismatched, above-limit cost, valid
+round-trip, idempotent-retry and tampered-stored-projection cases
 (`tests/financial-regression/canary-simulation-binding.test.mts`).
+
+## Projection v1 → v2 rollout
+
+`canary-approval-projection-v2` adds the refreshed simulation to the sealed
+projection. Version 1 was introduced on this same unmerged branch, so no
+released build has written v1 seals. A v1 seal fails closed at the next
+boundary rather than being trusted without simulation evidence, so an in-flight
+v1 intent would be trapped. Before deploying, run against the target canary
+database and require both results to be zero (or every listed intent settled):
+
+```sql
+SELECT count(*) FROM debro_transactions.canary_approval_seals
+  WHERE projection->>'version' IS DISTINCT FROM 'canary-approval-projection-v2';
+SELECT count(*) FROM debro_transactions.intents
+  WHERE reservation = 'held' AND status IN ('prepared', 'signing');
+```
+
+No data migration is provided: v2 only tightens verification, and the
+pre-deployment check is the migration gate. Untracked `.mcp.json` is now ignored
+and must never be committed or read for credentials.
 
 ## Checks actually run
 
@@ -155,9 +178,9 @@ Final verification used Node v26.13.1.
 
 | Check | Result |
 | --- | --- |
-| `node --test` | 452 tests, 437 passed, 15 skipped (PostgreSQL-dependent), 0 failed. |
-| `bash scripts/check-transaction-postgres.sh` | 114 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, durable revalidation of the D4-A authorization revision, and a legacy Auto 286,420-atom purchase replayed through v2 managed sales below, at and above the cap with recovery. |
-| `tests/financial-regression/run.sh` | 14 passed, 0 skipped: six durable-boundary regressions plus eight approval-seal simulation-binding regressions (missing, stale, altered, mismatched, above-limit costs, valid round-trip, idempotent retry, tampered stored projection). |
+| `node --test` | 453 tests, 437 passed, 16 skipped (PostgreSQL-dependent), 0 failed. |
+| `bash scripts/check-transaction-postgres.sh` | 116 passed, 0 skipped, including the historical campaign, a Custom 500 bps review through reservation, signing and submission, durable revalidation of the D4-A authorization revision, and a legacy Auto 286,420-atom purchase replayed through v2 managed sales below, at and above the cap with recovery. |
+| `tests/financial-regression/run.sh` | 15 passed, 0 skipped: six durable-boundary regressions plus nine approval-seal simulation-binding regressions (missing, stale, excessively old, altered, mismatched, above-limit costs, valid round-trip, idempotent retry, tampered stored projection). |
 | `npx tsc --noEmit` | Passed. |
 | `npx eslint lib tests app components` | Passed. |
 | `npm run build` | Passed. |

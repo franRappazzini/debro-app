@@ -143,6 +143,22 @@ function atoms(value: unknown): bigint | null {
 }
 
 /**
+ * Reconcile the refreshed simulation's costs with the reviewed consent.
+ * Network fee and rent are observed from the simulation; the user-payable and
+ * trading-rate figures must match the reviewed terms exactly. Callers with a
+ * policy also bound each observed value against the authorized limits.
+ */
+export function reconcileRefreshedCosts(input: ApprovalProjectionInput, simulation: RefreshedSimulation): void {
+  const fee = atoms(simulation.costs?.feeLamports);
+  const rent = atoms(simulation.costs?.rentLamports);
+  if (fee === null || rent === null ||
+      simulation.costs.userPayableAdditionalLamports !== (input.terms.costs?.userPayableAdditionalLamports ?? "0") ||
+      simulation.costs.tradingRateBps !== (input.terms.costs?.tradingRateBps ?? 0)) {
+    throw new Error("changed-canary-simulation-costs");
+  }
+}
+
+/**
  * Verify independently refreshed simulation evidence against the reviewed
  * consent. Transaction identity, exact debit, minimum credit, positive output,
  * costs and freshness metadata must all match. The slot is an observation
@@ -172,11 +188,10 @@ export function verifyRefreshedSimulation(input: ApprovalProjectionInput, simula
     throw new Error("altered-canary-simulation");
   }
   if (atoms(simulation.costs?.feeLamports) === null || atoms(simulation.costs?.rentLamports) === null ||
-      atoms(simulation.costs?.userPayableAdditionalLamports) === null ||
-      simulation.costs.userPayableAdditionalLamports !== (input.terms.costs?.userPayableAdditionalLamports ?? "0") ||
-      simulation.costs.tradingRateBps !== (input.terms.costs?.tradingRateBps ?? 0)) {
+      atoms(simulation.costs?.userPayableAdditionalLamports) === null) {
     throw new Error("changed-canary-simulation-costs");
   }
+  reconcileRefreshedCosts(input, simulation);
 }
 
 /** Compare a recomputed projection with the immutable seal row. */

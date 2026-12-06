@@ -2594,6 +2594,40 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(flow.dispatches(), 1);
   });
 
+  await t.test("decline verifies child consent before releasing it", async () => {
+    const flow = await setup({ managed: true, avoidSponsoredFallback: true, longWindow: true });
+    const { fixture, review, service, walletToken } = flow;
+    const funding = await flow.signReview(review);
+    await fixture.land(funding.packet, funding.signed, BigInt(0), true);
+    for (let i = 0; i < 2; i++) await service.reconcile(walletToken, taker, review.operationId);
+    fixture.advance(1);
+    const next = await service.continueInvestment(walletToken, taker, review.operationId, "decline-child", true);
+    assert.ok("continuationApproved" in next && next.continuationApproved);
+    // The child review is mutable storage; breaking it must fail closed before
+    // the release, not release first and verify afterwards.
+    await sql`UPDATE debro_transactions.canary_reviews SET payload = jsonb_set(payload, '{slippageBps}', '99')
+      WHERE id = ${next.operationId}`;
+    await assert.rejects(service.cancelInvestment(walletToken, taker, review.operationId), /changed-canary-approval/u);
+    const [child] = await sql`SELECT status, reservation FROM debro_transactions.intents WHERE id = ${next.operationId}`;
+    assert.deepEqual(child, { status: "prepared", reservation: "held" });
+    const [parent] = await sql`SELECT reconciliation FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+    assert.equal(parent.reconciliation?.partial, undefined);
+  });
+
+  await t.test("decline verifies funding consent before mutating", async () => {
+    const flow = await setup({ managed: true, avoidSponsoredFallback: true, longWindow: true });
+    const { fixture, review, service, walletToken } = flow;
+    const funding = await flow.signReview(review);
+    await fixture.land(funding.packet, funding.signed, BigInt(0), true);
+    for (let i = 0; i < 2; i++) await service.reconcile(walletToken, taker, review.operationId);
+    fixture.advance(1);
+    await sql`UPDATE debro_transactions.canary_reviews SET payload = jsonb_set(payload, '{slippageBps}', '99')
+      WHERE id = ${review.operationId}`;
+    await assert.rejects(service.cancelInvestment(walletToken, taker, review.operationId), /investment-continuation-unavailable/u);
+    const [parent] = await sql`SELECT reconciliation FROM debro_transactions.intents WHERE id = ${review.operationId}`;
+    assert.equal(parent.reconciliation?.partial, undefined);
+  });
+
   await t.test("expired unsubmitted review and approval can be replaced without repeating funding", async () => {
     const flow = await setup({ managed: true, avoidSponsoredFallback: true, longWindow: true });
     const { fixture, review, service, storage, owner, walletToken } = flow;

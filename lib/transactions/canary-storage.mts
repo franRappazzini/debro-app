@@ -675,6 +675,14 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           execution?.leg.kind === "investment" ? execution.leg.fundingId : null);
         const created = now();
         if (created < at || created >= deadline) throw new Error("canary-reservation-unavailable");
+        // The existing freshness window also applies to the refreshed
+        // observation at first approval. Replay and recovery authenticate the
+        // sealed evidence instead and are not re-aged here.
+        if (simulation && (simulation.observedAt > created ||
+            created - simulation.observedAt > Number(policy?.freshnessMs ?? canaryPolicy.freshnessMs) ||
+            simulation.observedAt < Number(balance.observedAt))) {
+          throw new Error("stale-canary-simulation");
+        }
         const requested = BigInt(held) + u64(execution?.parent?.budgetAtoms ?? inputAtoms);
         if (requested > u64(spend.atoms)) {
           throw new CanaryReviewFailure("policy_reservation", { metadata: {
@@ -923,28 +931,63 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       });
     },
     async cancelContinuation(owner: Pick<Owner, "userId" | "wallet">, fundingId: string) {
+      const at = now();
       return sql.begin(async tx => {
         await tx`SELECT pg_advisory_xact_lock(38142097, hashtext(${owner.userId}))`;
-        const [funding] = await tx`
-          SELECT id FROM debro_transactions.intents WHERE id = ${fundingId} AND user_id = ${owner.userId}
-            AND wallet = ${owner.wallet} AND status = 'finalized' AND approval #>> '{terms,leg,kind}' = 'funding'
+        // Lock the funding parent first, then its live child, and authenticate
+        // both against their append-only consent before any mutation.
+        const [funding] = await tx<(ConsentRow & { status: IntentStatus; reservation: string })[]>`
+          SELECT i.id, i.canary_review_id, i.payload_hash, i.approval, i.effect_commitment, i.account_commitment,
+            i.expires_at_ms, i.bounds, r.format, r.payload, r.commitment, i.status, i.reservation
+          FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id
+          WHERE i.id = ${fundingId} AND i.user_id = ${owner.userId} AND i.wallet = ${owner.wallet}
+            AND i.approval #>> '{terms,leg,kind}' = 'funding'
+          FOR UPDATE OF i
         `;
-        if (!funding) throw new Error("investment-continuation-unavailable");
-        const [child] = await tx<{ id: string; status: IntentStatus }[]>`
-          SELECT id, status FROM debro_transactions.intents
-          WHERE approval #>> '{terms,leg,fundingId}' = ${fundingId} AND (attempt_id IS NOT NULL OR status <> 'expired') FOR UPDATE
+        if (!funding || funding.status !== "finalized" || funding.reservation !== "settled" ||
+            !(await verifyStoredConsent(tx, funding))) {
+          throw new Error("investment-continuation-unavailable");
+        }
+        const [child] = await tx<(ConsentRow & { status: IntentStatus; reservation: string;
+          attempt_id: string | null; signature: string | null; submission_at_ms: string | null })[]>`
+          SELECT i.id, i.canary_review_id, i.payload_hash, i.approval, i.effect_commitment, i.account_commitment,
+            i.expires_at_ms, i.bounds, r.format, r.payload, r.commitment, i.status, i.reservation, i.attempt_id,
+            i.signature, i.submission_at_ms
+          FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id
+          WHERE i.approval #>> '{terms,leg,fundingId}' = ${fundingId} AND i.user_id = ${owner.userId}
+            AND i.wallet = ${owner.wallet} AND (i.attempt_id IS NOT NULL OR i.status <> 'expired')
+          FOR UPDATE OF i
         `;
-        if (child && !["prepared", "signing", "expired"].includes(child.status)) throw new Error("investment-already-submitted");
-        const at = now();
-        if (child && child.status !== "expired") await tx`
-          UPDATE debro_transactions.intents SET status = 'expired', reservation = 'released',
-            updated_at_ms = greatest(updated_at_ms, ${at}), reconciliation = ${tx.json({ kind: "declined", observedAt: at })}
-          WHERE id = ${child.id}
-        `;
-        await tx`
+        if (child) {
+          if (!["prepared", "signing", "expired"].includes(child.status) ||
+              child.attempt_id !== null || child.signature !== null || child.submission_at_ms !== null) {
+            throw new Error("investment-already-submitted");
+          }
+          if (child.status !== "expired") {
+            if (child.reservation !== "held" || !(await verifyStoredConsent(tx, child))) {
+              throw new Error("changed-canary-approval");
+            }
+            const [released] = await tx`
+              UPDATE debro_transactions.intents SET status = 'expired', reservation = 'released',
+                updated_at_ms = greatest(updated_at_ms, ${at}), reconciliation = ${tx.json({ kind: "declined", observedAt: at })}
+              WHERE id = ${child.id} AND reservation = 'held' AND attempt_id IS NULL AND signature IS NULL
+                AND submission_at_ms IS NULL AND status IN ('prepared', 'signing')
+              RETURNING id
+            `;
+            if (!released) throw new Error("investment-continuation-unavailable");
+          } else if (child.reservation === "held") {
+            // Expiry uses the same consent-before-release rule as admission.
+            if (!(await releaseUnclaimed(tx, [child.id], at)).has(child.id)) {
+              throw new Error("unresolved-canary-campaign");
+            }
+          }
+        }
+        const [declined] = await tx`
           UPDATE debro_transactions.intents SET reconciliation = reconciliation || '{"partial":true}'::jsonb
-          WHERE id = ${fundingId}
+          WHERE id = ${fundingId} AND status = 'finalized' AND reservation = 'settled'
+          RETURNING id
         `;
+        if (!declined) throw new Error("investment-continuation-unavailable");
         return { status: "partial-completion" as const };
       });
     },

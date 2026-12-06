@@ -156,15 +156,24 @@ test("the append-only seal binds the refreshed simulation for later boundaries",
   assert.equal(intent.status, "signing");
 });
 
+test("approval rejects an excessively old refreshed observation", { skip: !enabled }, async t => {
+  const { storage, fixture, review } = await setup(t, "sim_freshness");
+  await assert.rejects(storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
+    fixture.balance, now + 60_000, policy, false, simulation(fixture, { observedAt: now - 30_001, slot: "199" })),
+  /stale-canary-simulation/u);
+});
+
 test("a retried approval stays idempotent against the sealed simulation", { skip: !enabled }, async t => {
   const { storage, fixture, review } = await setup(t, "sim_replay");
   assert.equal((await storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
     fixture.balance, now + 60_000, policy, false, simulation(fixture))).status, "prepared");
   // The caller re-derives a fresh observation on retry; replay must authenticate
-  // the sealed one and return the durable status instead of rejecting.
-  assert.equal((await storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-    fixture.balance, now + 60_000, policy, false, simulation(fixture, { observedAt: now + 1, slot: "201" }))).status,
-  "prepared");
+  // the sealed one and return the durable status instead of rejecting or
+  // re-applying the freshness window.
+  for (const replay of [{ observedAt: now + 1, slot: "201" }, { observedAt: now - 60_000, slot: "199" }]) {
+    assert.equal((await storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
+      fixture.balance, now + 60_000, policy, false, simulation(fixture, replay))).status, "prepared");
+  }
 });
 
 test("seal verification rejects a removed or tampered stored simulation", () => {
