@@ -5,7 +5,7 @@
     "orca_agents": "orca agent installed --json lists codex, opencode, and opencode2",
     "orca_launch_syntax": "orca orchestration worker-start --help",
     "opencode_models": "opencode models lists subq/subq-savant-1.4 and subq/subq-savant-latest",
-    "codex_model": "gpt-6.2-sol is the requested Codex runtime model ID; confirm it remains selectable in the active Codex runtime before dispatch"
+    "codex_models": "Codex app-server model/list returned gpt-6.1-terra with high and gpt-6.2-sol with medium and high"
   },
   "defaults": {
     "orchestrator": {
@@ -13,25 +13,40 @@
       "model": "gpt-6.2-sol",
       "effort": "medium"
     },
-    "open_code_work": {
-      "agent": "opencode",
-      "model": "subq/subq-savant-1.4",
-      "effort": null
+    "primary_builder": {
+      "agent": "codex",
+      "model": "gpt-6.1-terra",
+      "effort": "high"
     },
-    "security_review_and_final_agent_approval": {
+    "critical_work": {
       "agent": "codex",
       "model": "gpt-6.2-sol",
       "effort": "high"
+    },
+    "open_code_work": {
+      "agent": "opencode",
+      "model": "subq/subq-savant-1.4",
+      "effort": null,
+      "allowed_effective_efforts": [
+        null,
+        "high"
+      ]
     }
   },
   "roles": {
+    "orchestrator": "orchestrator",
+    "primary_builder": "primary_builder",
+    "critical_builder": "critical_work",
+    "low_risk_builder": "open_code_work",
+    "support_builder": "open_code_work",
     "spec_writer": "open_code_work",
-    "builder": "open_code_work",
-    "ux_ui": "open_code_work",
+    "ux": "open_code_work",
+    "ui": "open_code_work",
     "code_reviewer": "open_code_work",
     "qa": "open_code_work",
-    "security_reviewer": "security_review_and_final_agent_approval",
-    "final_agent_approver": "security_review_and_final_agent_approval"
+    "security_reviewer": "critical_work",
+    "final_approver": "critical_work"
   },
-  "fallback_policy": "No silent substitution. If the exact agent, model, effort or launch capability is unavailable, stop before dispatch, report the exact blocker, and ask the Human Owner to choose."
+  "fallback_policy": "These are suggestions only when the Human Owner explicitly requests the optional factory. No pinned model, effort, agent availability or separate agent approval is a gate. Use the Owner-selected available model; report any actual substitution and material limitations. Do not silently substitute an explicitly required model. For OpenCode omit --effort unless supported.",
+  "mode": "optional"
 }

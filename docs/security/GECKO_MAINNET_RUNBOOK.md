@@ -151,11 +151,49 @@ following migrations after 0004.
 5. `db/migrations/0005_general_canary_execution.sql`
 6. `db/migrations/0006_replace_unsubmitted_continuations.sql`
 7. `db/migrations/0007_jupiter_main_quota.sql`
+8. `db/migrations/0008_canary_consent_provenance.sql`
 
 Check that `debro_transactions.canary_one_dispatchable_continuation` exists
 and `debro_transactions.canary_single_investment_continuation` has been
 replaced. Migrations 0005 and 0006 add no runtime grants. Grant the runtime role
 `SELECT, INSERT, UPDATE` on `debro_transactions.jupiter_main_quota` after 0007.
+After 0008 grant the runtime `SELECT, INSERT` on
+`debro_transactions.canary_approval_seals` and
+`debro_transactions.canary_finalized_receipts`, and `SELECT` only on
+`debro_transactions.canary_legacy_provenance`. The runtime must hold no
+`UPDATE`, `DELETE`, `TRUNCATE` or ownership on those three tables. Readiness
+rejects a runtime that can mutate append-only consent or legacy evidence.
+`canary_reviews` is SELECT/INSERT only for the runtime, with no table or column
+UPDATE. Readiness also rejects a superuser, a table owner and any role that can
+reach the owner through membership, and it verifies the append-only, TRUNCATE
+denial, consent and receipt triggers are enabled. A runtime that inherits a
+column-only UPDATE grant fails even when its table ACL has no UPDATE.
+
+### D4-R.3 consent cutover (Owner only)
+
+Migration 0008 adds a trusted `canary_reviews.format` discriminator. Every new
+review is `current-v2` and may only authorize through an approval seal written
+atomically with its reservation. A `legacy` row is usable only with an explicit
+Owner-written `canary_legacy_provenance` record; absence of a marker, a JSON
+shape, a timestamp or a campaign key never grants legacy provenance.
+
+The cutover is forward-only and is not performed by this PR:
+
+1. Stop every old writer and dispatcher. Freeze and authenticate a
+   pre-D4-R.3 database snapshot or backup.
+2. Verify each candidate operation's identity, original review commitment,
+   original approval commitment, intent hash, packet/bounds/effects, accounting
+   and prior attempt against that frozen source. Record the authenticated
+   writer revision and source digest.
+3. Apply 0008, insert one provenance row per verified operation, and set only
+   those reviews to `format = 'legacy'`. Leave unverifiable, unsubmitted,
+   unknown-version or divergent rows untagged; they retain exposure and block
+   admission for Owner resolution.
+4. Legacy provenance is read-only to the runtime and authorizes only recovery
+   and historical reads. It never authorizes a new reservation, signature or
+   dispatch. A legacy row may adopt a stored checkpoint only when its target,
+   attempt and monotonic revision match the frozen source.
+
 The parent consent is in
 `intents.approval.terms.parent` on the funding row. The review commitment binds
 the consent and exact funding message. An automatic purchase approval records
@@ -298,6 +336,21 @@ Follow these steps only after the Owner separately approves the integrated SHA,
 the scope below and the exact UTC authorization window. A merge, passing CI or
 Ready deployment conveys no financial authorization.
 
+> **Authorization revision.** The campaign key stays
+> `gecko-mainnet-d4a-v1`; the executable amendments are
+> `gecko-mainnet-d4a-authorization-v2` with a policy-scoped 10–500 bps Custom
+> range and `gecko-mainnet-d4a-managed-sale-v1` for variable-output managed
+> sales with a 2,000,000-atom quoted-output cap. They are compiled into the
+> reviewed SHA, so activation is Owner-run: deploy the approved SHA and open
+> the approved UTC window with
+> `DEBRO_CANARY_POLICY_VERSION=gecko-mainnet-d4a-v1`. No SQL campaign scope,
+> campaign key, migration or environment variable for the revisions changes.
+> Reviews written before the amendments have no revision and remain recoverable
+> as Auto with their reservations; new reviews record the revisions in the
+> immutable review payload and approval terms and are revalidated at durable
+> recheck. D4-A Custom requires v2 provenance at every durable boundary. Do not
+> open a window until the Owner has approved the revisions and their ranges.
+
 1. Verify CI passed on the integrated `gecko-mainnet` SHA, and confirm that the
    reviewed draft was integrated. Pin `APPROVED_GECKO_MAINNET_SHA` to that exact
    SHA. Verify Ready and matching Vercel SHA on the disabled Preview before
@@ -307,7 +360,7 @@ Ready deployment conveys no financial authorization.
    associated with the exact selected wallet, and the isolated RPC and database
    enrollment match Mainnet genesis and the dedicated Privy app. Confirm the
    protected audit exception remains valid or the strict audit passes.
-2. Verify the recorded application of migrations 0001–0007 and the migration
+2. Verify the recorded application of migrations 0001–0008 and the migration
    rehearsal. Verify the isolated pre-migration Neon backup and recovery branch.
    Take an independent encrypted backup outside Neon before opening the window.
    Restore it in an isolated recovery environment with dispatch disabled.
@@ -409,18 +462,28 @@ Ready deployment conveys no financial authorization.
    values and refresh Portfolio and available balances at or after the finalized
    slot before considering the sale.
 8. While still inside the same approved window, the Owner may separately review
-   and authorize one direct AAPLx sale. Enter a quantity whose **raw** token
-   input is at most the purchase's finalized raw credit and currently available.
-   Use Sell Max only when the available raw AAPLx is within the acquired
-   quantity. Verify the exact raw review input if scaling or existing holdings
-   affect the displayed quantity. Require a supported fixed-output JupiterZ v0
-   quote for at most 2,000,000 raw USDC atoms. Initial discovery is unrestricted.
-   Managed ExactIn sale packets protect a minimum output, so they are ineligible
-   for the hard proceeds ceiling. Stop if a conforming sale is unavailable.
-   Review costs and balances again. The Owner confirms and signs the exact sale
-   once. Apply the same independent finalized RPC and journal checks as for the
-   purchase, including actual AAPLx debit and exact reviewed USDC credit.
-   Refresh Portfolio and available balances again.
+   and authorize one AAPLx sale. Enter a quantity whose **raw** token input is at
+   most the purchase's finalized raw credit and currently available. Use Sell
+   Max only when the available raw AAPLx is within the acquired quantity. Verify
+   the exact raw review input if scaling or existing holdings affect the
+   displayed quantity. A supported fixed-output JupiterZ v0 quote for at most
+   2,000,000 raw USDC atoms remains eligible. A managed ExactIn sale is eligible
+   only when its quoted **and** independently simulated output are both at most
+   2,000,000 USDC atoms, its approved minimum is the instruction-derived floor,
+   and the review carries `gecko-mainnet-d4a-managed-sale-v1` plus the v2
+   authorization. Initial discovery is unrestricted. Stop if no conforming
+   sale is available. Immediately before approval, the independently refreshed
+   simulation is authoritative: stop if it yields more than 2,000,000 atoms
+   even when the frozen review was within the cap and its normalized
+   commitment agrees. The persisted review payload is digest-bound and the
+   durable approval terms are revalidated at signing, dispatch and recovery.
+   Review costs and balances again. The Owner confirms and
+   signs the exact sale once. Apply the same independent finalized RPC and
+   journal checks as for the purchase, including exact AAPLx debit and
+   on-chain minimum USDC credit. Managed settlement may be favorable and exceed
+   2,000,000 atoms; accept it only after the exact debit and minimum are
+   independently verified, never as an incident by itself. Reject invalid debit
+   or below-minimum credit. Refresh Portfolio and available balances again.
 9. Shut down on completion, expiry or any stop condition. Immediately block
    access to every financial-enabled Preview URL, including the direct URLs for
    superseded deployments. Set `DEBRO_CANARY_READ_ONLY=true`, set

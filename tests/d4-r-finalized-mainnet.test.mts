@@ -74,4 +74,13 @@ test("public D4-R finalized responses preserve Kit V0, ALT, CPI and balance cont
   assert.equal(actual.userNetworkLamports, "5159");
   assert.equal(actual.userSetupLamports, "1559560");
   assert.equal(validateManagedTrace(parsedEffects.innerInstructions, plan, terms, BigInt(1559560), 179), BigInt(286420));
+  // An inexact debit or credit below the authorized floor is rejected even
+  // though the observed packet itself is internally consistent.
+  assert.throws(() => validateManagedTrace(parsedEffects.innerInstructions, plan,
+    { ...terms, inputAtoms: "1000001" }, BigInt(1559560), 179), /unexpected-managed-swap-effects/u);
+  assert.throws(() => validateManagedTrace(parsedEffects.innerInstructions, plan,
+    { ...terms, minimumOutputAtoms: "286421" }, BigInt(1559560), 179), /unexpected-managed-swap-effects/u);
+  assert.throws(() => managedBalanceEffects(baseEffects, {
+    terms: { ...terms, inputAtoms: "1000001" }, plan, rentLamports: "1559560", feeLamports: "5159", size: 179,
+  }), /unexpected-managed-input-debit/u);
 });

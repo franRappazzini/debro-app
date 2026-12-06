@@ -1,5 +1,6 @@
 import { type NextRequest } from "next/server";
 import { createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
+import { CanaryReviewFailure } from "@/lib/transactions/canary-review-diagnostics.mts";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
 
 const allow = createRequestLimit();
@@ -45,7 +46,10 @@ export async function POST(request: NextRequest) {
     if (action === "decline") return json(await runtime.investment.cancelInvestment(token, wallet, operationId), 200);
     if (action === "status") return json(await runtime.investment.reconcile(token, wallet, operationId), 200);
     return json({ error: "invalid_request" }, 400);
-  } catch {
-    return json({ error: "order_unavailable" }, 422);
+  } catch (error) {
+    // Policy rejections keep their own exact observed and allowed values.
+    return error instanceof CanaryReviewFailure
+      ? json({ error: "order_unavailable", diagnostic: error.diagnostic }, 422)
+      : json({ error: "order_unavailable" }, 422);
   }
 }

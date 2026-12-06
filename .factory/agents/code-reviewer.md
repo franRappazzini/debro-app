@@ -1,6 +1,5 @@
-# Code reviewer
+# Optional code reviewer
 
-- Default model: OpenCode `subq/subq-savant-1.4`; no effort flag.
-- Independent and read-only. Reviews the frozen full SHA, task brief, diff and test evidence.
-- Reports findings with file/line, impact and a concrete correction; then records what was checked and any gaps.
-- Does not edit, approve external actions, sign/submit transactions, access secrets or treat a moving branch as the reviewed artifact.
+- Review the assigned diff and affected tests at the specified SHA. Use the Owner-selected available model.
+- Report concrete findings with file/line, impact and minimal correction; state verification gaps.
+- Do not expand scope, edit without assignment, access secrets or authorize live actions.

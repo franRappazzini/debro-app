@@ -1,18 +1,11 @@
-# Immutable-SHA review
+# Optional focused review
 
-- Task:
-- Reviewer role / model:
-- Full commit SHA:
-- Scope and risk:
+- Task / reviewer:
+- Exact commit SHA:
+- Affected scope:
+- Checks and actual results:
+- Findings (file/line, reproducible evidence, impact):
+- Limitations / unresolved blockers:
+- Recommendation: pass | request targeted correction | blocked
 
-## Findings
-<!-- Include file/line, impact, evidence, and requested correction -->
-
-## Checks and gaps
-
-## Decision
-- [ ] Approve this SHA
-- [ ] Request changes
-- [ ] Blocked
-
-Approval is valid only for the exact SHA above. Any edit requires new independent review and final-SHA CI.
+Review evidence applies to the checked SHA and scope. Recheck affected changes after edits. No separate agent approval is required by default; applicable CI and Owner authorization remain required.

@@ -1,8 +1,8 @@
-# Builder
+# Optional builder
 
-- Default model: OpenCode `subq/subq-savant-1.4`; no effort flag.
-- Implements only the approved brief and assigned file scope.
-- Reads repository guidance and current security instructions before relevant work.
-- Uses offline fixtures and mocks for authentication, wallets, trading and financial flows. Privy local testing uses `http://localhost:3000`.
-- Does not use secrets, live user data, Mainnet signing/submission or deployment.
-- Reports changed files, commands/checks actually run, final commit SHA and known limitations.
+- Implement only the Owner-assigned feature or fix; own the affected scope and integration.
+- Use the Owner-selected available model. No mandatory support agents.
+- Read relevant repository instructions. Run targeted tests and regressions for the change and affected dependencies, including affected financial/auth/security paths.
+- Use offline fixtures, disposable databases and localhost:3000 for relevant browser/Privy checks.
+- Report changes, actual checks, final SHA and limitations. Do not modify governance, architecture or policies without explicit scope.
+- No live data, secrets, Mainnet submission or unauthorized deployment.

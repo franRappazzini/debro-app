@@ -8,6 +8,10 @@
 - `main`: Human Owner manually approves and performs production release. Agents **must not push, merge or open an automated release** into this branch.
 - The owner handles branch settings, domains and production deployment. No server-enforced branch rules are assumed on this private repository.
 
+## Default development workflow
+
+One agent, one scoped task: implement the Owner's explicit request, run relevant tests for the change and affected dependencies, report results and return the PR. Do not require full local application testing, multi-agent orchestration, fixed models or repeated independent review cycles for ordinary changes. Financial, authentication, security and migration work must still verify the affected safety-critical paths. The [optional Software Factory](../.factory/workflow.md) is used only at the Owner's explicit request. Existing automated CI, security checks and manual authorization rules are unchanged. Governance files (including `.factory/`) are Owner-controlled and must not be edited by an implementation agent unless explicitly assigned.
+
 ## One task, one PR
 1. Read the relevant Brain pages; create a small Issue with acceptance criteria and non-goals.
 2. Build on a dedicated branch; add tests appropriate to the change. Do not directly push to `development`, future `dev3`, `staging`, or `main`.

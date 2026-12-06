@@ -9,7 +9,8 @@ import type { InvestmentBalances } from "@/lib/portfolio/holdings.mts";
 import { claimCompletion, completesActiveInvestment, completionKey } from "@/lib/transactions/investment-completion.mts";
 import InvestmentCompletion from "./investment-completion";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
-import { Button, FinancialText, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
+import { Button, CompactControl, CompactControlGroup, FinancialText, Icon, Input, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
+import { automaticSlippage, signedPriceImpactBps, slippageLimits, slippageWarningVisible, type SlippageSetting } from "@/lib/transactions/slippage-settings.mts";
 import { refreshAfterSettlement } from "@/lib/data/portfolio.mts";
 import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/transactions/canary-review-diagnostics.mts";
 import { investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
@@ -41,10 +42,23 @@ type ReviewedQuote = InvestmentQuote & {
   requestInputAtoms?: string;
   costs?: InvestmentPresentation["costs"];
   authorizationDeadline?: number;
+  requestedSlippageBps?: number;
+  slippageBps?: number;
+  priceImpactBps?: number;
+  priceImpactFavorable?: boolean;
 };
 
+/** Percent text to exact basis points. 0.01% is one basis point. */
+function parseSlippagePercent(text: string): number | undefined {
+  if (!/^\d+(?:\.\d{0,2})?$/u.test(text)) return undefined;
+  const [whole, fraction = ""] = text.split(".");
+  const bps = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
+  return Number.isSafeInteger(bps) && bps >= slippageLimits.minimumBps && bps <= slippageLimits.maximumBps ? bps : undefined;
+}
+
 function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment, messageCommitment, execution, requestInputAtoms, presentation, authorization }: {
-  terms: { inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string; expiresAt: number; display: GeneralCanaryOrder["display"] };
+  terms: { inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string; expiresAt: number; display: GeneralCanaryOrder["display"];
+    requestedSlippageBps?: number | null; returnedSlippageBps?: number | null; priceImpactBps?: number; priceImpactFavorable?: boolean };
   presentedAt: number; canConfirm: boolean; operationId: string; commitment: string; messageCommitment?: string;
   execution?: ReviewedQuote["execution"]; requestInputAtoms?: string;
   presentation?: InvestmentPresentation; authorization?: { deadline: number };
@@ -52,10 +66,16 @@ function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment
   const shown = presentation ?? terms;
   const { display } = shown;
   const deadline = Math.min(terms.expiresAt, began + terms.expiresAt - presentedAt);
+  const requestedSlippageBps = typeof shown.requestedSlippageBps === "number" ? shown.requestedSlippageBps : undefined;
+  const slippageBps = typeof shown.returnedSlippageBps === "number" ? shown.returnedSlippageBps : undefined;
+  const priceImpactBps = typeof shown.priceImpactBps === "number" ? shown.priceImpactBps : undefined;
   return { assetId, direction, inputAtoms: terms.inputAtoms, outputAtoms: shown.outputAtoms,
     minimumAtoms: shown.minimumOutputAtoms, input: display.input, output: display.output, minimum: display.minimum,
     price: display.orderPrice, tradingRate: display.tradingRate, presentedAt, quoteUntil: deadline, mintUntil: deadline,
     ...(canConfirm ? { approval: { operationId, commitment, messageCommitment } } : {}), execution, requestInputAtoms, costs: presentation?.costs, authorizationDeadline: authorization?.deadline,
+    ...(requestedSlippageBps === undefined ? {} : { requestedSlippageBps }),
+    ...(slippageBps === undefined ? {} : { slippageBps }),
+    ...(priceImpactBps === undefined ? {} : { priceImpactBps, priceImpactFavorable: shown.priceImpactFavorable === true }),
     ...(display.additionalFees === "0" && typeof display.totalSettlement === "string" ?
       { verifiedCosts: { total: display.totalSettlement } } : {}) };
 }
@@ -149,6 +169,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [amount, setAmount] = useState("");
   const [percent, setPercent] = useState<Percentage>();
   const [shortcut, setShortcut] = useState<string>();
+  const [slippage, setSlippage] = useState<SlippageSetting>(automaticSlippage);
+  const [customSlippage, setCustomSlippage] = useState("1.00");
+  const [slippageTouched, setSlippageTouched] = useState(false);
   const [preview, setPreview] = useState<ReviewedQuote>();
   const [review, setReview] = useState<ReviewedQuote>();
   const [updated, setUpdated] = useState(false);
@@ -157,7 +180,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
   const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & {
-    executable?: { wallet: string; key: string }; planWallet?: string; plannedInput?: string;
+    executable?: { wallet: string; key: string }; planWallet?: string; plannedInput?: string; slippage?: SlippageSetting;
   }, signal) => {
     const rawInput = request.plannedInput ?? ("inputAtoms" in request.input ? request.input.inputAtoms : undefined);
     const { executable } = request;
@@ -169,7 +192,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         method: "POST", cache: "no-store", credentials: "same-origin", signal,
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ assetId: request.asset.assetId, wallet: selected, direction: request.direction,
-          inputAtoms: rawInput, ...(executable ? { key: executable.key } : {}) }),
+          inputAtoms: rawInput, ...(executable ? { key: executable.key } : {}),
+          ...(request.slippage?.mode === "custom" ? { slippage: request.slippage } : {}) }),
       });
       if (response.status === 401) return { issue: "sessionExpired" as const };
       if (!response.ok) {
@@ -188,15 +212,30 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           diagnostic };
       }
       const body = await response.json();
-      if (!body.terms) return {
-        issue: body.reason === "sell-requires-existing-funds" ? "nativeFundsRequired" as const :
-          body.reason === "insufficient-balance" ? request.direction === "buy" ? "insufficientFunds" as const : "insufficientQuantity" as const :
-          body.reason === "invalid-budget" ? "invalidAmount" as const :
-          body.reason === "rate-limited" ? "rateLimited" as const : "orderUnavailable" as const,
-        retryAfterMs: typeof body.retryAfterMs === "number" ? Number(body.retryAfterMs) : undefined,
-      };
+      if (!body.terms) {
+        // Keep the primary attempt's diagnostic when the ticket has no plan;
+        // the sanitized attempt list itself stays in the HTTP envelope.
+        const attempts = Array.isArray(body.attempts) ? body.attempts : [];
+        const primary = readCanaryReviewDiagnostic(body.diagnostic) ??
+          readCanaryReviewDiagnostic(attempts.findLast((attempt: { diagnostic?: unknown }) => attempt?.diagnostic)?.diagnostic);
+        return {
+          issue: body.reason === "sell-requires-existing-funds" ? "nativeFundsRequired" as const :
+            body.reason === "insufficient-balance" ? request.direction === "buy" ? "insufficientFunds" as const : "insufficientQuantity" as const :
+            body.reason === "invalid-budget" ? "invalidAmount" as const :
+            body.reason === "rate-limited" ? "rateLimited" as const : "orderUnavailable" as const,
+          retryAfterMs: typeof body.retryAfterMs === "number" ? Number(body.retryAfterMs) : undefined,
+          diagnostic: primary,
+        };
+      }
       const quote = reviewedQuote(executable ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
         request.asset.assetId, request.direction, began);
+      if (executable) {
+        if (typeof body.slippageBps === "number") quote.slippageBps = body.slippageBps;
+        if (typeof body.priceImpactPercent === "number" && Number.isFinite(body.priceImpactPercent)) {
+          quote.priceImpactBps = Math.ceil(Math.abs(body.priceImpactPercent) * 100);
+          quote.priceImpactFavorable = body.priceImpactPercent > 0;
+        }
+      }
       if (!freshInvestmentQuote(quote, currentTime())) {
         if (executable) executable.key = crypto.randomUUID();
         return { issue: "expired" as const, retryAfterMs: 250 };
@@ -267,8 +306,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     return { asset, direction, input: input.input };
   }
 
-  async function requestPrice(request: PreviewRequest, previous?: ReviewedQuote, requiresBalance = Boolean(shortcut)) {
+  async function requestPrice(request: PreviewRequest, previous?: ReviewedQuote, requiresBalance = Boolean(shortcut),
+    slippageOverride?: SlippageSetting) {
     if (document.hidden) return;
+    const activeSlippage = slippageOverride ?? slippage;
     setPending(true);
     setIssue(undefined);
     setDiagnostic(undefined);
@@ -278,7 +319,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const executable = previous && confirmationAvailable && wallet ? { wallet, key: crypto.randomUUID() } : undefined;
     if (executable && previous) executableTarget.current = { request, previous, requiresBalance };
     const result = await requests.run({ ...request, plannedInput, planWallet: planningAvailable ? wallet ?? undefined : undefined,
-      executable }, true);
+      executable, slippage: activeSlippage }, true);
     if (!result) return;
     setPending(false);
     const time = currentTime();
@@ -320,6 +361,49 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setUpdated(investmentTermsChanged(previous, quote) ||
       (JSON.stringify({ ...previous.costs, alternative: undefined }) !==
         JSON.stringify({ ...quote.costs, alternative: undefined })));
+  }
+
+  const slippagePercent = (bps: number) => number(bps / 10_000, {
+    style: "percent", minimumFractionDigits: 0, maximumFractionDigits: 2,
+  });
+  const slippageText = (quote: ReviewedQuote) => {
+    // The selected mode is durable consent, not something the provider response
+    // can erase (for example when a fixed-output RFQ reports zero effective
+    // slippage). Jupiter's effective value is shown separately when it differs.
+    const requested = quote.requestedSlippageBps ?? (slippage.mode === "custom" ? slippage.bps : undefined);
+    return requested === undefined
+      ? quote.slippageBps === undefined ? t("investment.slippageAuto")
+        : `${t("investment.slippageAuto")} (${t("investment.slippageEffective")} ${slippagePercent(quote.slippageBps)})`
+      : quote.slippageBps === undefined || quote.slippageBps === requested ? slippagePercent(requested)
+      : `${slippagePercent(requested)} (${t("investment.slippageEffective")} ${slippagePercent(quote.slippageBps)})`;
+  };
+  const priceImpactText = (quote: ReviewedQuote) => quote.priceImpactBps === undefined ? undefined
+    : (() => { const signed = signedPriceImpactBps(quote.priceImpactBps, quote.priceImpactFavorable);
+      return `${signed > 0 ? "+" : ""}${slippagePercent(signed)}`; })();
+
+  function applySlippage(next: SlippageSetting) {
+    if (next.mode === slippage.mode && (next.mode === "auto" || next.bps === (slippage.mode === "custom" ? slippage.bps : -1))) return;
+    const exact = review?.requestInputAtoms ?? review?.inputAtoms;
+    const direction = side;
+    requests.cancel();
+    clearTimeout(timer.current);
+    executableTarget.current = null;
+    refreshedExpiry.current = false;
+    setSlippage(next);
+    setPreview(undefined);
+    setReview(undefined);
+    setUpdated(false);
+    setIssue(undefined);
+    setDiagnostic(undefined);
+    setPending(false);
+    setNow(currentTime());
+    const request = exact
+      ? { asset, direction, input: { inputAtoms: exact } }
+      : buildRequest(amount, direction, shortcut);
+    if (request && !document.hidden) {
+      setPending(true);
+      timer.current = setTimeout(() => { void requestPrice(request, undefined, false, next); }, debounceMs);
+    }
   }
 
   function edit(text: string, direction: TradeSide, portion?: { percent: Percentage; atoms: string }) {
@@ -706,6 +790,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         value: financial(format(review.output, !buying)) },
       { label: t(fundingReview ? "investment.conditionalMinimum" : buying ? "investment.verifiedMinimumShares" : "investment.verifiedMinimumProceeds"),
         value: financial(format(review.minimum, !buying)) },
+      { label: t("investment.slippageRow"), value: financial(slippageText(review)) },
+      { label: t("investment.priceImpactRow"), value: financial(priceImpactText(review)) },
       { label: t(plan.sponsored ? "investment.additionalFees" : "investment.additionalCosts"),
         value: financial(plan.sponsored ? t("investment.free") : estimatedCost(plan.additional)) },
       { label: t(fundingReview ? review.approval ? "investment.authorizedTotal" : "investment.budgetTotal" : buying ? "investment.usdcDebit" : "investment.expectedUsdcProceeds"),
@@ -723,6 +809,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           ? buying ? "investment.verifiedMinimumShares" : "investment.verifiedMinimumProceeds"
           : buying ? "investment.minimumShares" : "investment.minimumProceeds"),
           value: financial(format(review.minimum, !buying)) }]),
+        { label: t("investment.slippageRow"), value: financial(slippageText(review)) },
+        { label: t("investment.priceImpactRow"), value: financial(priceImpactText(review)) },
         { label: t("investment.additionalFees"), value: review.verifiedCosts ? t("investment.free") : fees },
         { label: t(buying ? "investment.totalBuy" : "investment.totalSell"), value: review.verifiedCosts
           ? financial(format(review.verifiedCosts.total, true)) : t("investment.totalUnconfirmed") },
@@ -798,6 +886,52 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     : live ? t("investment.available")
     : parsed.kind !== "valid" ? t(buying ? "investment.enterAmount" : "investment.enterQuantity") : undefined;
   const planAtoms = !insufficient && buying && parsed.kind === "valid" ? shortcut ?? parsed.input.inputAtoms : undefined;
+  const customBps = parseSlippagePercent(customSlippage);
+  const slippageInvalid = slippage.mode === "custom" && customBps === undefined;
+  const percentText = (bps: number) => (bps / 100).toFixed(bps % 100 === 0 ? 0 : bps % 10 === 0 ? 1 : 2);
+  const slippageSummary = slippage.mode === "auto" ? t("investment.slippageAuto") : slippagePercent(slippage.bps);
+  const settings = <details className="ds-order-settings">
+    <summary className="ds-order-settings__summary">
+      <span className="ds-order-settings__label"><Icon name="settings" size={16} />{t("investment.orderSettings")}</span>
+      <span className="ds-order-settings__value">{slippageSummary}<Icon name="chevron-right" size={16} className="ds-order-settings__chevron" /></span>
+    </summary>
+    <div className="ds-order-settings__body">
+      <p className="ds-order-settings__title">{t("investment.slippageTolerance")}</p>
+      <CompactControlGroup label={t("investment.slippageTolerance")} layout="fullWidth">
+        <CompactControl selected={slippage.mode === "auto"}
+          onClick={() => { setSlippageTouched(false); applySlippage(automaticSlippage); }}>{t("investment.slippageAuto")}</CompactControl>
+        <CompactControl selected={slippage.mode === "custom"} onClick={() => {
+          const bps = customBps ?? 100;
+          setCustomSlippage(percentText(bps));
+          setSlippageTouched(false);
+          applySlippage({ mode: "custom", bps });
+        }}>{t("investment.slippageCustom")}</CompactControl>
+      </CompactControlGroup>
+      {slippage.mode === "auto"
+        ? <p className="ds-ticket__message">{t("investment.slippageAutoHint")}</p>
+        : <>
+          <CompactControlGroup label={t("investment.slippagePresets")} layout="fullWidth">
+            {slippageLimits.presetsBps.map(bps => <CompactControl key={bps} selected={slippage.bps === bps}
+              onClick={() => { setCustomSlippage(percentText(bps)); setSlippageTouched(false); applySlippage({ mode: "custom", bps }); }}>
+              {slippagePercent(bps)}
+            </CompactControl>)}
+          </CompactControlGroup>
+          <Input id={`${inputId}-slippage`} label={t("investment.slippageEntryLabel")} trailing="%" hint={t("investment.slippageEntryHint")}
+            value={customSlippage} inputMode="decimal" variant="filled" autoComplete="off" maxLength={5}
+            onChange={event => {
+              const text = event.target.value;
+              setSlippageTouched(false);
+              setCustomSlippage(text);
+              const bps = parseSlippagePercent(text);
+              if (bps !== undefined) applySlippage({ mode: "custom", bps });
+            }} onBlur={() => setSlippageTouched(true)}
+            error={slippageTouched && customBps === undefined ? t("investment.slippageInvalid") : undefined} />
+        </>}
+      {slippageWarningVisible(slippage) && <p className="ds-ticket__warning" role="alert">
+        {t("investment.slippageHigherWarning")}
+      </p>}
+    </div>
+  </details>;
   return <><InvestmentTicket {...shared} kind="edit" side={side} changeSide={direction => {
     if (direction !== side) edit("", direction);
   }} sideLabel={t("detail.side")} buy={t("broker.buy")} sell={t("broker.sell")}
@@ -820,8 +954,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       {canary && wallet && planningAvailable && buying &&
         <InvestmentPlanDiagnostics key={planAtoms ?? ""} wallet={wallet} inputAtoms={planAtoms} symbol={asset.symbol} />}
     </>}
+    settings={settings}
     action={{ label: t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
-      disabled: (canary && !statusReady) || (!live && !needsPrice) || (Boolean(statusIssue) && !retry), loading: pending,
+      disabled: (canary && !statusReady) || (!live && !needsPrice) || (Boolean(statusIssue) && !retry) || slippageInvalid, loading: pending,
       run: statusIssue || !live ? refresh : openReview }}
   />
     {completion && <InvestmentCompletion settlement={completion.settlement} symbol={asset.symbol} reference={costPrices.data} returnFocusId={inputId} dismiss={() => {

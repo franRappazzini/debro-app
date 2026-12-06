@@ -6,20 +6,24 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
-import { CanaryReviewFailure, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
-import { digest } from "./reconciliation.mts";
+import { CanaryReviewFailure, exactDiagnosticAmount, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { digest, canonicalDigest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterNetworkCosts, jupiterRequestId } from "./jupiter-contract.mts";
 import { planInvestment as planManagedInvestment, type InvestmentPlanningPolicy, type NativeValuations, type VerifiedInvestmentOrder } from "./investment-plan.mts";
-import { checkExecutionOrder, d4aInvestmentPolicy, proposedInvestmentPolicy, type InvestmentExecutionPolicy, type InvestmentLeg } from "./investment-execution-policy.mts";
+import { checkExecutionOrder, d4aAuthorization, d4aInvestmentPolicy, d4aManagedSaleAuthorization,
+  proposedInvestmentPolicy, type ExecutionAuthorization, type InvestmentExecutionPolicy,
+  type InvestmentLeg } from "./investment-execution-policy.mts";
 import type { ResolvedTransaction } from "./wire.mts";
 import { usdcEquivalent, type ExactUsdc } from "./investment-costs.mts";
 import { SOL_FEE_MINT } from "./jupiter-economics.mts";
 import { decimalAmount } from "../xstocks/mint-amounts.mts";
 import { validatedInvestmentDisplay } from "./investment-preview.mts";
 import { verifyInvestmentTokenSnapshot } from "./jupiter-simulation.mts";
+import { slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
+import type { RefreshedSimulation } from "./canary-consent.mts";
 
 const network = walletNetworks.mainnet;
 const asset = verifiedAssets.find(row => row.assetId === "aaplx")!;
@@ -40,6 +44,36 @@ export const canaryPolicy = Object.freeze({
   asset: asset.mint, router: "jupiterz", maximumUnresolved: 1, maximumTakerSolDebitLamports: "0",
   approved: false, approval: false, reservation: false, signing: false, execution: false, deposits: false, withdrawals: false,
 } as const);
+
+/**
+ * A canary policy rejection is the actionable cause even when a later
+ * fallback attempt fails for a generic transport reason. Prefer the most
+ * specific policy diagnostic over the last attempt.
+ */
+const specificCanaryCodes = new Set<string>([
+  "policy_sale_output_quoted", "policy_sale_output_unverified", "policy_sell_volume", "policy_buy_amount", "policy_price_impact",
+  "policy_price_impact_invalid", "policy_minimum_output", "policy_trading_fee", "policy_network_fee",
+  "policy_rent", "policy_slippage",
+]);
+export function primaryCanaryDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
+  // The managed quoted-output cap is the actionable cause of the whole search,
+  // independent of later fallback outcomes. Preserve the first one even when a
+  // later attempt reports another policy refusal or transport failure.
+  const managedCap = attempts.find(attempt => attempt.diagnostic?.code === "policy_sale_output_quoted")?.diagnostic;
+  if (managedCap) return managedCap;
+  return attempts.find(attempt => attempt.diagnostic && specificCanaryCodes.has(attempt.diagnostic.code))?.diagnostic
+    ?? attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
+}
+
+type AttemptLike = { router: string | null; stage: string; result: string; diagnostic?: CanaryReviewDiagnostic;
+  route: readonly { label: string; bps: number | null }[]; requestedSlippageBps: number | null; returnedSlippageBps: number | null };
+
+/** Route attempts projected onto the closed diagnostic vocabulary. */
+function sanitizedAttempts(attempts: readonly AttemptLike[]) {
+  return attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps }) => ({
+    router, stage, result, route, requestedSlippageBps, returnedSlippageBps, diagnostic: readCanaryReviewDiagnostic(diagnostic),
+  }));
+}
 
 const previewPlanningPolicy: InvestmentPlanningPolicy = Object.freeze({
   maximumBuyAtoms: canaryPolicy.maximumBuyAtoms,
@@ -140,8 +174,8 @@ function checked<T>(code: CanaryReviewDiagnostic["code"], read: () => T): T {
   try { return read(); } catch { throw new CanaryReviewFailure(code); }
 }
 
-function policyFailure(code: CanaryReviewDiagnostic["code"], actual: number | bigint, limit: number | bigint) {
-  return new CanaryReviewFailure(code, { metadata: { actual: Number(actual), limit: Number(limit) } });
+function policyFailure(code: CanaryReviewDiagnostic["code"], actual: number | bigint | string, limit: number | bigint | string) {
+  return new CanaryReviewFailure(code, { metadata: { actual: exactDiagnosticAmount(actual), limit: exactDiagnosticAmount(limit) } });
 }
 
 function numeric(value: unknown) {
@@ -364,7 +398,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       profile: liveCanaryProfile, policy: canaryPolicy.version, eligibleForExecution: false as const };
   }
   async function planInvestment(token: string, selectedWallet: string, direction: "buy" | "sell",
-    inputAtoms: string, alternativeInputAtoms?: string, requestSignal?: AbortSignal) {
+    inputAtoms: string, alternativeInputAtoms?: string, requestSignal?: AbortSignal, slippage?: SlippageSetting) {
     if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
     if (direction !== "buy" && direction !== "sell") throw new CanaryReviewFailure("invalid_order_input");
     checked("invalid_order_input", () => {
@@ -372,18 +406,21 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       if (alternativeInputAtoms !== undefined) u64(alternativeInputAtoms);
     });
     return planManagedInvestment({ balance: await balance(token, selectedWallet, requestSignal), direction, inputAtoms, alternativeInputAtoms,
-      asset, rpc, orderGet, now, policy: previewPlanningPolicy, requestSignal, nativeValuations });
+      asset, rpc, orderGet, now, policy: previewPlanningPolicy, requestSignal, nativeValuations, slippage, canaryLimits: false });
   }
 
-  async function planTicket(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string, requestSignal?: AbortSignal) {
+  async function planTicket(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,
+    requestSignal?: AbortSignal, slippage?: SlippageSetting) {
     if (!config.capabilities.orders) throw new CanaryReviewFailure("orders_disabled");
     const evidence = await balance(token, selectedWallet, requestSignal);
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms,
       asset, rpc, orderGet, now, policy: config.executionPolicy ?? previewPlanningPolicy,
-      directOnly: config.executionPolicy?.allowFunding === false, searchSponsored: true, ticket: true, requestSignal, nativeValuations });
+      directOnly: config.executionPolicy?.allowFunding === false, searchSponsored: true, ticket: true, requestSignal, nativeValuations, slippage,
+      managedSale: direction === "sell" && config.executionPolicy?.version === d4aInvestmentPolicy.version });
     if (plan.kind === "unavailable") {
       const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
-      return { reason: plan.reason, retryAfterMs };
+      return { reason: plan.reason, retryAfterMs, failure: plan.failure,
+        diagnostic: primaryCanaryDiagnostic(plan.attempts), attempts: sanitizedAttempts(plan.attempts) };
     }
     if (plan.kind !== "funding-required" && plan.investment.inputAtoms !== inputAtoms) {
       return { reason: "no-supported-route" };
@@ -395,8 +432,16 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
 
   async function prepareExecutionOrder(token: string, selectedWallet: string, direction: "buy" | "sell", inputAtoms: string,
     policy: InvestmentExecutionPolicy, continuation?: Omit<Extract<InvestmentLeg, { kind: "investment" }>, "kind">,
-    requestSignal?: AbortSignal) {
+    requestSignal?: AbortSignal, slippage?: SlippageSetting) {
     if (!config.capabilities.orders || !policy.approved) throw new Error("investment-execution-unavailable");
+    const requestedAtoms = checked("invalid_order_input", () => u64(inputAtoms));
+    if (!requestedAtoms) throw new CanaryReviewFailure("invalid_order_input");
+    if (direction === "buy" && policy.exactBuyAtoms !== undefined && requestedAtoms !== u64(policy.exactBuyAtoms)) {
+      throw policyFailure("policy_buy_amount", requestedAtoms, u64(policy.exactBuyAtoms));
+    }
+    if (direction === "buy" && requestedAtoms > u64(policy.maximumBuyAtoms)) {
+      throw policyFailure("policy_buy_amount", requestedAtoms, u64(policy.maximumBuyAtoms));
+    }
     const observed = await balance(token, selectedWallet, requestSignal);
     if (continuation && u64(observed.slot) < u64(continuation.fundingEvidence.slot)) {
       throw new Error("stale-funding-balance-evidence");
@@ -407,15 +452,26 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     let verified: VerifiedInvestmentOrder | undefined;
     let fundingValuation: ExactUsdc | undefined;
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms, asset, rpc, orderGet, now,
-      policy, requestSignal, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
+      policy, requestSignal, slippage, searchSponsored: continuation === undefined, directOnly: continuation !== undefined || !policy.allowFunding,
+      managedSale: direction === "sell" && policy.version === d4aInvestmentPolicy.version,
       selected: (value, valuation) => { verified = value; fundingValuation = valuation; } });
     if (plan.kind === "unavailable") {
-      const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
-      if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance");
-      if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input");
-      if (plan.reason === "sell-requires-existing-funds") throw new CanaryReviewFailure("sale_native_funds_required");
-      throw new CanaryReviewFailure(plan.reason === "rate-limited" ? "jupiter_rate_limited" :
-        diagnostic?.code ?? "simulation_evidence", diagnostic, plan.retryAt);
+      const attempts = sanitizedAttempts(plan.attempts);
+      if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance", undefined, undefined, attempts);
+      if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input", undefined, undefined, attempts);
+      if (plan.reason === "sell-requires-existing-funds") throw new CanaryReviewFailure("sale_native_funds_required", undefined, undefined, attempts);
+      if (plan.reason === "rate-limited") {
+        // A rate-limited fallback never replaces an earlier managed-cap
+        // refusal. Keep the cap as the primary, actionable diagnostic while the
+        // rate-limit outcome stays independently visible in the attempt history
+        // and its retry hint.
+        const primary = primaryCanaryDiagnostic(plan.attempts);
+        const rate = [...plan.attempts].reverse().find(attempt => attempt.diagnostic?.code === "jupiter_rate_limited")?.diagnostic;
+        const diagnostic = primary?.code === "policy_sale_output_quoted" ? primary : rate;
+        throw new CanaryReviewFailure(diagnostic?.code ?? "jupiter_rate_limited", diagnostic, plan.retryAt, attempts);
+      }
+      const diagnostic = primaryCanaryDiagnostic(plan.attempts);
+      throw new CanaryReviewFailure(diagnostic?.code ?? "simulation_evidence", diagnostic, plan.retryAt, attempts);
     }
     if (!verified) throw new CanaryReviewFailure("simulation_evidence");
     const { candidate, settlement, raw } = verified;
@@ -426,7 +482,12 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     }
     const leg: InvestmentLeg = continuation ? { kind: "investment", ...continuation } :
       { kind: isFunding ? "funding" : "direct", totalBudgetAtoms: plan.totalUsdcBudgetAtoms };
-    checkExecutionOrder(policy, verified, leg);
+    const authorization: ExecutionAuthorization = policy.version === d4aInvestmentPolicy.version ? {
+      slippage: d4aAuthorization.version,
+      ...(direction === "sell" && candidate.profile === "managed-swap-v0"
+        ? { managedSale: d4aManagedSaleAuthorization.version } : {}),
+    } : {};
+    checkExecutionOrder(policy, verified, leg, slippageCeilingBps(slippage, policy.maximumSlippageBps), authorization);
     if (direction === "buy" && !isFunding && candidate.inputAtoms !== inputAtoms) {
       throw new Error("investment-budget-changed");
     }
@@ -449,7 +510,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       maximumUpfrontAtoms: plan.investment.costs.upfrontLamports,
       maximumSetupAtoms: plan.investment.costs.setup.lamports, setupPayer: plan.investment.costs.setup.payer,
       maximumTradingRateBps: plan.investment.costs.tradingFee.rateBps,
-      maximumSlippageBps: policy.maximumSlippageBps, maximumPriceImpactBps: policy.maximumPriceImpactBps,
+      maximumSlippageBps: slippageCeilingBps(slippage, policy.maximumSlippageBps), maximumPriceImpactBps: policy.maximumPriceImpactBps,
     } : undefined;
     const expiresAt = Math.min(candidate.expiresAt, plan.expiresAt, config.authorizationUntil);
     if (!Number.isFinite(expiresAt) || now() >= expiresAt) throw new CanaryReviewFailure("order_expired");
@@ -473,17 +534,22 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       policy: policy.version, slippageBps: candidate.returnedSlippageBps, priceImpactPercent: Number(raw.priceImpact),
       orderCosts: candidate.costs, eligibleForExecution: false as const,
       execution: { leg, verified, parent, presentation, policyCommitment: digest(policy), requestInputAtoms: inputAtoms,
+        authorization: authorization.slippage, managedSaleAuthorization: authorization.managedSale,
         display: { kind: leg.kind, budget: decimalAmount(u64(leg.totalBudgetAtoms), 6),
           accountSetup: isFunding || candidate.costs.setup.payer !== "taker" ? "0" : usdcDisplay(plan.terms.accountSetupUsdcAtoms),
           networkFees: isFunding ? "0" : usdcDisplay(plan.terms.additionalNetworkCostUsdcAtoms),
           retainedFunds: isFunding ? null : usdcDisplay(plan.terms.residualNetworkReserveUsdcAtoms) } },
       inspection: { messageCommitment: candidate.messageCommitment, blockhashSlot: candidate.blockhashSlot,
         providerLastValidBlockHeight: candidate.providerLastValidBlockHeight, settlement },
+      // Presentation-only history of the routes this review actually tried;
+      // it is returned in the HTTP response and never persisted or authorized.
+      attempts: sanitizedAttempts(plan.attempts),
     };
   }
 
   async function revalidateExecutionOrder(verified: VerifiedInvestmentOrder, evidence: Awaited<ReturnType<typeof balance>>,
-    loadedAddresses: ResolvedTransaction["loadedAddresses"]) {
+    loadedAddresses: ResolvedTransaction["loadedAddresses"]): Promise<{
+      managed: boolean; simulation: RefreshedSimulation }> {
     const { candidate, raw, settlement } = verified;
     const direction = candidate.inputMint === usdc.mint ? "buy" : "sell";
     const [input, output] = candidate.nativeOutput ? [usdc, { mint: SOL_FEE_MINT, tokenProgram: usdc.tokenProgram, decimals: 9 }] :
@@ -502,6 +568,37 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
         simulation.effects.inputAtomsBefore !== spend.atoms || u64(simulation.slot) < u64(evidence.slot) ||
         (!candidate.nativeOutput && !("mints" in inspected && inspected.mints.some(mint => mint.mint === evidence.xstock.mint.mint &&
           mint.multiplier === evidence.xstock.mint.multiplier)))) throw new Error("changed-execution-evidence");
+    const effects = simulation.effects;
+    if (!("inputDebitAtoms" in effects) || typeof effects.inputDebitAtoms !== "string" ||
+        !("outputCreditAtoms" in effects) || typeof effects.outputCreditAtoms !== "string" ||
+        !effects.balanceEffectCommitment || !effects.cpiCommitment) throw new Error("changed-execution-evidence");
+    // Reconcile the observed costs with the reviewed settlement before they are
+    // sealed: the fee must equal the reviewed fee, and a taker-paid setup must
+    // equal the observed rent. The caller also bounds them by policy.
+    if (String(effects.feeLamports) !== String(settlement.feeLamports) ||
+        (candidate.costs.setup.payer === "taker" &&
+          String(effects.ata?.rentLamports ?? "0") !== candidate.costs.setup.lamports)) {
+      throw new Error("changed-execution-costs");
+    }
+    const authorizedMinimumOutputAtoms = "authorizedMinimumOutputAtoms" in effects &&
+      typeof effects.authorizedMinimumOutputAtoms === "string" ? effects.authorizedMinimumOutputAtoms : null;
+    return { managed: settlement.managed !== undefined, simulation: {
+      messageCommitment: inspected.messageCommitment,
+      transactionCommitment: canonicalDigest(raw.transaction),
+      balanceEffectCommitment: effects.balanceEffectCommitment,
+      cpiCommitment: effects.cpiCommitment,
+      inputDebitAtoms: effects.inputDebitAtoms,
+      outputCreditAtoms: effects.outputCreditAtoms,
+      minimumOutputAtoms: authorizedMinimumOutputAtoms ?? candidate.minimumOutputAtoms,
+      slot: simulation.slot,
+      observedAt: now(),
+      costs: {
+        feeLamports: String(effects.feeLamports ?? "0"),
+        rentLamports: String(effects.ata?.rentLamports ?? "0"),
+        userPayableAdditionalLamports: candidate.costs.netNativeConsumptionLamports,
+        tradingRateBps: candidate.costs.tradingFee.rateBps,
+      },
+    } };
   }
 
   return { authorize, balance, prepareOrder, planInvestment, planTicket, prepareExecutionOrder, revalidateExecutionOrder };

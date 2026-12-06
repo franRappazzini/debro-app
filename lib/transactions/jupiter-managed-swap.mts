@@ -41,12 +41,13 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
       data.readBigUInt64LE(24) === u64(terms.outputAtoms) && data.readUInt16LE(32) === terms.slippageBps &&
       slippageFloor(u64(terms.outputAtoms), terms.slippageBps) >= u64(terms.minimumOutputAtoms),
     "unverified-managed-swap-bounds");
+    const minimum = slippageFloor(u64(terms.outputAtoms), terms.slippageBps);
     const fixed = [terms.taker, terms.input.ata, terms.output.ata, terms.input.mint, terms.output.mint, null, ix.program];
     requireEvidence(accounts.length >= fixed.length && fixed.every((key, i) => key === null || accounts[i].address === key) &&
       accounts[0].signer && accounts[1].writable && accounts[2].writable &&
       accounts.every((key, i) => (!key.signer || key.address === terms.taker && (i === 0 || i >= fixed.length)) &&
         (![terms.input.mint, terms.output.mint].includes(key.address) || !key.writable)), "unexpected-managed-route-accounts");
-    return;
+    return { minimumOutputAtoms: String(minimum) };
   }
   const shared = discriminator === "d19853937cfed8e9";
   requireEvidence(ix.program === JUPITER_SWAP_PROGRAM && (shared || discriminator === "bb64facc31c4af14"),
@@ -65,6 +66,7 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
     expected === u64(terms.outputAtoms) && slippage === terms.slippageBps &&
     slippageFloor(expected, slippage) >= u64(terms.minimumOutputAtoms) &&
     fee <= terms.feeBps && data.readUInt16LE(offset + 20) <= 10_000, "unverified-managed-swap-bounds");
+  const minimum = slippageFloor(expected, slippage);
 
   const { input, output } = terms;
   const program = ix.program;
@@ -82,14 +84,16 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
     requireEvidence(!accounts[0].writable && [eventAuthority, ...(data[8] < 16 ? [accounts[0].address] : [])].includes(accounts[10].address) &&
       accounts[3].address !== input.ata && accounts[4].address !== output.ata, "unexpected-managed-route-accounts");
   } else requireEvidence([program, output.ata].includes(accounts[7].address), "unexpected-managed-route-accounts");
+  return { minimumOutputAtoms: String(minimum) };
 }
 
 export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Terms, outputExists: boolean): {
-  routeIndex: number; setupIndex: number; setupPayer: string | null; priority: bigint;
+  routeIndex: number; setupIndex: number; setupPayer: string | null; priority: bigint; minimumOutputAtoms: string;
 } {
   let routeIndex = -1;
   let setupIndex = -1;
   let setupPayer: string | null = null;
+  let minimumOutputAtoms: string | undefined;
   const compute = new Set<number>();
   let limit = zero;
   let price = zero;
@@ -115,7 +119,7 @@ export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Ter
       return;
     }
     requireEvidence(routeIndex < 0, "unexpected-managed-instruction");
-    readManagedSwapIntent(ix, terms);
+    minimumOutputAtoms = readManagedSwapIntent(ix, terms).minimumOutputAtoms;
     routeIndex = index;
   });
   requireEvidence(routeIndex >= 0 && (outputExists || setupIndex >= 0), "unverified-managed-entrypoint");
@@ -123,7 +127,8 @@ export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Ter
   requireEvidence(price === zero || limit > zero, "priority-fee-not-independently-derived");
   const priority = (limit * price + BigInt(999_999)) / BigInt(1_000_000);
   requireEvidence(priority === BigInt(terms.priorityFee), "unverified-priority-fee-or-tip");
-  return { routeIndex, setupIndex, setupPayer, priority };
+  requireEvidence(minimumOutputAtoms !== undefined, "unverified-managed-swap-bounds");
+  return { routeIndex, setupIndex, setupPayer, priority, minimumOutputAtoms };
 }
 
 type Evidence = Terms & {
@@ -131,8 +136,9 @@ type Evidence = Terms & {
   minContextSlot: Slot; expiresAt: number; now: () => number; requestSignal?: AbortSignal;
 };
 
-export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer">, e: ManagedEffects["terms"],
-  rent: bigint, size: number) {
+export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer"> & {
+  minimumOutputAtoms?: string;
+}, e: ManagedEffects["terms"], rent: bigint, size: number) {
   const { input, output, taker } = e;
   requireEvidence(Array.isArray(groups) && groups.length === (rent ? 2 : 1), "unsupported-cpi-groups");
   let spent = zero;
@@ -188,7 +194,11 @@ export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<type
     if (debit) spent += u64(amount.amount);
     else received += u64(amount.amount);
   }
-  requireEvidence(spent === u64(e.inputAtoms) && received >= u64(e.minimumOutputAtoms), "unexpected-managed-swap-effects");
+  // The instruction's own floor is the authorized minimum; the provider
+  // threshold may only be looser. Both are independently enforced here.
+  const authorized = plan.minimumOutputAtoms === undefined ? u64(e.minimumOutputAtoms) :
+    u64(plan.minimumOutputAtoms) > u64(e.minimumOutputAtoms) ? u64(plan.minimumOutputAtoms) : u64(e.minimumOutputAtoms);
+  requireEvidence(spent === u64(e.inputAtoms) && received >= authorized, "unexpected-managed-swap-effects");
   return received;
 }
 
@@ -371,6 +381,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     const commitment = managedBalanceEffects(readFinalizedBalanceEffects(v, wire), managed);
     return { status: "verified" as const, slot: String(sim.context.slot), setupPayer: plan.setupPayer,
       effects: { inputAtomsBefore: String(startingInput.atoms), outputCreditAtoms: String(received),
+        authorizedMinimumOutputAtoms: plan.minimumOutputAtoms,
         takerSolLamportsBefore: String(available), ata: { rentLamports: String(rent) },
         balanceEffectCommitment: commitment.commitment, cpiCommitment: cpiCommitment(v.innerInstructions),
         feeLamports: String(totalFee), inputDebitAtoms: e.inputAtoms, managed, nativeOutput: false, temporaryFunding: "0", temporaryRefund: "0" } };

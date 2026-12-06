@@ -12,7 +12,11 @@ const codes = [
   "inspection_failed", "provider_expiry_missing", "order_expired", "simulation_profile",
   "simulation_rpc_error", "simulation_evidence", "policy_buy_amount", "policy_price_impact_invalid",
   "policy_price_impact", "policy_slippage", "policy_minimum_output", "policy_trading_fee",
-  "policy_network_fee", "policy_rent", "policy_sell_volume", "order_presentation", "unexpected_review_failure",
+  "policy_network_fee", "policy_rent", "policy_sell_volume", "policy_sale_output_unverified",
+  "policy_sale_output_quoted", "policy_authorization", "policy_managed_sale_authorization",
+  "policy_campaign_operations", "policy_campaign_native_cost", "policy_quoted_volume", "policy_reservation",
+  "policy_campaign_unresolved",
+  "order_presentation", "unexpected_review_failure",
   "valuation_reference_unavailable",
 ] as const;
 
@@ -99,13 +103,24 @@ const numericLimits = {
 } as const;
 
 type NumericField = keyof typeof numericLimits;
+/** Observed/allowed amounts may exceed the safe JS integer range, so exact decimal strings are kept. */
+const exactFields = new Set<NumericField>(["actual", "limit"]);
 export type CanaryReviewDiagnostic = {
   code: Code;
   phase?: string;
   reason?: string;
   profileReason?: string;
-  metadata?: Partial<Record<NumericField, number>>;
+  metadata?: Partial<Record<NumericField, number | string>>;
 };
+
+/**
+ * Represent a u64 amount exactly: a number while it is a safe integer, otherwise
+ * its canonical decimal string. Sanitization still validates the closed field set.
+ */
+export function exactDiagnosticAmount(value: bigint | number | string): number | string {
+  const amount = BigInt(value);
+  return amount <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(amount) : String(amount);
+}
 
 function record(value: unknown): Record<string, unknown> | undefined {
   return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : undefined;
@@ -124,23 +139,39 @@ export function readCanaryReviewDiagnostic(value: unknown): CanaryReviewDiagnost
   if (raw) {
     const metadata: NonNullable<CanaryReviewDiagnostic["metadata"]> = {};
     for (const field of Object.keys(numericLimits) as NumericField[]) {
-      const number = raw[field];
+      const value = raw[field];
       const [min, max] = numericLimits[field];
-      if (typeof number === "number" && Number.isSafeInteger(number) && number >= min && number <= max) metadata[field] = number;
+      if (typeof value === "number" && Number.isSafeInteger(value) && value >= min && value <= max) metadata[field] = value;
+      else if (exactFields.has(field) && typeof value === "string" && /^(0|[1-9][0-9]{0,19})$/u.test(value) &&
+        BigInt(value) <= BigInt("18446744073709551615")) metadata[field] = value;
     }
     if (Object.keys(metadata).length) result.metadata = metadata;
   }
   return result;
 }
 
+/** Sanitized route attempts are safe to return to the Owner-facing review. */
+export type CanaryReviewAttempt = {
+  router: string | null;
+  stage: string;
+  result: string;
+  route: readonly { label: string; bps: number | null }[];
+  requestedSlippageBps: number | null;
+  returnedSlippageBps: number | null;
+  diagnostic?: CanaryReviewDiagnostic;
+};
+
 export class CanaryReviewFailure extends Error {
   readonly diagnostic: CanaryReviewDiagnostic;
   readonly retryAt?: number;
+  readonly attempts?: readonly CanaryReviewAttempt[];
 
-  constructor(code: Code, details?: Omit<CanaryReviewDiagnostic, "code">, retryAt?: number) {
+  constructor(code: Code, details?: Omit<CanaryReviewDiagnostic, "code">, retryAt?: number,
+    attempts?: readonly CanaryReviewAttempt[]) {
     super(code);
     this.diagnostic = readCanaryReviewDiagnostic({ ...details, code })!;
     this.retryAt = retryAt;
+    this.attempts = attempts;
   }
 }
 
