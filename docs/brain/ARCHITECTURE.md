@@ -1,6 +1,7 @@
 # Architecture and environments
 
 ## Approved baseline
+- Simplicity is a delivery requirement: use the smallest coherent implementation and existing provider SDKs; no speculative layers or duplicate validation engines. Preserve concrete authorization, money and data integrity controls. If a design repeatedly blocks the requested outcome, simplify within the approved scope rather than adding special cases.
 - Next.js App Router, strict TypeScript, Node.js, Vercel, Neon/PostgreSQL.
 - Small **modular monolith**. Keep clear domain boundaries but avoid speculative services, providers and abstraction layers.
 - External APIs, credentials, authorization and financial rules are server-side. User-facing data must be labeled as demo, stale, unavailable or live accurately.
@@ -10,6 +11,8 @@
 | Branch | Solana | External behavior | Permissions |
 | --- | --- | --- | --- |
 | development | Devnet | xStocks Development/Stage Devnet as appropriate; Jupiter deterministic fixtures/mocks only | No transactions to Mainnet |
+| gecko | Devnet wallet / Mainnet public market data | Indicative data and authorized read-only diagnostics | No financial execution |
+| gecko-mainnet | Mainnet isolated Preview | Owner-enrolled wallet, authorized live diagnostics/canary only | Owner merges, deploys and activates each bounded campaign |
 | staging | Mainnet | xStocks Mainnet data, real Jupiter; separate staging DB/Privy/wallets/secrets | Financial execution **off by default**, per-campaign manual canary approval |
 | main | Mainnet | Production systems and keys, strictly isolated from staging | Human Owner production release and trading activation |
 
@@ -19,11 +22,13 @@ Validate trusted Solana RPC cluster/genesis identity, exact token mint, decimals
 
 Development may test Solana-native modules and deterministic Jupiter response/transaction fixtures; **it cannot establish Jupiter real execution compatibility**. Live route coverage, signing and settlement must be approved and demonstrated separately on Mainnet staging with limited funds, monitoring and reconciliation.
 
-## Proposed hackathon Mainnet canary
+## Isolated Mainnet canary
 
-The Owner may create `gecko-mainnet` from reviewed and integrated `gecko` after C3 approval. C3.2 connects an isolated Mainnet Owner session, wallet, journal and read-only order review. Approvals, financial signing and execution require an independently approved campaign. The runtime requires matching Privy app identity, finalized RPC genesis and explicit database enrollment. See the [isolated environment runbook](../security/GECKO_MAINNET_RUNBOOK.md).
+`gecko-mainnet` is an existing isolated Owner Preview with its own session, wallet, journal and review flow. Approvals, financial signing and execution require an independently approved campaign. The runtime requires matching Privy app identity, finalized RPC genesis and explicit database enrollment. See the [isolated environment runbook](../security/GECKO_MAINNET_RUNBOOK.md).
 
 ## Investment lifecycle
+
+Jupiter owns route discovery and managed execution; DeBro owns the user's consent and independently verified bounded effects. Use the current integration contract. Do not add router-specific parsers or independent mechanisms unless necessary to prove a concrete authorization invariant. Tests should demonstrate the requested complete flow, not merely internal helper behavior.
 
 The transaction journal owns binding review commitments, durable approval,
 spend-account holds, submission claims and finalized reconciliation. The canary uses the same journal with its own policy and live evidence profile. Normal indicative screens continue to issue taker-free quotes.

@@ -1,15 +1,10 @@
 # DeBro Software Factory — optional
 
-Direct single-agent development under [AGENTS.md](../AGENTS.md) is the default. Use this optional workflow only when the Human Owner explicitly requests it. The Owner chooses the agent/model and any additional roles; model availability is not a routine delivery gate.
+The default is direct work by one agent under [AGENTS.md](../AGENTS.md). The Owner chooses the agent; no mandatory model, issue, spec, orchestration, review role or approval ceremony.
 
-## Task
-- Define the requested outcome, acceptance criteria, target branch and exclusions. Use the [task brief](templates/task.md) if useful.
-- Keep one accountable builder. Use additional agents only for an explicitly requested, useful, bounded assignment.
-- Read relevant repository instructions; implement only the assigned scope. Do not change governance, product decisions or unrelated architecture.
+1. **Understand:** define the requested functional result, target branch and material constraints. Reuse the simplest existing solution; no future-proofing or provider reimplementation.
+2. **Implement:** own the complete requested slice. Make routine decisions and use approved tools independently. If complexity grows without progress, simplify within the authorized scope.
+3. **Verify:** demonstrate the affected flow and relevant failure cases, using safe fixtures or disposable databases. Use realistic provider structures for integration tests. Run focused local checks; CI remains required. Additional agents only for a concrete, bounded assignment when the Owner requests them.
+4. **Deliver:** commit/push coherent work, open/update the PR, mark ready when acceptance passes, and use eligible merge paths in AGENTS.md. An incomplete but coherent checkpoint may be pushed as draft with exact remaining work. Report actual checks, limitations and SHA; do not conflate a green test suite with a working feature.
 
-## Verify and return
-1. Run focused tests covering the change and affected dependencies. Add regression coverage for concrete defects. For financial, authentication, security and migration work, verify affected trust boundaries and negative paths with safe offline fixtures or disposable databases.
-2. Review only the affected diff and evidence. Additional independent review is optional unless the Owner explicitly requests it. Recheck affected tests after corrections, not unrelated features or every review role.
-3. Report changed files, actual commands/results, final SHA, reproducible blockers and limitations. Stop for unresolved material safety or authority issues. Do not invent new work to extend the task.
-
-Existing automated CI, security requirements, branch rules and Owner authorization for merge, deployment, live data and Mainnet remain unchanged. Local Privy/browser verification uses http://localhost:3000. Never use real funds, credentials or live user data in development tests. The optional factory does not grant operational authority.
+No new approvals for routine code/test/PR actions. No automatic live financial authority, governance edits or release actions. Preserve Owner-controlled gates, security baseline and existing CI. Local browser/Privy checks use localhost:3000.

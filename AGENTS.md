@@ -1,39 +1,33 @@
 # DeBro — Agent Operating Contract
 
-You are working in the new `debro-app` repository. **Do not reuse or migrate code from archived `debro-web`.** Work in small, independently testable increments.
+Build the requested product outcome, not a framework for future work. DeBro is a small modular monolith. Do not reuse archived `debro-web` code.
 
-## Read before changing code
+## Default: one agent, simple delivery
 
-1. [Brain index](docs/brain/README.md), then only the topic files relevant to the task.
-2. [Security rules](docs/security/SECURITY_RULES.md).
-3. [GitHub workflow](docs/GITHUB_WORKFLOW.md).
+- Read this file, [security baseline](docs/security/SECURITY_RULES.md), [GitHub workflow](docs/GITHUB_WORKFLOW.md) and only the relevant [Brain](docs/brain/README.md) topic. Historical evidence is reference material, not another task list.
+- Understand the outcome and choose the smallest coherent implementation. Prefer existing code, official SDKs and documented provider contracts. Do not duplicate a provider's internal engine, invent abstractions, add speculative features, or create security mechanisms without a concrete affected risk. Remove superseded code.
+- Make routine implementation decisions independently. Use available local tools, fixtures, disposable databases, browser checks, safe test environments and GitHub PR tools without asking for approval at each step. Use authorized test data and credentials only; never expose secrets. Use read-only provider diagnostics only within an existing Owner-approved scope.
+- One accountable agent by default; the [optional factory](.factory/workflow.md) is for explicit Owner requests. No required issue, specification, model, extra reviewer or repeated review cycle.
+- Verify the actual requested flow and affected dependencies. A green unit suite is not a substitute for functional acceptance. For financial/auth/security changes, exercise the affected trust boundary and meaningful failure paths; use realistic provider evidence and a disposable database where persistence matters. Do not rerun unrelated checks locally or duplicate CI. If a required check fails, fix it within scope; if a real blocker remains, publish a coherent draft checkpoint and report the exact blocker, not a claim of completion.
+- Prefer a short plan and a short PR: outcome, relevant tests, limitations, exact head. Commit and push coherent progress on the assigned feature branch. Mark ordinary PRs ready once the acceptance checks pass; no additional permission needed to open/update/mark ready or request review. Never mark unfinished work ready. Do not force-push or discard another agent's work.
+- If a design repeatedly fails, reconsider the simplest supported solution rather than accumulating adapters, flags or special cases. Continue independent safe work; ask the Owner only for a material product, financial, security, governance or release decision that exceeds the approved task.
 
-## Working agreement
+## Branch and authority boundaries
 
-- Normal DeBro tasks use scoped feature branches and PRs targeting **`development`**. Only after the Human Owner creates the hackathon branch `dev3`, hackathon tasks use `dev3/*` feature branches and PRs targeting **only `dev3`**. Include goals, acceptance criteria, evidence and explicitly excluded scope. Avoid unnecessary agents, layers, scaffolding or abstractions.
-- Direct single-agent work is the default. The [Software Factory](.factory/workflow.md) is optional and used only when the Human Owner explicitly requests it. No mandatory orchestration, model assignments or separate agent approvals.
-- Implement only the requested change. Do not initiate adjacent work, redesign architecture, change product policies, or edit `.factory/`, repository instructions or CI unless the Human Owner explicitly requests that exact change.
-- Run focused checks for the feature or fix and its affected dependencies. For financial, authentication, security and migration changes, cover the affected trust boundaries and relevant negative/regression paths with safe fixtures or disposable databases. Do not retest unrelated application surfaces, rerun full local suites unnecessarily or launch review agents by default. Existing automated CI and security checks remain required.
-- Report changed files, actual checks/results, reproducible defects, limitations and the commit SHA. Stop and report material scope, authority or safety blockers; do not turn observations into unrelated fixes.
-- CI may **automatically merge normal internal PRs into `development`** after checks pass, subject to its file safety gate; heads containing `dev3` never auto-merge to `development`. Once `dev3` exists, only internal non-draft `dev3/*` PRs targeting `dev3` may auto-merge after the same checks and sensitive-file gate. Workflow, `AGENTS.md`, workflow documentation and security changes always require manual merge. Never bypass failed checks.
-- Do not push directly to `dev3` or merge hackathon changes into `development` without Human Owner approval. Keep the hackathon worktree, Devnet-only wallets, secrets and deployment isolated from the normal app. This CI setup does **not** create `dev3`.
-- **NEVER directly push or merge into `staging` or `main`.** Never create or trigger staging/production deployment, configure public domains, enable Mainnet execution or move money without explicit Human Owner authorization. This rule applies even if GitHub technically permits the action.
-- The Human Owner manages GitHub branch settings, domains, production releases and Mainnet canary authorizations. There are intentionally no assumed server-enforced branch protections.
-- Do not add, change or leak production secrets; never store user private keys. Development must not submit transactions to Mainnet.
-- If a task encounters an unavailable capability, uncertainty about funds/authority, security issue or unclear decision, stop the affected operation and report the blocker. Never silently work around a gate.
-- Notion contains human-approved product and architecture decisions; these curated GitHub documents are the operational instructions. Report meaningful conflicts instead of assuming older documents are authoritative.
-
-## Maintenance
-
-When replacing an implementation, remove superseded components, styles, helpers, imports, exports, translations and tests that are no longer used. Preserve shared functionality and update regression coverage. Do not retain dead code, commented-out implementations or unapproved parallel alternatives as backups. Git history is the backup.
+- Follow the requested existing integration branch; otherwise use `development`. Use dedicated feature branches and PRs. Keep `dev3`, `gecko`, and `gecko-mainnet` isolated; never synchronize or cross-merge them on your own.
+- Normal internal non-draft PRs to `development` and eligible `dev3` can use existing CI auto-merge. For ordinary code PRs into `gecko`, agents may merge the exact passing head when the repository permits it, after checking the current base/head and required checks. Never bypass failed checks. No direct pushes to integration branches.
+- `gecko-mainnet` is a protected, funded Owner Preview: agents may prepare code PRs, run offline checks and make them ready; the Owner merges and authorizes the exact live deployment/campaign. Code readiness never authorizes trading.
+- `staging` and `main`: manual Owner merge, promotion and release. Agents may prepare PRs and evidence but must not merge, push directly, deploy or activate financial capabilities independently.
+- Governance (including this file, `.factory/`, Brain policy, workflow and security rules), CI controls, financial policies, migrations affecting real data, secrets, public domains and real-money operations require explicit Owner scope/authorization. Governance PRs require Owner manual merge; use draft status if an existing automatic gate would not exclude them.
+- Never sign or submit Mainnet transactions, move money, activate financial flags or use production credentials autonomously. User wallet approval is separate from login. Never store user signing keys.
+- Stop the affected unsafe action for a material authority/safety blocker; do not invent an authorization. Continue unrelated safe work only if still inside the assigned task.
 
 ## Current MVP invariants
 
-- English-only launch UI with **i18n foundation from day one**; initial display currency USD.
-- Solana Devnet development; **Jupiter V2 executes only on Solana Mainnet**. Use offline fixtures in development. Staging Mainnet is separately authorized, wallet-isolated and execution-default-off.
-- DeBro charges **no proprietary commission** in the initial MVP: no Jupiter referral account/fee integration, no fee configuration UI. External network/provider fees still require validation.
-- Privy authentication and wallets; exact-mint-verified xStocks assets; TradingView for informational charts; Jupiter as the only direct trading integration.
-- No speculative multi-provider architecture, fee sponsorship, direct alternative trade provider, xChange/Jito/escrow, privileged custody or automated production trading.
+- English launch UI, USD display, i18n foundation. Privy authentication and user wallets; exact-mint-verified xStocks; TradingView informational charts; Jupiter as the only direct trading integration.
+- Development Solana Devnet/offline Jupiter fixtures. Live Jupiter V2 is Mainnet-only and separately authorized. No speculative multi-provider system, DeBro commission/referral, privileged custody or autonomous production trading.
+- Use the current [integration contract](docs/brain/INTEGRATIONS.md): validate user-authorized economic effects and exact packet identity; do not reproduce the liquidity router. Preserve all concrete security and campaign requirements.
+- Notion records Owner-approved product decisions. Report material contradictions rather than inventing policy.
 
 <!-- BEGIN:nextjs-agent-rules -->
 
