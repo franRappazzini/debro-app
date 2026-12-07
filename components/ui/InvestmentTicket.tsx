@@ -18,8 +18,8 @@ type Edit = {
   sideLabel: string;
   buy: string;
   sell: string;
-  field: { id: string; label: string; denomination: string; value: string; change: (value: string) => void; error?: string };
-  balance: { label: string; value: string };
+  field: { id: string; label: string; denomination: string; value: string; change: (value: string) => void; focus?: () => void; error?: string };
+  balance: { label: string; value: string; refresh?: Action };
   percentageLabel: string;
   percentages: { label: string; run: () => void; disabled: boolean; selected?: boolean }[];
   rows: readonly KeyValueItem[];
@@ -98,10 +98,12 @@ export default function InvestmentTicket(props: InvestmentTicketProps) {
       <BuySellSelector value={props.side} onChange={props.changeSide} label={props.sideLabel}
         buyLabel={props.buy} sellLabel={props.sell} />
       <Input id={props.field.id} label={props.field.label} trailing={props.field.denomination}
-        value={props.field.value} onChange={event => props.field.change(event.target.value)} error={props.field.error}
+        value={props.field.value} onChange={event => props.field.change(event.target.value)} onFocus={props.field.focus} error={props.field.error}
         variant="filled" className="ds-ticket__financialInput" inputMode="decimal" autoComplete="off"
         maxLength={39} placeholder="0" />
       <p className="ds-ticket__balance"><span>{props.balance.label}</span><span>{props.balance.value}</span></p>
+      {props.balance.refresh && <Button variant="ghost" size="sm" disabled={props.balance.refresh.disabled}
+        loading={props.balance.refresh.loading} onClick={props.balance.refresh.run}>{props.balance.refresh.label}</Button>}
       <CompactControlGroup label={props.percentageLabel} layout="fullWidth">
         {props.percentages.map(option => <CompactControl key={option.label} disabled={option.disabled}
           selected={option.selected} onClick={option.run}>{option.label}</CompactControl>)}

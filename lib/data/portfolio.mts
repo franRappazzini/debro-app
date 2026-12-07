@@ -54,14 +54,6 @@ export function applySettlementToCache(client: QueryClient, wallet: string, effe
   return true;
 }
 
-export function portfolioRoute(path: string) {
-  return path === "/" || path === "/portfolio";
-}
-
-export function portfolioRefreshDue(updatedAt: number, now: number) {
-  return !updatedAt || now - updatedAt >= portfolioRefreshMs;
-}
-
 /** A single finalized RPC fallback survives navigation but not disposal of its private cache. */
 export function refreshAfterSettlement(client: QueryClient, operationId: string, slot: string | undefined, wallet: string) {
   const validSlot = slot !== undefined && /^(0|[1-9]\d{0,19})$/u.test(slot) && BigInt(slot) <= BigInt("18446744073709551615") ? slot : undefined;

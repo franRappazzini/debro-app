@@ -114,7 +114,7 @@ export default function InvestmentOrder(props: Props) {
     queryKey: ["private", "investment-balances", selectedWallet, props.asset.assetId],
     queryFn: ({ signal }): Promise<InvestmentBalances> => privateJson(`/api/trading/canary-balance?${new URLSearchParams({ wallet: selectedWallet ?? "", assetId: props.asset.assetId })}`, signal),
     enabled: process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" && !!selectedWallet,
-    staleTime: 15_000, refetchInterval: 20_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    staleTime: 15_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
   const wireBalances = balancesQuery.isError ? undefined : balancesQuery.data;
   const canaryBalances = wireBalances?.assetId === props.asset.assetId ? wireBalances : undefined;
@@ -128,11 +128,13 @@ export default function InvestmentOrder(props: Props) {
     balance?.mintEvidence?.multiplier, balance?.mintEvidence?.scaled])}
     {...props} wallet={selectedWallet} verifiedBuy={canaryBalances && { ...canaryBalances.buy, mintEvidence: undefined }}
     verifiedSell={sell} planningAvailable={canaryBalances?.planningAvailable === true}
-    confirmationAvailable={canaryBalances?.confirmationAvailable === true} />;
+    confirmationAvailable={canaryBalances?.confirmationAvailable === true}
+    balanceRefreshing={balancesQuery.isFetching} refreshBalance={() => { void balancesQuery.refetch(); }} />;
 }
 
-function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable }: Props & {
+function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable, balanceRefreshing, refreshBalance }: Props & {
   wallet: string | null; verifiedBuy?: BalanceEvidence; verifiedSell?: BalanceEvidence; planningAvailable: boolean; confirmationAvailable: boolean;
+  balanceRefreshing: boolean; refreshBalance: () => void;
 }) {
   const { t, decimal, plural, number } = getI18n();
   const { user, authenticated } = usePrivy();
@@ -908,10 +910,13 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     if (direction !== side) edit("", direction);
   }} sideLabel={t("detail.side")} buy={t("broker.buy")} sell={t("broker.sell")}
     field={{ id: inputId, value: amount, label: amountLabel, denomination: denomination(buying),
-      change: text => edit(text, side), error: insufficient ? t("investment.insufficientFunds")
+      change: text => edit(text, side), focus: () => {
+        if (canary && wallet && !balanceRefreshing && !investmentBalance(asset, side, wallet, evidenceFor(side), currentTime())) refreshBalance();
+      }, error: insufficient ? t("investment.insufficientFunds")
         : parsed.kind === "invalid" || statusIssue === "invalidAmount" ? t("investment.invalidAmount") : undefined }}
     balance={{ label: t(buying ? "detail.availableBalance" : "investment.availableQuantity"),
-      value: balance ? format(balance.display, buying) : t("detail.balanceUnavailable") }}
+      value: balance ? format(balance.display, buying) : t("detail.balanceUnavailable"),
+      ...(!balance && canary && wallet ? { refresh: { label: t("broker.retry"), run: refreshBalance, loading: balanceRefreshing } } : {}) }}
     percentageLabel={t("detail.percentage")} percentages={percentages.map(value => ({
       label: value === 100 ? t("detail.max") : number(value / 100, { style: "percent" }),
       disabled: !balance?.portion(value),

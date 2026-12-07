@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
-import { associationOptions, portfolioOptions, portfolioRefreshDue, portfolioRefreshMs, portfolioRoute, refreshAfterSettlement, refreshPortfolio, selectedPortfolioOptions } from "../lib/data/portfolio.mts";
+import { associationOptions, portfolioOptions, refreshAfterSettlement, refreshPortfolio, selectedPortfolioOptions } from "../lib/data/portfolio.mts";
 import { clearPrivateQueries, marketAssetOptions, marketDataOptions } from "../lib/data/queries.mts";
 import { portfolioState } from "../lib/portfolio/view.mts";
 import type { Portfolio } from "../lib/portfolio/holdings.mts";
@@ -36,11 +36,6 @@ test("portfolio is session-owned and deduplicated, wallet association remains av
   focusManager.setFocused(true);
   stop();
   assert.equal(requests.length, 1);
-  assert.equal(portfolioRoute("/assets/aaplx"), false);
-  assert.equal(portfolioRoute("/discover"), false);
-  for (const path of ["/", "/portfolio"]) assert.equal(portfolioRoute(path), true);
-  assert.equal(portfolioRefreshDue(100, 100 + portfolioRefreshMs - 1), false);
-  assert.equal(portfolioRefreshDue(100, 100 + portfolioRefreshMs), true);
   offline = true;
   await assert.rejects(refreshPortfolio(client));
   assert.equal(client.getQueryData(portfolioOptions.queryKey)?.indexedAt, 95);
