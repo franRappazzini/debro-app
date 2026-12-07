@@ -88,8 +88,7 @@ const base58 = getBase58Decoder();
 function validateRecoverySigners(target: RecoveryTarget, original: ReturnType<typeof decodeV0Transaction>) {
   const index = original.signers.indexOf(address(target.wallet));
   if (target.submittedSlots.length !== original.signers.length || index < 0 || !target.submittedSlots[index] ||
-      (!target.managed && (![2, 3].includes(original.signers.length) || index !== original.signers.length - 1 ||
-        original.message.addressTableLookups?.length)) || (target.managed && ![1, 2].includes(original.signers.length))) {
+      (!target.managed && original.message.addressTableLookups?.length)) {
     throw new Error("unsupported-recovery-target");
   }
 }

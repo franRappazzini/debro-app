@@ -50,25 +50,32 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         order.terms.quantityScale.numerator !== String(scale.numerator) || order.terms.quantityScale.denominator !== String(scale.denominator)) {
       throw new Error("changed-canary-evidence");
     }
-    const refreshed = approved ? null : await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
-    if (approved) {
-      const native = await rpc.getMultipleAccounts([address(wallet)], { encoding: "base64", commitment: "finalized",
-        minContextSlot: BigInt(balance.slot) as Slot }).send({ abortSignal: AbortSignal.timeout(5_000) });
-      const required = u64(reviewed.execution.verified.candidate.costs.nativeRequiredLamports);
-      if (native.context.slot < BigInt(balance.slot) || u64(String(native.value[0]?.lamports ?? 0)) < required) {
-        throw new Error("insufficient-canary-native-funds");
-      }
-    }
     const abortSignal = AbortSignal.timeout(5_000);
-    const valid = await rpc.isBlockhashValid(blockhash(wire.recentBlockhash), {
-      commitment: "confirmed", minContextSlot: BigInt(order.inspection.blockhashSlot) as Slot,
-    }).send({ abortSignal });
-    const lastValid = order.inspection.providerLastValidBlockHeight;
-    if (!valid.value || (lastValid !== null && (await rpc.getEpochInfo({
-      commitment: "confirmed", minContextSlot: valid.context.slot,
-    }).send({ abortSignal })).blockHeight > u64(lastValid)) || now() >= reviewed.deadline) {
-      throw new Error("expired-canary-order");
-    }
+    // These checks depend on the same frozen review and fresh balance, but not
+    // on each other. Run them together to keep the signing-to-execute path short.
+    const [refreshed] = await Promise.all([
+      approved ? (async () => {
+        const native = await rpc.getMultipleAccounts([address(wallet)], { encoding: "base64", commitment: "finalized",
+          minContextSlot: BigInt(balance.slot) as Slot }).send({ abortSignal });
+        const required = u64(reviewed.execution.verified.candidate.costs.nativeRequiredLamports);
+        if (native.context.slot < BigInt(balance.slot) || u64(String(native.value[0]?.lamports ?? 0)) < required) {
+          throw new Error("insufficient-canary-native-funds");
+        }
+        return null;
+      })() : reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses),
+      (async () => {
+        const valid = await rpc.isBlockhashValid(blockhash(wire.recentBlockhash), {
+          commitment: "confirmed", minContextSlot: BigInt(order.inspection.blockhashSlot) as Slot,
+        }).send({ abortSignal });
+        const lastValid = order.inspection.providerLastValidBlockHeight;
+        if (!valid.value || (lastValid !== null && (await rpc.getEpochInfo({
+          commitment: "confirmed", minContextSlot: valid.context.slot,
+        }).send({ abortSignal })).blockHeight > u64(lastValid)) || now() >= reviewed.deadline) {
+          throw new Error("expired-canary-order");
+        }
+      })(),
+    ]);
+    if (now() >= reviewed.deadline) throw new Error("expired-canary-order");
     return { ...reviewed, owner, balance, wire, refreshed };
   }
 

@@ -207,8 +207,16 @@ test("separates the third-position taker, market maker, rent signer and empty si
   })));
   assert.equal(inspectOrderSigners(automaticWire, { ...order, router: "metis", maker: null,
     signaturePayer: gas, priorityPayer: gas }).sponsorship, "jupiter-automatic");
-  assert.throws(() => inspectOrderSigners(automaticWire, { ...order, router: "okx", maker: null,
-    signaturePayer: gas, priorityPayer: gas }), /unsupported-sponsorship/u);
+  assert.equal(inspectOrderSigners(automaticWire, { ...order, router: "okx", maker: null,
+    signaturePayer: gas, priorityPayer: gas }).sponsorship, "jupiter-automatic");
+  const alternateSponsor = key(9);
+  const alternateWire = await resolveV0Transaction(decodeV0Transaction(packet({ ...baseMessage,
+    staticAccounts: [alternateSponsor, taker, compute], header: { ...baseMessage.header, numSignerAccounts: 2 },
+  })));
+  assert.equal(inspectOrderSigners(alternateWire, { ...order, router: "dflow", maker: null,
+    signaturePayer: alternateSponsor, priorityPayer: alternateSponsor, rentPayer: alternateSponsor }).sponsorship, "jupiter-automatic");
+  assert.throws(() => inspectOrderSigners(alternateWire, { ...order, router: "dflow", maker: null,
+    signaturePayer: alternateSponsor, priorityPayer: alternateSponsor, rentPayer: gas }), /unsupported-additional-signer-or-rent-payer/u);
 });
 
 test("checks JupiterZ fill intent, Token-2022 ATA creation and priority fee without claiming CPI effects", () => {

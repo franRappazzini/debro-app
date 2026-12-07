@@ -61,6 +61,15 @@ test("no wallet, empty wallets and zero balances produce no illustrative positio
   const zero = fixture({ accounts: (_w, program) => program === tokenPrograms[1] ? [account(wallet, "0")] : [] });
   assert.deepEqual((await zero.read([wallet], catalog)).positions, []);
 });
+test("portfolio reads all associated wallets without a wallet-count cap", async () => {
+  const wallets = Array.from({ length: 12 }, (_, i) => getBase58Decoder().decode(
+    Uint8Array.from({ length: 32 }, (_, j) => j === 31 ? i : 0)));
+  const { read, calls } = fixture({ sol: BigInt(1) });
+  const result = await read(wallets, catalog);
+  assert.equal(result.walletCount, 12);
+  assert.equal(result.solLamports, "12");
+  assert.equal(calls.filter(call => call.method === "getTokenAccountsByOwner").length, 24);
+});
 for (const program of tokenPrograms) test(`positive exact balances, accounts/wallet aggregation and duplicates: ${program}`, async () => {
   const { read, calls } = fixture({ accounts: (w, p) => p === program ? w === wallet ? [account(w, "9007199254740993", program), account(w, "9007199254740993", program), account(w, "1", program, other)] : [account(w, "2", program, wallet)] : [], mintAccount: mintInfo(program) });
   const result = await read([wallet, other, wallet], { ...catalog, assets: [{ ...fixtureAsset, tokenProgram: program }] });

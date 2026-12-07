@@ -12,7 +12,7 @@ The Owner has approved replacing the historical D4-A campaign with a persistent 
 
 ## One-time transition
 
-The old runtime still requires a fixed owner/wallet and D4-A timestamps/campaign limits. Keep financial operations disabled until the new code passes the affected functional and identity-isolation tests, the Owner merges that financial-policy PR, and private access is verified. The prior D4-A policy and journal evidence remain historical; do not rewrite or delete rows, release unresolved holds or reinterpret old approvals as new authorizations. Preserve recovery of old operations. No schema migration unless a concrete existing constraint requires it.
+Historical D4-A identity, wallet, timestamp and campaign limits are not active requirements for persistent testing. Keep financial operations disabled until the new code passes the affected functional and identity-isolation tests, the Owner merges the financial-policy change, and private access is verified. The prior D4-A policy and journal evidence remain historical; do not rewrite or delete rows, release unresolved holds or reinterpret old approvals as new authorizations. Preserve recovery of old operations. No schema migration unless a concrete existing constraint requires it.
 
 Reuse the existing transaction lifecycle and supported routers. Resolve selected wallet from the authenticated user's verified Privy association on the server; carry it through balance, portfolio, planning, signing, operation/status and recovery. A different login or wallet cannot read or act on another user's operations. Use the existing private Neon database and dedicated provider credentials. Verify current database enrollment, schema readiness and grants rather than recreating the database.
 

@@ -45,6 +45,10 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
     acquire(id: string, optional: boolean, signal: AbortSignal) {
       return store((state, now) => {
         state.started = state.started.filter(at => at + windowMs > now);
+        // Provider remaining applies only to its advertised window. Once that
+        // window has elapsed, let the local rolling limit and the next response
+        // establish capacity rather than carrying exhaustion into every window.
+        if (state.remaining !== null && state.resetAt <= now) state.remaining = null;
         for (const [lease, expires] of Object.entries(state.active)) {
           if (expires <= now) delete state.active[lease];
         }

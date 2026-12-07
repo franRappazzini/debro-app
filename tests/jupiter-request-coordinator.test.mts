@@ -46,6 +46,9 @@ test("admits concurrent work up to capacity without pacing and honors provider e
   assert.equal(await b.acquire("d", false, signal), null);
   await b.release("d", 200, new Headers({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset(62_000) }));
   assert.deepEqual(await a.acquire("e", false, signal), { retryAt: epoch + 62_000 });
+  clock = epoch + 62_000;
+  assert.equal(await a.acquire("e", false, signal), null);
+  assert.equal(await b.acquire("f", false, signal), null);
 });
 
 test("retries a recoverable 429 at reset and stops on long or exhausted budgets", async () => {

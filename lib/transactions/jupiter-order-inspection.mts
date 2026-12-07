@@ -19,7 +19,6 @@ const COMPUTE_KINDS = new Map([[1, "heap-frame"], [2, "compute-limit"], [3, "com
 const COMPUTE_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const JUPITER_RFQ_PROGRAM = "61DFfeTKM7trxYcPQCM78bJ794ddZprZpAwAnLiwTpYH";
 const RFQ_FILL_DISCRIMINATOR = [168, 96, 183, 163, 92, 10, 40, 160];
-const JUPITER_GAS_WALLET = "gasTzr94Pmp4Gf8vknQnqxeYxdgwFjbgdJa4msYRpnB";
 const network = walletNetworks.mainnet;
 class InspectionRejection extends Error {}
 
@@ -106,28 +105,28 @@ function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRe
 
 type Order = ReturnType<typeof readOrderMetadata>;
 
-export function inspectOrderSigners(wire: ResolvedTransaction, order: Order, managed = false) {
+export function inspectOrderSigners(wire: ResolvedTransaction, order: Order) {
   const takerIndex = wire.signers.indexOf(address(order.taker));
   if (takerIndex < 0) throw new InspectionRejection("missing-taker-slot");
   if (wire.occupiedSignatureSlots[takerIndex]) throw new InspectionRejection("unexpected-existing-taker-signature");
   if (order.signaturePayer !== wire.feePayer || order.gasless !== (wire.feePayer !== order.taker) ||
       (order.priorityPayer !== null && order.priorityPayer !== wire.feePayer) ||
       (order.priorityFee !== null && order.priorityFee > 0 && !order.priorityPayer)) throw new InspectionRejection("fee-payer-mismatch");
-  const allowed = new Set<string>([order.taker]);
+  const allowed = new Set<string>([order.taker, wire.feePayer]);
   let sponsorship;
   if (order.router === "jupiterz") {
     if (!order.maker || order.maker === order.taker || wire.feePayer !== order.maker) throw new InspectionRejection("unsupported-market-maker-payer");
     sponsorship = "market-maker";
     allowed.add(order.maker);
-  } else if (wire.feePayer === JUPITER_GAS_WALLET && (managed || order.router === "metis") && order.maker === null) {
+  } else if (wire.feePayer !== order.taker && order.maker === null) {
     sponsorship = "jupiter-automatic";
-    allowed.add(JUPITER_GAS_WALLET);
   } else if (wire.feePayer === order.taker && order.maker === null) {
     sponsorship = "taker";
   } else throw new InspectionRejection("unsupported-sponsorship");
-  if (order.rentPayer === JUPITER_GAS_WALLET && sponsorship === "market-maker") allowed.add(JUPITER_GAS_WALLET);
-  if ((order.rentPayer !== null && !allowed.has(order.rentPayer)) ||
-      (order.rent !== null && order.rent > 0 && (!order.rentPayer || !wire.signers.some(signer => signer === order.rentPayer))) ||
+  // The rent payer is established by the signed ATA creation instruction and
+  // the simulated account effects, not by a previously observed public key.
+  if (order.rentPayer !== null && order.rent !== null && order.rent > 0) allowed.add(order.rentPayer);
+  if ((order.rent !== null && order.rent > 0 && (!order.rentPayer || !wire.signers.some(signer => signer === order.rentPayer))) ||
       wire.signers.some(signer => !allowed.has(signer))) throw new InspectionRejection("unsupported-additional-signer-or-rent-payer");
   return { sponsorship, takerIndex, signers: wire.signers.map((signer, index) => ({
     address: signer, present: wire.occupiedSignatureSlots[index], role: signer === order.taker ? "taker" :
@@ -369,7 +368,7 @@ export async function inspectJupiterDiagnosticOrder({
       if (input.mint !== request.inputMint || output.mint !== request.outputMint) throw new InspectionRejection("order-intent-mismatch");
       const order = readOrderMetadata(raw, request, address(taker), managedRpc !== undefined);
       phase = "signer-policy";
-      const signers = inspectOrderSigners(wire, order, managedRpc !== undefined);
+      const signers = inspectOrderSigners(wire, order);
       const [inputAta, outputAta] = await Promise.all([takerTokenAddress(taker, input), takerTokenAddress(taker, output)]);
       const nativeOutput = planning && input.mint === network.usdcMint && output.mint === SOL_FEE_MINT &&
         output.tokenProgram === tokenPrograms[0] && output.decimals === 9 && order.maker
@@ -463,11 +462,7 @@ export async function inspectJupiterDiagnosticOrder({
         if (wire.occupiedSignatureSlots[0] || wire.occupiedSignatureSlots[signers.takerIndex] ||
             planning && wire.occupiedSignatureSlots.some(Boolean)) return "profile-occupied-signature-slot";
         if (createsOutput && order.rentPayer === taker && !planning) return "profile-taker-rent-payer";
-        const takerRent = planning && order.rentPayer === taker;
-        if (createsOutput ? order.rentPayer !== JUPITER_GAS_WALLET && !takerRent : order.rent !== 0) return "profile-rent-sponsor";
-        if (createsOutput && !takerRent
-          ? wire.signers.length !== 3 || wire.signers[1] !== JUPITER_GAS_WALLET || signers.takerIndex !== 2
-          : wire.signers.length !== 2 || signers.takerIndex !== 1) return "profile-signer-layout";
+        if (createsOutput ? !order.rentPayer : order.rent !== 0) return "profile-rent-sponsor";
         if (ataCount !== (createsOutput ? 1 : 0)) return "profile-ata-layout";
         return null;
       }

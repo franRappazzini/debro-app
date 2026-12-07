@@ -4,12 +4,14 @@ Use documented provider APIs and existing adapters. This file describes current 
 
 | Provider | Responsibility |
 | --- | --- |
-| Jupiter Swap API V2 | Sole direct swap provider: order discovery, routing, managed execution |
+| Jupiter Swap API V2 | Sole direct swap provider: pricing, route and liquidity selection, provider fees, transaction construction and managed execution |
 | xStocks Public Assets API | Issuer identity and exact asset/mint mapping |
 | Privy | Exclusive authentication, sessions and embedded/external wallets through official SDKs |
 | Solana RPC | Trusted chain identity, mint/account evidence, simulation and finality |
 | CoinGecko | Indicative market and indexed portfolio data, not executable balance evidence |
 | TradingView | Informational charts, not executable prices or settlement |
+
+DeBro owns investment UX, exact consent, economic authorization, durable reservations, packet integrity, idempotency and reconciliation. Neon maintains durable financial lifecycle records. Privy authenticates, associates wallets and supports user-authorized signing. These boundaries serve product functionality, responsiveness, maintainability and concrete financial security; an existing implementation is not itself a security requirement.
 
 ## Jupiter: provider-first, bounded authorization
 
@@ -17,7 +19,7 @@ Keep `/order` → independently verified review → explicit user-wallet signing
 
 For each executable packet, verify the exact V0 message, trusted Mainnet genesis, resolved ALTs, authorized signers and payer, verified mints/token programs/account identities, exact raw input debit, net minimum output, native and provider fees, freshness and current policy limits. Inspect relevant top-level and inner instructions, simulate independently, verify protected token/lamport effects and reject unauthorized transfers or authority changes. Do not infer an undocumented account index. Where provider fees use dynamic accounts, identify the verified fee effect in the actual route simulation, validate its account identity and bounded authorization, bind it to the frozen review and require the same authorization at later boundaries. Do not trust an arbitrary transfer just because it is small.
 
-Fixed-output RFQ retains strict economic and CPI identity. Managed ExactIn may have legitimate output/fee-amount variation within the same verified authorization, exact input and net floor. Validate each observation and finalized effects; preserve actual evidence, not artificial equality of variable liquidity effects. Unknown or unverified profiles stay unsupported. Default discovery may return Metis, JupiterZ, DFlow or OKX; support only concrete verified profiles needed for the MVP. Do not build speculative support for every router.
+Fixed-output RFQ retains strict economic and CPI identity. Managed ExactIn may have legitimate output/fee-amount variation within the same verified authorization, exact input and net floor. Validate each observation and finalized effects; preserve actual evidence, not artificial equality of variable liquidity effects. Default discovery may return Metis, JupiterZ, DFlow or OKX; support profiles whose enforceable protections can be independently established. Unknown authorization stays unsupported, with reasonable unsigned-order alternatives where available. Do not build speculative copies of router internals.
 
 Auto slippage omits the request field and accepts Jupiter's returned tolerance when the packet and minimum output are independently verified. Show that tolerance and warn when it is high. Custom is exact 10–500 bps, subject to the applicable approved policy; do not silently widen it. Bind setting, quote and instruction floor to consent. DeBro has no own commission, referral account or integrator payer in the initial MVP. External fees and any provider-funded costs must be verified. Do not introduce fee sponsorship or a new execution provider without approval.
 
@@ -39,6 +41,6 @@ Use taker-free indicative Jupiter quotes for ordinary display; executable review
 
 ## Identity, wallets and environment
 
-Use official Privy React and Node SDKs for session/authentication and wallet operations. Authenticate and authorize every protected server boundary; wallet selection and login do not authorize signing. Do not implement alternate custody/session systems. Never store user signing keys. Preserve session teardown and selected-wallet freshness checks.
+Use official Privy React and Node SDKs for session/authentication and wallet operations. Authenticate and authorize every protected server boundary; wallet selection and login do not authorize signing. The private deployment access boundary is separate from application user identity. Do not implement alternate custody/session systems. Never store user signing keys. Preserve session teardown and selected-wallet freshness checks.
 
 Development remains Devnet with offline Jupiter fixtures. `gecko` is research/read-only for Mainnet. `gecko-mainnet` is an isolated private Preview with persistent user-authorized testing after the one-time transition and access verification. Multiple test logins and wallets are permitted through verified Privy association; keep the journal and portfolio scoped to the actual authenticated user and wallet. Staging and production are separately isolated and manually released. Deposits/withdrawals and any new financial activation require the applicable authorized policy; experimental Devnet funding preview is UI-only under its existing localhost gate. See [architecture](ARCHITECTURE.md), [security baseline](../security/SECURITY_RULES.md) and [runbook](../security/GECKO_MAINNET_RUNBOOK.md).
