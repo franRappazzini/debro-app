@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient } from "@tanstack/react-query";
-import { applySettlementToCache, selectedPortfolioOptions } from "../lib/data/portfolio.mts";
+import { applySettlementToCache, refreshAfterSettlement, selectedPortfolioOptions } from "../lib/data/portfolio.mts";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
-import { applyPortfolioSettlement, type PortfolioSettlement, type SettlementPosition } from "../lib/portfolio/settlement.mts";
+import { applyPortfolioSettlement, mergeScopedSettlement, type PortfolioSettlement, type SettlementPosition } from "../lib/portfolio/settlement.mts";
 import { retainPortfolioEvidence } from "../lib/portfolio/view.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import type { Portfolio, Position } from "../lib/portfolio/holdings.mts";
@@ -91,4 +91,39 @@ test("settlement updates the shared query once without creating a disposed or di
   client.clear();
   assert.equal(applySettlementToCache(client, wallet, sale(), now), false);
   assert.equal(client.getQueryData(key), undefined);
+});
+
+test("scoped RPC fallback merges only affected holdings and prevents out-of-order responses", async t => {
+  const client = new QueryClient(), key = selectedPortfolioOptions(wallet).queryKey;
+  const secondAsset = verifiedAssets[1];
+  const unrelated = { ...position, asset: { ...position.asset, id: secondAsset.assetId, mint: secondAsset.mint, tokenProgram: secondAsset.tokenProgram } };
+  const initial = { ...snapshot(), positions: [position, unrelated] };
+  client.setQueryData(key, initial);
+  const requests: { url: string; finish: (response: Response) => void }[] = [];
+  t.mock.method(globalThis, "fetch", (url: string) => new Promise<Response>(finish => { requests.push({ url, finish }); }));
+  const first = refreshAfterSettlement(client, "a", "11", wallet, asset.assetId);
+  const second = refreshAfterSettlement(client, "b", "12", wallet, asset.assetId);
+  assert.equal(requests.length, 2);
+  assert.match(requests[0].url, /minSlot=11&asset=/u);
+  const scoped = (slot: string, raw: string, sol: string): Portfolio => ({ ...snapshot(), scopeMint: asset.mint,
+    fetchedAt: 2_000, observationSlots: { sol: slot, tokenPrograms: { [asset.tokenProgram]: slot, [usdc.usdcProgram]: slot } },
+    solLamports: sol, walletBalances: [{ address: wallet, solLamports: sol, usdcTotalAtoms: "500", usdcAvailableAtoms: "500" }],
+    positions: [{ ...position, rawAmount: raw, accounts: 1 }],
+    tokenAccounts: [{ address: "ata", ...stock(raw), state: "initialized" }, { address: "usdc", ...dollars("500"), state: "initialized" }] });
+  requests[1].finish(Response.json(scoped("14", "70", "970")));
+  await second;
+  assert.equal(client.getQueryData<Portfolio>(key)?.positionsStatus, "stale");
+  requests[0].finish(Response.json(scoped("13", "80", "980")));
+  await first;
+  const result = client.getQueryData<Portfolio>(key)!;
+  assert.equal(result.positionsStatus, "fresh");
+  assert.equal(result.positions.find(item => item.asset.mint === asset.mint)?.rawAmount, "70");
+  assert.deepEqual(result.positions.find(item => item.asset.mint === secondAsset.mint), unrelated);
+  assert.equal(result.solLamports, "970");
+  assert.equal(result.focusedSlots?.mints[asset.mint], "14");
+  assert.deepEqual(result.pendingSettlements, []);
+  const olderFull = { ...snapshot(), observationSlots: { sol: "13", tokenPrograms: { [asset.tokenProgram]: "13", [usdc.usdcProgram]: "13" } } };
+  assert.equal(retainPortfolioEvidence(result, olderFull), result);
+  assert.equal(mergeScopedSettlement({ ...result, pendingSettlements: ["c"] }, { ...scoped("15", "10", "900"), usdcTotalAtoms: "999" }, wallet, "c", asset.mint), null);
+  client.clear();
 });

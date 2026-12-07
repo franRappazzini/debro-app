@@ -36,7 +36,8 @@ export function applyPortfolioSettlement(snapshot: Portfolio, effect: PortfolioS
     if (snapshot.settlementFloor !== undefined && parse(snapshot.settlementFloor) > slot) return null;
     const balance = { ...snapshot.walletBalances[0] };
     let solLamports = snapshot.solLamports;
-    if (parse(slots.sol) < slot) {
+    const maxSlot = (a: bigint, b: bigint) => a > b ? a : b;
+    if (maxSlot(parse(slots.sol), parse(snapshot.focusedSlots?.sol ?? "0")) < slot) {
       if (parse(balance.solLamports) !== parse(effect.sol.before) || parse(solLamports) !== parse(effect.sol.before)) return null;
       solLamports = parse(effect.sol.after).toString();
       balance.solLamports = solLamports;
@@ -56,7 +57,7 @@ export function applyPortfolioSettlement(snapshot: Portfolio, effect: PortfolioS
       if (identity.mint === walletNetworks.mainnet.usdcMint
         ? identity.program !== walletNetworks.mainnet.usdcProgram || identity.decimals !== walletNetworks.mainnet.usdcDecimals
         : !verified || identity.program !== verified.tokenProgram || identity.decimals !== verified.decimals) return null;
-      const observed = parse(slots.tokenPrograms[identity.program]);
+      const observed = maxSlot(parse(slots.tokenPrograms[identity.program]), parse(snapshot.focusedSlots?.mints[identity.mint] ?? "0"));
       if (observed >= slot) continue;
       const index = accounts.findIndex(account => account.address === change.address);
       const before = change.before, after = change.after;
@@ -115,5 +116,72 @@ export function applyPortfolioSettlement(snapshot: Portfolio, effect: PortfolioS
     const floor = snapshot.settlementFloor === undefined ? slot : [parse(snapshot.settlementFloor), slot].reduce((a, b) => a > b ? a : b);
     return { ...snapshot, solLamports, walletBalances: [balance], usdcTotalAtoms, usdcAvailableAtoms, positions, tokenAccounts: accounts,
       settlementFloor: floor.toString(), appliedSettlements: [...(snapshot.appliedSettlements ?? []), effect.operationId] };
+  } catch { return null; }
+}
+
+/** Merge only the requested mint, USDC and SOL; unrelated holdings retain their original RPC evidence. */
+export function mergeScopedSettlement(snapshot: Portfolio, next: Portfolio, wallet: string, operationId: string, mint: string): Portfolio | null {
+  try {
+    const asset = verifiedAssets.find(item => item.mint === mint);
+    const oldSlots = snapshot.observationSlots, slots = next.observationSlots;
+    const oldBalance = snapshot.walletBalances?.[0], balance = next.walletBalances?.[0];
+    if (!asset || snapshot.cluster !== "mainnet" || next.cluster !== "mainnet" || next.scopeMint !== mint ||
+        snapshot.walletCount !== 1 || next.walletCount !== 1 || snapshot.walletBalances?.length !== 1 || next.walletBalances?.length !== 1 ||
+        oldBalance?.address !== wallet || balance?.address !== wallet || !snapshot.tokenAccounts || !next.tokenAccounts || !oldSlots || !slots ||
+        next.fundsStatus !== "fresh" || next.positionsStatus !== "fresh" || !snapshot.pendingSettlements?.includes(operationId) ||
+        !snapshot.associatedWallets || !next.associatedWallets || snapshot.associatedWallets.length !== next.associatedWallets.length ||
+        !snapshot.associatedWallets.every(item => next.associatedWallets!.includes(item)) || !next.associatedWallets.includes(wallet) ||
+        next.positions.some(position => position.asset.mint !== mint) || next.positions.length > 1 ||
+        next.tokenAccounts.some(account => account.owner !== wallet || ![mint, walletNetworks.mainnet.usdcMint].includes(account.mint))) return null;
+    const readSlot = (value: string | undefined) => {
+      if (value === undefined || !/^(0|[1-9]\d{0,19})$/u.test(value)) throw new Error("invalid-slot");
+      return BigInt(value);
+    };
+    const floor = readSlot(snapshot.settlementFloor), solSlot = readSlot(slots.sol);
+    const assetSlot = readSlot(slots.tokenPrograms[asset.tokenProgram]);
+    const usdc = walletNetworks.mainnet.usdcMint, usdcSlot = readSlot(slots.tokenPrograms[walletNetworks.mainnet.usdcProgram]);
+    if (solSlot < floor || assetSlot < floor || usdcSlot < floor) return null;
+    const seen = new Set<string>();
+    let shares = BigInt(0), cash = BigInt(0), available = BigInt(0);
+    for (const account of next.tokenAccounts) {
+      if (seen.has(account.address) || !["initialized", "frozen"].includes(account.state)) return null;
+      seen.add(account.address);
+      const atoms = readSlot(account.atoms);
+      if (account.mint === mint) {
+        if (account.program !== asset.tokenProgram || account.decimals !== asset.decimals) return null;
+        shares += atoms;
+      } else {
+        if (account.program !== walletNetworks.mainnet.usdcProgram || account.decimals !== walletNetworks.mainnet.usdcDecimals) return null;
+        cash += atoms; if (account.state === "initialized") available += atoms;
+      }
+    }
+    if (readSlot(next.solLamports) !== readSlot(balance.solLamports) || cash !== readSlot(next.usdcTotalAtoms) ||
+        cash !== readSlot(balance.usdcTotalAtoms) || available !== readSlot(next.usdcAvailableAtoms) ||
+        available !== readSlot(balance.usdcAvailableAtoms) || (shares === BigInt(0) ? next.positions.length !== 0 :
+          next.positions.length !== 1 || next.positions[0].asset.id !== asset.assetId ||
+          next.positions[0].asset.verification !== "verified" || readSlot(next.positions[0].rawAmount) !== shares)) return null;
+    const previousSol = readSlot(snapshot.focusedSlots?.sol ?? oldSlots.sol);
+    const previousAsset = readSlot(snapshot.focusedSlots?.mints[mint] ?? oldSlots.tokenPrograms[asset.tokenProgram]);
+    const previousUsdc = readSlot(snapshot.focusedSlots?.mints[usdc] ?? oldSlots.tokenPrograms[walletNetworks.mainnet.usdcProgram]);
+    const useSol = solSlot >= previousSol, useAsset = assetSlot >= previousAsset, useUsdc = usdcSlot >= previousUsdc;
+    const replaceMints = new Set([...(useAsset ? [mint] : []), ...(useUsdc ? [usdc] : [])]);
+    const pending = snapshot.pendingSettlements.filter(id => id !== operationId);
+    return { ...snapshot,
+      associatedWallets: next.associatedWallets, associationVerifiedAt: next.associationVerifiedAt,
+      solLamports: useSol ? next.solLamports : snapshot.solLamports,
+      usdcTotalAtoms: useUsdc ? next.usdcTotalAtoms : snapshot.usdcTotalAtoms,
+      usdcAvailableAtoms: useUsdc ? next.usdcAvailableAtoms : snapshot.usdcAvailableAtoms,
+      walletBalances: [{ ...oldBalance,
+        ...(useSol ? { solLamports: balance.solLamports } : {}),
+        ...(useUsdc ? { usdcTotalAtoms: balance.usdcTotalAtoms, usdcAvailableAtoms: balance.usdcAvailableAtoms } : {}) }],
+      positions: useAsset ? [...snapshot.positions.filter(position => position.asset.mint !== mint), ...next.positions] : snapshot.positions,
+      tokenAccounts: [...snapshot.tokenAccounts.filter(account => !replaceMints.has(account.mint)),
+        ...next.tokenAccounts.filter(account => replaceMints.has(account.mint))],
+      focusedSlots: { sol: (useSol ? solSlot : previousSol).toString(), mints: { ...snapshot.focusedSlots?.mints,
+        [mint]: (useAsset ? assetSlot : previousAsset).toString(), [usdc]: (useUsdc ? usdcSlot : previousUsdc).toString() } },
+      positionsFetchedAt: snapshot.positionsFetchedAt ?? snapshot.fetchedAt,
+      fundsFetchedAt: useSol && useUsdc ? next.fetchedAt : snapshot.fundsFetchedAt ?? snapshot.fetchedAt,
+      positionsStatus: pending.length ? "stale" : "fresh", fundsStatus: pending.length ? "stale" : "fresh",
+      pendingSettlements: pending, appliedSettlements: [...new Set([...(snapshot.appliedSettlements ?? []), operationId])] };
   } catch { return null; }
 }

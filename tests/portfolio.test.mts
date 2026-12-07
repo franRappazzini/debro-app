@@ -27,7 +27,13 @@ function fixture({ accounts = (() => []) as (wallet: string, program: string) =>
     if (method === "getGenesisHash") return genesis;
     if (method === "getBalance") return { context: { slot: BigInt(120) }, value: sol };
     if (method === "getAccountInfo") return { context: { slot: BigInt(122) }, value: usdcAccount };
-    if (method === "getTokenAccountsByOwner") return { context: { slot: BigInt(121) }, value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
+    if (method === "getTokenAccountsByOwner") {
+      const filter = params[1] as { programId?: string; mint?: string };
+      const program = filter.programId ?? (filter.mint === chosenNetwork.usdcMint ? chosenNetwork.usdcProgram : fixtureAsset.tokenProgram!);
+      const rows = accounts(String(params[0]), String(program));
+      return { context: { slot: BigInt(121) }, value: filter.mint ? rows.filter(row =>
+        (row as ReturnType<typeof account>).account.data.parsed.info.mint === filter.mint) : rows };
+    }
     if (method === "getMultipleAccounts") return { context: { slot: BigInt(123) }, value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { slot: BigInt(123), unixTimestamp: Math.floor(Date.now() / 1000) } } } }] };
     throw new Error("Unexpected method");
   } }); } });
@@ -98,6 +104,17 @@ test("a settlement floor is passed to every portfolio RPC read and enforced", as
     assert.equal(options.minContextSlot, BigInt(120));
   }
   await assert.rejects(read([wallet], catalog, BigInt(121)), /Invalid RPC context slot/u);
+});
+test("scoped settlement reads use mint filters and preserve every owned account of the affected mint", async () => {
+  const { read, calls } = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account(wallet, "40"), account(wallet, "60", p, other)] : [] });
+  const result = await read([wallet], catalog, BigInt(120), mint);
+  assert.equal(result.scopeMint, mint);
+  assert.equal(result.positions[0].rawAmount, "100");
+  assert.equal(result.positions[0].accounts, 2);
+  const filters = calls.filter(call => call.method === "getTokenAccountsByOwner").map(call => call.params[1]);
+  assert.deepEqual(filters, [{ mint: activeWalletNetwork.usdcMint }, { mint }]);
+  await assert.rejects(read([wallet, other], catalog, BigInt(120), mint), /Invalid portfolio scope/u);
+  await assert.rejects(read([wallet], catalog, BigInt(120), other), /Invalid portfolio scope/u);
 });
 test("SOL zero requires a successful read; malformed balances fail closed", async () => {
   assert.equal((await fixture({ sol: BigInt(0) }).read([wallet], catalog)).solLamports, "0");
@@ -214,6 +231,11 @@ test("portfolio minimum slot accepts only the canonical selected-wallet request"
     const invalid = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, minSlot: bad });
     assert.equal((await invalid(request(`?wallet=${wallet}&minSlot=${bad}`))).status, 400);
   }
+  const scoped = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, minSlot: "121", assetId: "aaplx" });
+  assert.equal((await scoped(request(`?wallet=${wallet}&minSlot=121&asset=aaplx`))).status, 200);
+  assert.equal((await scoped(request(`?wallet=${wallet}&minSlot=121&asset=aaplx&asset=other`))).status, 400);
+  const noFloor = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, assetId: "aaplx" });
+  assert.equal((await noFloor(request(`?wallet=${wallet}&asset=aaplx`))).status, 400);
 });
 
 test("fresh verified association survives balance failure without fabricating funds", async () => {

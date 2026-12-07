@@ -16,11 +16,12 @@ export function createRequestLimit(now = Date.now, maxRequests = 12) {
     return ++window.count <= maxRequests;
   };
 }
-export function createPortfolioHandler({ verify, load, allow = createRequestLimit(), now = Date.now, selectedWallet, minSlot }: {
+export function createPortfolioHandler({ verify, load, allow = createRequestLimit(), now = Date.now, selectedWallet, minSlot, assetId }: {
   verify: (token: string | undefined) => Promise<Identity | null>;
   load: (userId: string) => Promise<Portfolio>;
   selectedWallet?: string;
   minSlot?: string;
+  assetId?: string;
   allow?: (userId: string) => boolean; now?: () => number;
 }) {
   return async (request: Request, cookieToken?: string) => {
@@ -30,8 +31,9 @@ export function createPortfolioHandler({ verify, load, allow = createRequestLimi
     try {
       const identity = await verify(token);
       if (!identity || identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
-      const expectedSearch = selectedWallet === undefined ? "" : `?wallet=${encodeURIComponent(selectedWallet)}${minSlot === undefined ? "" : `&minSlot=${minSlot}`}`;
+      const expectedSearch = selectedWallet === undefined ? "" : `?wallet=${encodeURIComponent(selectedWallet)}${minSlot === undefined ? "" : `&minSlot=${minSlot}`}${assetId === undefined ? "" : `&asset=${encodeURIComponent(assetId)}`}`;
       if (minSlot !== undefined && (!selectedWallet || !/^(0|[1-9]\d{0,19})$/u.test(minSlot) || BigInt(minSlot) > BigInt("18446744073709551615"))) return json({ error: "invalid_request" }, 400);
+      if (assetId !== undefined && (!selectedWallet || minSlot === undefined || !/^[a-z0-9][a-z0-9._-]{0,63}$/u.test(assetId))) return json({ error: "invalid_request" }, 400);
       if (new URL(request.url).search !== expectedSearch || request.headers.get("content-length") && request.headers.get("content-length") !== "0") return json({ error: "invalid_request" }, 400);
       if (!allow(identity.userId)) return Response.json({ error: "rate_limited" }, { status: 429, headers: { ...privateHeaders, "Retry-After": "60" } });
       const result = await load(identity.userId);
@@ -69,14 +71,14 @@ export function createAssociatedPortfolioLoader({ resolve, catalog, read, now = 
 /** Read the selected wallet only after checking its current Privy association. */
 export function createCanaryPortfolioLoader({ resolve, read, now = Date.now }: {
   resolve: (userId: string) => Promise<string[]>;
-  read: (wallet: string, minSlot?: bigint) => Promise<Portfolio>; now?: () => number;
+  read: (wallet: string, minSlot?: bigint, scopeMint?: string) => Promise<Portfolio>; now?: () => number;
 }) {
-  return async (userId: string, wallet: string, minSlot?: bigint): Promise<Portfolio> => {
+  return async (userId: string, wallet: string, minSlot?: bigint, scopeMint?: string): Promise<Portfolio> => {
     const associatedWallets = await resolve(userId);
     const associationVerifiedAt = now();
     if (!associatedWallets.includes(wallet)) throw new Error("wallet-not-associated");
     try {
-      const result = await read(wallet, minSlot);
+      const result = await read(wallet, minSlot, scopeMint);
       return { ...result, associatedWallets, associationVerifiedAt };
     } catch (error) {
       if (error instanceof RateLimited) throw error;

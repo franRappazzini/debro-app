@@ -62,6 +62,8 @@ export function retainPortfolioEvidence(previous: Portfolio | undefined, next: P
     const older = (oldSlot: string, newSlot: string | undefined) =>
       /^\d+$/u.test(oldSlot) && (newSlot === undefined || !/^\d+$/u.test(newSlot) || BigInt(newSlot) < BigInt(oldSlot));
     if (older(oldSlots.sol, newSlots.sol) || Object.entries(oldSlots.tokenPrograms).some(([program, slot]) => older(slot, newSlots.tokenPrograms[program])) ||
+        previous.focusedSlots !== undefined && (older(previous.focusedSlots.sol, newSlots.sol) ||
+          Object.values(previous.focusedSlots.mints).some(slot => Object.keys(oldSlots.tokenPrograms).some(program => older(slot, newSlots.tokenPrograms[program])))) ||
         previous.settlementFloor !== undefined && (older(previous.settlementFloor, newSlots.sol) ||
           Object.keys(oldSlots.tokenPrograms).some(program => older(previous.settlementFloor!, newSlots.tokenPrograms[program])))) {
       return previous;

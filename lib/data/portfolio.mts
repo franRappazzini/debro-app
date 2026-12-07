@@ -2,7 +2,8 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { privateJson, RequestRateLimited } from "./queries.mts";
 import { retainPortfolioEvidence } from "../portfolio/view.mts";
 import type { Portfolio } from "../portfolio/holdings.mts";
-import { applyPortfolioSettlement, type PortfolioSettlement, type SettlementPosition } from "../portfolio/settlement.mts";
+import { applyPortfolioSettlement, mergeScopedSettlement, type PortfolioSettlement, type SettlementPosition } from "../portfolio/settlement.mts";
+import { verifiedAssets } from "../market-data/verified-assets.mts";
 
 import { portfolioRefreshMs } from "../portfolio/funds-view.mts";
 
@@ -55,27 +56,38 @@ export function applySettlementToCache(client: QueryClient, wallet: string, effe
 }
 
 /** A single finalized RPC fallback survives navigation but not disposal of its private cache. */
-export function refreshAfterSettlement(client: QueryClient, operationId: string, slot: string | undefined, wallet: string) {
+export function refreshAfterSettlement(client: QueryClient, operationId: string, slot: string | undefined, wallet: string, assetId?: string) {
   const validSlot = slot !== undefined && /^(0|[1-9]\d{0,19})$/u.test(slot) && BigInt(slot) <= BigInt("18446744073709551615") ? slot : undefined;
   const settlementKey = ["private", "portfolio-settlement", wallet, operationId];
   if (client.getQueryData(settlementKey) === true) return Promise.resolve(true);
   const { queryKey } = selectedPortfolioOptions(wallet);
   const current = client.getQueryState(queryKey);
   const query = client.getQueryCache().find({ queryKey, exact: true });
+  const asset = verifiedAssets.find(item => item.assetId === assetId);
+  const focus = validSlot !== undefined && asset && current?.data?.tokenAccounts && current.data.observationSlots &&
+    (current.data.fundsStatus === "fresh" && current.data.positionsStatus === "fresh" || Boolean(current.data.pendingSettlements?.length)) ? asset : undefined;
   if (current?.data) {
     const previousFloor = current.data.settlementFloor;
     const floor = validSlot === undefined ? previousFloor : previousFloor === undefined || BigInt(validSlot) > BigInt(previousFloor) ? validSlot : previousFloor;
     client.setQueryData(queryKey, { ...current.data, settlementFloor: floor,
+      ...(focus ? { pendingSettlements: [...new Set([...(current.data.pendingSettlements ?? []), operationId])] } : {}),
       fundsStatus: "stale", positionsStatus: "stale" }, { updatedAt: current.dataUpdatedAt });
   }
   return client.fetchQuery({
     queryKey: settlementKey,
     queryFn: async ({ signal }) => {
-      const params = `?wallet=${encodeURIComponent(wallet)}${validSlot === undefined ? "" : `&minSlot=${validSlot}`}`;
+      const params = `?wallet=${encodeURIComponent(wallet)}${validSlot === undefined ? "" : `&minSlot=${validSlot}`}${focus ? `&asset=${encodeURIComponent(focus.assetId)}` : ""}`;
       const next: Portfolio = await privateJson(`/api/portfolio${params}`, signal);
       signal.throwIfAborted();
       if (query && client.getQueryCache().find({ queryKey, exact: true }) === query) {
         const existing = client.getQueryData<Portfolio>(queryKey);
+        if (focus) {
+          const merged = existing && mergeScopedSettlement(existing, next, wallet, operationId, focus.mint);
+          if (!merged) throw new Error("portfolio-settlement-scope-unavailable");
+          const updatedAt = client.getQueryState(queryKey)?.dataUpdatedAt;
+          client.setQueryData(queryKey, merged, { updatedAt });
+          return true;
+        }
         const retained = retainPortfolioEvidence(existing, next);
         // Legacy receipts without a slot cannot prove that the response is
         // after the settlement; keep the display explicitly stale.

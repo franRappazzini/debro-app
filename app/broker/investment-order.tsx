@@ -571,7 +571,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const effects = result.portfolioEffects;
     const applied = wallet && effects?.operationId === id &&
       applySettlementToCache(queryClient, wallet, effects, currentTime(), settlementPosition(asset.assetId, verifiedSell?.mintEvidence));
-    if (!applied && wallet) void refreshAfterSettlement(queryClient, id, result.settlementSlot, wallet);
+    if (!applied && wallet) void refreshAfterSettlement(queryClient, id, result.settlementSlot, wallet, asset.assetId);
     void queryClient.invalidateQueries({ queryKey: ["private", "investment-balances"] });
     if (!user || !result.settlement || !completesActiveInvestment(result, tracked)) return;
     const key = completionKey(user.id, id);

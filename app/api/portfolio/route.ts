@@ -6,6 +6,7 @@ import { getCatalog } from "@/lib/xstocks/server";
 import { createWalletResolver } from "@/lib/portfolio/wallets.mts";
 import { createPortfolioReader } from "@/lib/portfolio/holdings.mts";
 import { createPortfolioHandler, createAssociatedPortfolioLoader, createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
+import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 
 let resolveWallets: ReturnType<typeof createWalletResolver> | undefined;
 const readPortfolio = createPortfolioReader();
@@ -40,13 +41,16 @@ export async function GET(request: NextRequest) {
   if (!config) return handle(request, token);
   const selectedWallet = request.nextUrl.searchParams.get("wallet") ?? undefined;
   const minSlot = request.nextUrl.searchParams.get("minSlot") ?? undefined;
-  const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary, selectedWallet, minSlot,
+  const assetId = request.nextUrl.searchParams.get("asset") ?? undefined;
+  const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary, selectedWallet, minSlot, assetId,
     load: async userId => {
       const runtime = await getCanaryRuntime();
       if (!runtime) throw new Error("canary-runtime-unavailable");
       if (!selectedWallet) return { cluster: "mainnet", walletCount: (await runtime.resolveWallets(userId)).length,
         positions: [], fetchedAt: Date.now(), status: "fresh", fundsStatus: "unavailable", positionsStatus: "unavailable" };
-      return runtime.portfolio(userId, selectedWallet, minSlot === undefined ? undefined : BigInt(minSlot));
+      const asset = assetId === undefined ? undefined : investmentAsset(assetId);
+      if (assetId !== undefined && !asset) throw new Error("unsupported-asset");
+      return runtime.portfolio(userId, selectedWallet, minSlot === undefined ? undefined : BigInt(minSlot), asset?.mint);
     },
   });
   return handleCanary(request, token);
