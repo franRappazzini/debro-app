@@ -1,4 +1,4 @@
-import { blockhash, type createSolanaRpc, type Slot } from "@solana/kit";
+import { address, blockhash, type createSolanaRpc, type Slot } from "@solana/kit";
 import { decimalAmount, mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { u64 } from "./amounts.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
@@ -31,14 +31,14 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
     if (result.selectedWallet !== wallet || result.expiresAt * 1000 <= now()) throw new Error("unauthorized-wallet");
     return result;
   }
-  async function fresh(token: string, wallet: string, operationId: string, consent?: string, authorization?: Identity) {
+  async function fresh(token: string, wallet: string, operationId: string, consent?: string, authorization?: Identity, approved = false) {
     const identity = await requestIdentity(token, wallet, authorization);
     const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet };
     const review = await storage.getReview(owner, operationId);
     const asset = investmentAsset(review.terms.assetId);
     if (!asset) throw new Error("unsupported-investment-asset");
     const balance = await reader.balance(token, wallet, asset, undefined, identity);
-    const reviewed = await storage.getExecutionEvidence(owner, operationId, balance);
+    const reviewed = await storage.getExecutionEvidence(owner, operationId, balance, approved);
     if (consent !== undefined && consent !== reviewed.commitment) throw new Error("changed-canary-review");
     const original = decodeV0Transaction(reviewed.transaction);
     const wire = await inspectV0Transaction(reviewed.transaction, { feePayer: original.signers[0], signers: original.signers,
@@ -50,7 +50,15 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         order.terms.quantityScale.numerator !== String(scale.numerator) || order.terms.quantityScale.denominator !== String(scale.denominator)) {
       throw new Error("changed-canary-evidence");
     }
-    const refreshed = await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
+    const refreshed = approved ? null : await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
+    if (approved) {
+      const native = await rpc.getMultipleAccounts([address(wallet)], { encoding: "base64", commitment: "finalized",
+        minContextSlot: BigInt(balance.slot) as Slot }).send({ abortSignal: AbortSignal.timeout(5_000) });
+      const required = u64(reviewed.execution.verified.candidate.costs.nativeRequiredLamports);
+      if (native.context.slot < BigInt(balance.slot) || u64(String(native.value[0]?.lamports ?? 0)) < required) {
+        throw new Error("insufficient-canary-native-funds");
+      }
+    }
     const abortSignal = AbortSignal.timeout(5_000);
     const valid = await rpc.isBlockhashValid(blockhash(wire.recentBlockhash), {
       commitment: "confirmed", minContextSlot: BigInt(order.inspection.blockhashSlot) as Slot,
@@ -74,11 +82,12 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
     async approve(token: string, wallet: string, id: string, commitment: string, authorization?: Identity) {
       authorized();
       const review = await fresh(token, wallet, id, commitment, authorization);
+      if (!review.refreshed) throw new Error("canary-refreshed-simulation-required");
       return storage.reserveApproved(review.owner, id, commitment, review.balance, review.refreshed.simulation);
     },
     async startSigning(token: string, wallet: string, id: string, authorization?: Identity) {
       authorized();
-      const review = await fresh(token, wallet, id, undefined, authorization);
+      const review = await fresh(token, wallet, id, undefined, authorization, true);
       await storage.startSigning(review.owner, id, review.commitment);
       const { wire } = review;
       return { transaction: review.transaction, expiresAt: review.deadline, messageCommitment: wire.messageCommitment,
@@ -87,7 +96,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
     },
     async submit(token: string, wallet: string, id: string, signedTransaction: string, authorization?: Identity) {
       authorized();
-      const review = await fresh(token, wallet, id, undefined, authorization);
+      const review = await fresh(token, wallet, id, undefined, authorization, true);
       const slots = await validateWalletSignature(decodeTransactionBase64(review.transaction),
         decodeTransactionBase64(signedTransaction), wallet);
       if (now() >= review.deadline) throw new Error("expired-canary-order");

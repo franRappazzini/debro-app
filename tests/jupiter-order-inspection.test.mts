@@ -1104,6 +1104,12 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   });
   const reader = makeReader(async () => "0");
   return { userId, calls, simulations, config, rpc, makeReader, rejectPurchase: (reject: boolean) => { rejectPurchase = reject; }, now: () => timestamp, advance: (ms: number) => { timestamp += ms; },
+    setNativeBalance: (lamports: number) => { binary.set(taker, snapshot(system, lamports)); },
+    setSpendable: (atoms: string) => {
+      const leg = sell ? output : input;
+      parsed.set(leg.ata, tokenRpc(leg, taker, atoms));
+      binary.set(leg.ata, token(leg, taker, atoms));
+    },
     setSimulationVariation: (variation: bigint) => { simulationVariation = variation; },
     changeSession: () => { sessionId = "different-fixture-session"; },
     replaceManagedOrder: () => { managedOrderRevision++; },
@@ -1728,7 +1734,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
           investment.approve(walletToken, taker, operationId, commitment)]);
         assert.deepEqual(approved.map(row => row.status), ["prepared", "prepared"]);
       }
+      const simulationsAtApproval = fixture.simulations.length;
       const packet = await investment.startSigning(walletToken, taker, operationId);
+      assert.equal(fixture.simulations.length, simulationsAtApproval, "signing must reuse approved simulation");
       assert.equal(packet.messageCommitment, next.messageCommitment);
       const chain = "solana:mainnet" as const;
       const feature = "solana:signTransaction" as const;
@@ -1755,6 +1763,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       submitted = signed.toString("base64");
       const submit = () => investment.submit(walletToken, taker, operationId, submitted!);
       const results = await Promise.allSettled([submit(), submit()]);
+      assert.equal(fixture.simulations.length, simulationsAtApproval, "submission must reuse approved simulation");
       assert.equal(results.filter(row => row.status === "fulfilled").length, 1, JSON.stringify(results));
       assert.equal((await storage.operation(owner, operationId)).status, "pending");
       return { packet: packet.transaction, signed: submitted };
@@ -2103,6 +2112,31 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     }
     const [receipts] = await sql`SELECT count(*)::int AS count FROM debro_transactions.canary_finalized_receipts`;
     assert.equal(receipts.count, 8);
+  });
+
+  await t.test("approved lifecycle reuses simulation through signing and single dispatch", async () => {
+    const flow = await setup({ managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true });
+    const reviewSimulations = flow.fixture.simulations.length;
+    assert.ok(reviewSimulations > 0);
+    const signed = await flow.signReview(flow.review);
+    assert.ok(flow.fixture.simulations.length > reviewSimulations, "approval refreshes simulation");
+    assert.equal(flow.dispatches(), 1);
+    assert.ok(signed.signed);
+  });
+
+  await t.test("approved signing rejects changed funds and wallet", async () => {
+    const flow = await setup({ managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true });
+    const { fixture, service, walletToken, review } = flow;
+    await service.approve(walletToken, taker, review.operationId, review.commitment);
+    const count = fixture.simulations.length;
+    await assert.rejects(service.startSigning(walletToken, key(99), review.operationId));
+    fixture.setSpendable("0");
+    await assert.rejects(service.startSigning(walletToken, taker, review.operationId), /funds/u);
+    fixture.setSpendable("50000000");
+    fixture.setNativeBalance(0);
+    await assert.rejects(service.startSigning(walletToken, taker, review.operationId), /native-funds/u);
+    assert.equal(fixture.simulations.length, count);
+    assert.equal(flow.dispatches(), 0);
   });
 
   await t.test("direct user-funded managed buy records setup, fees and actual output", async () => {
