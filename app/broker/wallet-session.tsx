@@ -71,7 +71,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const selected = wallets.find(wallet => wallet.address === address) ?? null;
   const snapshot = mainnet && !associationFresh ? undefined : query.data;
   const indexedAt = snapshot?.fundsIndexedAt === undefined ? snapshot?.indexedAt : snapshot.fundsIndexedAt;
-  const observedAt = snapshot?.cluster === "mainnet" ? indexedAt ?? null : undefined;
+  const observedAt = indexedAt;
   const balanceFreshness = snapshot && portfolioDisplayFreshness(snapshot.fundsFetchedAt ?? snapshot.fetchedAt,
     observedAt, now, query.isError || snapshot.fundsStatus === "stale");
   const canCopy = associationFresh && selected !== null;

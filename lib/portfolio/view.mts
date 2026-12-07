@@ -5,7 +5,7 @@ export function portfolioState(data: Portfolio | undefined, failed: boolean, now
   if (data.fundsStatus === "disabled") return !fundsFresh(data.fetchedAt, now, failed) ? "unavailable" : "disabled";
   if (data.positionsStatus === "stale") return "stale";
   if (data.cluster === "mainnet" && data.positionsStatus !== "fresh") return "unavailable";
-  const observedAt = data.cluster === "mainnet" ? data.indexedAt ?? null : undefined;
+  const observedAt = data.indexedAt;
   if (portfolioDisplayFreshness(data.positionsFetchedAt ?? data.fetchedAt, observedAt, now, failed) === "stale") return "stale";
   if (data.positionsStatus === "unavailable" || data.fundsStatus === "unavailable") return "unavailable";
   if (!data.walletCount) return "noWallet";
