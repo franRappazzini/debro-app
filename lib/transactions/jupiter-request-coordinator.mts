@@ -52,7 +52,9 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         for (const [lease, expires] of Object.entries(state.active)) {
           if (expires <= now) delete state.active[lease];
         }
-        const reserve = 0;
+        // Keep a small share of the real provider bucket available for an
+        // executable review when indicative traffic is busy across instances.
+        const reserve = optional && capacity > 1 ? Math.max(1, Math.floor(capacity / 5)) : 0;
         const limit = capacity - reserve;
         const windowReady = state.started.length >= limit
           ? (state.started[state.started.length - limit] ?? now) + windowMs : now;

@@ -51,6 +51,16 @@ test("admits concurrent work up to capacity without pacing and honors provider e
   assert.equal(await b.acquire("f", false, signal), null);
 });
 
+test("shared indicative traffic leaves capacity for an executable order", async () => {
+  const store = localJupiterQuota(() => epoch);
+  const first = createJupiterCoordinator(store, 5);
+  const second = createJupiterCoordinator(store, 5);
+  for (let i = 0; i < 4; i++) assert.equal(await first.acquire(`quote-${i}`, true, signal), null);
+  assert.deepEqual(await second.acquire("quote-overflow", true, signal), { retryAt: epoch + 60_000 });
+  assert.equal(await second.acquire("review", false, signal), null);
+  assert.deepEqual(await first.acquire("review-overflow", false, signal), { retryAt: epoch + 60_000 });
+});
+
 test("retries a recoverable 429 at reset and stops on long or exhausted budgets", async () => {
   for (const [resetMs, succeed] of [[2000, true], [30_000, false], [2000, false]] as const) {
     let clock = epoch;
