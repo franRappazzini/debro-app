@@ -188,8 +188,8 @@ test("normally cached Home and Portfolio show the observation time, holdings, va
   for (const screen of ["home-overview", "portfolio-table"]) {
     const options = { now: fetchedAt + 299_999, mainnet: true };
     const cached = render({ data }, new Map(), screen, options).html;
-    assert.ok(cached.includes("Updated: " + format(indexedAt)));
-    assert.ok(!cached.includes("Updated: " + format(fetchedAt)));
+    assert.ok(cached.includes("Updated: " + format(fetchedAt)));
+    assert.ok(!cached.includes("Updated: " + format(indexedAt)));
     assert.match(cached, /\$23\.00/u);
     assert.match(cached, /aaplx/iu);
     assert.match(cached, /Allocation/u);
