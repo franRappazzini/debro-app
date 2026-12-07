@@ -111,6 +111,11 @@ test("USDC aggregates exact total and unfrozen balances separately per owned wal
   assert.equal(result.walletBalances?.[0].usdcTotalAtoms, "9007199254741003");
   assert.equal(result.walletBalances?.[0].usdcAvailableAtoms, "9007199254740993");
   assert.equal(result.walletBalances?.[1].usdcAvailableAtoms, "2");
+  assert.deepEqual(result.tokenAccounts?.map(({ address, atoms, state }) => ({ address, atoms, state })), [
+    { address: mint, atoms: "9007199254740993", state: "initialized" },
+    { address: other, atoms: "10", state: "frozen" },
+    { address: wallet, atoms: "2", state: "initialized" },
+  ]);
 });
 test("USDC mint must be initialized legacy token with six decimals", async () => {
   for (const usdcAccount of [null, mintInfo(tokenPrograms[0]), mintInfo(tokenPrograms[1])]) {

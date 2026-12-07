@@ -10,6 +10,7 @@ import type { IntentStatus } from "./intent.mts";
 import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction, verifyClaimedSignatures } from "./wire.mts";
 import { canonicalDigest, digest } from "./reconciliation.mts";
+import type { finalizedWalletEffects } from "./jupiter-balance-effects.mts";
 import { CanaryReviewFailure, exactDiagnosticAmount } from "./canary-review-diagnostics.mts";
 import { automaticSlippage, normalizeSlippageSetting, slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
 import { approvalProjection, approvalProjectionCommitment, verifyApprovalSeal, verifyLegacyProvenance,
@@ -138,7 +139,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
   type Journal = { id: string; status: IntentStatus; reservation: string; signature: string | null;
     signer_slots: (string | null)[] | null; message_commitment: string;
     direction: "buy" | "sell"; input_atoms: string; output_atoms: string; commitment: string;
-    reconciliation: { inputDebitAtoms?: string; outputCreditAtoms?: string; partial?: boolean; slot?: string; blockTimeMs?: number; userNetworkLamports?: string; userSetupLamports?: string } | null;
+    reconciliation: { inputDebitAtoms?: string; outputCreditAtoms?: string; partial?: boolean; slot?: string; blockTimeMs?: number; userNetworkLamports?: string; userSetupLamports?: string;
+      portfolioEffects?: NonNullable<ReturnType<typeof finalizedWalletEffects>> } | null;
     leg: InvestmentLeg | null; submission_at_ms?: string | null; attempt_id: string | null; parent: ParentInvestmentAuthorization | null; session_id: string; user_native_atoms: string | null };
   const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
   async function legacyProvenance(operationId: string, query: Sql | TransactionSql = sql) {
@@ -763,7 +765,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     async settle(operationId: string, attemptId: string, priorSignature: string | null, reportedSignature: string | null,
       target: RecoveryTarget, revision: number,
       reconciliation: { kind: "finalized-success" | "finalized-failure"; signature: string; slot: string;
-        inputDebitAtoms?: string; outputCreditAtoms?: string; userNetworkLamports?: string; userSetupLamports?: string }) {
+        inputDebitAtoms?: string; outputCreditAtoms?: string; userNetworkLamports?: string; userSetupLamports?: string;
+        portfolioEffects?: NonNullable<ReturnType<typeof finalizedWalletEffects>> }) {
       const at = now();
       return sql.begin(async tx => {
         const [checkpoint] = await tx`

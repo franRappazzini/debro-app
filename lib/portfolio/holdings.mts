@@ -11,7 +11,8 @@ type WireBalanceEvidence = Omit<BalanceEvidence, "mintEvidence"> & {
   };
 };
 export type InvestmentBalances = { assetId: string; planningAvailable: boolean; confirmationAvailable?: boolean; buy: WireBalanceEvidence; sell: WireBalanceEvidence };
-export type Portfolio = { observationSlots?: { sol: string; tokenPrograms: Record<string, string> }; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; indexedAt?: number | null; status: "fresh"; positionsStatus?: "fresh" | "stale" | "unavailable"; positionsFetchedAt?: number; fundsFetchedAt?: number; fundsIndexedAt?: number | null; fundsStatus?: "fresh" | "stale" | "unavailable" | "disabled"; associatedWallets?: string[]; associationVerifiedAt?: number; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
+export type PortfolioTokenAccount = { address: string; owner: string; mint: string; program: string; decimals: number; atoms: string; state: "initialized" | "frozen" };
+export type Portfolio = { observationSlots?: { sol: string; tokenPrograms: Record<string, string> }; tokenAccounts?: PortfolioTokenAccount[]; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; indexedAt?: number | null; status: "fresh"; positionsStatus?: "fresh" | "stale" | "unavailable"; positionsFetchedAt?: number; fundsFetchedAt?: number; fundsIndexedAt?: number | null; fundsStatus?: "fresh" | "stale" | "unavailable" | "disabled"; associatedWallets?: string[]; associationVerifiedAt?: number; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
   return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null): Promise<Portfolio> => {
     const unique = [...new Set(wallets)];
@@ -45,6 +46,7 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
       assets.set(asset.mint, asset);
     }
     const seen = new Map<string, string>();
+    const tokenAccounts: PortfolioTokenAccount[] = [];
     const amounts = new Map<string, { raw: bigint; accounts: number }>();
     // Sequential, bounded calls avoid wallet fan-out against public Devnet RPC.
     for (const wallet of unique) for (const program of tokenPrograms) {
@@ -72,6 +74,8 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
         seen.set(entry.pubkey, signature);
         if (info.mint === network.usdcMint) {
           if (program !== network.usdcProgram || token.decimals !== network.usdcDecimals || info.extensions !== undefined) throw new Error("Invalid USDC account");
+          tokenAccounts.push({ address: entry.pubkey, owner: wallet, mint: info.mint, program, decimals: network.usdcDecimals,
+            atoms: token.amount, state: info.state as "initialized" | "frozen" });
           const value = BigInt(token.amount), balance = walletBalances.get(wallet)!;
           usdcTotalAtoms += value; balance.usdcTotalAtoms = (BigInt(balance.usdcTotalAtoms) + value).toString();
           if (info.state === "initialized") { usdcAvailableAtoms += value; balance.usdcAvailableAtoms = (BigInt(balance.usdcAvailableAtoms) + value).toString(); }
@@ -80,6 +84,8 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
         const asset = assets.get(info.mint);
         if (!asset) continue;
         if (asset.tokenProgram !== program || asset.decimals !== token.decimals) { catalogAvailable = false; continue; }
+        tokenAccounts.push({ address: entry.pubkey, owner: wallet, mint: info.mint, program, decimals: asset.decimals!,
+          atoms: token.amount, state: info.state as "initialized" | "frozen" });
         const amount = amounts.get(info.mint) ?? { raw: BigInt(0), accounts: 0 };
         amount.raw += BigInt(token.amount); amount.accounts++;
         amounts.set(info.mint, amount);
@@ -111,6 +117,6 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
     }
     } catch { catalogAvailable = false; }
     if (!catalogAvailable) positions.length = 0;
-    return { cluster: network.cluster, walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh", fundsStatus: "fresh", observationSlots: { sol: String(solSlot), tokenPrograms: Object.fromEntries([...programSlots].map(([program, observed]) => [program, String(observed)])) }, positionsStatus: catalogAvailable ? "fresh" : "unavailable", solLamports: solLamports.toString(), walletBalances: [...walletBalances.values()], usdcTotalAtoms: usdcTotalAtoms.toString(), usdcAvailableAtoms: usdcAvailableAtoms.toString() };
+    return { cluster: network.cluster, walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh", fundsStatus: "fresh", observationSlots: { sol: String(solSlot), tokenPrograms: Object.fromEntries([...programSlots].map(([program, observed]) => [program, String(observed)])) }, tokenAccounts, positionsStatus: catalogAvailable ? "fresh" : "unavailable", solLamports: solLamports.toString(), walletBalances: [...walletBalances.values()], usdcTotalAtoms: usdcTotalAtoms.toString(), usdcAvailableAtoms: usdcAvailableAtoms.toString() };
   };
 }

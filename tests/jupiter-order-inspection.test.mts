@@ -1970,7 +1970,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       assert.equal(await current.checkpointRecovery(review.operationId, recovery, 0, checkpointProgress), false);
       const reconciliation = { kind: "finalized-success" as const, signature: legacySignature, slot: "200",
         inputDebitAtoms: "1000000", outputCreditAtoms: "286420",
-        userNetworkLamports: "5000", userSetupLamports: "1559560" };
+        userNetworkLamports: "5000", userSetupLamports: "1559560",
+        portfolioEffects: { wallet: taker, sol: { before: "10000000", after: "8435440" }, tokens: [{ address: output.ata,
+          before: null, after: { owner: taker, mint: output.mint, program: output.tokenProgram, decimals: output.decimals, atoms: "286420" } }] } };
       // The cutover preserves the original consent, bounds and costs no matter
       // what the recovery outcome is.
       const [afterReview] = await legacy`SELECT commitment, payload FROM debro_transactions.canary_reviews WHERE id = ${review.operationId}`;

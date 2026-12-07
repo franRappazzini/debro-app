@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { test } from "node:test";
 import { createSolanaRpcFromTransport, getBase58Decoder, signature, type RpcTransport } from "@solana/kit";
-import { readFinalizedBalanceEffects } from "../lib/transactions/jupiter-balance-effects.mts";
+import { finalizedWalletEffects, readFinalizedBalanceEffects } from "../lib/transactions/jupiter-balance-effects.mts";
 import { managedBalanceEffects, validateManagedTrace } from "../lib/transactions/jupiter-managed-swap.mts";
 import { readLookupTable } from "../lib/transactions/lookup-tables.mts";
 import { decodeV0Transaction, inspectV0Transaction } from "../lib/transactions/wire.mts";
@@ -61,6 +61,21 @@ test("public D4-R finalized responses preserve Kit V0, ALT, CPI and balance cont
   assert.equal(output.tokenBefore, null);
   assert.equal(output.tokenAfter?.atoms, "286420");
   assert.equal(output.lamports, "1559560");
+
+  const display = finalizedWalletEffects(baseEffects, parsedEffects, wire.feePayer);
+  assert.ok(display);
+  assert.deepEqual(display.sol, { before: baseEffects.changes[0].lamportsBefore, after: baseEffects.changes[0].lamportsAfter });
+  assert.deepEqual(display.tokens.map(token => token.address), [input.address, output.address]);
+  assert.equal(display.tokens[0].before?.atoms, "10000000");
+  assert.equal(display.tokens[0].after?.atoms, "9000000");
+  assert.equal(display.tokens[1].before, null);
+  assert.equal(display.tokens[1].after?.atoms, "286420");
+  const mismatched = { ...parsedEffects, changes: parsedEffects.changes.map((change, i) =>
+    i === 0 ? { ...change, lamportsBefore: "1" } : change) };
+  assert.equal(finalizedWalletEffects(baseEffects, mismatched, wire.feePayer), undefined);
+  const ownerChanged = { ...baseEffects, changes: baseEffects.changes.map((change, i) =>
+    i === 1 ? { ...change, tokenAfter: { ...change.tokenAfter!, owner: input.address } } : change) };
+  assert.equal(finalizedWalletEffects(ownerChanged, ownerChanged, wire.feePayer), undefined);
 
   // Check observed economics against the incident's reported bounds. This fixture
   // does not contain the independently stored DeBro approval or its commitments.
