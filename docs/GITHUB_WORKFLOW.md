@@ -2,8 +2,8 @@
 
 ## Routine work
 
-1. Use the requested integration branch and a dedicated feature branch. An Issue or lengthy spec is optional, not a prerequisite.
-2. Implement the smallest complete outcome and run relevant local checks. Use the existing CI for full automated verification.
+1. Use the requested integration branch and a dedicated feature branch; continue the assigned PR if one exists. An Issue, separate specification or specialist agent is optional.
+2. Implement the smallest complete outcome and run relevant local checks. Use available provider tools and optional delegation without making either a prerequisite. The lead integrates changes and fixes concrete failures. Use existing CI for full automated verification.
 3. Commit and push coherent progress. Open/update a PR, use draft for unfinished work, and mark ready when acceptance passes. Include a short summary, actual checks, limitations and exact head. No permission needed for routine PR actions.
 4. For an eligible ordinary PR, use the existing merge path. Check the live base/head, current passing required checks and conflicts before any agent-initiated merge. Never bypass a failed check or merge unverified/unfinished work.
 
@@ -23,7 +23,7 @@ No direct pushes to integration branches, force pushes, cross-environment merges
 
 Governance, security policy, CI controls and material financial policy changes require explicit Owner scope and manual merge. This includes `AGENTS.md`, `.factory/`, Brain policy, `docs/GITHUB_WORKFLOW.md`, `.github/workflows/`, and security rules/checks. Keep governance PRs draft where the current auto-merge workflow does not recognize every such path; do not use an agent merge to bypass this rule. The existing CI YAML is unchanged and its automated sensitive-file filter is not a comprehensive policy enforcement mechanism.
 
-The [private Mainnet testing runbook](security/GECKO_MAINNET_RUNBOOK.md) governs `gecko-mainnet`. Persistent user-initiated buy/sell is approved after a one-time implementation and access-control check; routine automatic branch deployments and subsequent user trades do not require another approval. Agents do not independently activate new financial capabilities, use production secrets, sign/submit Mainnet transactions, mutate real financial data, change access protection, set public domains, or deploy protected release environments. Safe local tests and disposable databases do not require separate approval.
+The [private Mainnet testing runbook](security/GECKO_MAINNET_RUNBOOK.md) governs `gecko-mainnet`. Persistent private user-initiated buy/sell is already approved under the implemented policy and protected access boundary; routine automatic branch deployments and subsequent supported user trades do not require another approval. Agents do not independently activate new financial capabilities, use production secrets, sign/submit Mainnet transactions, mutate real financial data, change access protection, set public domains, or deploy protected release environments. Safe local tests and disposable databases do not require separate approval.
 
 ## Checks
 
