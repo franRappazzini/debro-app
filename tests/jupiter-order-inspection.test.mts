@@ -1176,6 +1176,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       const signers = !funding && !existing && !takerPaysRent ? 3 : 2;
       const response = { ...raw, ...request, requestId: funding ? "planning-funding-fixture" : "planning-investment-fixture", priceImpact: 0, transaction,
         inAmount: request.inputAtoms, outAmount: outputAtoms, otherAmountThreshold: outputAtoms, feeBps: funding ? 2 : 119,
+        ...(platformFeeBps === undefined ? {} : { platformFee: { feeMint: request.inputMint, feeBps: platformFeeBps } }),
         signatureFeeLamports: signers * 5000, rentFeeLamports: funding || existing ? 0 : rent165,
         rentFeePayer: funding || existing ? null : takerPaysRent ? taker : gas,
       };
@@ -1242,6 +1243,17 @@ test("planning keeps the verified JupiterZ baseline for a zero-balance wallet an
     assert.equal(plan.terms.tradingFee.totalAtoms, null);
     assert.equal(fixture.calls.length, 1);
   }
+});
+
+test("executable planning accepts JupiterZ input-mint platform fees with managed RPC available", async () => {
+  const fixture = planningFixture({ existing: true, nativeBalance: 3_000_000, platformFeeBps: 10 });
+  // prepareExecutionOrder uses the real planner, which supplies managedRpc for every router.
+  const order = await fixture.makeReader(async () => "0")
+    .prepareExecutionOrder("fixture-token", taker, "buy", "10000000",
+      { ...proposedInvestmentPolicy, approved: true });
+  assert.equal(order.profile, "jupiterz-investment-v0");
+  assert.equal(order.execution.verified.candidate.router, "jupiterz");
+  assert.ok(fixture.simulations.includes("investment"));
 });
 
 test("takes the actual rent from independent evidence and skips funding when existing native balance suffices", async () => {
