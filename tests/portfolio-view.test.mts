@@ -3,12 +3,24 @@ import test from "node:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { clearPrivateQueries, SessionRejected } from "../lib/data/queries.mts";
-import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
+import { estimatedTotal, estimatedValue, exactQuantity, portfolioState, retainPortfolioEvidence } from "../lib/portfolio/view.mts";
 import { portfolioDisplayFreshness } from "../lib/portfolio/funds-view.mts";
 
 import type { Portfolio, Position } from "../lib/portfolio/holdings.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 const empty: Portfolio = { status: "fresh", cluster: "devnet", fetchedAt: 1_000, walletCount: 1, positions: [] };
+test("late finalized RPC snapshots cannot replace newer wallet evidence", () => {
+  const balances = [{ address: "wallet-a", solLamports: "9", usdcTotalAtoms: "7", usdcAvailableAtoms: "7" }];
+  const current: Portfolio = { ...empty, cluster: "mainnet", associatedWallets: ["wallet-a", "wallet-b"], walletBalances: balances,
+    observationSlots: { sol: "100", tokenPrograms: { token: "102", token2022: "103" } } };
+  const next = { ...current, fetchedAt: 2_000, observationSlots: { sol: "101", tokenPrograms: { token: "101", token2022: "104" } } };
+  assert.equal(retainPortfolioEvidence(current, next), current);
+  assert.equal(retainPortfolioEvidence(current, { ...next, observationSlots: { sol: "99", tokenPrograms: { token: "103", token2022: "104" } } }), current);
+  const newer = { ...next, observationSlots: { sol: "101", tokenPrograms: { token: "103", token2022: "104" } } };
+  assert.equal(retainPortfolioEvidence(current, newer), newer);
+  const otherWallet = { ...next, walletBalances: [{ ...balances[0], address: "wallet-b" }] };
+  assert.equal(retainPortfolioEvidence(current, otherWallet), otherWallet);
+});
 test("no wallet, empty, loading, unavailable and stale are distinct", () => {
   assert.equal(portfolioState(undefined, false, 1_000), "loading");
   assert.equal(portfolioState(undefined, true, 1_000), "unavailable");

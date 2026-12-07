@@ -34,6 +34,21 @@ export function retainPortfolioEvidence(previous: Portfolio | undefined, next: P
       previous.cluster !== next.cluster || previous.associatedWallets.length !== next.associatedWallets?.length ||
       !previous.associatedWallets.every(wallet => next.associatedWallets!.includes(wallet))) return next;
 
+  // A request can start before another request (or a settlement update) and
+  // finish afterwards. Never replace a newer finalized bank with an older one.
+  // Compare the selected wallet as well as the associated set: a set may
+  // contain multiple wallets while a Mainnet snapshot covers just one.
+  const sameBalances = previous.walletBalances?.length === next.walletBalances?.length &&
+    previous.walletBalances?.every(balance => next.walletBalances?.some(item => item.address === balance.address));
+  const oldSlots = previous.observationSlots, newSlots = next.observationSlots;
+  if (sameBalances && oldSlots && newSlots) {
+    const older = (oldSlot: string, newSlot: string | undefined) =>
+      /^\d+$/u.test(oldSlot) && (newSlot === undefined || !/^\d+$/u.test(newSlot) || BigInt(newSlot) < BigInt(oldSlot));
+    if (older(oldSlots.sol, newSlots.sol) || Object.entries(oldSlots.tokenPrograms).some(([program, slot]) => older(slot, newSlots.tokenPrograms[program]))) {
+      return previous;
+    }
+  }
+
   const keepPositions = next.positionsStatus === "unavailable" &&
     (previous.positionsStatus === "fresh" || previous.positionsStatus === "stale");
   const keepFunds = next.fundsStatus === "unavailable" &&
