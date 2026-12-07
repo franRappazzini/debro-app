@@ -1,8 +1,8 @@
 # Optional focused review
 
 - Exact SHA and outcome checked:
-- Actual verification:
-- Concrete blocking findings and minimal correction:
-- Limitations and recommendation:
+- Actual evidence:
+- Concrete defects and smallest corrections:
+- Remaining acceptance limitations:
 
-No separate approval by default. Existing CI and Owner-controlled gates apply.
+The lead resolves relevant findings. No extra approval loop by default; existing CI and Owner-controlled gates apply.

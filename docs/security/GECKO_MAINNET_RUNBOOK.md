@@ -1,51 +1,41 @@
-# Private gecko-mainnet testing
+# Private gecko-mainnet testing — current operating policy
 
-## Current approved policy
+Persistent private Mainnet testing replaced historical D4-A campaign restrictions. The runtime uses a single trading switch. This document governs existing user-authorized testing; it is not a staging/production release or an authorization for agents to trade.
 
-The Owner has approved replacing the historical D4-A campaign with a persistent private Mainnet testing environment on `gecko-mainnet`.
+## Policy and access
 
-- Permit repeated supported buys and sells from the actual authenticated tester's selected Solana wallet in the isolated Privy app. Do not pin a single Privy DID, wallet, acquisition history, trade notional, cumulative/daily volume, operation count or activation start/end time.
-- This is not a public broker or staging/production authorization. Restrict access to the Owner's private test browser independently of Privy app login, including the custom branch alias, direct deployment URLs and financial APIs. No public share/bypass links. Use Vercel protection or a verified equivalent boundary; do not remove the fixed identity gate until private access is verified.
-- Preserve verified session and selected-wallet association per request, user/wallet isolation, available balances and reservations, exact user consent and signature, quote/mint/blockhash/transaction expiry, minimum output, inspected fees and account effects, idempotency and independent finalized reconciliation. No agent signs or trades. Unsupported routes and unverifiable effects fail closed.
-- Keep a manual read-only/disable control. Disable promptly for access failures, incorrect balance/settlement or unauthorized effects. Preserve unresolved holds and recovery. No recurring activation windows, per-trade Owner administration or manual redeploys for ordinary tests.
-- Staging and main remain isolated and manually released. Do not enable unrelated deposit/withdrawal/funding capabilities by changing this policy.
+- Permit repeated supported buys/sells by any authenticated tester in the isolated Privy app, using the actual selected server-verified associated Solana wallet. No fixed DID, wallet, acquisition history, amount, campaign volume/count or activation window.
+- Restrict access independently of app login through Vercel protection (or an explicitly approved equivalent), covering branch alias, generated deployment URLs and financial APIs. No public share or bypass links. Verify actual protection before enabling or when changing the access boundary; an environment attestation alone is not proof.
+- Preserve available funds, reservations, exact consent/signature, enforceable net floor and authorized costs, network/mint/expiry evidence, idempotency, session/wallet isolation and independent finalized reconciliation. Unsupported/unverifiable effects fail closed; use reasonable unsigned fallback.
+- Agents may implement, test safely and integrate ordinary code under AGENTS.md. Agents never sign, submit, fund or move Mainnet funds. The app submits the exact user-signed authorized operation. New financial capabilities, secret/access changes and staging/production releases remain manual Owner decisions.
 
-## One-time transition
+## Current runtime configuration
 
-The old runtime still requires a fixed owner/wallet and D4-A timestamps/campaign limits. Keep financial operations disabled until the new code passes the affected functional and identity-isolation tests, the Owner merges that financial-policy PR, and private access is verified. The prior D4-A policy and journal evidence remain historical; do not rewrite or delete rows, release unresolved holds or reinterpret old approvals as new authorizations. Preserve recovery of old operations. No schema migration unless a concrete existing constraint requires it.
-
-Reuse the existing transaction lifecycle and supported routers. Resolve selected wallet from the authenticated user's verified Privy association on the server; carry it through balance, portfolio, planning, signing, operation/status and recovery. A different login or wallet cannot read or act on another user's operations. Use the existing private Neon database and dedicated provider credentials. Verify current database enrollment, schema readiness and grants rather than recreating the database.
-
-## Vercel deployment
-
-Vercel automatically builds commits integrated into `gecko-mainnet` as Preview. The checked-in branch allowlist stays in place. The shared project's ignored build command must allow `gecko-mainnet` when VERCEL_ENV is preview without testing a pinned SHA; retain other branch behavior. Do not change production/staging settings or assign a production target. Verify the branch alias maps to the latest READY deployment.
-
-Use private access protection and verify unauthenticated requests are denied to the branch alias and generated URLs before activation. Preserve the existing scoped dependency-audit attestation only when its protection conditions actually hold. Do not extend or weaken the dependency exception.
+Use the isolated existing Vercel Preview project configuration, Privy app, Neon database and provider credentials. Do not recreate infrastructure, copy production credentials, expose secrets or reset financial records. Check actual runtime and deployment when diagnosing configuration.
 
 | Setting | Purpose |
 | --- | --- |
-| VERCEL_ENV / VERCEL_GIT_COMMIT_REF | Vercel-managed; require preview / gecko-mainnet |
-| NEXT_PUBLIC_DEBRO_CANARY | true for this branch |
+| VERCEL_ENV / VERCEL_GIT_COMMIT_REF | Vercel-managed preview / gecko-mainnet |
+| NEXT_PUBLIC_DEBRO_CANARY | true on this branch |
 | DEBRO_ENVIRONMENT / DEBRO_CANARY_NETWORK | gecko-mainnet / mainnet |
 | NEXT_PUBLIC_PRIVY_APP_ID / NEXT_PUBLIC_PRIVY_CLIENT_ID | isolated Privy app/client |
 | DEBRO_CANARY_PRIVY_APP_ID / DEBRO_CANARY_PRIVY_APP_SECRET | matching isolated server verifier |
-| DEBRO_CANARY_RPC_URL / DEBRO_CANARY_DATABASE_URL | dedicated Mainnet RPC and enrolled TLS database |
+| DEBRO_CANARY_RPC_URL / DEBRO_CANARY_DATABASE_URL | dedicated verified Mainnet RPC and enrolled TLS database |
 | DEBRO_CANARY_JUPITER_API_KEY / DEBRO_CANARY_COINGECKO_API_KEY | dedicated server-only provider credentials |
-| DEBRO_AUDIT_CONTEXT / DEBRO_CANARY_AUDIT_ACCESS | gecko-mainnet / protected-owner-only, only after verifying private access |
-| DEBRO_CANARY_JUPITER_REQUESTS_PER_MINUTE | existing provider quota, not a trade-count limit |
-| DEBRO_CANARY_READ_ONLY | true during transition; false for approved persistent testing |
-| DEBRO_CANARY_ENABLE_BALANCES | true |
-| DEBRO_CANARY_ENABLE_ORDERS / APPROVAL / RESERVATIONS / SIGNING / EXECUTION | false during transition; true for approved persistent testing (each uses the DEBRO_CANARY_ENABLE_ prefix) |
-| DEBRO_CANARY_ENABLE_SIGNING_HARNESS / DEPOSITS / WITHDRAWALS | false unless separately implemented and approved |
+| DEBRO_AUDIT_CONTEXT / DEBRO_CANARY_AUDIT_ACCESS | gecko-mainnet / protected-owner-only under approved access protection and exception |
+| DEBRO_CANARY_JUPITER_REQUESTS_PER_MINUTE | provisioned provider request capacity, not a trading quota |
+| DEBRO_MAINNET_TRADING_ENABLED | true for approved private trading; false or unset disables new trading |
 
-After the new implementation, configure its explicit persistent testing policy if a selector is required. The legacy APPROVED_GECKO_MAINNET_SHA, DEBRO_CANARY_OWNER_ID, DEBRO_CANARY_WALLET, DEBRO_CANARY_AUTHORIZATION_FROM and DEBRO_CANARY_AUTHORIZATION_UNTIL must not be prerequisites for persistent testing. Do not expose or rotate dedicated credentials unnecessarily. Any obsolete settings may be removed or cleared once the new runtime is validated.
+Legacy D4-A identity pins, campaign IDs/timestamps, SHA pins, READ_ONLY and individual ENABLE_ capability flags are historical, not prerequisites for the current runtime. Do not reintroduce them. Existing historical data and approvals remain intact. Verify schema/enrollment/grants before using the existing database; migrations affecting real data require Owner approval.
 
-## Test and recover
+## Deploy, validate and recover
 
-Use normal login and selected wallet, review the actual fresh order, and explicitly sign in Privy. The app submits only the authorized transaction and reconciles finality. Check actual portfolio, finalized receipt and settled reservation. Repeat with another login/wallet, including isolation checks. No amount or time administration between trades.
+Vercel automatically builds commits integrated into gecko-mainnet as Preview. Preserve existing branch allowlist and ignored-build behavior without SHA pins. Do not change other environments. Confirm alias maps to the expected READY deployment and protection remains intact. The scoped [Privy exception](PRIVY_DEVELOPMENT_EXCEPTION.md) must not be extended or weakened.
 
-If disabling is needed, set read-only and disable financial flags; keep balances and recovery available. Redeploy the current branch and ensure superseded enabled deployments cannot continue serving new orders; do not assume a new deployment changes old deployment environment snapshots. Restrict access or revoke the dedicated Jupiter credential when necessary. A previously submitted transaction can still land; preserve reconciliation.
+Use normal login and selected wallet. Review an actual fresh order, explicitly sign with the user's own wallet, then check status, finalized receipt, portfolio and settled reservation. Exercise another login/wallet and isolation where available. Agents use unsigned diagnostics, fixtures and disposable databases; do not interpret those as actual execution.
 
-## Historical evidence
+For access failure, unauthorized effects or incorrect settlement, the Owner can set DEBRO_MAINNET_TRADING_ENABLED=false and redeploy. Retain balances and recovery; ensure superseded enabled deployments cannot accept new orders (deployment environment snapshots are immutable). Restrict access or revoke dedicated credentials when necessary under Owner authority. Previously submitted transactions may still land; preserve holds and reconcile. Never reset live records or reinterpret old approvals to clear a blocker.
 
-The complete previous [D4-A runbook at the last integrated D4-R.4 commit](https://github.com/franRappazzini/debro-app/blob/e3c376f144195f121a0acf9bf1c2cdb2bbe92a82/docs/security/GECKO_MAINNET_RUNBOOK.md) retains setup SQL, schema/grant verification, migration 0008 provenance, recovery, prior limits and activation history. These remain useful evidence for the old operations and initial infrastructure, not active limits for the new persistent test policy.
+## Historical reference
+
+The [previous D4-A runbook](https://github.com/franRappazzini/debro-app/blob/e3c376f144195f121a0acf9bf1c2cdb2bbe92a82/docs/security/GECKO_MAINNET_RUNBOOK.md) retains setup SQL, schema/grant evidence, migration 0008 provenance and old campaign history. Consult only for historical recovery or concrete infrastructure needs.
