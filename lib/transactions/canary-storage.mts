@@ -1045,6 +1045,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           if (!("messageCommitment" in target) || target.messageCommitment !== consent.message_commitment ||
               target.balanceEffectCommitment !== consent.effect_commitment) return false;
           const expected = consent.payload.execution?.verified.settlement;
+          if (Boolean(target.managed) !== Boolean(expected?.managed) ||
+              Boolean(target.transfer) !== Boolean(expected?.transfer)) return false;
           if (target.managed) {
             // Authenticate the whole managed target against the frozen review,
             // not against its own checkpoint or mutable intent fields.

@@ -93,6 +93,9 @@ test("a final transport rejection does not mask route-specific validation", () =
   const http = { code: "jupiter_http_rejection" as const, metadata: { httpStatus: 400 } };
   assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: simulation }, { diagnostic: http }]), simulation);
   assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: http }]), http);
+  const noRoute = { code: "jupiter_no_route" as const };
+  assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: simulation }, { diagnostic: noRoute }]), simulation);
+  assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: noRoute }]), noRoute);
   assert.equal(jupiterNoRoute({ error: "Failed to get quotes", transaction: null }), true);
   assert.equal(jupiterNoRoute({ error: "Invalid input mint", transaction: null }), false);
 });

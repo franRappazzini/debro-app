@@ -12,6 +12,8 @@ import { createCanaryInvestment } from "../lib/transactions/canary-investment.mt
 import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { d4aAuthorization, d4aInvestmentPolicy, d4aManagedSaleAuthorization, proposedInvestmentPolicy, withinInvestmentAuthorization, type InvestmentExecutionPolicy, type ParentInvestmentAuthorization } from "../lib/transactions/investment-execution-policy.mts";
 import { validatePlanningQuote } from "../lib/transactions/jupiter-contract.mts";
+import { reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
+import { verifyRefreshedSimulation, type ApprovalProjectionInput, type RefreshedSimulation } from "../lib/transactions/canary-consent.mts";
 import { canonicalDigest, digest } from "../lib/transactions/reconciliation.mts";
 import { investmentFailureKind } from "../lib/transactions/investment-plan.mts";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
@@ -500,6 +502,7 @@ test("Owner review prepares a sponsored live-profile fixture with positive SOL a
   });
   const review = (order?: unknown, status?: 200 | 400, atoms = amountIn) => reader(order, status).prepareOrder("fixture-token", taker, "buy", atoms);
   const result = await review();
+  await review({ ...good, platformFee: { feeMint: input.mint, feeBps: 10 } });
   assert.equal(result.eligibleForExecution, false);
   assert.equal(result.display.input, "10");
   assert.equal(result.inspection.simulation.effects.takerSolLamportsAfter, "42");
@@ -1099,7 +1102,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
           ],
         });
         const body = { ...raw, ...request, router: managedRouter, maker: null, priceImpact: -0.1, slippageBps,
-          inAmount: request.inputAtoms, requestId: `synthetic-managed-${managedOrderRevision}`, transaction, transactionVersion: returnedVersion,
+          inAmount: request.inputAtoms, requestId: `synthetic-managed-${sell ? "sell" : "buy"}-${managedOrderRevision}`, transaction, transactionVersion: returnedVersion,
           expireAt: null, lastValidBlockHeight: String(slot + BigInt(10)), gasless: metisSponsor,
           signatureFeePayer: feePayer, prioritizationFeePayer: null, prioritizationFeeLamports: 0,
           signatureFeeLamports: 5000 * signers.length, rentFeePayer: rentPayer, rentFeeLamports: rentPayer ? rent165 : 0,
@@ -2837,21 +2840,23 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
 
   await t.test("D4-A claims one exact buy and one bounded sale using finalized raw acquisition", async () => {
     const executionPolicy = d4aInvestmentPolicy;
-    const flow = await setup({ executionPolicy, managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true }, "1000000");
+    const flow = await setup({ executionPolicy, managed: true, nativeBalance: 3_000_000, avoidSponsoredFallback: true,
+      quotedOutput: "286420", simulatedCredit: 1000 }, "1000000");
     const { fixture, storage, service, review, owner, walletToken } = flow;
     assert.equal(flow.order.profile, "managed-swap-v0");
-    const sale = planningFixture({ executionPolicy, sell: true, existing: true, quotedOutput: "2000000" });
+    const sale = planningFixture({ executionPolicy, sell: true, existing: true, quotedOutput: "2000000",
+      managed: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000, platformFeeBps: 10, sharedRoute: true });
     const exit = flow.build(storage, sale);
     const saleReview = async (amount: string, key: string, investment = exit) =>
       storage.saveReview(await investment.prepareReview(walletToken, taker, "sell", amount), key);
-    const early = await saleReview("2799000", "sale-before-acquisition");
+    const early = await saleReview("286420", "sale-before-acquisition");
     await assert.rejects(exit.approve(walletToken, taker, early.operationId, early.commitment), /policy_campaign_unresolved/u);
     const buy = await flow.signReview(review);
     assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "pending");
 
     const otherPolicy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: false };
     const other = flow.build(storage, planningFixture({ executionPolicy: otherPolicy, sell: true, existing: true, quotedOutput: "2000000" }));
-    const crossVersion = await saleReview("2799000", "other-version-sale", other);
+    const crossVersion = await saleReview("286420", "other-version-sale", other);
     await assert.rejects(other.approve(walletToken, taker, crossVersion.operationId, crossVersion.commitment), /unresolved-canary-campaign/u);
     assert.equal(await storage.unresolved(owner), review.operationId);
     assert.equal(await storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: input.ata,
@@ -2864,18 +2869,70 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "finalized");
     const purchase = (await storage.operation(owner, review.operationId)).reconciliation!;
     assert.equal(purchase.inputDebitAtoms, "1000000");
-    assert.equal(purchase.outputCreditAtoms, "2799000");
+    assert.equal(purchase.outputCreditAtoms, "286420");
     const secondBuy = await storage.saveReview(flow.order, "second-purchase");
     await assert.rejects(service.approve(walletToken, taker, secondBuy.operationId, secondBuy.commitment), /policy_campaign_operations/u);
-    const tooMany = await saleReview("2799001", "sale-above-finalized");
+    const tooMany = await saleReview("286421", "sale-above-finalized");
     await assert.rejects(exit.approve(walletToken, taker, tooMany.operationId, tooMany.commitment), /policy_sell_volume/u);
+    sale.setSimulationVariation(BigInt(1000));
     const signedSale = await flow.signReview(early, false, exit);
-    await sale.land(signedSale.packet, signedSale.signed);
+    const pendingSale = await storage.operation(owner, early.operationId);
+    const [sealed] = await sql`SELECT projection FROM debro_transactions.canary_approval_seals
+      WHERE review_id = ${early.operationId}`;
+    const projection = sealed.projection;
+    const simulation = projection.simulation as RefreshedSimulation;
+    const managed = pendingSale.payload.execution!.verified.settlement.managed!;
+    const approvalInput = { ...projection, terms: pendingSale.approval!.terms,
+      reviewedManaged: managed } as ApprovalProjectionInput;
+    verifyRefreshedSimulation(approvalInput, simulation);
+    for (const altered of [
+      { ...simulation, managed: undefined },
+      { ...simulation, managed: { ...simulation.managed!, fee: { ...simulation.managed!.fee, platformRateBps: 9 } } },
+      { ...simulation, managed: { ...simulation.managed!, feeDestination: key(22),
+        fee: { ...simulation.managed!.fee, destination: key(22) } } },
+      { ...simulation, managed: { ...simulation.managed!, platformFeeAtoms: "999999",
+        grossOutputAtoms: String(BigInt(simulation.outputCreditAtoms) + BigInt(999999)) } },
+    ]) assert.throws(() => verifyRefreshedSimulation(approvalInput, altered), /changed-canary-simulation-profile|altered-canary-simulation/u);
+    assert.throws(() => verifyRefreshedSimulation({ ...approvalInput,
+      terms: { ...approvalInput.terms, fee: undefined } }, simulation), /altered-canary-simulation/u);
+    sale.setSimulationVariation(BigInt(0));
+    await sale.land(signedSale.packet, signedSale.signed, BigInt(2000));
+    let settlement: Parameters<typeof storage.settle> | undefined;
+    const capture = flow.build({ ...storage, settle: async (...args) => { settlement = args; return false; } }, sale);
+    for (let i = 0; i < 3 && !settlement; i++) await capture.reconcile(walletToken, taker, early.operationId);
+    assert.ok(settlement);
+    const [id, attempt, prior, reported, target, revision, reconciliation] = settlement;
+    for (const fee of [undefined, { ...target.managed!.terms.fee!, platformRateBps: 9 },
+      { ...target.managed!.terms.fee!, destination: key(22) }]) {
+      await assert.rejects(reconcileManagedOrder(sale.rpc, { ...target,
+        messageCommitment: projection.messageCommitment, balanceEffectCommitment: projection.effectCommitment,
+        cpiCommitment: pendingSale.payload.execution!.verified.settlement.cpiCommitment,
+        managed: { ...target.managed!, terms: { ...target.managed!.terms, fee } } }, reconciliation.signature),
+      /unexpected-finalized-managed-effects/u);
+    }
+    for (const altered of [
+      { ...target, managed: undefined },
+      { ...target, managed: { ...target.managed!, terms: { ...target.managed!.terms, fee: undefined } } },
+      { ...target, managed: { ...target.managed!, terms: { ...target.managed!.terms,
+        fee: { ...target.managed!.terms.fee!, destination: key(22) } } } },
+      { ...target, managed: { ...target.managed!, terms: { ...target.managed!.terms, inputAtoms: "1" } } },
+      { ...target, managed: { ...target.managed!, plan: { ...target.managed!.plan, minimumOutputAtoms: "1" } } },
+    ]) {
+      // Even a matching checkpoint cannot replace the frozen consent.
+      await sql`UPDATE debro_transactions.canary_recovery SET target_commitment = ${digest(altered)} WHERE id = ${id}`;
+      assert.equal(await storage.settle(id, attempt, prior, reported, altered, revision, reconciliation), false);
+      assert.equal((await storage.operation(owner, id)).status, "pending");
+    }
+    await sql`UPDATE debro_transactions.canary_recovery SET target_commitment = ${digest(target)} WHERE id = ${id}`;
     for (let i = 0; i < 3; i++) await exit.reconcile(walletToken, taker, early.operationId);
     const sold = await storage.operation(owner, early.operationId);
     assert.equal(sold.status, "finalized");
     assert.equal(sold.reconciliation?.inputDebitAtoms, purchase.outputCreditAtoms);
-    assert.equal(sold.reconciliation?.outputCreditAtoms, "2000000");
+    assert.equal(sold.reconciliation?.outputCreditAtoms, "1998999");
+    const [receipt] = await sql`SELECT count(*)::int AS count FROM debro_transactions.canary_finalized_receipts
+      WHERE operation_id = ${early.operationId}`;
+    assert.equal(receipt.count, 1);
+    assert.equal(sold.reservation, "settled");
     const again = await saleReview("1", "second-sale");
     await assert.rejects(exit.approve(walletToken, taker, again.operationId, again.commitment), /policy_campaign_operations/u);
     assert.equal(flow.dispatches(), 2);

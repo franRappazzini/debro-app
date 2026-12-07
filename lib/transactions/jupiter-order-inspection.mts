@@ -95,7 +95,7 @@ function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRe
     // The managed validator only admits a platform fee denominated in the
     // output mint, swept from the taker's output account. An input-mint fee is
     // a different structure and must not be inferred from this one.
-    if (platformFeeBps > 0 && feeMint !== request.outputMint) throw new InspectionRejection("order-fee-mint-mismatch");
+    if (managed && platformFeeBps > 0 && feeMint !== request.outputMint) throw new InspectionRejection("order-fee-mint-mismatch");
   }
   return {
     ...amounts, taker, feeBps, platformFeeBps, platformFeeAtoms, feeMint, slippageBps, gasless: costs.gasless, maker: jupiterPayer(raw.maker),

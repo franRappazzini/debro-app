@@ -176,15 +176,16 @@ export class CanaryReviewFailure extends Error {
   }
 }
 
-// A final transport refusal must not hide the route-specific validation that
-// caused the bounded fallback. Keep the last non-transport diagnostic.
-const transportOnly = new Set<string>([
-  "jupiter_http_rejection", "jupiter_provider_failure", "jupiter_timeout", "jupiter_rate_limited",
+// A final transport refusal or absent route must not hide the route-specific
+// validation that caused the bounded fallback. Prefer an observed rejection.
+const genericFallback = new Set<string>([
+  "jupiter_http_rejection", "jupiter_provider_failure", "jupiter_timeout", "jupiter_rate_limited", "jupiter_no_route",
 ]);
 export function lastMeaningfulDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
   const last = attempts.at(-1)?.diagnostic;
-  if (last && !transportOnly.has(last.code)) return last;
-  return attempts.findLast(attempt => attempt.diagnostic && !transportOnly.has(attempt.diagnostic.code))?.diagnostic ?? last;
+  if (last && !genericFallback.has(last.code)) return last;
+  return attempts.findLast(attempt => attempt.diagnostic && !genericFallback.has(attempt.diagnostic.code))?.diagnostic
+    ?? attempts.findLast(attempt => attempt.diagnostic?.code === "jupiter_no_route")?.diagnostic ?? last;
 }
 
 export function canaryReviewFailure(error: unknown, fallback: Code) {
