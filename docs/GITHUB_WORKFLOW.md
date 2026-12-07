@@ -7,6 +7,8 @@
 3. Commit and push coherent progress. Open/update a PR, use draft for unfinished work, and mark ready when acceptance passes. Include a short summary, actual checks, limitations and exact head. No permission needed for routine PR actions.
 4. For an eligible ordinary PR, use the existing merge path. Check the live base/head, current passing required checks and conflicts before any agent-initiated merge. Never bypass a failed check or merge unverified/unfinished work.
 
+5. Close existing issues as part of delivery: use `Closes #N` for complete scope and `Refs #N` for partial work. GitHub closing keywords automatically close issues only on merges to the default branch. After a verified merge into the intended integration branch, the delivering agent checks the issue and closes it as completed with a resolution link when all acceptance criteria are met. Never close on an unmerged PR, incomplete scope, or pending required live acceptance. If the merge happens after the agent's session ends, perform this check at the next task. No new Issue, CI job, or separate approval is required.
+
 | Target | Routine integration |
 | --- | --- |
 | `development` | Existing CI auto-merges eligible internal non-draft PRs (non-dev3 heads). |
