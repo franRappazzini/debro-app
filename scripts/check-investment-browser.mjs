@@ -72,13 +72,15 @@ function applySettlement(holdings, settlement) {
 function networkUsdcAtoms(lamports) {
   return (BigInt(lamports) * BigInt(solUsd) + 500n) / 1000n;
 }
-// The first finalized portfolio observation and the observation immediately
-// before it. The "before" side is an offline snapshot the review never wrote.
+// The UI must update from finalized effects without requesting a post-trade
+// portfolio snapshot. The fixture's ledger is independent of the review.
 function observedSettlement(direction) {
   const all = evaluate("investmentFixture.portfolioObservations ?? []");
-  const index = all.findIndex(observation => observation.landed && observation.direction === direction);
-  assert.notEqual(index, -1, `expected a finalized ${direction} portfolio observation`);
-  return { before: index > 0 ? all[index - 1] : null, after: all[index], all };
+  const record = evaluate("investmentFixture.lastSettlement ?? null");
+  assert.equal(record?.direction, direction);
+  assert.equal(all.some(observation => observation.landed && observation.direction === direction), false,
+    "settlement must not require another portfolio request");
+  return { before: all.findLast(observation => !observation.landed) ?? null, after: record.after, all };
 }
 function assertObservedSettlement({ direction, holdings, settlement }) {
   const expected = applySettlement(holdings, settlement);
@@ -176,11 +178,11 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
   const journal = "debro-fixture-journal";
   if (lifecycle || historical) fixture.operation = JSON.parse(sessionStorage.getItem(journal) ?? "null");
   if (recovering) fixture.operation = { operationId, status: "expired", expiredUnsubmitted: true, canResumeSigning: false };
-  const validFor = 60_000;
+  const validFor = lifecycle ? 600_000 : 60_000;
   window.fetch = (input, options) => {
     const url = new URL(typeof input === "string" ? input : input.url ?? String(input), location.href);
     if (canary && url.pathname === "/api/portfolio" && url.searchParams.get("view") === "association") {
-      return Promise.resolve(Response.json({ associatedWallets: recovering ? [] : [wallet], associationVerifiedAt: Date.now() }));
+      return Promise.resolve(Response.json({ associatedWallets: [wallet], associationVerifiedAt: Date.now() }));
     }
     if (canary && ["/api/portfolio", "/api/trading/canary-balance"].includes(url.pathname)) {
       const now = Date.now();
@@ -225,13 +227,18 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       if (applied) fixture.lastSettlement = { direction, holdings, settlement, after: {
         aaplxAtoms: String(applied.aaplxAtoms), usdcAtoms: String(applied.usdcAtoms), solLamports: String(applied.solLamports) } };
       const positions = shares > 0n ? [{
-        asset: { id: asset.assetId, ticker: asset.symbol, name: asset.name, mint: asset.mint, type: "stock", logo: "/demo-assets/apple.png" },
+        asset: { id: asset.assetId, issuerId: asset.assetId, ticker: asset.symbol, name: asset.name, mint: asset.mint, type: "stock", logo: "/demo-assets/apple.png", verification: "verified", decimals: asset.decimals, tokenProgram: asset.tokenProgram },
         rawAmount: String(shares), decimals: 8, baseAmount: decimalAmount(shares, 8), uiAmount: decimalAmount(shares * BigInt(1003802) / BigInt(1000000), 8),
-        multiplier: 1.003802, scaled: true, accounts: 1, indicativeValueUsd: 1, indicativePriceUsd: 347.82,
+        multiplier: 1.003802, scaled: true, accounts: 1, quantityValidUntil: now + validFor,
       }] : [];
+      const usdcProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+      const tokenAccounts = [{ address: "fixture-usdc", owner: wallet, mint: usdc, program: usdcProgram, decimals: 6, atoms: total, state: "initialized" },
+        ...(shares > 0n ? [{ address: "fixture-stock", owner: wallet, mint: asset.mint, program: asset.tokenProgram, decimals: asset.decimals, atoms: String(shares), state: "initialized" }] : [])];
       return Promise.resolve(Response.json({ cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], positions,
-        positionsStatus: "fresh", fundsStatus: "fresh", status: "fresh", fetchedAt: now, indexedAt: now, associationVerifiedAt: now,
-        walletBalances: [{ address: wallet, solLamports, usdcTotalAtoms: total, usdcAvailableAtoms: available }],
+        positionsStatus: "fresh", fundsStatus: "fresh", status: "fresh", fetchedAt: now, associationVerifiedAt: now,
+        observationSlots: { sol: landed ? "201" : "200", tokenPrograms: { [usdcProgram]: landed ? "201" : "200", [asset.tokenProgram]: landed ? "201" : "200" } },
+        tokenAccounts, solLamports, usdcTotalAtoms: total, usdcAvailableAtoms: total,
+        walletBalances: [{ address: wallet, solLamports, usdcTotalAtoms: total, usdcAvailableAtoms: total }],
 
       }));
     }
@@ -243,7 +250,8 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         change24hPercent: "0.45", priceScope: "individual_xstock", availability: "available", freshness: "fresh",
         metadataRetrievedAt: now, priceRetrievedAt: now, statisticsRetrievedAt: now,
         volume24hUsd: "451200", marketCapUsd: "39482000", liquidityUsd: "274000", fullyDilutedValuationUsd: "39482000",
-        eligibleForValuation: false,
+        eligibleForValuation: false, statisticsFreshness: "fresh", priceFreshness: "fresh",
+        onchainValuation: { rawSupply: "1000000000.0", normalizedSupply: "10", priceUsd: "350", fdvUsd: "3500" },
       }] }));
     }
     if (!url.pathname.startsWith("/api/trading/")) return nativeFetch(input, options);
@@ -292,6 +300,22 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
       }
       if (execution && body.action === "decline") return Promise.resolve(Response.json({ status: "partial-completion" }));
       if (body.action === "current") fixture.currentResolved = (fixture.currentResolved ?? 0) + 1;
+      if (lifecycle && fixture.operation?.status === "finalized" && fixture.operation?.settlement) {
+        const direction = fixture.operation.settlement.direction;
+        const holdings = fixture.ledger.holdings, settlement = fixture.ledger.settlements[direction];
+        const after = { aaplxAtoms: String(BigInt(holdings.aaplxAtoms) - BigInt(settlement.assetDebitAtoms ?? "0") + BigInt(settlement.assetCreditAtoms ?? "0")),
+          usdcAtoms: String(BigInt(holdings.usdcAtoms) - BigInt(settlement.usdcDebitAtoms ?? "0") + BigInt(settlement.usdcCreditAtoms ?? "0")),
+          solLamports: String(BigInt(holdings.solLamports) - BigInt(settlement.networkLamports ?? "0") - BigInt(settlement.setupLamports ?? "0")) };
+        const token = (mint, program, decimals, atoms) => ({ owner: wallet, mint, program, decimals, atoms });
+        const usdcProgram = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+        fixture.operation.settlementSlot = "201";
+        fixture.operation.portfolioEffects = { operationId: fixture.operation.operationId, slot: "201", wallet,
+          sol: { before: holdings.solLamports, after: after.solLamports }, tokens: [
+            { address: "fixture-usdc", before: token(usdc, usdcProgram, 6, holdings.usdcAtoms), after: token(usdc, usdcProgram, 6, after.usdcAtoms) },
+            { address: "fixture-stock", before: holdings.aaplxAtoms === "0" ? null : token(asset.mint, asset.tokenProgram, asset.decimals, holdings.aaplxAtoms),
+              after: token(asset.mint, asset.tokenProgram, asset.decimals, after.aaplxAtoms) } ] };
+        fixture.lastSettlement = { direction, holdings, settlement, after };
+      }
       return Promise.resolve(Response.json(fixture.operation ?? { operationId: null }));
     }
     if (canary && url.pathname === "/api/trading/investment-plan") {
@@ -380,7 +404,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
     const stock = (atoms) => ({ unit: "xstock", unscaled: decimalAmount(atoms, 8),
       scaledUi: decimalAmount(atoms * BigInt(1003802) / BigInt(1000000), 8) });
     const now = Date.now();
-    return Promise.resolve(Response.json({
+    const response = Response.json({
       assetId, direction, inputAtoms: String(inputRaw), outputAtoms: String(outputRaw), minimumOutputAtoms: String(min),
       inputMint: buy ? usdc : asset.mint, outputMint: buy ? asset.mint : usdc, network: "solana-mainnet",
       requestedInputQuantity: inputQuantity, eligibleForExecution: false, retrievedAt: new Date(now).toISOString(), displayAsOf: new Date(now).toISOString(),
@@ -390,7 +414,11 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         minimumOutput: buy ? stock(min) : cash(min), scaledUiEvidence: { verifiedUntil: new Date(now + 30_000).toISOString() },
       },
       fees: { bps: buy ? 10 : null, gasless: true, signatureLamports: "0", rentLamports: "0" },
-    }));
+    });
+    if (inputAtoms === fixture.delayPlanAtoms) return new Promise(resolve => setTimeout(() => {
+      fixture.delayedPlanDelivered = true; resolve(response);
+    }, 2000));
+    return Promise.resolve(response);
   };
 }
 
@@ -624,12 +652,12 @@ if (lifecycle) {
   captureBoth("ticket");
   act('investmentFixture.delayPlanAtoms = "2000000";');
   fill("2");
-  await until('investmentFixture.calls.some(call => call.path === "/api/trading/investment-plan" && call.body?.inputAtoms === "2000000")');
+  await until('investmentFixture.calls.some(call => call.path === "/api/trading/quote" && call.query?.inputAtoms === "2000000")');
   fill("1");
   await until(`${button("Review order")}?.disabled === false`);
   await until('investmentFixture.delayedPlanDelivered === true');
-  assert.match(evaluate(`${ticket}.textContent`), /0\.00284 AAPLx/u);
-  assert.doesNotMatch(evaluate(`${ticket}.textContent`), /0\.00568 AAPLx/u);
+  assert.match(evaluate(`${ticket}.textContent`), /0\.00285079 AAPLx/u);
+  assert.doesNotMatch(evaluate(`${ticket}.textContent`), /0\.00570159 AAPLx/u);
   click("Review order");
   await until(`${button("Confirm buy")}?.disabled === false`);
   assert.match(evaluate(`${ticket}.textContent`), /Slippage toleranceAuto \(effective 0%\)/u);
@@ -674,10 +702,19 @@ if (lifecycle) {
   const buyObserved = assertObservedSettlement({ direction: "buy", holdings: ledger.holdings, settlement: buySettlement });
   assert.equal(buyObserved.after.usdcAtoms, "9000000");
   assert.equal(buyObserved.after.aaplxAtoms, buySettlement.assetCreditAtoms);
+  // The scaled display truncates to whole atoms (the same value the RPC
+  // snapshot computes), rather than rounding the floating product.
+  assert.equal(String(Math.floor(Number(buySettlement.assetCreditAtoms) * 1.003802)), "287508");
   assert.equal((Number(buySettlement.assetCreditAtoms) * 1.003802 / 1e8).toFixed(8), "0.00287509");
   captureBoth("portfolio", ".portfolio-invested");
+  act('document.querySelector("a[href=\'/\']").click()');
+  await until('location.pathname === "/" && document.body.textContent.includes("0.00287508")');
+  assert.equal(evaluate('investmentFixture.portfolioObservations.some(observation => observation.landed)'), false);
+  act('history.back()');
+  await until('location.pathname === "/portfolio"');
   act('history.back()');
   await until('location.pathname === "/assets/aaplx" && Boolean(document.querySelector(".ds-ticket input"))');
+  assert.match(evaluate('document.querySelector(".detail-activity").textContent'), /0\.00287508/u);
   assert.equal(evaluate(`Boolean(${modal})`), false);
   run("reload");
   await until('investmentFixture.calls.some(call => call.body?.action === "current")');
@@ -709,7 +746,7 @@ if (lifecycle) {
   captureBoth("sale-success", ".investment-completion");
   run("keypress", ["--key", "Escape"]);
   await until(`!${modal} && document.activeElement === document.querySelector(".ds-ticket input")`);
-  run("goto", ["--url", origin + "/portfolio"]);
+  act('document.querySelector("a[href=\'/portfolio\']").click()');
   await until('Boolean(document.querySelector(".portfolio-refresh"))');
   assertObservedSettlement({ direction: "sell", holdings: postBuyHoldings, settlement: sellSettlement });
 
