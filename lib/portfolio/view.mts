@@ -1,5 +1,6 @@
 import { fundsFresh, portfolioDisplayFreshness } from "./funds-view.mts";
 import type { Portfolio, Position } from "./holdings.mts";
+import type { MarketAsset } from "../market-data/contract.mts";
 export function portfolioState(data: Portfolio | undefined, failed: boolean, now: number) {
   if (!data) return failed ? "unavailable" : "loading";
   if (data.fundsStatus === "disabled") return !fundsFresh(data.fetchedAt, now, failed) ? "unavailable" : "disabled";
@@ -17,6 +18,20 @@ export function estimatedValue(position: Position, price: number | null | undefi
   if (position.scaled || price == null || !Number.isFinite(price) || price < 0 || BigInt(position.rawAmount) > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   const value = Number(position.baseAmount) * price;
   return Number.isFinite(value) ? value : null;
+}
+
+/** CoinGecko does not declare scaled-UI price units; a unit multiplier makes either interpretation identical. */
+export function compatibleMarketValuation(position: Position, market: MarketAsset | undefined) {
+  if (!market || market.network !== "solana-mainnet" || market.assetId !== position.asset.id ||
+      position.asset.verification !== "verified" || !position.asset.mint || market.mint !== position.asset.mint || market.priceScope !== "individual_xstock" ||
+      market.priceFreshness !== "fresh" || market.indicativePriceUsd === null || position.multiplier !== 1 ||
+      position.uiAmount !== position.baseAmount || !/^(0|[1-9]\d*)$/u.test(position.rawAmount) ||
+      !/^(?:\d+)(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(market.indicativePriceUsd) ||
+      BigInt(position.rawAmount) > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  const price = Number(market.indicativePriceUsd), quantity = Number(position.baseAmount);
+  if (!Number.isFinite(price) || price < 0 || !Number.isFinite(quantity) || quantity < 0) return null;
+  const value = quantity * price;
+  return Number.isFinite(value) ? { price, value } : null;
 }
 export function estimatedTotal(values: readonly (number | null)[]) {
   if (!values.length || values.some(value => value === null)) return null;

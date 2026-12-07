@@ -3,7 +3,7 @@ import test from "node:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { clearPrivateQueries, SessionRejected } from "../lib/data/queries.mts";
-import { estimatedTotal, estimatedValue, exactQuantity, portfolioState, retainPortfolioEvidence } from "../lib/portfolio/view.mts";
+import { compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState, retainPortfolioEvidence } from "../lib/portfolio/view.mts";
 import { portfolioDisplayFreshness } from "../lib/portfolio/funds-view.mts";
 
 import type { Portfolio, Position } from "../lib/portfolio/holdings.mts";
@@ -37,6 +37,16 @@ test("indicative valuations require compatible units and a complete finite portf
   assert.equal(estimatedValue({ ...position, rawAmount: "9007199254740993" }, 10), null);
   assert.equal(estimatedTotal([10, null]), null); assert.equal(estimatedTotal([]), null);
   assert.equal(estimatedTotal([10, 20]), 30); assert.equal(estimatedTotal([Number.MAX_VALUE, Number.MAX_VALUE]), null);
+});
+test("CoinGecko price values current RPC quantities only when price units are provably compatible", () => {
+  const position = { asset: { id: "asset", mint: "mint", verification: "verified" }, rawAmount: "200", baseAmount: "2", uiAmount: "2", multiplier: 1, scaled: true } as Position;
+  const market = { assetId: "asset", mint: "mint", network: "solana-mainnet", priceScope: "individual_xstock", priceFreshness: "fresh", indicativePriceUsd: "10" } as const;
+  assert.deepEqual(compatibleMarketValuation(position, market as never), { price: 10, value: 20 });
+  assert.deepEqual(compatibleMarketValuation({ ...position, rawAmount: "300", baseAmount: "3", uiAmount: "3" }, market as never), { price: 10, value: 30 });
+  for (const changed of [{ multiplier: 2 }, { uiAmount: "4" }, { rawAmount: "9007199254740993" }])
+    assert.equal(compatibleMarketValuation({ ...position, ...changed }, market as never), null);
+  for (const changed of [{ mint: "other" }, { priceScope: "aggregated_rwa" }, { priceFreshness: "stale" }, { indicativePriceUsd: "NaN" }])
+    assert.equal(compatibleMarketValuation(position, { ...market, ...changed } as never), null);
 });
 test("quantity display/sorting preserves exact digits beyond safe integers", () => {
   assert.equal(exactQuantity("9007199254740993.00000001"), "9,007,199,254,740,993.00000001");
