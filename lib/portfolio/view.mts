@@ -41,10 +41,14 @@ export function retainPortfolioEvidence(previous: Portfolio | undefined, next: P
   const sameBalances = previous.walletBalances?.length === next.walletBalances?.length &&
     previous.walletBalances?.every(balance => next.walletBalances?.some(item => item.address === balance.address));
   const oldSlots = previous.observationSlots, newSlots = next.observationSlots;
+  if (sameBalances && previous.settlementFloor !== undefined && oldSlots && !newSlots &&
+      next.fundsStatus === "fresh" && next.positionsStatus === "fresh") return previous;
   if (sameBalances && oldSlots && newSlots) {
     const older = (oldSlot: string, newSlot: string | undefined) =>
       /^\d+$/u.test(oldSlot) && (newSlot === undefined || !/^\d+$/u.test(newSlot) || BigInt(newSlot) < BigInt(oldSlot));
-    if (older(oldSlots.sol, newSlots.sol) || Object.entries(oldSlots.tokenPrograms).some(([program, slot]) => older(slot, newSlots.tokenPrograms[program]))) {
+    if (older(oldSlots.sol, newSlots.sol) || Object.entries(oldSlots.tokenPrograms).some(([program, slot]) => older(slot, newSlots.tokenPrograms[program])) ||
+        previous.settlementFloor !== undefined && (older(previous.settlementFloor, newSlots.sol) ||
+          Object.keys(oldSlots.tokenPrograms).some(program => older(previous.settlementFloor!, newSlots.tokenPrograms[program])))) {
       return previous;
     }
   }
@@ -54,6 +58,12 @@ export function retainPortfolioEvidence(previous: Portfolio | undefined, next: P
   const keepFunds = next.fundsStatus === "unavailable" &&
     (previous.fundsStatus === "fresh" || previous.fundsStatus === "stale");
   if (!keepPositions && !keepFunds) return next;
+  if (previous.settlementFloor !== undefined) {
+    // Partial failures must not discard the overlay's slot floor and allow a
+    // later pre-settlement response to replace it.
+    return { ...previous, associationVerifiedAt: next.associationVerifiedAt,
+      fundsStatus: "stale", positionsStatus: "stale" };
+  }
   return {
     ...next,
     ...(keepPositions && { positions: previous.positions, positionsStatus: "stale",

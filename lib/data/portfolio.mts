@@ -2,6 +2,7 @@ import { queryOptions, type QueryClient } from "@tanstack/react-query";
 import { privateJson, RequestRateLimited, SessionRejected } from "./queries.mts";
 import { retainPortfolioEvidence } from "../portfolio/view.mts";
 import type { Portfolio } from "../portfolio/holdings.mts";
+import { applyPortfolioSettlement, type PortfolioSettlement, type SettlementPosition } from "../portfolio/settlement.mts";
 
 import { portfolioRefreshMs } from "../portfolio/funds-view.mts";
 
@@ -47,6 +48,19 @@ export const portfolioOptions = selectedPortfolioOptions();
 
 export function refreshPortfolio(client: QueryClient, wallet?: string) {
   return client.fetchQuery({ ...selectedPortfolioOptions(wallet), staleTime: 0 });
+}
+
+/** Update only an existing session-owned wallet query; a disposed cache stays empty. */
+export function applySettlementToCache(client: QueryClient, wallet: string, effect: PortfolioSettlement,
+  now: number, position?: SettlementPosition) {
+  if (effect.wallet !== wallet) return false;
+  const queryKey = selectedPortfolioOptions(wallet).queryKey;
+  const state = client.getQueryState<Portfolio>(queryKey);
+  if (!state?.data) return false;
+  const next = applyPortfolioSettlement(state.data, effect, now, position);
+  if (!next) return false;
+  if (next !== state.data) client.setQueryData(queryKey, next, { updatedAt: state.dataUpdatedAt });
+  return true;
 }
 
 export function portfolioRoute(path: string) {

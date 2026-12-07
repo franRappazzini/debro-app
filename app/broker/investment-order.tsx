@@ -11,7 +11,8 @@ import InvestmentCompletion from "./investment-completion";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { Button, CompactControl, CompactControlGroup, FinancialText, Icon, Input, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
 import { automaticSlippage, signedPriceImpactBps, slippageLimits, slippageWarningVisible, type SlippageSetting } from "@/lib/transactions/slippage-settings.mts";
-import { refreshAfterSettlement } from "@/lib/data/portfolio.mts";
+import { applySettlementToCache, refreshAfterSettlement } from "@/lib/data/portfolio.mts";
+import { settlementPosition, type PortfolioSettlement } from "@/lib/portfolio/settlement.mts";
 import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/transactions/canary-review-diagnostics.mts";
 import { investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
 import type { InvestmentPresentation } from "@/lib/transactions/investment-presentation.mts";
@@ -562,10 +563,14 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   const finish = useEffectEvent((id: string, result: {
     status: IntentStatus; stage?: ExecutionStage; settlement?: Operation["settlement"]; wasPending?: boolean; submittedAt?: number; settledAt?: number;
+    portfolioEffects?: PortfolioSettlement;
   }, tracked: boolean) => {
-    if (result.status !== "finalized" || !(tracked || result.wasPending)) return;
+    if (!mounted.current || result.status !== "finalized" || !(tracked || result.wasPending)) return;
     const settledAt = result.settledAt ?? result.submittedAt;
-    if (typeof settledAt === "number") void refreshAfterSettlement(queryClient, id, settledAt, wallet ?? undefined);
+    const effects = result.portfolioEffects;
+    const applied = wallet && effects?.operationId === id &&
+      applySettlementToCache(queryClient, wallet, effects, currentTime(), settlementPosition(asset.assetId, verifiedSell?.mintEvidence));
+    if (!applied) void refreshAfterSettlement(queryClient, id, typeof settledAt === "number" ? settledAt : currentTime(), wallet ?? undefined);
     void queryClient.invalidateQueries({ queryKey: ["private", "investment-balances"] });
     if (!user || !result.settlement || !completesActiveInvestment(result, tracked)) return;
     const key = completionKey(user.id, id);
