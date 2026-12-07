@@ -25,9 +25,15 @@ function fixture({ accounts = (() => []) as (wallet: string, program: string) =>
     calls.push({ method: String(method), params });
     if (fail === method) throw new Error("private upstream failure");
     if (method === "getGenesisHash") return genesis;
-    if (method === "getBalance") return { value: sol };
-    if (method === "getAccountInfo") return { value: usdcAccount };
-    if (method === "getTokenAccountsByOwner") return { value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
+    if (method === "getBalance") return { context: { slot: BigInt(120) }, value: sol };
+    if (method === "getAccountInfo") return { context: { slot: BigInt(122) }, value: usdcAccount };
+    if (method === "getTokenAccountsByOwner") {
+      const filter = params[1] as { programId?: string; mint?: string };
+      const program = filter.programId ?? (filter.mint === chosenNetwork.usdcMint ? chosenNetwork.usdcProgram : fixtureAsset.tokenProgram!);
+      const rows = accounts(String(params[0]), String(program));
+      return { context: { slot: BigInt(121) }, value: filter.mint ? rows.filter(row =>
+        (row as ReturnType<typeof account>).account.data.parsed.info.mint === filter.mint) : rows };
+    }
     if (method === "getMultipleAccounts") return { context: { slot: BigInt(123) }, value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { slot: BigInt(123), unixTimestamp: Math.floor(Date.now() / 1000) } } } }] };
     throw new Error("Unexpected method");
   } }); } });
@@ -82,10 +88,33 @@ test("native SOL is finalized and aggregated exactly across distinct wallets", a
   const { read, calls } = fixture();
   const result = await read([wallet, other, wallet], catalog);
   assert.equal(result.solLamports, "18014398509481986");
+  assert.equal(result.fundsStatus, "fresh");
+  assert.deepEqual(result.observationSlots, { sol: "120", tokenPrograms: Object.fromEntries(tokenPrograms.map(program => [program, "121"])) });
   const balances = calls.filter(call => call.method === "getBalance");
   assert.equal(balances.length, 2);
   assert.deepEqual(balances[0].params[1], { commitment: "finalized" });
   assert.ok(calls.findIndex(call => call.method === "getGenesisHash") < calls.findIndex(call => call.method === "getBalance"));
+});
+test("a settlement floor is passed to every portfolio RPC read and enforced", async () => {
+  const { read, calls } = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] });
+  await read([wallet], catalog, BigInt(120));
+  for (const method of ["getBalance", "getAccountInfo", "getTokenAccountsByOwner", "getMultipleAccounts"]) {
+    const call = calls.find(item => item.method === method)!;
+    const options = call.params.at(-1) as { minContextSlot: bigint };
+    assert.equal(options.minContextSlot, BigInt(120));
+  }
+  await assert.rejects(read([wallet], catalog, BigInt(121)), /Invalid RPC context slot/u);
+});
+test("scoped settlement reads use mint filters and preserve every owned account of the affected mint", async () => {
+  const { read, calls } = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account(wallet, "40"), account(wallet, "60", p, other)] : [] });
+  const result = await read([wallet], catalog, BigInt(120), mint);
+  assert.equal(result.scopeMint, mint);
+  assert.equal(result.positions[0].rawAmount, "100");
+  assert.equal(result.positions[0].accounts, 2);
+  const filters = calls.filter(call => call.method === "getTokenAccountsByOwner").map(call => call.params[1]);
+  assert.deepEqual(filters, [{ mint: activeWalletNetwork.usdcMint }, { mint }]);
+  await assert.rejects(read([wallet, other], catalog, BigInt(120), mint), /Invalid portfolio scope/u);
+  await assert.rejects(read([wallet], catalog, BigInt(120), other), /Invalid portfolio scope/u);
 });
 test("SOL zero requires a successful read; malformed balances fail closed", async () => {
   assert.equal((await fixture({ sol: BigInt(0) }).read([wallet], catalog)).solLamports, "0");
@@ -109,6 +138,11 @@ test("USDC aggregates exact total and unfrozen balances separately per owned wal
   assert.equal(result.walletBalances?.[0].usdcTotalAtoms, "9007199254741003");
   assert.equal(result.walletBalances?.[0].usdcAvailableAtoms, "9007199254740993");
   assert.equal(result.walletBalances?.[1].usdcAvailableAtoms, "2");
+  assert.deepEqual(result.tokenAccounts?.map(({ address, atoms, state }) => ({ address, atoms, state })), [
+    { address: mint, atoms: "9007199254740993", state: "initialized" },
+    { address: other, atoms: "10", state: "frozen" },
+    { address: wallet, atoms: "2", state: "initialized" },
+  ]);
 });
 test("USDC mint must be initialized legacy token with six decimals", async () => {
   for (const usdcAccount of [null, mintInfo(tokenPrograms[0]), mintInfo(tokenPrograms[1])]) {
@@ -120,6 +154,14 @@ test("Scaled UI multiplier uses on-chain time, including the exact activation bo
   const { read } = fixture({ mintAccount: value, accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] });
   const position = (await read([wallet], catalog)).positions[0];
   assert.equal(position.uiAmount, "2.5"); assert.equal(position.rawAmount, "100000000"); assert.equal(position.baseAmount, "1");
+});
+test("scheduled multiplier activation is retained in portfolio evidence", async () => {
+  const activation = Math.floor(Date.now() / 1000) + 3600;
+  const { read } = fixture({ mintAccount: mintInfo(tokenPrograms[1], [scale(1.5, 2.5, String(activation))]),
+    accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] });
+  const position = (await read([wallet], catalog)).positions[0];
+  assert.equal(position.multiplierChangeAt, activation * 1000);
+  assert.equal(position.uiAmount, "1.5");
 });
 test("unknown mint ignored; catalog status, owner, decimal, program and conflicting duplicates fail closed", async () => {
   const unknown = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account(wallet, "100", p, mint, other)] : [] });
@@ -176,6 +218,24 @@ test("bounded request windows and expiry during refresh", async () => {
   time = 60_000; assert.equal(limit("user"), true);
   const response = await createPortfolioHandler({ now: () => time, verify: async () => ({ userId: "user", sessionId: "s", expiresAt: 61 }), load: async () => { time = 61_000; return {} as Portfolio; } })(new Request("https://app.test/api/portfolio"));
   assert.equal(response.status, 401);
+});
+
+test("portfolio minimum slot accepts only the canonical selected-wallet request", async () => {
+  const verify = async () => ({ userId: "user", sessionId: "session", expiresAt: 9999 });
+  const load = async () => ({ status: "fresh", cluster: "mainnet", fetchedAt: 1, walletCount: 1, positions: [] } as Portfolio);
+  const request = (suffix: string) => new Request(`https://app.test/api/portfolio${suffix}`);
+  const handler = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, minSlot: "121" });
+  assert.equal((await handler(request(`?wallet=${wallet}&minSlot=121`))).status, 200);
+  assert.equal((await handler(request(`?wallet=${wallet}&minSlot=121&minSlot=122`))).status, 400);
+  for (const bad of ["01", "-1", "18446744073709551616", "1e3"]) {
+    const invalid = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, minSlot: bad });
+    assert.equal((await invalid(request(`?wallet=${wallet}&minSlot=${bad}`))).status, 400);
+  }
+  const scoped = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, minSlot: "121", assetId: "aaplx" });
+  assert.equal((await scoped(request(`?wallet=${wallet}&minSlot=121&asset=aaplx`))).status, 200);
+  assert.equal((await scoped(request(`?wallet=${wallet}&minSlot=121&asset=aaplx&asset=other`))).status, 400);
+  const noFloor = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, assetId: "aaplx" });
+  assert.equal((await noFloor(request(`?wallet=${wallet}&asset=aaplx`))).status, 400);
 });
 
 test("fresh verified association survives balance failure without fabricating funds", async () => {

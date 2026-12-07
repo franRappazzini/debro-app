@@ -1,10 +1,9 @@
 "use client";
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { usePathname } from "next/navigation";
 import { useFundWallet } from "@privy-io/react-auth/solana";
 import { fundingPreviewRequest } from "@/lib/portfolio/funding-preview.mts";
-import { associationOptions, associationValidityMs, portfolioOptions, portfolioRefreshDue, portfolioRefreshMs, portfolioRoute, refreshPortfolio, selectedPortfolioOptions } from "@/lib/data/portfolio.mts";
+import { associationOptions, associationValidityMs, portfolioOptions, refreshPortfolio, selectedPortfolioOptions } from "@/lib/data/portfolio.mts";
 import { selectedAddress, fundsFresh, portfolioDisplayFreshness, formatAtoms, copyAddress } from "@/lib/portfolio/funds-view.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import Button from "@/components/ui/Button";
@@ -16,8 +15,6 @@ type WalletContext = { wallets: Wallet[]; selected: Wallet | null; select: (addr
 export const WalletSessionContext = createContext<WalletContext | null>(null);
 export const useWalletSession = () => useContext(WalletSessionContext);
 export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey }: { children: ReactNode; sessionValid: boolean; expiresAt: number; walletLinkKey: string }) {
-  const pathname = usePathname();
-  const onPortfolioRoute = portfolioRoute(pathname);
   const association = useQuery({ ...associationOptions, enabled: sessionValid,
     refetchInterval: associationValidityMs - 10_000, refetchIntervalInBackground: false });
   const queryClient = useQueryClient();
@@ -59,19 +56,12 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const portfolioWallet = mainnet ? address ?? undefined : undefined;
   const portfolio = selectedPortfolioOptions(portfolioWallet);
   const portfolioEnabled = sessionValid && (!mainnet || associationFresh);
-  const query = useQuery({ ...portfolio, enabled: portfolioEnabled,
-    refetchInterval: onPortfolioRoute ? portfolioRefreshMs : false, refetchIntervalInBackground: false });
-  useEffect(() => {
-    if (portfolioEnabled && onPortfolioRoute && document.visibilityState === "visible" &&
-        portfolioRefreshDue(queryClient.getQueryState(selectedPortfolioOptions(portfolioWallet).queryKey)?.dataUpdatedAt ?? 0, Date.now())) {
-      void refreshPortfolio(queryClient, portfolioWallet).catch(() => undefined);
-    }
-  }, [pathname, onPortfolioRoute, queryClient, portfolioEnabled, portfolioWallet]);
+  const query = useQuery({ ...portfolio, enabled: portfolioEnabled });
   const wallets = (addresses ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const selected = wallets.find(wallet => wallet.address === address) ?? null;
   const snapshot = mainnet && !associationFresh ? undefined : query.data;
   const indexedAt = snapshot?.fundsIndexedAt === undefined ? snapshot?.indexedAt : snapshot.fundsIndexedAt;
-  const observedAt = snapshot?.cluster === "mainnet" ? indexedAt ?? null : undefined;
+  const observedAt = indexedAt;
   const balanceFreshness = snapshot && portfolioDisplayFreshness(snapshot.fundsFetchedAt ?? snapshot.fetchedAt,
     observedAt, now, query.isError || snapshot.fundsStatus === "stale");
   const canCopy = associationFresh && selected !== null;

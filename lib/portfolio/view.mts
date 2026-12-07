@@ -1,11 +1,13 @@
 import { fundsFresh, portfolioDisplayFreshness } from "./funds-view.mts";
 import type { Portfolio, Position } from "./holdings.mts";
+import type { MarketAsset } from "../market-data/contract.mts";
+import { decimalAmount } from "../xstocks/mint-amounts.mts";
 export function portfolioState(data: Portfolio | undefined, failed: boolean, now: number) {
   if (!data) return failed ? "unavailable" : "loading";
   if (data.fundsStatus === "disabled") return !fundsFresh(data.fetchedAt, now, failed) ? "unavailable" : "disabled";
   if (data.positionsStatus === "stale") return "stale";
   if (data.cluster === "mainnet" && data.positionsStatus !== "fresh") return "unavailable";
-  const observedAt = data.cluster === "mainnet" ? data.indexedAt ?? null : undefined;
+  const observedAt = data.indexedAt;
   if (portfolioDisplayFreshness(data.positionsFetchedAt ?? data.fetchedAt, observedAt, now, failed) === "stale") return "stale";
   if (data.positionsStatus === "unavailable" || data.fundsStatus === "unavailable") return "unavailable";
   if (!data.walletCount) return "noWallet";
@@ -17,6 +19,36 @@ export function estimatedValue(position: Position, price: number | null | undefi
   if (position.scaled || price == null || !Number.isFinite(price) || price < 0 || BigInt(position.rawAmount) > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   const value = Number(position.baseAmount) * price;
   return Number.isFinite(value) ? value : null;
+}
+
+/** Validate the on-chain quote's supply unit and FDV relationship before using it for RPC quantities. */
+export function compatibleMarketValuation(position: Position, market: MarketAsset | undefined) {
+  if (!market || market.network !== "solana-mainnet" || market.assetId !== position.asset.id ||
+      position.asset.verification !== "verified" || !position.asset.mint || market.mint !== position.asset.mint ||
+      !/^(0|[1-9]\d*)$/u.test(position.rawAmount) ||
+      BigInt(position.rawAmount) > BigInt(Number.MAX_SAFE_INTEGER)) return null;
+  const number = (value: string) => /^(?:\d+)(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(value) ? Number(value) : NaN;
+  const quantity = number(position.baseAmount), ui = number(position.uiAmount);
+  if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(ui) || ui <= 0) return null;
+  if (position.multiplier === 1 && position.uiAmount === position.baseAmount && market.priceScope === "individual_xstock" &&
+      market.priceFreshness === "fresh" && market.indicativePriceUsd !== null) {
+    const price = number(market.indicativePriceUsd), value = quantity * price;
+    return Number.isFinite(price) && price >= 0 && Number.isFinite(value) ? { price, value } : null;
+  }
+  const quote = market.onchainValuation;
+  if (!quote || market.statisticsFreshness !== "fresh" || !Number.isInteger(position.decimals) || position.decimals < 0 || position.decimals > 255 ||
+      !/^(0|[1-9]\d{0,19})(?:\.0+)?$/u.test(quote.rawSupply) || !/^\d+(?:\.\d+)?$/u.test(quote.normalizedSupply)) return null;
+  const rawSupply = quote.rawSupply.split(".")[0];
+  if (BigInt(rawSupply) === BigInt(0) || BigInt(rawSupply) > BigInt("18446744073709551615")) return null;
+  const canonical = (value: string) => value.replace(/^0+(?=\d)/u, "").replace(/(\.\d*?)0+$/u, "$1").replace(/\.$/u, "");
+  if (canonical(quote.normalizedSupply) !== decimalAmount(BigInt(rawSupply), position.decimals) ||
+      canonical(position.baseAmount) !== decimalAmount(BigInt(position.rawAmount), position.decimals)) return null;
+  const basePrice = number(quote.priceUsd), supply = number(quote.normalizedSupply), fdv = number(quote.fdvUsd);
+  const expected = basePrice * supply;
+  if (!Number.isFinite(expected) || expected <= 0 || !Number.isFinite(fdv) || fdv <= 0 ||
+      Math.abs(expected - fdv) > Math.max(expected, fdv) * 0.000001) return null;
+  const value = quantity * basePrice, price = value / ui;
+  return Number.isFinite(value) && Number.isFinite(price) ? { price, value } : null;
 }
 export function estimatedTotal(values: readonly (number | null)[]) {
   if (!values.length || values.some(value => value === null)) return null;
@@ -34,11 +66,38 @@ export function retainPortfolioEvidence(previous: Portfolio | undefined, next: P
       previous.cluster !== next.cluster || previous.associatedWallets.length !== next.associatedWallets?.length ||
       !previous.associatedWallets.every(wallet => next.associatedWallets!.includes(wallet))) return next;
 
+  // A request can start before another request (or a settlement update) and
+  // finish afterwards. Never replace a newer finalized bank with an older one.
+  // Compare the selected wallet as well as the associated set: a set may
+  // contain multiple wallets while a Mainnet snapshot covers just one.
+  const sameBalances = previous.walletBalances?.length === next.walletBalances?.length &&
+    previous.walletBalances?.every(balance => next.walletBalances?.some(item => item.address === balance.address));
+  const oldSlots = previous.observationSlots, newSlots = next.observationSlots;
+  if (sameBalances && previous.settlementFloor !== undefined && oldSlots && !newSlots &&
+      next.fundsStatus === "fresh" && next.positionsStatus === "fresh") return previous;
+  if (sameBalances && oldSlots && newSlots) {
+    const older = (oldSlot: string, newSlot: string | undefined) =>
+      /^\d+$/u.test(oldSlot) && (newSlot === undefined || !/^\d+$/u.test(newSlot) || BigInt(newSlot) < BigInt(oldSlot));
+    if (older(oldSlots.sol, newSlots.sol) || Object.entries(oldSlots.tokenPrograms).some(([program, slot]) => older(slot, newSlots.tokenPrograms[program])) ||
+        previous.focusedSlots !== undefined && (older(previous.focusedSlots.sol, newSlots.sol) ||
+          Object.values(previous.focusedSlots.mints).some(slot => Object.keys(oldSlots.tokenPrograms).some(program => older(slot, newSlots.tokenPrograms[program])))) ||
+        previous.settlementFloor !== undefined && (older(previous.settlementFloor, newSlots.sol) ||
+          Object.keys(oldSlots.tokenPrograms).some(program => older(previous.settlementFloor!, newSlots.tokenPrograms[program])))) {
+      return previous;
+    }
+  }
+
   const keepPositions = next.positionsStatus === "unavailable" &&
     (previous.positionsStatus === "fresh" || previous.positionsStatus === "stale");
   const keepFunds = next.fundsStatus === "unavailable" &&
     (previous.fundsStatus === "fresh" || previous.fundsStatus === "stale");
   if (!keepPositions && !keepFunds) return next;
+  if (previous.settlementFloor !== undefined) {
+    // Partial failures must not discard the overlay's slot floor and allow a
+    // later pre-settlement response to replace it.
+    return { ...previous, associationVerifiedAt: next.associationVerifiedAt,
+      fundsStatus: "stale", positionsStatus: "stale" };
+  }
   return {
     ...next,
     ...(keepPositions && { positions: previous.positions, positionsStatus: "stale",

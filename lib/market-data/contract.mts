@@ -15,6 +15,7 @@ export type MarketAsset = {
   metadataFreshness: Freshness; priceFreshness: Freshness; statisticsFreshness: Freshness;
   providerTimestampSource: "coin_last_updated" | "rwa_tokenized_last_updated" | null;
   priceUnitCompatibility: PriceUnitCompatibility; eligibleForValuation: false;
+  onchainValuation?: { priceUsd: string; rawSupply: string; normalizedSupply: string; fdvUsd: string } | null;
 };
 export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number };
 
@@ -61,5 +62,6 @@ export function mergeMarketAsset(previous: MarketAsset | undefined, next: Market
     providerTimestamp: price.providerTimestamp, providerTimestampSource: price.providerTimestampSource,
     volume24hUsd: stats.volume24hUsd, marketCapUsd: stats.marketCapUsd, liquidityUsd: stats.liquidityUsd,
     fullyDilutedValuationUsd: stats.fullyDilutedValuationUsd, statisticsRetrievedAt: stats.statisticsRetrievedAt, statisticsFreshness: stats.statisticsFreshness,
+    onchainValuation: stats.onchainValuation,
   };
 }

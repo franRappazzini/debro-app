@@ -3,12 +3,25 @@ import test from "node:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { clearPrivateQueries, SessionRejected } from "../lib/data/queries.mts";
-import { estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
+import { compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState, retainPortfolioEvidence } from "../lib/portfolio/view.mts";
 import { portfolioDisplayFreshness } from "../lib/portfolio/funds-view.mts";
 
 import type { Portfolio, Position } from "../lib/portfolio/holdings.mts";
+import type { MarketAsset } from "../lib/market-data/contract.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 const empty: Portfolio = { status: "fresh", cluster: "devnet", fetchedAt: 1_000, walletCount: 1, positions: [] };
+test("late finalized RPC snapshots cannot replace newer wallet evidence", () => {
+  const balances = [{ address: "wallet-a", solLamports: "9", usdcTotalAtoms: "7", usdcAvailableAtoms: "7" }];
+  const current: Portfolio = { ...empty, cluster: "mainnet", associatedWallets: ["wallet-a", "wallet-b"], walletBalances: balances,
+    observationSlots: { sol: "100", tokenPrograms: { token: "102", token2022: "103" } } };
+  const next = { ...current, fetchedAt: 2_000, observationSlots: { sol: "101", tokenPrograms: { token: "101", token2022: "104" } } };
+  assert.equal(retainPortfolioEvidence(current, next), current);
+  assert.equal(retainPortfolioEvidence(current, { ...next, observationSlots: { sol: "99", tokenPrograms: { token: "103", token2022: "104" } } }), current);
+  const newer = { ...next, observationSlots: { sol: "101", tokenPrograms: { token: "103", token2022: "104" } } };
+  assert.equal(retainPortfolioEvidence(current, newer), newer);
+  const otherWallet = { ...next, walletBalances: [{ ...balances[0], address: "wallet-b" }] };
+  assert.equal(retainPortfolioEvidence(current, otherWallet), otherWallet);
+});
 test("no wallet, empty, loading, unavailable and stale are distinct", () => {
   assert.equal(portfolioState(undefined, false, 1_000), "loading");
   assert.equal(portfolioState(undefined, true, 1_000), "unavailable");
@@ -25,6 +38,33 @@ test("indicative valuations require compatible units and a complete finite portf
   assert.equal(estimatedValue({ ...position, rawAmount: "9007199254740993" }, 10), null);
   assert.equal(estimatedTotal([10, null]), null); assert.equal(estimatedTotal([]), null);
   assert.equal(estimatedTotal([10, 20]), 30); assert.equal(estimatedTotal([Number.MAX_VALUE, Number.MAX_VALUE]), null);
+});
+test("CoinGecko price values current RPC quantities only when price units are provably compatible", () => {
+  const position = { asset: { id: "asset", mint: "mint", verification: "verified" }, rawAmount: "200", baseAmount: "2", uiAmount: "2", multiplier: 1, scaled: true } as Position;
+  const market = { assetId: "asset", mint: "mint", network: "solana-mainnet", priceScope: "individual_xstock", priceFreshness: "fresh", indicativePriceUsd: "10" } as const;
+  assert.deepEqual(compatibleMarketValuation(position, market as never), { price: 10, value: 20 });
+  assert.deepEqual(compatibleMarketValuation({ ...position, rawAmount: "300", baseAmount: "3", uiAmount: "3" }, market as never), { price: 10, value: 30 });
+  for (const changed of [{ multiplier: 2 }, { uiAmount: "4" }, { rawAmount: "9007199254740993" }])
+    assert.equal(compatibleMarketValuation({ ...position, ...changed }, market as never), null);
+  for (const changed of [{ mint: "other" }, { priceScope: "aggregated_rwa" }, { priceFreshness: "stale" }, { indicativePriceUsd: "NaN" }])
+    assert.equal(compatibleMarketValuation(position, { ...market, ...changed } as never), null);
+});
+test("on-chain CoinGecko supply and FDV establish base-token pricing for scaled RPC quantities", () => {
+  const position = { asset: { id: "aaplx", mint: "mint", verification: "verified" }, rawAmount: "100000000", decimals: 8,
+    baseAmount: "1", uiAmount: "1.0038023", multiplier: 1.0038023030588032, scaled: true } as Position;
+  // Public CoinGecko/GeckoTerminal AAPLx token data and its finalized mint
+  // supply were read independently on 2026-12-07; no user wallet is involved.
+  const market = { assetId: "aaplx", mint: "mint", network: "solana-mainnet", statisticsFreshness: "fresh",
+    onchainValuation: { rawSupply: "15376017448776.0", normalizedSupply: "153760.17448776",
+      priceUsd: "350.7646616487", fdvUsd: "53933635.5792434" } } as unknown as MarketAsset;
+  const value = compatibleMarketValuation(position, market)!;
+  assert.equal(value.value, 350.7646616487);
+  assert.ok(Math.abs(value.price - 349.436) < 0.001);
+  const quote = market.onchainValuation!;
+  for (const change of [{ rawSupply: "15376017448777.0" }, { normalizedSupply: "153760.18" }, { fdvUsd: "1" }, { priceUsd: "0" }])
+    assert.equal(compatibleMarketValuation(position, { ...market, onchainValuation: { ...quote, ...change } } as never), null);
+  assert.equal(compatibleMarketValuation({ ...position, baseAmount: "2" }, market), null);
+  assert.equal(compatibleMarketValuation(position, { ...market, statisticsFreshness: "stale" } as never), null);
 });
 test("quantity display/sorting preserves exact digits beyond safe integers", () => {
   assert.equal(exactQuantity("9007199254740993.00000001"), "9,007,199,254,740,993.00000001");
@@ -111,4 +151,9 @@ test("an old provider response, failed refresh or catch-up snapshot cannot pass 
   }
   assert.equal(portfolioState({ ...snapshot, indexedAt: null }, false, 50_000), "stale");
   assert.equal(portfolioState({ ...snapshot, fetchedAt: 200_000 }, false, 200_000), "stale");
+});
+
+test("a direct Mainnet RPC snapshot does not require an indexer timestamp", () => {
+  const snapshot: Portfolio = { ...empty, cluster: "mainnet", positionsStatus: "fresh", fundsStatus: "fresh", fetchedAt: 1_000 };
+  assert.equal(portfolioState(snapshot, false, 1_001), "empty");
 });

@@ -3,7 +3,7 @@ import { createSolanaRpc } from "@solana/kit";
 import postgres from "postgres";
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createCanaryPortfolioLoader } from "../portfolio/api.mts";
-import { createCoinGeckoWalletReader } from "../portfolio/coingecko-wallet.mts";
+import { createPortfolioReader } from "../portfolio/holdings.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import type { Asset } from "../xstocks/catalog.mts";
@@ -39,7 +39,8 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const quoteTransport = createJupiterQuoteTransport(jupiter);
     const reader = createCanaryReader(config, storage.heldAtoms, { rpc, latestFinalizedSlot: storage.latestFinalizedSlot,
       orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter) });
-    const readPortfolio = createCoinGeckoWalletReader(rpc, mainnetCatalog.assets);
+    const readRpcPortfolio = createPortfolioReader(rpc, walletNetworks.mainnet);
+    const readPortfolio = async (wallet: string, minSlot?: bigint, scopeMint?: string) => readRpcPortfolio([wallet], mainnetCatalog, minSlot, scopeMint);
     const investment = createCanaryInvestment(config, reader, storage, rpc);
     const { canConfirm } = investment;
     const resolveWallets = createWalletResolver({ appId: config.appId, appSecret: config.appSecret });
