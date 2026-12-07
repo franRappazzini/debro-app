@@ -11,6 +11,16 @@ import { historicalCampaignVersion, investmentTerms, isD4aAuthorization, isD4aMa
 export function createCanaryInvestment(config: NonNullable<ReturnType<typeof readCanaryConfiguration>>,
   reader: ReturnType<typeof createCanaryReader>, storage: Awaited<ReturnType<typeof openCanaryStorage>>,
   rpc: ReturnType<typeof createSolanaRpc>, execute = createManagedJupiterExecute(config.jupiterApiKey), now = Date.now) {
+  function timed<A extends unknown[], R>(stage: string, action: (...args: A) => Promise<R>) {
+    return async (...args: A): Promise<R> => {
+      const started = performance.now();
+      let succeeded = false;
+      try { const result = await action(...args); succeeded = true; return result; }
+      finally { console.info(JSON.stringify({ event: "investment_timing", stage,
+        durationMs: Math.round(performance.now() - started), succeeded })); }
+    };
+  }
+  const executeMeasured = timed("jupiter_execute", execute);
   const canConfirm = () => config.tradingEnabled;
   function authorized() {
     if (!canConfirm()) throw new Error("mainnet-trading-disabled");
@@ -21,7 +31,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
     const review = await storage.getReview(owner, operationId);
     const asset = investmentAsset(review.terms.assetId);
     if (!asset) throw new Error("unsupported-investment-asset");
-    const balance = await reader.balance(token, wallet, asset);
+    const balance = await reader.balance(token, wallet, asset, undefined, identity);
     const reviewed = await storage.getExecutionEvidence(owner, operationId, balance);
     if (consent !== undefined && consent !== reviewed.commitment) throw new Error("changed-canary-review");
     const original = decodeV0Transaction(reviewed.transaction);
@@ -48,7 +58,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
     return { ...reviewed, owner, balance, wire, refreshed };
   }
 
-  return {
+  const lifecycle = {
     canConfirm,
     prepareReview: reader.prepareExecutionOrder,
     async cancelInvestment(token: string, wallet: string, fundingId: string) {
@@ -77,7 +87,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       if (now() >= review.deadline) throw new Error("expired-canary-order");
       const claim = await storage.claimSubmission(review.owner, id, review.commitment, slots);
       if (now() >= claim.expiresAt) return { status: "pending" as const };
-      const outcome = await execute({ requestId: claim.providerRequestId, signedTransaction,
+      const outcome = await executeMeasured({ requestId: claim.providerRequestId, signedTransaction,
         lastValidBlockHeight: review.order.inspection.providerLastValidBlockHeight, inputAtoms: claim.inputAtoms,
         outputAtoms: claim.outputAtoms,
         ...(review.execution.verified.settlement.managed ? { minimumOutputAtoms: claim.minimumOutputAtoms } : {}) });
@@ -181,5 +191,12 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       }
       return state(row.status, ["conflict", "incident"].includes(progress.status));
     },
+  };
+  return { ...lifecycle,
+    prepareReview: timed("review", lifecycle.prepareReview),
+    approve: timed("approval", lifecycle.approve),
+    startSigning: timed("signing_preparation", lifecycle.startSigning),
+    submit: timed("dispatch", lifecycle.submit),
+    reconcile: timed("reconciliation", lifecycle.reconcile),
   };
 }

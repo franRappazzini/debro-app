@@ -119,9 +119,10 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (identity.expiresAt * 1000 <= now()) throw new CanaryReviewFailure("session_expired");
     return identity;
   }
-  async function balance(token: string, selectedWallet: string, asset: VerifiedAsset, requestSignal?: AbortSignal) {
+  async function balance(token: string, selectedWallet: string, asset: VerifiedAsset, requestSignal?: AbortSignal,
+    authorizedIdentity?: Awaited<ReturnType<typeof authorize>>) {
     const observedAt = now();
-    const identity = await authorize(token, selectedWallet);
+    const identity = authorizedIdentity ?? await authorize(token, selectedWallet);
     const abortSignal = requestSignal ? AbortSignal.any([requestSignal, AbortSignal.timeout(6000)]) : AbortSignal.timeout(6000);
     await assertRpcNetwork(rpc, network, abortSignal).catch(() => { throw new CanaryReviewFailure("balance_network"); });
     const minContextSlot = await latestFinalizedSlot(selectedWallet).catch(() => { throw new CanaryReviewFailure("db_balance_slot"); });
