@@ -709,7 +709,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   transient = [], throttleSuggestion = false, requestCapacity = Infinity,
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
   quotedOutput = amountOut, fallbackOutput, simulatedCredit = 0,
-  platformFeeBps,
+  platformFeeBps, largePool = false,
 }: { accounts?: typeof defaultAccounts; spendable?: string; requestSuffix?: string; nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
@@ -721,7 +721,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   transient?: ("no-route" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request")[];
   throttleSuggestion?: boolean; requestCapacity?: number;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
-  quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number } = {}) {
+  quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; largePool?: boolean } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
   const rent = 1_559_560;
   const walletRent = 650_240;
@@ -749,8 +749,9 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   const event = address("D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
   const [assetFrom, assetTo] = sell ? [output, input] : [input, output];
   const platformFeeAccount = key(21);
+  const poolState = key(22);
   const lookupKeys = managed ? [assetFrom.ata, assetTo.ata, assetFrom.makerAta, assetTo.makerAta,
-    ...(platformFeeBps ? [platformFeeAccount] : [])] : [input.ata, output.ata];
+    ...(platformFeeBps ? [platformFeeAccount] : []), ...(largePool ? [poolState] : [])] : [input.ata, output.ata];
   const mintAccount = (leg: Parameters<typeof tokenRpc>[0]) => ({
     executable: false, owner: leg.tokenProgram, data: {
       program: leg.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 82,
@@ -785,6 +786,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
     [output.ata, xstockBinary], [output.makerAta, token(output, maker, "5000000")],
     ...(platformFeeBps ? [[platformFeeAccount, token(assetTo, maker, "0")] as const] : []),
     [makerWrapped, makerNative(BigInt(6_000_000))], [tempWrapped, null],
+    ...(largePool ? [[poolState, snapshot(liquidityProgram, 1_000_000, Buffer.alloc(1024))] as const] : []),
   ]);
   const fixtureRpc = {
     getGenesisHash: () => ({ send: async () => walletNetworks.mainnet.genesis }),
@@ -885,7 +887,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       innerInstructions.push({ index: managedPacket ? creations ? 1 : 0 : creations ? 3 : 2, instructions: fill });
       const tokenBalances = (accounts: typeof before) => wire.accounts.flatMap(({ address: account }, accountIndex) => {
         const row = accounts.get(account);
-        if (!row || row.owner === system) return [];
+        if (!row || !tokenPrograms.some(program => program === row.owner)) return [];
         const trade = account === platformFeeAccount ? assetTo : row.owner === tokenPrograms[1] ? output : account === makerWrapped ? fundingLeg : input;
         return [{ accountIndex, mint: trade.mint, programId: trade.tokenProgram,
           owner: account === input.ata || account === output.ata ? taker : maker,
@@ -995,13 +997,13 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
           lifetimeToken: managedOrderRevision ? key(70 + managedOrderRevision) : baseMessage.lifetimeToken,
           header: { numSignerAccounts: signers.length, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: sharedRoute ? 10 : 9 },
           staticAccounts, addressTableLookups: [{ lookupTableAddress: metisTable,
-            writableIndexes: [...(metisOutputReadonly ? [0, 2, 3] : [0, 1, 2, 3]), ...(platformFeeBps ? [4] : [])],
+            writableIndexes: [...(metisOutputReadonly ? [0, 2, 3] : [0, 1, 2, 3]), ...(platformFeeBps ? [4] : []), ...(largePool ? [platformFeeBps ? 5 : 4] : [])],
             readonlyIndexes: metisOutputReadonly ? [1] : [] }],
           instructions: [
             ...(!existing ? [{ programAddressIndex: ix(ASSOCIATED_TOKEN_PROGRAM_ADDRESS),
               accountIndices: [signers.indexOf(rentPayer!), outputIndex, takerIndex, ix(output.mint), ix(system), ix(address(output.tokenProgram))], data: Uint8Array.of(1) }] : []),
             { programAddressIndex: ix(aggregator), accountIndices: [...routeAccounts, sourceIndex + 2, sourceIndex + 3,
-              ...(platformFeeBps ? [sourceIndex + 4] : []), ix(liquidityProgram)], data },
+              ...(platformFeeBps ? [sourceIndex + 4] : []), ...(largePool ? [sourceIndex + (platformFeeBps ? 5 : 4)] : []), ix(liquidityProgram)], data },
           ],
         });
         const body = { ...raw, ...request, router: managedRouter, taker, maker: null, feeMint: request.inputMint, priceImpact: -0.1, slippageBps,
@@ -1526,6 +1528,16 @@ test("a managed sale discovers its fee destination from the simulation", async (
   const plan = await fixture.run("2700000");
   assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "verified"),
     JSON.stringify(plan.attempts));
+});
+
+test("managed buy and sell ignore unrelated large pool state while checking the fee account", async () => {
+  for (const sell of [false, true]) {
+    const fixture = planningFixture({ sell, managed: true, existing: true, nativeBalance: 3_000_000,
+      quotedOutput: "1900000", platformFeeBps: 10, sharedRoute: true, largePool: true });
+    const plan = await fixture.run("1000000");
+    assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "verified"),
+      JSON.stringify(plan.attempts));
+  }
 });
 
 test("executable orders recover from route-specific HTTP 400s", async () => {

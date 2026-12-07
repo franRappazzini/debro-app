@@ -179,8 +179,12 @@ const genericFallback = new Set<string>([
 ]);
 export function lastMeaningfulDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
   const last = attempts.at(-1)?.diagnostic;
-  if (last && !genericFallback.has(last.code)) return last;
-  return attempts.findLast(attempt => attempt.diagnostic && !genericFallback.has(attempt.diagnostic.code))?.diagnostic
+  const meaningful = attempts.filter(attempt => attempt.diagnostic && !genericFallback.has(attempt.diagnostic.code));
+  const chosen = meaningful.at(-1)?.diagnostic;
+  if (chosen?.reason === "managed-exact-input-unestablished" && meaningful.length > 1) {
+    return meaningful.at(-2)?.diagnostic;
+  }
+  return chosen
     ?? attempts.findLast(attempt => attempt.diagnostic?.code === "jupiter_no_route")?.diagnostic ?? last;
 }
 
