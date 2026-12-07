@@ -1589,6 +1589,21 @@ test("managed Jupiter acceptance uses the original request and admits a report a
   assert.equal(calls, 3);
 });
 
+test("managed execute accepts a response after five seconds without redispatching", { timeout: 10_000 }, async () => {
+  let calls = 0;
+  const exchange = createManagedJupiterExecute("offline-key", async (_url, init) => {
+    calls++;
+    await new Promise(resolve => setTimeout(resolve, 5_100));
+    assert.equal(init?.signal?.aborted, false);
+    return Response.json({ status: "Success", code: 0, signature: getBase58Decoder().decode(new Uint8Array(64).fill(4)),
+      slot: "303", totalInputAmount: "100", totalOutputAmount: "98" });
+  });
+  const result = await exchange({ signedTransaction: rfqPacket(), requestId: "offline-order", lastValidBlockHeight: "404",
+    inputAtoms: "100", outputAtoms: "99", minimumOutputAtoms: "97" });
+  assert.equal(result.kind, "reported-success");
+  assert.equal(calls, 1);
+});
+
 test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TEST_POSTGRES_SOCKET }, async t => {
   const host = process.env.DEBRO_TEST_POSTGRES_SOCKET!;
   assert.match(host, /^\/tmp\/debro-tx-pg\.[a-zA-Z0-9]{8}$/u);

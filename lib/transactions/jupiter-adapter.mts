@@ -265,7 +265,7 @@ export function createManagedJupiterExecute(apiKey: string, fetcher: typeof fetc
   }): Promise<ExecuteResult> => {
     const requestId = jupiterRequestId(input.requestId);
     const fields = input.lastValidBlockHeight === null ? {} : { lastValidBlockHeight: String(u64(input.lastValidBlockHeight)) };
-    const signal = AbortSignal.timeout(5_000);
+    const signal = AbortSignal.timeout(30_000);
     let reportedSignature: string | undefined;
     let received = false;
     let limited = false;

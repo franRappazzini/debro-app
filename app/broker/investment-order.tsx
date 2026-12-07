@@ -595,6 +595,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     let timeout: ReturnType<typeof setTimeout>;
     let checking = false;
     let finished = false;
+    let failures = 0;
     async function check() {
       if (checking || finished || controller.signal.aborted) return;
       checking = true;
@@ -605,6 +606,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           ? await canaryAction(wallet, "status", { operationId }, controller.signal)
           : await canaryAction(wallet, "current", { assetId: asset.assetId }, controller.signal);
         if (controller.signal.aborted) return;
+        failures = 0;
         const id = operationId ?? result.operationId;
         let dismissed = dismissedId;
         try { dismissed ??= sessionStorage.getItem(dismissalKey) ?? undefined; } catch { /* Storage may be disabled. */ }
@@ -625,10 +627,14 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         }
       } catch {
         // Keep the latest durable state visible during intermittent failures.
+        failures++;
       } finally {
         checking = false;
         finished = !repeat;
-        if (!controller.signal.aborted && repeat && document.visibilityState === "visible") timeout = setTimeout(check, 8_000);
+        if (!controller.signal.aborted && repeat && document.visibilityState === "visible") {
+          const interval = operationState === "pending" ? 2_000 : 4_000;
+          timeout = setTimeout(check, Math.min(16_000, interval * 2 ** Math.min(failures, 3)));
+        }
       }
     }
     const resume = () => { if (document.visibilityState === "visible") void check(); };
