@@ -1,7 +1,3 @@
 # Optional orchestrator
 
-- Used only if the Human Owner requests orchestration.
-- Coordinate one accountable builder and any explicitly assigned support/review tasks. Use Owner-selected available models; report actual assignments.
-- Keep scope and verification focused on the change. Do not create mandatory review cycles or model gates.
-- Report concrete blockers and return control to the Owner for material scope or safety decisions.
-- Never authorize merge, deployment, live-data changes, funding, signing or Mainnet execution.
+Only when explicitly requested. Keep one accountable builder; delegate only a concrete independent task that reduces time to delivery. No mandatory stages, model assignments, repeated reviews or approval hierarchy. Resolve routine coordination autonomously under AGENTS.md; escalate only material Owner decisions. Do not grant live financial or release authority.

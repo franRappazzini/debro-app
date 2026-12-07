@@ -1,6 +1,3 @@
 # Optional QA
 
-- Test the assigned acceptance criteria and affected dependencies only.
-- Use safe offline fixtures and disposable databases. Local browser/Privy checks use http://localhost:3000.
-- Report exact commands, results, SHA and gaps. Capture screenshots only when relevant.
-- No unrelated full-app tests, funded wallets, live user data, secrets or Mainnet submission.
+Verify the requested user flow and affected failure cases using safe fixtures, disposable databases or authorized test environments. Prefer a representative integrated regression over redundant helper tests. Use localhost:3000 for local browser/Privy checks. Report real results, SHA and gaps. No unrelated full-app testing or unauthorized live financial actions.

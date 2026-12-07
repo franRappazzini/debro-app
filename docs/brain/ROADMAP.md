@@ -14,4 +14,4 @@
 accessibility and design-system consistency pass after PR #129. This completion
 does not authorize staging, Mainnet, production deployment or trading.
 
-Ship each slice with actual checks/evidence. Implement only the current slice and real dependencies; don't prebuild later modules. `staging` and `main` are never auto-merged or deployed by Orca.
+Ship each slice with observable functional acceptance and focused evidence. Prioritize working buy/sell and the current MVP over speculative router coverage or future features. Implement only the current slice and real dependencies; don't prebuild later modules. Use independent routine development actions and eligible PR merge paths in AGENTS.md; no mandatory Issue or additional review loop. `staging` and `main` are never merged or deployed autonomously by agents.
