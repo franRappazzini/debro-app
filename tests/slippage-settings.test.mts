@@ -8,7 +8,7 @@ test("automatic slippage is the default and never becomes a request parameter", 
   assert.deepEqual(readSlippageSetting(null), automaticSlippage);
   assert.deepEqual(readSlippageSetting({ mode: "auto" }), automaticSlippage);
   assert.equal(slippageRequestBps(automaticSlippage), undefined);
-  assert.equal(slippageCeilingBps(automaticSlippage, 100), 100);
+  assert.equal(slippageCeilingBps(automaticSlippage), 10_000);
   assert.equal(slippageWarningVisible(automaticSlippage), false);
 });
 
@@ -16,7 +16,7 @@ test("custom slippage is exact integer basis points from 0.1% to 5%", () => {
   assert.deepEqual(readSlippageSetting({ mode: "custom", bps: 10 }), { mode: "custom", bps: 10 });
   assert.deepEqual(readSlippageSetting({ mode: "custom", bps: 500 }), { mode: "custom", bps: 500 });
   assert.equal(slippageRequestBps({ mode: "custom", bps: 250 }), 250);
-  assert.equal(slippageCeilingBps({ mode: "custom", bps: 250 }, 100), 250);
+  assert.equal(slippageCeilingBps({ mode: "custom", bps: 250 }), 250);
   assert.equal(slippageWarningVisible({ mode: "custom", bps: 100 }), false);
   assert.equal(slippageWarningVisible({ mode: "custom", bps: 101 }), true);
   assert.deepEqual(slippageLimits.presetsBps, [50, 100, 200]);

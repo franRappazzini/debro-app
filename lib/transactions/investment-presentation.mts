@@ -28,6 +28,10 @@ export function presentInvestment(plan: Exclude<InvestmentPlan, { kind: "unavail
     costs: {
       total: direction === "buy" ? cash(plan.totalUsdcBudgetAtoms) : display.output,
       sponsored: terms.sponsorship === "fully-sponsored", additional: estimate(terms.userNativeCostUsdcAtoms),
+      additionalSol: decimalAmount(u64(investment.costs.netNativeConsumptionLamports), 9),
+      setupSol: decimalAmount(investment.costs.setup.payer === "taker" ? u64(investment.costs.setup.lamports) : BigInt(0), 9),
+      networkSol: decimalAmount(u64(investment.costs.netNativeConsumptionLamports) -
+        (investment.costs.setup.payer === "taker" ? u64(investment.costs.setup.lamports) : BigInt(0)), 9),
       setup: investment.costs.setup.payer === "taker" ? estimate(terms.accountSetupUsdcAtoms) : "0",
       setupRequired: investment.costs.setup.lamports !== "0",
       network: estimate(terms.additionalNetworkCostUsdcAtoms),

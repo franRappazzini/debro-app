@@ -89,9 +89,11 @@ type ExecutionStage = "reviewing-terms" | "funding-authorization" | "funding-pen
   "refreshed-investment-review" | "investment-pending" | "investment-finalized" | "partial-completion" | "recovery-required";
 
 async function canaryAction(wallet: string | null, action: string, input: object = {}, signal?: AbortSignal) {
+  // Submission includes server-side validation and Jupiter's 30-second execute wait.
+  const timeout = AbortSignal.timeout(action === "submit" ? 60_000 : 30_000);
   const response = await fetch("/api/trading/canary-operation", {
     method: "POST", credentials: "same-origin", cache: "no-store",
-    signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(30_000)]) : AbortSignal.timeout(30_000),
+    signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet, action, ...input }),
   });
   if (!response.ok) throw new Error("canary-operation-unavailable");
@@ -175,11 +177,12 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
   const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & {
-    executable?: { wallet: string; key: string }; planWallet?: string; plannedInput?: string; slippage?: SlippageSetting;
+    executable?: { wallet: string; key: string }; plannedInput?: string; slippage?: SlippageSetting;
   }, signal) => {
     const rawInput = request.plannedInput ?? ("inputAtoms" in request.input ? request.input.inputAtoms : undefined);
     const { executable } = request;
-    const selected = executable?.wallet ?? request.planWallet;
+    if (!executable) return readQuote(request, signal);
+    const selected = executable.wallet;
     if (!rawInput || !selected) return readQuote(request, signal);
     const began = currentTime();
     try {
@@ -313,7 +316,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       ? rawInvestmentQuantity(request.input.inputQuantity, sellMint, currentTime()) : undefined;
     const executable = previous && confirmationAvailable && wallet ? { wallet, key: crypto.randomUUID() } : undefined;
     if (executable && previous) executableTarget.current = { request, previous, requiresBalance };
-    const result = await requests.run({ ...request, plannedInput, planWallet: planningAvailable ? wallet ?? undefined : undefined,
+    const result = await requests.run({ ...request, plannedInput,
       executable, slippage: activeSlippage }, true);
     if (!result) return;
     setPending(false);
@@ -613,6 +616,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         if (id && id === dismissed) setDismissedId(dismissed);
         setStatusReady(true);
         repeat = Boolean(id && id !== dismissed && ["prepared", "signing", "pending"].includes(result.status));
+        // Keep checking if dispatch is still running: a terminal observation
+        // must be applied after its local state updates have finished.
+        if (id && id !== dismissed && confirming.current) repeat = true;
         if (id && id !== dismissed && (result.status !== operationState || result.stage !== operationStage || result.uncertain !== operationUncertain ||
             result.canResumeSigning !== operationCanResume) && !confirming.current) {
           setOperation({ id, state: result.status, stage: result.stage, fundingId: result.fundingId,
@@ -725,9 +731,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const plan = review.costs;
     const label = t(buying ? "investment.confirmBuy" : "investment.confirmSell");
     const busy = operation?.id !== review.approval?.operationId && operation && ["prepared", "signing"].includes(operation.state);
-    const estimatedCost = (value: string | null) => value === null ? t("investment.costUnknown") :
+    const estimatedCost = (value: string | null, sol?: string) => value === null ? sol === undefined ? t("investment.costUnknown") : `${sol} SOL` :
       "≈ " + decimal(value, { minimumFractionDigits: 2, maximumFractionDigits: Number(value) >= 0.01 ? 2 : 6 }) + " USDC";
     const disclosure = plan && <>
+      {review.slippageBps !== undefined && review.slippageBps > slippageLimits.warningAboveBps &&
+        <p className="ds-ticket__warning" role="alert">{t("investment.slippageHigherWarning")}</p>}
       {!plan.sponsored && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.existingNetworkBalance")}</p>}
       {!plan.sponsored && plan.alternative && now < plan.alternative.expiresAt && live &&
         <p>{t("investment.sponsoredAt")} {format(plan.alternative.amount, true)}, {t("investment.sponsoredCovered")}</p>}
@@ -735,8 +743,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         <summary>{t("investment.costDetails")}</summary>
         <p>{t("investment.embeddedFee")} {decimal(plan.tradingRate, { style: "percent", maximumFractionDigits: 2 })}. {
           t("investment.embeddedInQuote")}</p>
-        {!plan.sponsored && <p>{t("investment.additionalNetworkFees")} {estimatedCost(plan.network)}</p>}
-        {plan.setupRequired && <p>{t("investment.accountDeposit")} {plan.setup === "0" ? t("investment.covered") : estimatedCost(plan.setup)}</p>}
+        {!plan.sponsored && <p>{t("investment.additionalNetworkFees")} {estimatedCost(plan.network, plan.networkSol)}</p>}
+        {plan.setupRequired && <p>{t("investment.accountDeposit")} {plan.setup === "0" ? t("investment.covered") : estimatedCost(plan.setup, plan.setupSol)}</p>}
         {plan.setupRequired && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.accountDepositOnce")}</p>}
         {plan.sponsored && <p>{t("investment.sponsorshipScope")}</p>}
         <p>{t("investment.costEstimateLimit")}</p>
@@ -750,7 +758,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       { label: t("investment.slippageRow"), value: financial(slippageText(review)) },
       { label: t("investment.priceImpactRow"), value: financial(priceImpactText(review)) },
       { label: t(plan.sponsored ? "investment.additionalFees" : "investment.additionalCosts"),
-        value: financial(plan.sponsored ? t("investment.free") : estimatedCost(plan.additional)) },
+        value: financial(plan.sponsored ? t("investment.free") : estimatedCost(plan.additional, plan.additionalSol)) },
       { label: t(buying ? "investment.usdcDebit" : "investment.expectedUsdcProceeds"),
         value: financial(format(plan.total, true)) },
     ] : null;

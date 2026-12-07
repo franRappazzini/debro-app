@@ -305,7 +305,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         execution.verified.raw.requestId !== providerRequestId || execution.verified.raw.transaction !== transaction) {
       throw new Error("unverified-investment-review");
     }
-    checkExecutionOrder(execution.verified, slippageCeilingBps(slippage, investmentTerms.maximumSlippageBps));
+    checkExecutionOrder(execution.verified, slippageCeilingBps(slippage));
     const at = now();
     const deadline = Math.min(Number(review.expires_at_ms), balance.expiresAt);
     const spend = order.terms.direction === "buy" ? balance.usdc : balance.xstock;

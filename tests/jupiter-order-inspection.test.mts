@@ -1105,9 +1105,9 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
     changeSession: () => { sessionId = "different-fixture-session"; },
     replaceManagedOrder: () => { managedOrderRevision++; },
     planTicket: (atoms: string) => reader.planTicket("fixture-token", taker, asset, sell ? "sell" : "buy", atoms),
-    run: async (atoms = spendable, alternativeInputAtoms?: string) => planInvestment({
+    run: async (atoms = spendable) => planInvestment({
       balance: await reader.balance("fixture-token", taker, asset), asset, rpc, orderGet, now: () => timestamp,
-      direction: sell ? "sell" : "buy", inputAtoms: atoms, alternativeInputAtoms,
+      direction: sell ? "sell" : "buy", inputAtoms: atoms,
       policy: investmentTerms,
     }),
     async land(unsigned: string, signed: string, variation = BigInt(0), updateWallet = false, debitVariation = BigInt(0)) {
@@ -1180,13 +1180,13 @@ test("takes the actual rent from independent evidence and skips funding when exi
   assert.equal(plan.investment.costs.setup.lamports, "1559560");
   assert.equal(plan.investment.costs.reportedSetupLamports, "1488440");
   assert.equal(plan.investment.costs.residualLamports, "650240");
-  assert.deepEqual(fixture.calls.map(call => call.only), [undefined, { excludeRouter: "metis" }, undefined, { excludeRouters: ["metis", "jupiterz"] }]);
-  assert.deepEqual(fixture.calls.find(call => !call.taker), { atoms: "1559560", only: undefined, taker: false, funding: false });
+  assert.deepEqual(fixture.calls.map(call => call.only), [undefined, { excludeRouter: "metis" }]);
+  assert.ok(fixture.calls.every(call => call.taker));
   assert.equal(plan.attempts[0].result, "rejected");
-  assert.equal(plan.terms.valuationSource, "sol-usdc-indicative-quote");
-  assert.deepEqual(plan.terms.userNativeCostUsdcAtoms, { numerator: String(BigInt(1_559_560) * BigInt(23_300)), denominator: "1559560" });
+  assert.equal(plan.terms.valuationSource, null);
+  assert.equal(plan.terms.userNativeCostUsdcAtoms, null);
   assert.deepEqual(plan.terms.additionalNetworkCostUsdcAtoms, { numerator: "0", denominator: "1" });
-  assert.equal(plan.expiresAt, now + 15_000);
+  assert.ok(plan.expiresAt > now);
   assert.equal(plan.terms.usdcAmountAtoms, plan.totalUsdcBudgetAtoms);
 });
 
@@ -1200,7 +1200,7 @@ test("direct plans leave valuation unavailable for expired, wrong-intent, or inc
     assert.equal(plan.kind, "direct-user-funded");
     assert.equal(plan.terms.valuationSource, null);
     assert.equal(plan.terms.userNativeCostUsdcAtoms, null);
-    assert.equal(plan.attempts.at(-1)?.result, "rejected");
+    assert.ok(plan.attempts.every(attempt => attempt.stage !== "valuation"));
   }
 });
 
@@ -1210,7 +1210,7 @@ test("Metis observations can check ALT privileges, setup and signer metadata wit
     [{ metisSetup: true, metisSponsor: true }, "unverified-managed-entrypoint"],
     [{ metisOutputReadonly: true }, "unverified-managed-entrypoint"],
     [{ metisTransfer: true }, "unverified-managed-entrypoint"],
-    [{ metisSlippage: 101 }, "policy_slippage"],
+    [{ metisSlippage: 101 }, "unverified-managed-entrypoint"],
   ] as const) {
     const fixture = planningFixture({ def: "metis", nativeBalance: 3_000_000, ...settings });
     const plan = await fixture.run();
@@ -1277,38 +1277,22 @@ test("synthetic managed routes fail closed on unsafe permissions, costs, version
   }
 });
 
-test("automatic slippage violations retry other routers without adding a slippage parameter", async () => {
-  const fixture = planningFixture({ managed: true, reduceUnavailable: true, metisSlippage: 522, stressRequests: true });
-  const plan = await fixture.run(undefined, "9000000");
-  assert.equal(plan.kind, "unavailable", JSON.stringify(plan));
-  assert.equal(plan.attempts[0].diagnostic?.code, "policy_slippage");
-  assert.ok(fixture.calls.every(call => call.only === undefined ||
-    typeof call.only === "object" && !("slippageBps" in call.only)));
+test("automatic slippage accepts Jupiter recommendations without an override", async () => {
+  const fixture = planningFixture({ managed: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000, metisSlippage: 522 });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "direct-user-funded", JSON.stringify(plan));
+  assert.equal(plan.investment.returnedSlippageBps, 522);
+  assert.ok(fixture.calls.every(call => call.only === undefined || typeof call.only !== "object" || !("slippageBps" in call.only)));
 });
 
-test("a user-funded order permits one bounded sponsorship comparison", async () => {
+test("a verified user-funded route does not trigger a comparison or valuation", async () => {
   const fixture = planningFixture({ nativeBalance: 3_000_000 });
   const plan = await fixture.run();
   assert.equal(plan.kind, "direct-user-funded", JSON.stringify(plan));
   assert.equal(plan.investment.minimumOutputAtoms, amountOut);
-  assert.deepEqual(fixture.calls.filter(call => call.taker).map(call => call.only), [undefined, { excludeRouter: "jupiterz" }]);
+  assert.deepEqual(fixture.calls.map(call => call.only), [undefined]);
   assert.deepEqual(fixture.simulations, ["investment"]);
-  const sponsored = await planningFixture({ managed: true, existing: true, nativeBalance: 3_000_000 }).run();
-  assert.equal(sponsored.kind, "direct-sponsored");
-  assert.equal(sponsored.investment.profile, "jupiterz-investment-v0");
-  const worse = await planningFixture({ managed: true, existing: true, nativeBalance: 3_000_000, worseSponsoredFallback: true }).run();
-  assert.equal(worse.kind, "direct-user-funded");
-  assert.equal(worse.investment.profile, "managed-swap-v0");
-});
-
-test("quote-only SOL valuation accepts all documented router contracts", async () => {
-  for (const router of ["jupiterz", "metis", "dflow", "okx"]) {
-    const plan = await planningFixture({ nativeBalance: 3_000_000, valuationOverride: router === "jupiterz" ?
-      { router, slippageBps: 0, otherAmountThreshold: "23393" } : { router } }).run();
-    assert.equal(plan.kind, "direct-user-funded");
-    assert.equal(plan.terms.valuationSource, "sol-usdc-indicative-quote");
-    assert.equal(plan.attempts.find(attempt => attempt.stage === "valuation")?.router, router);
-  }
+  assert.equal(plan.terms.userNativeCostUsdcAtoms, null);
 });
 
 test("ticket endpoint keeps successful presentation routing-free and exposes failed attempt history", async () => {
@@ -1372,21 +1356,6 @@ test("fails closed on insufficient native funds, unsupported routers, inconsiste
   }
 });
 
-test("suggestions require a usable primary, verified complete sponsorship and balance headroom", async () => {
-  const fixture = planningFixture({ nativeBalance: 3_000_000, alternativeSponsorship: true, rejectFirst: true });
-  const plan = await fixture.run("9850000", "9000000");
-  assert.equal(plan.kind, "unavailable");
-  assert.equal(plan.optionalAlternative, null);
-  assert.equal(plan.totalUsdcBudgetAtoms, "9850000");
-  assert.equal(fixture.calls.length, 1);
-  for (const [settings, alternative] of [
-    [{ nativeBalance: 3_000_000 }, "9000000"],
-    [{ nativeBalance: 3_000_000, alternativeSponsorship: true }, "10000001"],
-  ] as const) {
-    assert.equal((await planningFixture(settings).run(undefined, alternative)).optionalAlternative, null);
-  }
-});
-
 test("normal ticket recovers with exact input at 1, 5 and 10 USDC across repeated route scenarios", async t => {
   const rows = [];
   for (const atoms of ["1000000", "5000000", "10000000"]) {
@@ -1413,13 +1382,14 @@ test("an incompatible Dflow packet automatically falls back to independently ver
   assert.deepEqual(fixture.calls.map(call => call.only), [undefined, { excludeRouter: "dflow" }]);
 });
 
-test("optional throttling preserves an independently valued primary and suppresses only the missing suggestion", async () => {
+test("ticket does not request optional valuation or sponsorship", async () => {
   const fixture = planningFixture({ nativeBalance: 3_000_000, alternativeSponsorship: true, throttleSuggestion: true });
   const result = await fixture.planTicket("4500000");
   assert.ok(result.terms);
-  assert.notEqual(result.terms.costs.additional, null);
+  assert.equal(result.terms.costs.additional, null);
+  assert.equal(result.terms.costs.additionalSol, "0.00155956");
   assert.equal(result.terms.costs.alternative, null);
-  assert.ok(fixture.calls.findIndex(call => !call.taker) < fixture.calls.findIndex(call => call.atoms === "9000000"));
+  assert.ok(fixture.calls.every(call => call.taker && call.atoms === "4500000"));
 });
 
 test("normal ticket exhausts no-route recovery and stops on a permanent balance rejection", async () => {
@@ -1435,18 +1405,6 @@ test("normal ticket exhausts no-route recovery and stops on a permanent balance 
   assert.equal(result.reason, "insufficient-balance");
   assert.equal(result.retryAfterMs, undefined);
   assert.equal(balance.calls.length, 2);
-});
-
-test("normal ticket suggestions probe one larger verified amount within the budget", async () => {
-  const fixture = planningFixture({ nativeBalance: 3_000_000, alternativeSponsorship: true });
-  const result = await fixture.planTicket("4500000");
-  assert.ok(result.terms);
-  assert.equal(result.terms.costs.sponsored, false);
-  assert.equal(result.terms.costs.alternative?.amount, "9");
-  assert.ok(fixture.calls.some(call => call.atoms === "9000000" && call.taker));
-  const unsupported = await fixture.planTicket("4700000");
-  assert.ok(unsupported.terms);
-  assert.equal(unsupported.terms.costs.alternative, null);
 });
 
 test("temporary taker account refunds reduce net cost while preserving the required upfront balance", () => {
