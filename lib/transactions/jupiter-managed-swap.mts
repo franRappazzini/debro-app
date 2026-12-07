@@ -407,7 +407,10 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
 
     const keySet = new Set<string>(keys);
     const writableRows = new Map(writable.map((key, i) => [key, permissions.value[i]]));
-    const before = new Map<string, ReturnType<typeof snapshot>>(simulationKeys.map((key, i) => [key, snapshot(pre.value[i])]));
+    // Writable route state can be arbitrarily large. Decode only the protected
+    // accounts here and the fee destination after the simulated trace identifies it.
+    const before = new Map<string, ReturnType<typeof snapshot>>(keys.map(key =>
+      [key, snapshot(pre.value[simulationKeys.indexOf(key)])]));
     // A wallet signer must not have access to another writable token account
     // it owns, delegates, or can close, even if that account is unchanged in simulation.
     for (const [i, key] of writable.entries()) {
@@ -469,6 +472,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
         "unexpected-managed-fee-account");
       feeAuthorization.destination = trace.feeDestination;
       keys.push(address(trace.feeDestination));
+      before.set(trace.feeDestination, snapshot(pre.value[simulationKeys.indexOf(address(trace.feeDestination))]));
       const row = (feeAuthorization.destination === null ? undefined : writableRows.get(address(feeAuthorization.destination))) as
         Record<string, unknown> | null | undefined;
       requireEvidence(row, "unexpected-managed-fee-account");
@@ -482,7 +486,8 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     requireEvidence(Array.isArray(accounts) && accounts.length === simulationKeys.length &&
       Array.isArray(preBalances) && preBalances.length === wire.accounts.length &&
       Array.isArray(postBalances) && postBalances.length === wire.accounts.length, "missing-account-snapshots");
-    const post = new Map<string, ReturnType<typeof snapshot>>(simulationKeys.map((key, i) => [key, snapshot(accounts[i])]));
+    const post = new Map<string, ReturnType<typeof snapshot>>(keys.map(key =>
+      [key, snapshot(accounts[simulationKeys.indexOf(key)])]));
     const preRows = tokenRows(v.preTokenBalances, wire.accounts.length);
     const postRows = tokenRows(v.postTokenBalances, wire.accounts.length);
     for (const key of keys) {

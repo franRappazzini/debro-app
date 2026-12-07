@@ -95,6 +95,8 @@ test("a final transport rejection does not mask route-specific validation", () =
   assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: http }]), http);
   const noRoute = { code: "jupiter_no_route" as const };
   assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: simulation }, { diagnostic: noRoute }]), simulation);
+  const unsupported = { code: "simulation_profile" as const, reason: "managed-exact-input-unestablished" as const };
+  assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: simulation }, { diagnostic: unsupported }, { diagnostic: noRoute }]), simulation);
   assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: noRoute }]), noRoute);
   assert.equal(jupiterNoRoute({ error: "Failed to get quotes", transaction: null }), true);
   assert.equal(jupiterNoRoute({ error: "Invalid input mint", transaction: null }), false);
