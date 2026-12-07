@@ -82,20 +82,20 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
   const integratorFeeBps = data.readUInt16LE(offset + 20);
   const platformFeeBps = terms.platformFeeBps ?? 0;
   const netOutput = u64(terms.outputAtoms);
+  // Input fees are included in the authorized total debit. Their exact split
+  // from liquidity transfers is not inferred from the downstream route.
+  const inputFee = terms.feeMint === terms.input.mint;
   // The instruction quotes gross output before the platform fee; the order's
   // outAmount is the net amount the taker receives. They may differ only by
   // the declared platform fee at the instruction's own rate and rounding.
   // Inclusive floor, allowing the on-chain program to impose a stricter bound.
   requireEvidence(data.readBigUInt64LE(offset) === u64(terms.inputAtoms) &&
-    expected >= netOutput && expected - netOutput <= expected * BigInt(platformFeeBps) / BigInt(10_000) &&
-    (platformFeeBps > 0 || expected === netOutput) &&
+    expected >= netOutput && expected - netOutput <= expected * BigInt(inputFee ? 0 : platformFeeBps) / BigInt(10_000) &&
     instructionFeeBps === platformFeeBps && integratorFeeBps === 0 &&
     instructionFeeBps <= terms.feeBps && slippage === terms.slippageBps,
     "unverified-managed-swap-bounds");
-  requireEvidence(platformFeeBps === 0 || (terms.feeMint ?? terms.output.mint) === terms.output.mint,
-    "unverified-managed-fee-mint");
   const grossMinimum = slippageFloor(expected, slippage);
-  const minimum = grossMinimum - grossMinimum * BigInt(platformFeeBps) / BigInt(10_000);
+  const minimum = inputFee ? grossMinimum : grossMinimum - grossMinimum * BigInt(platformFeeBps) / BigInt(10_000);
 
   const { input, output } = terms;
   const program = ix.program;
@@ -244,7 +244,7 @@ export function inspectManagedTrace(groups: unknown, plan: Pick<ReturnType<typeo
     // Managed ExactIn routes may collect their declared platform fee from the
     // output account after crediting it. This is not a second wallet debit:
     // the fee is bounded by the order's own rate and deducted from net output.
-    const feeDebit = transfer && info.source === output.ata && info.authority === taker &&
+    const feeDebit = fee?.mint === output.mint && transfer && info.source === output.ata && info.authority === taker &&
       typeof info.destination === "string" && !protectedKeys.has(info.destination);
     if (feeDebit) {
       // A sweep is admitted only under the fee authorization persisted with
@@ -279,7 +279,9 @@ export function inspectManagedTrace(groups: unknown, plan: Pick<ReturnType<typeo
   const authorized = plan.minimumOutputAtoms === undefined ? effective :
     u64(plan.minimumOutputAtoms) > effective ? u64(plan.minimumOutputAtoms) : effective;
   requireEvidence(platformFee <= received * BigInt(platformRateBps) / BigInt(10_000), "unexpected-managed-platform-fee");
-  requireEvidence(!discoverFee || platformRateBps === 0 || feeDestination !== null, "unexpected-managed-platform-fee");
+  // platformFeeAtoms represents an output sweep. For input fees, the exact
+  // debit check below covers all wallet transfers, including any fee.
+  requireEvidence(!discoverFee || platformRateBps === 0 || fee?.mint === input.mint || feeDestination !== null, "unexpected-managed-platform-fee");
   const netReceived = received - platformFee;
   requireEvidence(spent === u64(e.inputAtoms) && netReceived >= authorized, "unexpected-managed-swap-effects");
   return { grossOutputAtoms: received, platformFeeAtoms: platformFee, netOutputAtoms: netReceived, feeDestination };
@@ -377,7 +379,8 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     const abortSignal = e.requestSignal ? AbortSignal.any([e.requestSignal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000);
     const { size, extensions } = outputAccountLayout(e);
     const feeAuthorization: ManagedFeeAuthorization = {
-      rateBps: e.feeBps, platformRateBps: e.platformFeeBps ?? 0, mint: output.mint, tokenProgram: output.tokenProgram,
+      rateBps: e.feeBps, platformRateBps: e.platformFeeBps ?? 0,
+      mint: e.feeMint ?? output.mint, tokenProgram: e.feeMint === input.mint ? input.tokenProgram : output.tokenProgram,
       destination: plan.feeAccount, instructionRateBps: plan.instructionFeeBps,
     };
     const effectiveMinimum = u64(plan.minimumOutputAtoms) > u64(e.minimumOutputAtoms) ?

@@ -92,10 +92,6 @@ function readOrderMetadata(raw: Record<string, unknown>, request: JupiterQuoteRe
     if (platform.feeMint !== feeMint) throw new InspectionRejection("order-fee-mint-mismatch");
     platformFeeBps = integer(platform.feeBps, 0, feeBps);
     if (platform.amount != null) platformFeeAtoms = String(u64(platform.amount));
-    // The managed validator only admits a platform fee denominated in the
-    // output mint, swept from the taker's output account. An input-mint fee is
-    // a different structure and must not be inferred from this one.
-    if (managed && raw.router !== "jupiterz" && platformFeeBps > 0 && feeMint !== request.outputMint) throw new InspectionRejection("order-fee-mint-mismatch");
   }
   return {
     ...amounts, taker, feeBps, platformFeeBps, platformFeeAtoms, feeMint, slippageBps, gasless: costs.gasless, maker: jupiterPayer(raw.maker),

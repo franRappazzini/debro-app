@@ -709,7 +709,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   transient = [], throttleSuggestion = false, requestCapacity = Infinity,
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
   quotedOutput = amountOut, fallbackOutput, simulatedCredit = 0,
-  platformFeeBps, largePool = false,
+  platformFeeBps, inputFee = false, largePool = false,
 }: { accounts?: typeof defaultAccounts; spendable?: string; requestSuffix?: string; nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
@@ -721,7 +721,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   transient?: ("no-route" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request")[];
   throttleSuggestion?: boolean; requestCapacity?: number;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
-  quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; largePool?: boolean } = {}) {
+  quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; inputFee?: boolean; largePool?: boolean } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
   const rent = 1_559_560;
   const walletRent = 650_240;
@@ -769,7 +769,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
     [input.ata, sell && !managed && !existing ? null : tokenRpc(input, taker, sell ? "1" : spendable)], [input.mint, mintAccount(input)],
     [output.ata, existing || sell ? tokenRpc(output, taker, sell ? spendable : "1") : null], [output.mint, mintAccount(output)],
     [input.makerAta, tokenRpc(input, unsafeWritable ? taker : maker, "20000000")], [output.makerAta, tokenRpc(output, maker, "5000000")],
-    ...(platformFeeBps ? [[platformFeeAccount, tokenRpc(assetTo, maker, "0")] as const] : []),
+    ...(platformFeeBps ? [[platformFeeAccount, tokenRpc(inputFee ? assetFrom : assetTo, maker, "0")] as const] : []),
     [wrapped.mint, mintAccount(wrapped)], [makerWrapped, tokenRpc(wrapped, maker, "6000000")], [clockAddress, clock],
   ]);
   const fundingLeg = { ...wrapped, ata: makerWrapped, makerAta: makerWrapped };
@@ -784,7 +784,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
     [taker, takerBinary], [maker, snapshot(system, 10_000_000)], [gas, snapshot(system, 4_000_000)],
     [input.ata, sell && !managed && !existing ? null : usdcBinary], [input.makerAta, token(input, maker, "20000000")],
     [output.ata, xstockBinary], [output.makerAta, token(output, maker, "5000000")],
-    ...(platformFeeBps ? [[platformFeeAccount, token(assetTo, maker, "0")] as const] : []),
+    ...(platformFeeBps ? [[platformFeeAccount, token(inputFee ? assetFrom : assetTo, maker, "0")] as const] : []),
     [makerWrapped, makerNative(BigInt(6_000_000))], [tempWrapped, null],
     ...(largePool ? [[poolState, snapshot(liquidityProgram, 1_000_000, Buffer.alloc(1024))] as const] : []),
   ]);
@@ -837,13 +837,16 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       const inputBefore = Buffer.from(before.get(from.ata)!.data[0], "base64").readBigUInt64LE(64);
       after.set(from.ata, token(from, taker, String(inputBefore - debit)));
       const poolInput = Buffer.from(before.get(from.makerAta)!.data[0], "base64").readBigUInt64LE(64);
-      after.set(from.makerAta, token(from, maker, String(poolInput + debit)));
+      const inputFeeAtoms = managedPacket && inputFee && platformFeeBps ? debit * BigInt(platformFeeBps) / BigInt(10_000) : BigInt(0);
+      after.set(from.makerAta, token(from, maker, String(poolInput + debit - inputFeeAtoms)));
+      if (inputFeeAtoms) after.set(platformFeeAccount, token(from, maker, String(inputFeeAtoms)));
       const innerInstructions = [];
       const transfer = (leg: typeof input | typeof output, source: string, destination: string, authority: string, amount: bigint) =>
         leg.tokenProgram === tokenPrograms[0] ? cpi(leg.tokenProgram, "transfer", { source, destination, authority, amount: String(amount) }) :
           cpi(leg.tokenProgram, "transferChecked", { source, destination, authority, mint: leg.mint,
             tokenAmount: { amount: String(amount), decimals: leg.decimals } });
-      const fill = [transfer(from, from.ata, from.makerAta, taker, debit)];
+      const fill = [transfer(from, from.ata, from.makerAta, taker, debit - inputFeeAtoms),
+        ...(inputFeeAtoms ? [transfer(from, from.ata, platformFeeAccount, taker, inputFeeAtoms)] : [])];
       if (funding) {
         after.set(taker, snapshot(system, activeNativeBalance + Number(receive)));
         if (unwrap) after.set(makerWrapped, makerNative(BigInt(6_000_000) - receive));
@@ -867,7 +870,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
         const initialDestination = before.get(to.ata);
         const destinationBefore = initialDestination ? Buffer.from(initialDestination.data[0], "base64").readBigUInt64LE(64) : BigInt(0);
         const poolOutput = Buffer.from(before.get(to.makerAta)!.data[0], "base64").readBigUInt64LE(64);
-        const platformFee = managedPacket && platformFeeBps ? receive * BigInt(platformFeeBps) / BigInt(10_000) : BigInt(0);
+        const platformFee = managedPacket && platformFeeBps && !inputFee ? receive * BigInt(platformFeeBps) / BigInt(10_000) : BigInt(0);
         after.set(to.ata, token(to, taker, String(receive + destinationBefore - platformFee)));
         after.set(to.makerAta, token(to, maker, String(poolOutput - receive)));
         fill.push(transfer(to, to.makerAta, to.ata, maker, receive));
@@ -888,7 +891,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       const tokenBalances = (accounts: typeof before) => wire.accounts.flatMap(({ address: account }, accountIndex) => {
         const row = accounts.get(account);
         if (!row || !tokenPrograms.some(program => program === row.owner)) return [];
-        const trade = account === platformFeeAccount ? assetTo : row.owner === tokenPrograms[1] ? output : account === makerWrapped ? fundingLeg : input;
+        const trade = account === platformFeeAccount ? inputFee ? assetFrom : assetTo : row.owner === tokenPrograms[1] ? output : account === makerWrapped ? fundingLeg : input;
         return [{ accountIndex, mint: trade.mint, programId: trade.tokenProgram,
           owner: account === input.ata || account === output.ata ? taker : maker,
           uiTokenAmount: { amount: String(Buffer.from(row.data[0], "base64").readBigUInt64LE(64)), decimals: trade.decimals } }];
@@ -1012,8 +1015,8 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
           signatureFeePayer: feePayer, prioritizationFeePayer: null, prioritizationFeeLamports: 0,
           signatureFeeLamports: 5000 * signers.length, rentFeePayer: rentPayer, rentFeeLamports: rentPayer ? rent165 : 0,
           outAmount: quotedOutput, otherAmountThreshold: String(BigInt(quotedOutput) * BigInt(10_000 - slippageBps) / BigInt(10_000)), routePlan,
-          ...(platformFeeBps === undefined ? {} : { feeBps: platformFeeBps, feeMint: assetTo.mint,
-            platformFee: { feeBps: platformFeeBps, feeMint: assetTo.mint } }) };
+          ...(platformFeeBps === undefined ? {} : { feeBps: platformFeeBps, feeMint: inputFee ? assetFrom.mint : assetTo.mint,
+            platformFee: { feeBps: platformFeeBps, feeMint: inputFee ? assetFrom.mint : assetTo.mint } }) };
         currentOrder = body;
         orderPackets.set(body.transaction, body);
         return { kind: "response", status: 200, body };
@@ -1478,6 +1481,23 @@ test("general managed ExactIn sales are supported when the canary fixed-output p
   assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "verified"), JSON.stringify(plan.attempts));
   assert.ok(fixture.simulations.includes("investment"));
   assert.ok(plan.attempts.every(attempt => attempt.diagnostic?.code !== "simulation_profile"));
+});
+
+test("managed ExactIn verifies an input-mint fee within the authorized debit", async () => {
+  for (const sell of [false, true]) {
+    const fixture = planningFixture({ sell, managed: true, existing: true, nativeBalance: 3_000_000,
+      quotedOutput: "1900000", platformFeeBps: 10, inputFee: true, sharedRoute: true, avoidSponsoredFallback: true });
+    const plan = await fixture.run("1000000");
+    assert.equal(plan.kind, "direct-user-funded", JSON.stringify(plan));
+    assert.equal(plan.investment.inputAtoms, "1000000");
+    assert.equal(plan.investment.costs.tradingFee.feeMint, plan.investment.inputMint);
+    assert.equal(plan.investment.verification, "simulated");
+    const unsafe = planningFixture({ sell, managed: true, existing: true, nativeBalance: 3_000_000,
+      quotedOutput: "1900000", platformFeeBps: 10, inputFee: true, sharedRoute: true,
+      avoidSponsoredFallback: true, dangerousCpi: true });
+    const rejected = await unsafe.run("1000000");
+    assert.ok(rejected.attempts.every(attempt => attempt.result !== "verified"));
+  }
 });
 
 test("a managed sale discovers its fee destination from the simulation", async () => {
@@ -2098,6 +2118,20 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       observedAt: fixture.now() + 1 }), "0");
     assert.equal((await disabled().reconcile(walletToken, taker, review.operationId)).status, "finalized");
     assert.equal(flow.dispatches(), 1);
+  });
+
+  await t.test("input-mint fees stay inside consented debit through finalized recovery", async () => {
+    for (const sell of [false, true]) {
+      const flow = await setup({ sell, managed: true, existing: true, nativeBalance: 3_000_000,
+        avoidSponsoredFallback: true, platformFeeBps: 10, inputFee: true });
+      const signed = await flow.signReview(flow.review);
+      await flow.fixture.land(signed.packet, signed.signed);
+      for (let i = 0; i < 3; i++) await flow.service.reconcile(flow.walletToken, taker, flow.review.operationId);
+      const row = await flow.storage.operation(flow.owner, flow.review.operationId);
+      assert.equal(row.status, "finalized");
+      assert.equal(row.reconciliation?.inputDebitAtoms, flow.order.inputAtoms);
+      assert.equal(flow.dispatches(), 1);
+    }
   });
 
   await t.test("direct user-funded managed order stays held when finalized credit is below the approved floor", async () => {
