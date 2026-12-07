@@ -1,6 +1,7 @@
 import type { SlippageSetting } from "./slippage-settings.mts";
 import { normalizeSlippageSetting } from "./slippage-settings.mts";
 import { canonicalDigest } from "./reconciliation.mts";
+import type { ManagedEffects } from "./jupiter-managed-swap.mts";
 
 /**
  * One canonical approval projection shared by reservation, signing, dispatch,
@@ -26,6 +27,10 @@ export type ApprovalTerms = {
   providerRequestId: string;
   messageCommitment: string;
   costs?: { userPayableAdditionalLamports?: string; tradingRateBps?: number };
+  /** Verified managed ExactIn fee authorization, when the operation carries one. */
+  fee?: RefreshedManagedFee;
+  /** Effective authorized minimum for a managed ExactIn operation. */
+  managedMinimumOutputAtoms?: string;
   parent?: unknown;
   leg?: unknown;
   signers?: readonly string[];
@@ -47,6 +52,8 @@ export type ApprovalProjectionInput = {
   expiresAt: number;
   transactionCommitment: string;
   bounds: unknown;
+  /** Settlement profile from the frozen review, never the observation. */
+  reviewedManaged?: ManagedEffects;
   /** Independently refreshed simulation evidence, when one was observed. */
   simulation?: RefreshedSimulation | null;
 };
@@ -68,6 +75,39 @@ function normalizedSimulation(simulation: RefreshedSimulation) {
       userPayableAdditionalLamports: String(simulation.costs?.userPayableAdditionalLamports ?? ""),
       tradingRateBps: Number(simulation.costs?.tradingRateBps),
     },
+    // Historical fixed-output seals have no managed evidence and must keep
+    // their exact projection.
+    ...(simulation.managed ? { managed: normalizedManagedSimulation(simulation.managed) } : {}),
+  };
+}
+
+function normalizedManagedSimulation(managed: RefreshedManagedSimulation) {
+  return {
+    inputAtoms: String(managed.inputAtoms),
+    grossOutputAtoms: String(managed.grossOutputAtoms),
+    platformFeeAtoms: String(managed.platformFeeAtoms),
+    effectiveMinimumOutputAtoms: String(managed.effectiveMinimumOutputAtoms),
+    instructionMinimumOutputAtoms: String(managed.instructionMinimumOutputAtoms),
+    providerMinimumOutputAtoms: String(managed.providerMinimumOutputAtoms),
+    fee: {
+      rateBps: Number(managed.fee.rateBps),
+      platformRateBps: Number(managed.fee.platformRateBps),
+      mint: String(managed.fee.mint),
+      tokenProgram: String(managed.fee.tokenProgram),
+      destination: managed.fee.destination === null ? null : String(managed.fee.destination),
+      instructionRateBps: Number(managed.fee.instructionRateBps),
+    },
+    inputAccount: String(managed.inputAccount),
+    outputAccount: String(managed.outputAccount),
+    taker: String(managed.taker),
+    feeDestination: managed.feeDestination === null ? null : String(managed.feeDestination),
+    routeIndex: Number(managed.routeIndex),
+    setupIndex: Number(managed.setupIndex),
+    setupPayer: managed.setupPayer === null ? null : String(managed.setupPayer),
+    rentLamports: String(managed.rentLamports),
+    size: Number(managed.size),
+    feeLamports: String(managed.feeLamports),
+    cpiCommitment: String(managed.cpiCommitment),
   };
 }
 
@@ -110,6 +150,9 @@ export function approvalProjection(input: ApprovalProjectionInput) {
       userPayableAdditionalLamports: terms.costs?.userPayableAdditionalLamports ?? "0",
       tradingRateBps: terms.costs?.tradingRateBps ?? 0,
     },
+    // Absent for historical seals so their canonical projection is unchanged.
+    ...(terms.fee === undefined ? {} : { fee: terms.fee }),
+    ...(terms.managedMinimumOutputAtoms === undefined ? {} : { managedMinimumOutputAtoms: terms.managedMinimumOutputAtoms }),
     parent: terms.parent ?? null,
     leg: terms.leg ?? null,
     signers: [...(terms.signers ?? [])],
@@ -168,9 +211,7 @@ export function verifyRefreshedSimulation(input: ApprovalProjectionInput, simula
   sealedAt = input.expiresAt): void {
   if (!simulation || typeof simulation !== "object" ||
       simulation.messageCommitment !== input.terms.messageCommitment ||
-      simulation.transactionCommitment !== input.transactionCommitment ||
-      simulation.balanceEffectCommitment !== input.effectCommitment ||
-      simulation.cpiCommitment !== input.cpiCommitment) {
+      simulation.transactionCommitment !== input.transactionCommitment) {
     throw new Error("changed-canary-simulation");
   }
   const debit = atoms(simulation.inputDebitAtoms);
@@ -181,17 +222,89 @@ export function verifyRefreshedSimulation(input: ApprovalProjectionInput, simula
       simulation.observedAt > sealedAt) {
     throw new Error("stale-canary-simulation");
   }
+  const reviewedMinimum = BigInt(input.terms.minimumOutputAtoms);
   if (debit === null || credit === null || minimum === null ||
       simulation.inputDebitAtoms !== input.terms.inputAtoms ||
-      minimum < BigInt(input.terms.minimumOutputAtoms) ||
-      credit <= BigInt(0) || credit < minimum || credit < BigInt(input.terms.minimumOutputAtoms)) {
+      minimum < reviewedMinimum ||
+      credit <= BigInt(0) || credit < minimum || credit < reviewedMinimum) {
     throw new Error("altered-canary-simulation");
   }
   if (atoms(simulation.costs?.feeLamports) === null || atoms(simulation.costs?.rentLamports) === null ||
       atoms(simulation.costs?.userPayableAdditionalLamports) === null) {
     throw new Error("changed-canary-simulation-costs");
   }
+  const reviewed = input.reviewedManaged;
+  if (!reviewed?.terms.fee) {
+    if (simulation.managed !== undefined) throw new Error("changed-canary-simulation-profile");
+    // Fixed-output profiles keep the exact effect and CPI identity contract.
+    if (simulation.balanceEffectCommitment !== input.effectCommitment ||
+        simulation.cpiCommitment !== input.cpiCommitment) throw new Error("changed-canary-simulation");
+  } else {
+    if (!simulation.managed) throw new Error("changed-canary-simulation-profile");
+    verifyManagedSimulation(input, simulation, simulation.managed);
+  }
   reconcileRefreshedCosts(input, simulation);
+}
+
+/**
+ * A managed ExactIn refreshed observation may legitimately change gross
+ * output, fee amount and net output with liquidity. Its immutable identity,
+ * exact debit, effective floor, fee authorization and account bindings must
+ * still match the reviewed consent; its CPI commitment is preserved as the
+ * actual observation instead of being compared with the earlier one.
+ */
+function verifyManagedSimulation(input: ApprovalProjectionInput, simulation: RefreshedSimulation,
+  managed: RefreshedManagedSimulation): void {
+  const fee = managed.fee;
+  const authorized = input.terms.fee;
+  const reviewed = input.reviewedManaged;
+  const gross = atoms(managed.grossOutputAtoms);
+  const platformFee = atoms(managed.platformFeeAtoms);
+  const credit = atoms(simulation.outputCreditAtoms);
+  const effective = atoms(managed.effectiveMinimumOutputAtoms);
+  const instruction = atoms(managed.instructionMinimumOutputAtoms);
+  const provider = atoms(managed.providerMinimumOutputAtoms);
+  if (!reviewed?.terms.fee || !authorized ||
+      canonicalDigest(authorized) !== canonicalDigest(reviewed.terms.fee) ||
+      canonicalDigest(fee) !== canonicalDigest(reviewed.terms.fee) ||
+      managed.inputAccount !== reviewed.terms.input.ata || managed.outputAccount !== reviewed.terms.output.ata ||
+      managed.taker !== reviewed.terms.taker || managed.routeIndex !== reviewed.plan.routeIndex ||
+      managed.setupIndex !== reviewed.plan.setupIndex || managed.setupPayer !== reviewed.plan.setupPayer ||
+      managed.rentLamports !== reviewed.rentLamports || managed.size !== reviewed.size ||
+      managed.feeLamports !== reviewed.feeLamports ||
+      managed.instructionMinimumOutputAtoms !== reviewed.plan.minimumOutputAtoms ||
+      managed.providerMinimumOutputAtoms !== reviewed.terms.minimumOutputAtoms ||
+      managed.effectiveMinimumOutputAtoms !== reviewed.terms.effectiveMinimumOutputAtoms ||
+      managed.inputAtoms !== input.terms.inputAtoms ||
+      provider === null || provider > BigInt(input.terms.minimumOutputAtoms) ||
+      effective === null || instruction === null ||
+      effective < instruction || effective < provider ||
+      effective < BigInt(input.terms.minimumOutputAtoms) ||
+      (input.terms.managedMinimumOutputAtoms !== undefined &&
+        effective < BigInt(input.terms.managedMinimumOutputAtoms)) ||
+      managed.effectiveMinimumOutputAtoms !== simulation.minimumOutputAtoms ||
+      managed.cpiCommitment !== simulation.cpiCommitment ||
+      managed.feeLamports !== simulation.costs.feeLamports ||
+      managed.inputAccount.length === 0 || managed.outputAccount.length === 0 ||
+      managed.taker.length === 0) {
+    throw new Error("altered-canary-simulation");
+  }
+  if (gross === null || platformFee === null || credit === null) throw new Error("altered-canary-simulation");
+  if (credit + platformFee !== gross ||
+      credit < effective ||
+      platformFee > gross * BigInt(fee.platformRateBps) / BigInt(10_000) ||
+      fee.platformRateBps > fee.rateBps ||
+      fee.destination !== managed.feeDestination ||
+      (platformFee > BigInt(0) && fee.destination === null)) {
+    throw new Error("altered-canary-simulation");
+  }
+  if (authorized !== undefined &&
+      (fee.rateBps !== authorized.rateBps || fee.platformRateBps !== authorized.platformRateBps ||
+        fee.mint !== authorized.mint || fee.tokenProgram !== authorized.tokenProgram ||
+        fee.destination !== authorized.destination ||
+        fee.instructionRateBps !== authorized.instructionRateBps)) {
+    throw new Error("changed-canary-simulation-fee");
+  }
 }
 
 /** Compare a recomputed projection with the immutable seal row. */
@@ -250,6 +363,32 @@ export function verifyLegacyProvenance(record: {
   }
 }
 
+export type RefreshedManagedFee = {
+  rateBps: number; platformRateBps: number; mint: string; tokenProgram: string;
+  destination: string | null; instructionRateBps: number;
+};
+
+export type RefreshedManagedSimulation = {
+  inputAtoms: string;
+  grossOutputAtoms: string;
+  platformFeeAtoms: string;
+  effectiveMinimumOutputAtoms: string;
+  instructionMinimumOutputAtoms: string;
+  providerMinimumOutputAtoms: string;
+  fee: RefreshedManagedFee;
+  inputAccount: string;
+  outputAccount: string;
+  taker: string;
+  feeDestination: string | null;
+  routeIndex: number;
+  setupIndex: number;
+  setupPayer: string | null;
+  rentLamports: string;
+  size: number;
+  feeLamports: string;
+  cpiCommitment: string;
+};
+
 export type RefreshedSimulation = {
   messageCommitment: string;
   transactionCommitment: string;
@@ -266,6 +405,8 @@ export type RefreshedSimulation = {
     userPayableAdditionalLamports: string;
     tradingRateBps: number;
   };
+  /** Present only for managed ExactIn observations. */
+  managed?: RefreshedManagedSimulation;
 };
 
 export type LegacySnapshot = {

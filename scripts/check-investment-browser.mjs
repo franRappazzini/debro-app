@@ -515,6 +515,10 @@ if (historicalReview) {
   function assertOpenReview(confirm, direction) {
     assert.equal(evaluate(`!!${button(confirm)}`), true, `${direction} review closed after historical recovery`);
     assert.equal(evaluate(`${ticket}?.textContent.includes("Review order")`), true);
+    // A finalized historical operation recovered through `current` must not
+    // project its "Investment completed" stage into the new review.
+    assert.equal(evaluate(`${ticket}?.textContent.includes("Investment completed")`), false,
+      `${direction} review showed the historical operation stage`);
     assert.equal(evaluate(`${button(confirm)}?.disabled`), !signing, `${direction} confirmation availability`);
   }
   await loadHistoricalTicket();

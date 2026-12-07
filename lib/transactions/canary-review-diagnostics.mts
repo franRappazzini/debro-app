@@ -71,7 +71,8 @@ const reasons = new Set([
   "unexpected-ata-allocation", "unexpected-rfq-transfer-cpi",
   "unverified-managed-entrypoint", "invalid-managed-route-data", "unverified-managed-swap-bounds",
   "unexpected-managed-route-accounts", "unexpected-managed-instruction", "unverified-priority-fee-or-tip",
-  "unverified-wallet-cpi", "unexpected-wallet-cpi", "unexpected-managed-swap-effects",
+  "unverified-wallet-cpi", "unexpected-wallet-cpi", "unexpected-managed-platform-fee", "unexpected-managed-fee-account",
+  "unexpected-managed-swap-effects", "unverified-managed-fee-mint",
   "unverified-writable-account-scope", "insufficient-sponsor-balance", "managed-simulation-error",
   "unverified-managed-native-output", "missing-managed-blockheight",
   "managed-exact-input-unestablished", "managed-okx-commission-unverified",
@@ -173,6 +174,18 @@ export class CanaryReviewFailure extends Error {
     this.retryAt = retryAt;
     this.attempts = attempts;
   }
+}
+
+// A final transport refusal or absent route must not hide the route-specific
+// validation that caused the bounded fallback. Prefer an observed rejection.
+const genericFallback = new Set<string>([
+  "jupiter_http_rejection", "jupiter_provider_failure", "jupiter_timeout", "jupiter_rate_limited", "jupiter_no_route",
+]);
+export function lastMeaningfulDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
+  const last = attempts.at(-1)?.diagnostic;
+  if (last && !genericFallback.has(last.code)) return last;
+  return attempts.findLast(attempt => attempt.diagnostic && !genericFallback.has(attempt.diagnostic.code))?.diagnostic
+    ?? attempts.findLast(attempt => attempt.diagnostic?.code === "jupiter_no_route")?.diagnostic ?? last;
 }
 
 export function canaryReviewFailure(error: unknown, fallback: Code) {

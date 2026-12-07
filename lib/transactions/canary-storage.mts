@@ -186,6 +186,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       terms: terms as Parameters<typeof approvalProjectionCommitment>[0]["terms"],
       origin, effectCommitment, cpiCommitment, expiresAt,
       transactionCommitment: canonicalDigest(review.payload.transaction), bounds, simulation,
+      reviewedManaged: review.payload.execution?.verified.settlement.managed,
     };
   }
   /** The durable consent fields a signing or dispatch boundary must match. */
@@ -701,6 +702,11 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           slippage: normalizeSlippageSetting(review.payload.slippage),
           authorization: review.payload.authorization,
           managedSaleAuthorization: review.payload.managedSaleAuthorization,
+          ...(execution?.verified.settlement.managed?.terms.fee ? {
+            fee: execution.verified.settlement.managed.terms.fee,
+            ...(execution.verified.settlement.managed.terms.effectiveMinimumOutputAtoms === undefined ? {} :
+              { managedMinimumOutputAtoms: execution.verified.settlement.managed.terms.effectiveMinimumOutputAtoms }),
+          } : {}),
           ...(execution ? { leg: execution.leg, ...(execution.parent ? { parent: execution.parent } : {}), policyCommitment: execution.policyCommitment } : {}) } };
         // The seal is written once, atomically with the reservation, and is
         // never derived from caller-supplied state alone. Executable approvals
@@ -1007,11 +1013,11 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         // The terminal write re-verifies immutable consent and the recovery
         // target under the same lock/CAS protocol as the checkpoint.
         const [consent] = await tx<{ id: string; payload_hash: string; approval: Record<string, unknown> | null;
-          effect_commitment: string; account_commitment: string; expires_at_ms: string; bounds: unknown;
+          message_commitment: string; effect_commitment: string; account_commitment: string; expires_at_ms: string; bounds: unknown;
           canary_review_id: string; format: "current-v2" | "legacy"; payload: StoredReview["payload"];
           review_commitment: string; legacy_checkpoint: unknown; wallet: string; signer_slots: (string | null)[] | null;
           checkpoint_commitment: string | null; checkpoint_revision: number | null }[]>`
-          SELECT i.id, i.payload_hash, i.approval, i.effect_commitment, i.account_commitment, i.expires_at_ms, i.bounds,
+          SELECT i.id, i.payload_hash, i.approval, i.message_commitment, i.effect_commitment, i.account_commitment, i.expires_at_ms, i.bounds,
             i.canary_review_id, i.wallet, i.signer_slots, r.format, r.payload, r.commitment AS review_commitment,
             p.original_checkpoint AS legacy_checkpoint, p.checkpoint_commitment, p.checkpoint_revision
           FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id
@@ -1036,6 +1042,23 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           // the claimed signer slots, not merely itself.
           if (target.originalTransaction !== consent.payload.transaction) return false;
           if (JSON.stringify(target.submittedSlots) !== JSON.stringify(consent.signer_slots)) return false;
+          if (!("messageCommitment" in target) || target.messageCommitment !== consent.message_commitment ||
+              target.balanceEffectCommitment !== consent.effect_commitment) return false;
+          const expected = consent.payload.execution?.verified.settlement;
+          if (Boolean(target.managed) !== Boolean(expected?.managed) ||
+              Boolean(target.transfer) !== Boolean(expected?.transfer)) return false;
+          if (target.managed) {
+            // Authenticate the whole managed target against the frozen review,
+            // not against its own checkpoint or mutable intent fields.
+            if (!expected?.managed ||
+                canonicalDigest(target.managed) !== canonicalDigest(expected.managed) ||
+                canonicalDigest(target.lookupTables ?? []) !== canonicalDigest(expected.lookupTables ?? []) ||
+                !("cpiCommitment" in target) || target.cpiCommitment !== expected.cpiCommitment ||
+                !("feeLamports" in target) || target.feeLamports !== expected.feeLamports) return false;
+          } else if (target.transfer) {
+            if (!expected?.transfer ||
+                canonicalDigest(target.transfer) !== canonicalDigest(expected.transfer)) return false;
+          }
           verifyApprovalSeal(projectionInput({ id: consent.canary_review_id, commitment: consent.review_commitment,
             payload: consent.payload } as StoredReview, consent.id, terms, consent.approval.origin, consent.effect_commitment,
             consent.account_commitment, Number(consent.expires_at_ms), consent.bounds), await approvalSeal(tx, consent.canary_review_id));

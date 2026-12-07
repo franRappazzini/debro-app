@@ -802,6 +802,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     ] : null;
     const requested = !buying && !shortcut && parsed.kind === "valid" && "inputQuantity" in parsed.input &&
       parsed.input.inputQuantity !== review.input ? parsed.input.inputQuantity : undefined;
+    // `current` can return an older finalized investment while a new review is
+    // being prepared. Its stage title belongs to the historical order, not this
+    // review, so keep it out of the new review while retaining active statuses.
+    const showOperationTitle = operation && !(operation.state === "finalized" && operation.id !== review.approval?.operationId);
     return <InvestmentTicket {...shared} kind="review" title={t("investment.review")} headingId={headingId}
       back={{ label: t("investment.back"), run: back }} sideLabel={buyingLabel}
       primaryLabel={fundingReview ? t("investment.investmentBudget") : amountLabel}
@@ -819,7 +823,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           ? financial(format(review.verifiedCosts.total, true)) : t("investment.totalUnconfirmed") },
       ]}
       validity={<>
-        {operationTitle && <p className="ds-ticket__message" role="status">{operationTitle}</p>}
+        {showOperationTitle && operationTitle && <p className="ds-ticket__message" role="status">{operationTitle}</p>}
         {signingStatus}
         {fundingActions}
         {!plan && live && !statusIssue && !pending && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}

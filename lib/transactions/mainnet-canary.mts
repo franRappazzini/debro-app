@@ -6,7 +6,7 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
-import { CanaryReviewFailure, exactDiagnosticAmount, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, exactDiagnosticAmount, lastMeaningfulDiagnostic, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { digest, canonicalDigest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
@@ -62,7 +62,7 @@ export function primaryCanaryDiagnostic(attempts: readonly { diagnostic?: Canary
   const managedCap = attempts.find(attempt => attempt.diagnostic?.code === "policy_sale_output_quoted")?.diagnostic;
   if (managedCap) return managedCap;
   return attempts.find(attempt => attempt.diagnostic && specificCanaryCodes.has(attempt.diagnostic.code))?.diagnostic
-    ?? attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
+    ?? lastMeaningfulDiagnostic(attempts);
 }
 
 type AttemptLike = { router: string | null; stage: string; result: string; diagnostic?: CanaryReviewDiagnostic;
@@ -562,9 +562,6 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     const spend = direction === "buy" ? evidence.usdc : evidence.xstock;
     if (!("messageCommitment" in inspected) || inspected.messageCommitment !== candidate.messageCommitment ||
         simulation?.status !== "verified" || !("effects" in simulation) ||
-        simulation.effects.balanceEffectCommitment !== settlement.balanceEffectCommitment ||
-        (settlement.managed ? !("loadedAddresses" in inspected) || digest(inspected.loadedAddresses) !== digest(loadedAddresses) :
-          simulation.effects.cpiCommitment !== settlement.cpiCommitment) ||
         simulation.effects.inputAtomsBefore !== spend.atoms || u64(simulation.slot) < u64(evidence.slot) ||
         (!candidate.nativeOutput && !("mints" in inspected && inspected.mints.some(mint => mint.mint === evidence.xstock.mint.mint &&
           mint.multiplier === evidence.xstock.mint.multiplier)))) throw new Error("changed-execution-evidence");
@@ -572,6 +569,31 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (!("inputDebitAtoms" in effects) || typeof effects.inputDebitAtoms !== "string" ||
         !("outputCreditAtoms" in effects) || typeof effects.outputCreditAtoms !== "string" ||
         !effects.balanceEffectCommitment || !effects.cpiCommitment) throw new Error("changed-execution-evidence");
+    const managedSettlement = settlement.managed;
+    const modernManaged = managedSettlement !== undefined && managedSettlement.terms.fee !== undefined;
+    if (managedSettlement === undefined || !modernManaged) {
+      // Fixed-output profiles, and genuine historical managed operations that
+      // predate fee authorization, keep the exact effect and CPI contract.
+      if (effects.balanceEffectCommitment !== settlement.balanceEffectCommitment ||
+          effects.cpiCommitment !== settlement.cpiCommitment) throw new Error("changed-execution-evidence");
+    } else {
+      if (!("loadedAddresses" in inspected) || digest(inspected.loadedAddresses) !== digest(loadedAddresses) ||
+          !("managed" in effects) || !effects.managed || canonicalDigest(effects.managed) !== canonicalDigest(managedSettlement)) {
+        throw new Error("changed-execution-evidence");
+      }
+      const fee = managedSettlement.terms.fee!;
+      const effective = managedSettlement.terms.effectiveMinimumOutputAtoms ??
+        (u64(managedSettlement.plan.minimumOutputAtoms ?? "0") > u64(managedSettlement.terms.minimumOutputAtoms) ?
+          managedSettlement.plan.minimumOutputAtoms! : managedSettlement.terms.minimumOutputAtoms);
+      if (effects.inputDebitAtoms !== managedSettlement.terms.inputAtoms ||
+          u64(effects.outputCreditAtoms) < u64(effective) ||
+          !("feeDestination" in effects) || effects.feeDestination !== fee.destination ||
+          !("grossOutputAtoms" in effects) || !("platformFeeAtoms" in effects) ||
+          u64(effects.grossOutputAtoms as string) !== u64(effects.outputCreditAtoms) + u64(effects.platformFeeAtoms as string) ||
+          u64(effects.platformFeeAtoms as string) > u64(effects.grossOutputAtoms as string) * BigInt(fee.platformRateBps) / BigInt(10_000)) {
+        throw new Error("changed-execution-evidence");
+      }
+    }
     // Reconcile the observed costs with the reviewed settlement before they are
     // sealed: the fee must equal the reviewed fee, and a taker-paid setup must
     // equal the observed rent. The caller also bounds them by policy.
@@ -582,6 +604,26 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     }
     const authorizedMinimumOutputAtoms = "authorizedMinimumOutputAtoms" in effects &&
       typeof effects.authorizedMinimumOutputAtoms === "string" ? effects.authorizedMinimumOutputAtoms : null;
+    const refreshedManaged = modernManaged && managedSettlement !== undefined ? {
+      inputAtoms: managedSettlement.terms.inputAtoms,
+      grossOutputAtoms: "grossOutputAtoms" in effects ? String(effects.grossOutputAtoms) : "",
+      platformFeeAtoms: "platformFeeAtoms" in effects ? String(effects.platformFeeAtoms) : "",
+      effectiveMinimumOutputAtoms: authorizedMinimumOutputAtoms ?? managedSettlement.terms.minimumOutputAtoms,
+      instructionMinimumOutputAtoms: managedSettlement.plan.minimumOutputAtoms ?? "0",
+      providerMinimumOutputAtoms: managedSettlement.terms.minimumOutputAtoms,
+      fee: managedSettlement.terms.fee!,
+      inputAccount: managedSettlement.terms.input.ata,
+      outputAccount: managedSettlement.terms.output.ata,
+      taker: managedSettlement.terms.taker,
+      feeDestination: "feeDestination" in effects ? (effects.feeDestination as string | null) : null,
+      routeIndex: managedSettlement.plan.routeIndex,
+      setupIndex: managedSettlement.plan.setupIndex,
+      setupPayer: managedSettlement.plan.setupPayer,
+      rentLamports: managedSettlement.rentLamports,
+      size: managedSettlement.size,
+      feeLamports: managedSettlement.feeLamports,
+      cpiCommitment: effects.cpiCommitment,
+    } : undefined;
     return { managed: settlement.managed !== undefined, simulation: {
       messageCommitment: inspected.messageCommitment,
       transactionCommitment: canonicalDigest(raw.transaction),
@@ -598,6 +640,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
         userPayableAdditionalLamports: candidate.costs.netNativeConsumptionLamports,
         tradingRateBps: candidate.costs.tradingFee.rateBps,
       },
+      ...(refreshedManaged === undefined ? {} : { managed: refreshedManaged }),
     } };
   }
 

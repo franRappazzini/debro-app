@@ -2,7 +2,7 @@ import { address, type createSolanaRpc, type Slot, type TransactionMessageBytesB
 import { walletNetworks } from "../portfolio/networks.mts";
 import { mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
-import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure, exactDiagnosticAmount } from "./canary-review-diagnostics.mts";
+import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure, exactDiagnosticAmount, lastMeaningfulDiagnostic } from "./canary-review-diagnostics.mts";
 import { investmentCosts, usdcEquivalent, type ExactUsdc, type InvestmentCosts, type NativeCost } from "./investment-costs.mts";
 import { d4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
 import { isJupiterRouter, jupiterExpiry, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterRouteSummary, slippageFloor, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
@@ -201,7 +201,7 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
   const unavailable = (reason: UnavailableReason) => {
     const diagnostic = [...attempts].reverse().find(attempt => attempt.diagnostic &&
       ["canary-restriction", "slippage-restriction"].includes(investmentFailureKind(attempt.diagnostic.code)))?.diagnostic
-      ?? attempts.at(-1)?.diagnostic;
+      ?? lastMeaningfulDiagnostic(attempts);
     return ({ ...shared(), kind: "unavailable", reason,
       failure: investmentFailureKind(diagnostic?.code, reason, diagnostic),
       ...(retryAt === undefined || !["rate-limited", "provider-temporary", "no-supported-route", "funding-unavailable",
@@ -428,16 +428,14 @@ export async function planInvestment({ balance, direction, inputAtoms, alternati
       if (stage !== "funding" && !inspected.mints.some(row => row.mint === mint.mint && row.multiplier === mint.multiplier)) {
         throw new CanaryReviewFailure("mint_scale_changed");
       }
-      // Managed ExactIn instructions carry their own output floor. Bind that
-      // floor rather than trusting a possibly looser provider threshold.
+      // Managed ExactIn instructions carry their own output floor. The
+      // effective authorization is the greater of that floor and the provider
+      // threshold; neither may be silently loosened by the other.
       const instructionMinimum = managed && "effects" in sim && sim.effects &&
         "authorizedMinimumOutputAtoms" in sim.effects && typeof sim.effects.authorizedMinimumOutputAtoms === "string"
         ? sim.effects.authorizedMinimumOutputAtoms : undefined;
-      if (instructionMinimum !== undefined && u64(instructionMinimum) < u64(amounts.minimumOutputAtoms)) {
-        throw new CanaryReviewFailure("policy_minimum_output", { metadata: {
-          actual: exactDiagnosticAmount(instructionMinimum), limit: exactDiagnosticAmount(amounts.minimumOutputAtoms) } });
-      }
-      const authorizedMinimumOutputAtoms = instructionMinimum ?? amounts.minimumOutputAtoms;
+      const authorizedMinimumOutputAtoms = instructionMinimum !== undefined &&
+        u64(instructionMinimum) > u64(amounts.minimumOutputAtoms) ? instructionMinimum : amounts.minimumOutputAtoms;
       const metadata = jupiterNetworkCosts(raw);
       const fee = BigInt(metadata.signature.lamports!) + BigInt(metadata.priority.lamports!);
       if (canaryLimits && fee > BigInt(policy.maximumNetworkLamports)) throw new CanaryReviewFailure("policy_network_fee",
