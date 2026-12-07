@@ -123,6 +123,14 @@ test("Scaled UI multiplier uses on-chain time, including the exact activation bo
   const position = (await read([wallet], catalog)).positions[0];
   assert.equal(position.uiAmount, "2.5"); assert.equal(position.rawAmount, "100000000"); assert.equal(position.baseAmount, "1");
 });
+test("scheduled multiplier activation is retained in portfolio evidence", async () => {
+  const activation = Math.floor(Date.now() / 1000) + 3600;
+  const { read } = fixture({ mintAccount: mintInfo(tokenPrograms[1], [scale(1.5, 2.5, String(activation))]),
+    accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] });
+  const position = (await read([wallet], catalog)).positions[0];
+  assert.equal(position.multiplierChangeAt, activation * 1000);
+  assert.equal(position.uiAmount, "1.5");
+});
 test("unknown mint ignored; catalog status, owner, decimal, program and conflicting duplicates fail closed", async () => {
   const unknown = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account(wallet, "100", p, mint, other)] : [] });
   assert.deepEqual((await unknown.read([wallet], catalog)).positions, []);
