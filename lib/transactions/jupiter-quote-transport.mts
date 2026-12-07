@@ -9,7 +9,7 @@ const orderUrl = "https://api.jup.ag/swap/v2/order";
 const maxResponseBytes = 128 * 1024;
 export type OrderOptions = { slippageBps?: number; excludeRouter?: JupiterRouter; excludeRouters?: readonly JupiterRouter[] };
 export type JupiterGetBudget = { remaining: number; deadline: number; signal?: AbortSignal };
-type GetContext = { budget?: JupiterGetBudget; optional?: boolean; diagnostic?: boolean; shareOrder?: boolean };
+type GetContext = { budget?: JupiterGetBudget; optional?: boolean; diagnostic?: boolean; indicative?: boolean; shareOrder?: boolean };
 type OrderResult =
   | { kind: "response"; status: number; body: unknown }
   | { kind: "missing-credentials" }
@@ -130,14 +130,14 @@ function createOrderGet({
       if (routes.length) params.set("excludeRouters", [...new Set(routes)].sort().join(","));
     }
     url.search = params.toString();
-    const { budget = { remaining: 2, deadline: Infinity }, optional = false, diagnostic = false, shareOrder = false } = context;
+    const { budget = { remaining: 2, deadline: Infinity }, optional = false, diagnostic = false, indicative = false, shareOrder = false } = context;
     const deadline = Math.min(now() + jupiterGetDeadlineMs, budget.deadline);
     const timeout = AbortSignal.timeout(Math.max(0, deadline - now()));
     const signal = budget.signal ? AbortSignal.any([budget.signal, timeout]) : timeout;
     let result: OrderResult = { kind: "timeout" };
     let attempts = 0;
     for (let admissions = 0; admissions < 8 && budget.remaining > 0 && now() < deadline && !signal.aborted;) {
-      result = await subscribe(url, key, signal, taker === undefined || shareOrder, optional || diagnostic);
+      result = await subscribe(url, key, signal, taker === undefined || shareOrder, optional || diagnostic || indicative);
       // Local admission deferrals have no HTTP status and never hit Jupiter.
       const deferred = result.kind === "rate-limited" && result.status === undefined;
       if (!deferred) {
@@ -159,8 +159,8 @@ function createOrderGet({
 export function createJupiterQuoteTransport(options?: Parameters<typeof createOrderGet>[0]) {
   const get = createOrderGet(options);
   // Extra caller properties or arguments cannot turn a public quote into an order.
-  return (request: JupiterQuoteRequest, signal?: AbortSignal, optional = false) =>
-    get(request, undefined, undefined, { optional, budget: { remaining: optional ? 1 : 2, deadline: Infinity, signal } });
+  return (request: JupiterQuoteRequest, signal?: AbortSignal, optional = false, options?: OrderOptions) =>
+    get(request, undefined, options, { optional, indicative: true, budget: { remaining: optional ? 1 : 2, deadline: Infinity, signal } });
 }
 
 // Only server-side diagnostic and canary readers supply a taker.

@@ -1,3 +1,4 @@
+import type { OrderOptions } from "./jupiter-quote-transport.mts";
 import { integer, u64 } from "./amounts.mts";
 import { jupiterExpiry, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterResponseObject, normalizeJupiterAmounts, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 import { createJupiterQuoteTransport } from "./jupiter-quote-transport.mts";
@@ -69,17 +70,18 @@ function normalizeQuote(raw: Record<string, unknown>, request: JupiterQuoteReque
 
 export function createJupiterQuoteLoader(transport = createJupiterQuoteTransport(), now = Date.now) {
   const cache = new Map<string, { value: Extract<ReturnType<typeof normalizeQuote>, { kind: "quote" }>; until: number }>();
-  return async (request: JupiterQuoteRequest, signal?: AbortSignal, optional = false) => {
-    const name = JSON.stringify([request.inputMint, request.outputMint, request.inputAtoms]);
+  return async (request: JupiterQuoteRequest, signal?: AbortSignal, optional = false, options?: OrderOptions) => {
+    const name = JSON.stringify([request.inputMint, request.outputMint, request.inputAtoms, options?.slippageBps]);
     const cached = cache.get(name);
     if (!signal?.aborted && cached && cached.until > now()) return cached.value;
-    const result = await transport(request, signal, optional);
+    const result = await transport(request, signal, optional, options);
     if (result.kind !== "response") return result;
     const retrievedAt = now();
     try {
       const raw = jupiterResponseObject(result.body);
       if (raw.taker == null && jupiterNoRoute(raw)) return { kind: "no-route" } as const;
       if (result.status !== 200) return { kind: "provider-failure" } as const;
+      if (options?.slippageBps !== undefined && raw.slippageBps !== options.slippageBps) return { kind: "malformed-response" } as const;
       const value = normalizeQuote(raw, request, retrievedAt);
       if (value.kind === "quote") {
         if (cache.size >= 128) cache.delete(cache.keys().next().value!);

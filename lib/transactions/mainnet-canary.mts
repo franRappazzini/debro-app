@@ -12,7 +12,7 @@ import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterRequestId } from "./jupiter-contract.mts";
-import { planInvestment as planManagedInvestment, type NativeValuations, type VerifiedInvestmentOrder } from "./investment-plan.mts";
+import { planInvestment as planManagedInvestment, type VerifiedInvestmentOrder } from "./investment-plan.mts";
 import { investmentTerms, checkExecutionOrder } from "./investment-execution-policy.mts";
 import type { ResolvedTransaction } from "./wire.mts";
 import { decimalAmount } from "../xstocks/mint-amounts.mts";
@@ -107,7 +107,6 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
   orderGet?: (wallet: string) => ReturnType<typeof createJupiterDiagnosticOrderGet>;
 } = {}) {
   if (typeof window !== "undefined") throw new Error("canary-server-only");
-  const nativeValuations: NativeValuations = new Map();
   async function authorize(token: string, selectedWallet: string) {
     const observedAt = now();
     const identity = await verify(token).catch(() => null);
@@ -118,11 +117,13 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     const wallets = await associated(identity.userId).catch(() => { throw new CanaryReviewFailure("wallet_association_unavailable"); });
     if (!wallets.includes(selectedWallet)) throw new CanaryReviewFailure("wallet_not_associated");
     if (identity.expiresAt * 1000 <= now()) throw new CanaryReviewFailure("session_expired");
-    return identity;
+    return { ...identity, selectedWallet };
   }
-  async function balance(token: string, selectedWallet: string, asset: VerifiedAsset, requestSignal?: AbortSignal) {
+  async function balance(token: string, selectedWallet: string, asset: VerifiedAsset, requestSignal?: AbortSignal,
+    authorizedIdentity?: Awaited<ReturnType<typeof authorize>>) {
     const observedAt = now();
-    const identity = await authorize(token, selectedWallet);
+    const identity = authorizedIdentity ?? await authorize(token, selectedWallet);
+    if (identity.selectedWallet !== selectedWallet || identity.expiresAt * 1000 <= now()) throw new CanaryReviewFailure("session_expired");
     const abortSignal = requestSignal ? AbortSignal.any([requestSignal, AbortSignal.timeout(6000)]) : AbortSignal.timeout(6000);
     await assertRpcNetwork(rpc, network, abortSignal).catch(() => { throw new CanaryReviewFailure("balance_network"); });
     const minContextSlot = await latestFinalizedSlot(selectedWallet).catch(() => { throw new CanaryReviewFailure("db_balance_slot"); });
@@ -161,12 +162,12 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       eligibleForExecution: false as const };
   }
   async function planTicket(token: string, selectedWallet: string, asset: VerifiedAsset, direction: "buy" | "sell", inputAtoms: string,
-    requestSignal?: AbortSignal, slippage?: SlippageSetting) {
-    const evidence = await balance(token, selectedWallet, asset, requestSignal);
+    requestSignal?: AbortSignal, slippage?: SlippageSetting, identity?: Awaited<ReturnType<typeof authorize>>) {
+    const evidence = await balance(token, selectedWallet, asset, requestSignal, identity);
     const { mint, tokenProgram, decimals } = asset;
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms,
       asset: { mint, tokenProgram, decimals }, rpc, orderGet: orderGet(selectedWallet), now, policy: investmentTerms,
-      searchSponsored: true, ticket: true, requestSignal, nativeValuations, slippage });
+      ticket: true, requestSignal, slippage });
     if (plan.kind === "unavailable") {
       const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
       return { reason: plan.reason, retryAfterMs, failure: plan.failure,
@@ -181,14 +182,15 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
   }
 
   async function prepareExecutionOrder(token: string, selectedWallet: string, asset: VerifiedAsset,
-    direction: "buy" | "sell", inputAtoms: string, requestSignal?: AbortSignal, slippage?: SlippageSetting) {
+    direction: "buy" | "sell", inputAtoms: string, requestSignal?: AbortSignal, slippage?: SlippageSetting,
+    identity?: Awaited<ReturnType<typeof authorize>>) {
     if (!config.tradingEnabled) throw new CanaryReviewFailure("orders_disabled");
-    const evidence = await balance(token, selectedWallet, asset, requestSignal);
+    const evidence = await balance(token, selectedWallet, asset, requestSignal, identity);
     let verified: VerifiedInvestmentOrder | undefined;
     const { mint: assetMint, tokenProgram, decimals } = asset;
     const plan = await planManagedInvestment({ balance: evidence, direction, inputAtoms, asset: { mint: assetMint, tokenProgram, decimals }, rpc,
       orderGet: orderGet(selectedWallet), now, policy: investmentTerms, requestSignal, slippage,
-      nativeValuations, selected: value => { verified = value; } });
+      selected: value => { verified = value; } });
     if (plan.kind === "unavailable") {
       const attempts = sanitizedAttempts(plan.attempts);
       if (plan.reason === "insufficient-balance") throw new CanaryReviewFailure("insufficient_balance", undefined, undefined, attempts);
@@ -204,7 +206,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (!verified) throw new CanaryReviewFailure("simulation_evidence");
     const { candidate, settlement, raw } = verified;
     const leg = { kind: "direct" as const, totalBudgetAtoms: plan.totalUsdcBudgetAtoms };
-    checkExecutionOrder(verified, slippageCeilingBps(slippage, investmentTerms.maximumSlippageBps));
+    checkExecutionOrder(verified, slippageCeilingBps(slippage));
     if (candidate.inputAtoms !== inputAtoms) throw new Error("investment-input-changed");
     const mint = evidence.xstock.mint;
     const { quantityScale, expectedUsdcAtomsPerShare } = plan.terms;
@@ -220,8 +222,6 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (!Number.isFinite(expiresAt) || now() >= expiresAt) throw new CanaryReviewFailure("order_expired");
     const usdcDisplay = (value: typeof plan.terms.accountSetupUsdcAtoms) => value === null ? null :
       decimalAmount((BigInt(value.numerator) + BigInt(value.denominator) - BigInt(1)) / BigInt(value.denominator), 6);
-    if (candidate.costs.netNativeConsumptionLamports !== "0" &&
-        plan.terms.userNativeCostUsdcAtoms === null) throw new CanaryReviewFailure("simulation_evidence");
     const display = validatedInvestmentDisplay({ terms, expiresAt }, mint, now());
     return { evidence, expiresAt, direction, assetId: asset.assetId, inputAtoms: candidate.inputAtoms, outputAtoms, minimumOutputAtoms,
       display, terms, spendAccount: (direction === "buy" ? evidence.usdc : evidence.xstock).account,

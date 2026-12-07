@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSolanaRpc } from "@solana/kit";
+import { createSolanaRpc, getBase58Decoder } from "@solana/kit";
 import { associatedWallets } from "../lib/portfolio/wallets.mts";
 import { createPortfolioReader, type Portfolio } from "../lib/portfolio/holdings.mts";
 import { createPortfolioHandler, createRequestLimit, createAssociatedPortfolioLoader } from "../lib/portfolio/api.mts";
@@ -48,6 +48,8 @@ test("Privy server user association supports embedded/external Solana wallets an
   const external = { ...embedded, address: other, wallet_client: "unknown" };
   assert.deepEqual(associatedWallets({ id: "user", linked_accounts: [embedded, external, embedded, { type: "email" }, { ...external, chain_type: "ethereum" }] }, "user"), [wallet, other]);
   assert.deepEqual(associatedWallets({ id: "user", linked_accounts: [] }, "user"), []);
+  const many = Array.from({ length: 201 }, (_, i) => ({ ...embedded, address: getBase58Decoder().decode(Uint8Array.from({ length: 32 }, (_, j) => j === 30 ? Math.floor(i / 256) : j === 31 ? i % 256 : 0)) }));
+  assert.deepEqual(associatedWallets({ id: "user", linked_accounts: many }, "user"), many.map(account => account.address));
   assert.throws(() => associatedWallets({ id: "attacker", linked_accounts: [embedded] }, "user"));
   assert.throws(() => associatedWallets({ id: "user", linked_accounts: [{ ...embedded, address: "bad" }] }, "user"));
 });
@@ -58,6 +60,15 @@ test("no wallet, empty wallets and zero balances produce no illustrative positio
   assert.equal(empty.calls.filter(c => c.method === "getTokenAccountsByOwner").length, 2);
   const zero = fixture({ accounts: (_w, program) => program === tokenPrograms[1] ? [account(wallet, "0")] : [] });
   assert.deepEqual((await zero.read([wallet], catalog)).positions, []);
+});
+test("portfolio reads all associated wallets without a wallet-count cap", async () => {
+  const wallets = Array.from({ length: 12 }, (_, i) => getBase58Decoder().decode(
+    Uint8Array.from({ length: 32 }, (_, j) => j === 31 ? i : 0)));
+  const { read, calls } = fixture({ sol: BigInt(1) });
+  const result = await read(wallets, catalog);
+  assert.equal(result.walletCount, 12);
+  assert.equal(result.solLamports, "12");
+  assert.equal(calls.filter(call => call.method === "getTokenAccountsByOwner").length, 24);
 });
 for (const program of tokenPrograms) test(`positive exact balances, accounts/wallet aggregation and duplicates: ${program}`, async () => {
   const { read, calls } = fixture({ accounts: (w, p) => p === program ? w === wallet ? [account(w, "9007199254740993", program), account(w, "9007199254740993", program), account(w, "1", program, other)] : [account(w, "2", program, wallet)] : [], mintAccount: mintInfo(program) });

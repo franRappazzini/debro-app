@@ -56,7 +56,7 @@ export async function handleCanaryPlan(
   }
   if (!allow(identity.userId)) return json({ error: "rate_limited" }, 429);
   try {
-    const result = await runtime.reader.planTicket(token, wallet, asset, direction, inputAtoms, request.signal, slippage);
+    const result = await runtime.reader.planTicket(token, wallet, asset, direction, inputAtoms, request.signal, slippage, identity);
     if (identity.expiresAt * 1000 <= now()) return json({ error: "unauthorized" }, 401);
     return json(result, 200);
   } catch (error) {

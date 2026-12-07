@@ -30,29 +30,35 @@ test("uses absolute reset timestamps, signed remaining and applicable Retry-Afte
     { current: null, remaining: null, resetAt: null, retryAt: null });
 });
 
-test("coordinates a sliding window across callers and reserves headroom for essential work", async () => {
+test("admits concurrent work up to capacity without pacing and honors provider exhaustion", async () => {
   let clock = epoch;
   const store = localJupiterQuota(() => clock);
   const a = createJupiterCoordinator(store, 3);
   const b = createJupiterCoordinator(store, 3);
-  assert.notEqual(await b.acquire("optional", true, signal), null);
+  assert.equal(await b.acquire("optional", true, signal), null);
   assert.equal(await a.acquire("a", false, signal), null);
-  clock += 150;
   assert.equal(await b.acquire("b", false, signal), null);
-  clock += 150;
-  assert.notEqual(await a.acquire("c", false, signal), null);
+  assert.deepEqual(await a.acquire("c", false, signal), { retryAt: epoch + 60_000 });
+  await b.release("optional");
   await a.release("a");
   await b.release("b");
-  clock = epoch + 20_000;
-  assert.equal(await a.acquire("c", false, signal), null);
-  await a.release("c");
-  clock = epoch + 59_900;
-  assert.deepEqual(await b.acquire("d", false, signal), { retryAt: epoch + 60_000 });
   clock = epoch + 60_000;
   assert.equal(await b.acquire("d", false, signal), null);
   await b.release("d", 200, new Headers({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset(62_000) }));
-  clock = epoch + 60_150;
   assert.deepEqual(await a.acquire("e", false, signal), { retryAt: epoch + 62_000 });
+  clock = epoch + 62_000;
+  assert.equal(await a.acquire("e", false, signal), null);
+  assert.equal(await b.acquire("f", false, signal), null);
+});
+
+test("shared indicative traffic leaves capacity for an executable order", async () => {
+  const store = localJupiterQuota(() => epoch);
+  const first = createJupiterCoordinator(store, 5);
+  const second = createJupiterCoordinator(store, 5);
+  for (let i = 0; i < 4; i++) assert.equal(await first.acquire(`quote-${i}`, true, signal), null);
+  assert.deepEqual(await second.acquire("quote-overflow", true, signal), { retryAt: epoch + 60_000 });
+  assert.equal(await second.acquire("review", false, signal), null);
+  assert.deepEqual(await first.acquire("review-overflow", false, signal), { retryAt: epoch + 60_000 });
 });
 
 test("retries a recoverable 429 at reset and stops on long or exhausted budgets", async () => {

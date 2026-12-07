@@ -305,7 +305,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         execution.verified.raw.requestId !== providerRequestId || execution.verified.raw.transaction !== transaction) {
       throw new Error("unverified-investment-review");
     }
-    checkExecutionOrder(execution.verified, slippageCeilingBps(slippage, investmentTerms.maximumSlippageBps));
+    checkExecutionOrder(execution.verified, slippageCeilingBps(slippage));
     const at = now();
     const deadline = Math.min(Number(review.expires_at_ms), balance.expiresAt);
     const spend = order.terms.direction === "buy" ? balance.usdc : balance.xstock;
@@ -528,13 +528,22 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         return { operationId, status: "prepared" as const };
       });
     },
-    async getExecutionEvidence(owner: Owner, operationId: string, balance: CanaryBalance) {
+    async getExecutionEvidence(owner: Owner, operationId: string, balance: CanaryBalance, approved = false) {
       const review = currentReview(await loadReview(owner, operationId));
       const { order, deadline, execution } = authorizeFresh(owner, review, balance);
-      const [approved] = await sql<{ deadline: string }[]>`
+      if (approved) await sql.begin(async tx => {
+        const lockedReview = currentReview(await loadReview(owner, operationId, tx));
+        if (lockedReview.commitment !== review.commitment) throw new Error("changed-canary-review");
+        await verifyLockedConsent(tx, lockedReview, operationId, "canary-signing-unavailable");
+        const [held] = await tx`SELECT 1 FROM debro_transactions.intents WHERE id = ${operationId}
+          AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND reservation = 'held'
+          AND status IN ('prepared', 'signing') AND attempt_id IS NULL AND expires_at_ms > ${now()}`;
+        if (!held) throw new Error("canary-signing-unavailable");
+      });
+      const [reservation] = await sql<{ deadline: string }[]>`
         SELECT expires_at_ms AS deadline FROM debro_transactions.intents WHERE id = ${operationId}
       `;
-      return { order, deadline: Math.min(deadline, approved ? Number(approved.deadline) : Infinity), transaction: review.payload.transaction, providerRequestId: review.payload.providerRequestId,
+      return { order, deadline: Math.min(deadline, reservation ? Number(reservation.deadline) : Infinity), transaction: review.payload.transaction, providerRequestId: review.payload.providerRequestId,
         commitment: review.commitment, execution };
     },
     async startSigning(owner: Owner, operationId: string, commitment: string) {
@@ -563,7 +572,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
             AND approval #>> '{terms,inputAtoms}' = ${consent.inputAtoms}
             AND approval #>> '{terms,expectedOutputAtoms}' = ${consent.expectedOutputAtoms}
             AND approval #>> '{terms,minimumOutputAtoms}' = ${consent.minimumOutputAtoms}
-            AND status = 'prepared' AND attempt_id IS NULL AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
+            AND status = 'prepared' AND reservation = 'held' AND attempt_id IS NULL AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
           RETURNING id
         `;
         if (!row) throw new Error("canary-signing-unavailable");
@@ -602,7 +611,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
             AND approval #>> '{terms,inputAtoms}' = ${consent.inputAtoms}
             AND approval #>> '{terms,expectedOutputAtoms}' = ${consent.expectedOutputAtoms}
             AND approval #>> '{terms,minimumOutputAtoms}' = ${consent.minimumOutputAtoms}
-            AND status = 'signing' AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
+            AND status = 'signing' AND reservation = 'held' AND expires_at_ms > ${at} AND updated_at_ms <= ${at}
           RETURNING id, attempt_id, provider_request_id, signer_slots, signature, message_commitment, bounds, expires_at_ms
         `;
         if (!row) throw new Error("canary-submission-unavailable");

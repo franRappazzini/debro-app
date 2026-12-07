@@ -37,9 +37,9 @@ export function slippageRequestBps(setting: SlippageSetting | undefined): number
   return setting?.mode === "custom" ? setting.bps : undefined;
 }
 
-/** The ceiling used to validate the provider's returned slippage. */
-export function slippageCeilingBps(setting: SlippageSetting | undefined, automaticCeiling: number): number {
-  return setting?.mode === "custom" ? setting.bps : automaticCeiling;
+/** Custom tolerance is exact; Auto accepts Jupiter's valid recommendation. */
+export function slippageCeilingBps(setting: SlippageSetting | undefined): number {
+  return setting?.mode === "custom" ? setting.bps : 10_000;
 }
 
 export function slippageWarningVisible(setting: SlippageSetting | undefined): boolean {

@@ -919,6 +919,20 @@ test("disposable PostgreSQL transaction journal", {
 
 });
 
+test("recovery accepts the wallet at any approved signer position while requiring its submitted slot", async () => {
+  const raw = fixture(true).raw;
+  const submitted = getBase58Decoder().decode(Buffer.alloc(64, 7));
+  const send = <T,>(value: T) => ({ send: async () => value });
+  const rpc = { getGenesisHash: () => send(walletNetworks.mainnet.genesis), getSignaturesForAddress: () => send([]) } as unknown as Parameters<typeof discoverManagedOrder>[0];
+  const target = { wallet, originalTransaction: raw.transaction, submittedSlots: [submitted, null], firstSlot: "200", lastSlot: "400" };
+  assert.equal((await discoverManagedOrder(rpc, target, initialRecoveryProgress, now)).status, "scanned");
+  for (const submittedSlots of [[null, submitted], [submitted]]) {
+    const result = await discoverManagedOrder(rpc, { ...target, submittedSlots }, initialRecoveryProgress, now);
+    assert.equal(result.status, "incident");
+    assert.equal(result.problem, "validation-failed");
+  }
+});
+
 test("bounded finalized recovery discovers an independently verified candidate with unknown slot zero", async () => {
   const data = await investmentFixture({ create: true });
   assert.equal(data.finalEvidence.kind, "transaction");

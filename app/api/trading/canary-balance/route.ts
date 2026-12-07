@@ -19,6 +19,6 @@ export async function GET(request: NextRequest) {
     const identity = await runtime.reader.authorize(token, wallet).catch(() => null);
     if (!identity) return json({ error: "unauthorized" }, 401);
     if (!allow(identity.userId)) return json({ error: "rate_limited" }, 429);
-    return json(await runtime.investmentBalances(token, wallet, asset), 200);
+    return json(await runtime.investmentBalances(token, wallet, asset, identity), 200);
   } catch { return json({ error: "balance_unavailable" }, 503); }
 }

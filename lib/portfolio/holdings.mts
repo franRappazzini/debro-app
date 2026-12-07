@@ -15,20 +15,22 @@ export type Portfolio = { cluster: "devnet" | "mainnet"; walletCount: number; po
 export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
   return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null): Promise<Portfolio> => {
     const unique = [...new Set(wallets)];
-    if (unique.length > 10 || unique.some(wallet => !isAddress(wallet))) throw new Error("Invalid wallets");
+    if (unique.some(wallet => !isAddress(wallet))) throw new Error("Invalid wallets");
     if (unique.length === 0) return { cluster: network.cluster, walletCount: 0, positions: [], walletBalances: [], fetchedAt: Date.now(), status: "fresh" };
     let catalogAvailable = catalog?.status === "fresh" && String(catalog.cluster) === network.cluster;
-    const abortSignal = AbortSignal.timeout(20_000);
-    await assertRpcNetwork(rpc, network, abortSignal);
+    // Each bounded RPC call gets its own deadline, so a user's number of
+    // associated wallets does not become an implicit portfolio deadline.
+    const signal = () => AbortSignal.timeout(20_000);
+    await assertRpcNetwork(rpc, network, signal());
     let solLamports = BigInt(0);
     const walletBalances = new Map(unique.map(address => [address, { address, solLamports: "0", usdcTotalAtoms: "0", usdcAvailableAtoms: "0" }]));
     for (const wallet of unique) {
-      const balance = await rpc.getBalance(address(wallet), { commitment: "finalized" }).send({ abortSignal });
+      const balance = await rpc.getBalance(address(wallet), { commitment: "finalized" }).send({ abortSignal: signal() });
       if (typeof balance.value !== "bigint" || balance.value < BigInt(0) || balance.value > BigInt("18446744073709551615")) throw new Error("Invalid SOL balance");
       solLamports += balance.value;
       walletBalances.get(wallet)!.solLamports = balance.value.toString();
     }
-    const usdcResponse = await rpc.getAccountInfo(address(network.usdcMint), { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal });
+    const usdcResponse = await rpc.getAccountInfo(address(network.usdcMint), { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal: signal() });
     const usdcMint = parseMint(usdcResponse.value);
     if (!usdcMint || usdcMint.tokenProgram !== network.usdcProgram || usdcMint.decimals !== network.usdcDecimals) throw new Error("Invalid USDC mint");
     let usdcTotalAtoms = BigInt(0), usdcAvailableAtoms = BigInt(0);
@@ -42,7 +44,7 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
     // Sequential, bounded calls avoid wallet fan-out against public Devnet RPC.
     for (const wallet of unique) for (const program of tokenPrograms) {
       let response;
-      try { response = await rpc.getTokenAccountsByOwner(address(wallet), { programId: address(program) }, { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal }); }
+      try { response = await rpc.getTokenAccountsByOwner(address(wallet), { programId: address(program) }, { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal: signal() }); }
       catch (error) { if (program === tokenPrograms[1]) { catalogAvailable = false; continue; } throw error; }
       try {
       if (!Array.isArray(response.value) || response.value.length > 2_000) throw new Error("Account limit exceeded");
@@ -83,7 +85,7 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
     for (let offset = 0; catalogAvailable && offset < held.length; offset += 99) {
       const batch = held.slice(offset, offset + 99);
       // Mint config and Clock are read from the same bank, including scheduled multiplier changes.
-      const response = await rpc.getMultipleAccounts([...batch.map(([mint]) => address(mint)), address(clockAddress)], { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal });
+      const response = await rpc.getMultipleAccounts([...batch.map(([mint]) => address(mint)), address(clockAddress)], { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal: signal() });
       if (response.value.length !== batch.length + 1) throw new Error("Incomplete mints");
       const observedAt = Date.now();
       const clock = readMintClock(response.value[batch.length], response.context.slot, observedAt);

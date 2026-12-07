@@ -44,8 +44,9 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const { canConfirm } = investment;
     const resolveWallets = createWalletResolver({ appId: config.appId, appSecret: config.appSecret });
     const portfolio = createCanaryPortfolioLoader({ resolve: resolveWallets, read: readPortfolio });
-    async function investmentBalances(token: string, wallet: string, asset: typeof verifiedAssets[number]) {
-      const balance = await reader.balance(token, wallet, asset);
+    async function investmentBalances(token: string, wallet: string, asset: typeof verifiedAssets[number],
+      identity?: Awaited<ReturnType<typeof reader.authorize>>) {
+      const balance = await reader.balance(token, wallet, asset, undefined, identity);
       if (Date.now() >= balance.expiresAt) throw new Error("stale-balance-evidence");
       const { clock, ...mint } = balance.xstock.mint;
       const evidence = { cluster: "mainnet", wallet: balance.wallet,
