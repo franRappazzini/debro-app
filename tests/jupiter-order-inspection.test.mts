@@ -827,6 +827,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   const orderPackets = new Map<string, typeof currentOrder>();
   let final: { encoded: string; message: { accountKeys: unknown[] }; meta: unknown; signatures: string[] } | null = null;
   let finalCreditVariation = BigInt(0);
+  let simulationVariation = BigInt(0);
   const calls: { atoms: string; only: Parameters<ReturnType<typeof createJupiterDiagnosticOrderGet>>[2]; taker: boolean; funding: boolean }[] = [];
   const pinsJupiterz = (only: typeof calls[number]["only"]) => only === "jupiterz" ||
     (typeof only === "object" && only.excludeRouters?.length === 3 && !only.excludeRouters.includes("jupiterz"));
@@ -910,7 +911,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       const fee = BigInt(currentOrder.signatureFeeLamports + (currentOrder.prioritizationFeeLamports ?? priority));
       const payer = currentOrder.rentFeePayer;
       const receive = BigInt(currentOrder.outAmount) - (managedPacket ? BigInt(belowMinimum ? 50_000 : 1000) : BigInt(0)) +
-        (managedPacket ? BigInt(simulatedCredit) : BigInt(0)) + finalCreditVariation;
+        (managedPacket ? BigInt(simulatedCredit) : BigInt(0)) + finalCreditVariation + simulationVariation;
       const debit = BigInt(currentOrder.inAmount);
       const before = new Map(binary);
       if (inconsistentNative) before.set(taker, snapshot(system, nativeBalance + 1));
@@ -1076,7 +1077,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
           ] : []),
         ];
         const routeAccounts = sharedRoute ?
-          [ix(authority), takerIndex, sourceIndex, sourceIndex + 2, platformFeeBps ? sourceIndex + 4 : sourceIndex + 3, outputIndex,
+          [ix(authority), takerIndex, sourceIndex, sourceIndex + 2, sourceIndex + 3, outputIndex,
             ix(input.mint), ix(output.mint), ix(address(input.tokenProgram)), ix(address(output.tokenProgram)), ix(event), ix(aggregator)] :
           managedRouter === "okx" ?
           [takerIndex, sourceIndex, outputIndex, ix(input.mint), ix(output.mint), ix(event), ix(aggregator)] :
@@ -1093,7 +1094,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
           instructions: [
             ...(!existing ? [{ programAddressIndex: ix(ASSOCIATED_TOKEN_PROGRAM_ADDRESS),
               accountIndices: [signers.indexOf(rentPayer!), outputIndex, takerIndex, ix(output.mint), ix(system), ix(address(output.tokenProgram))], data: Uint8Array.of(1) }] : []),
-            { programAddressIndex: ix(aggregator), accountIndices: [...routeAccounts, sourceIndex + 2, sourceIndex + 3, ix(liquidityProgram)], data },
+            { programAddressIndex: ix(aggregator), accountIndices: [...routeAccounts, sourceIndex + 2, sourceIndex + 3,
+              ...(platformFeeBps ? [sourceIndex + 4] : []), ix(liquidityProgram)], data },
           ],
         });
         const body = { ...raw, ...request, router: managedRouter, maker: null, priceImpact: -0.1, slippageBps,
@@ -1182,6 +1184,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   });
   const reader = makeReader(async () => "0");
   return { calls, simulations, config, rpc, makeReader, rejectPurchase: (reject: boolean) => { rejectPurchase = reject; }, now: () => timestamp, advance: (ms: number) => { timestamp += ms; },
+    setSimulationVariation: (variation: bigint) => { simulationVariation = variation; },
     changeSession: () => { sessionId = "different-fixture-session"; },
     replaceManagedOrder: () => { managedOrderRevision++; },
     planTicket: (atoms: string) => reader.planTicket("fixture-token", taker, sell ? "sell" : "buy", atoms),
@@ -1993,16 +1996,14 @@ test("general managed ExactIn sales are supported when the canary fixed-output p
   assert.ok(plan.attempts.every(attempt => attempt.diagnostic?.code !== "simulation_profile"));
 });
 
-test("a managed sale with an unestablished fee destination fails closed", async () => {
+test("a managed sale discovers its fee destination from the simulation", async () => {
   const policy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: false,
     requireFixedSaleOutput: false, maximumSellOutputAtoms: "2000000" };
   const fixture = planningFixture({ sell: true, managed: true, existing: true, nativeBalance: 3_000_000,
     executionPolicy: policy, quotedOutput: "1900000", platformFeeBps: 10, sharedRoute: true });
   const plan = await fixture.makeReader(async () => "0")
     .planInvestment("fixture-token", taker, "sell", "2700000");
-  assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "rejected"),
-    JSON.stringify(plan.attempts));
-  assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.diagnostic?.phase === "instruction-policy"),
+  assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "verified"),
     JSON.stringify(plan.attempts));
 });
 
@@ -2505,7 +2506,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       // A managed sale in the same ledger, after the historical purchase.
       const salePolicy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: false };
       const saleFixture = planningFixture({ executionPolicy: salePolicy, sell: true, existing: true, managed: true,
-        avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000000" });
+        avoidSponsoredFallback: true, nativeBalance: 3_000_000, quotedOutput: "2000000", platformFeeBps: 10, sharedRoute: true });
       saleFixture.advance(2_100);
       const walletToken = "synthetic-session";
       const saleOwner = { userId: saleFixture.config.ownerId, sessionId: "fixture", wallet: taker };
@@ -2514,18 +2515,25 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
         saleStorage, saleFixture.rpc, async () => ({ kind: "ambiguous", reason: "timeout" }), saleFixture.now);
       const saleOrder = await saleService.prepareReview(walletToken, taker, "sell", "286420");
       const saleReview = await saleStorage.saveReview(saleOrder, "legacy-ledger-managed-sale");
+      saleFixture.setSimulationVariation(BigInt(1000));
       await saleService.approve(walletToken, taker, saleReview.operationId, saleReview.commitment);
       const signing = await saleService.startSigning(walletToken, taker, saleReview.operationId);
       const signedBytes = Buffer.from(signing.transaction, "base64");
       const decoded = decodeV0Transaction(signing.transaction);
       sign(null, decoded.messageBytes, fixtureKey(2)).copy(signedBytes, 1 + 64 * decoded.signers.indexOf(taker));
       await saleService.submit(walletToken, taker, saleReview.operationId, signedBytes.toString("base64"));
-      await saleFixture.land(signing.transaction, signedBytes.toString("base64"));
+      saleFixture.setSimulationVariation(BigInt(0));
+      await saleFixture.land(signing.transaction, signedBytes.toString("base64"), BigInt(2000));
       for (let i = 0; i < 3; i++) await saleService.reconcile(walletToken, taker, saleReview.operationId);
       const sold = await saleStorage.operation(saleOwner, saleReview.operationId);
       assert.equal(sold.status, "finalized");
       assert.equal(sold.reconciliation?.inputDebitAtoms, "286420");
-      assert.equal(sold.reconciliation?.outputCreditAtoms, "1999000");
+      assert.equal(sold.reconciliation?.outputCreditAtoms, "1998999");
+      const [saleIntent] = await legacy`SELECT reservation FROM debro_transactions.intents WHERE id = ${saleReview.operationId}`;
+      const [saleReceipts] = await legacy`SELECT count(*)::integer AS count FROM debro_transactions.canary_finalized_receipts
+        WHERE operation_id = ${saleReview.operationId}`;
+      assert.equal(saleIntent.reservation, "settled");
+      assert.equal(saleReceipts.count, 1);
       // Legacy provenance never authorizes a new reservation, signature or dispatch.
       await assert.rejects(current.startSigning(owner, review.operationId, review.commitment), /legacy-review-not-authorizing/u);
       await assert.rejects(current.reserveApproved(owner, review.operationId, review.commitment, balance, now + 60_000),

@@ -81,11 +81,6 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
   const instructionFeeBps = data.readUInt16LE(offset + 18);
   const integratorFeeBps = data.readUInt16LE(offset + 20);
   const platformFeeBps = terms.platformFeeBps ?? 0;
-  // RouteV2 and SharedAccountsRouteV2 do not identify a platform fee account
-  // in their fixed account layouts. In particular, shared account 4 is the
-  // program destination token account, not a verified fee destination.
-  // Reject fee-bearing routes until the remaining-account binding is proven.
-  requireEvidence(platformFeeBps === 0, "managed-fee-destination-unestablished");
   const netOutput = u64(terms.outputAtoms);
   // The instruction quotes gross output before the platform fee; the order's
   // outAmount is the net amount the taker receives. They may differ only by
@@ -95,12 +90,12 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
     expected >= netOutput && expected - netOutput <= expected * BigInt(platformFeeBps) / BigInt(10_000) &&
     (platformFeeBps > 0 || expected === netOutput) &&
     instructionFeeBps === platformFeeBps && integratorFeeBps === 0 &&
-    instructionFeeBps <= terms.feeBps && slippage === terms.slippageBps &&
-    slippageFloor(expected, slippage) >= u64(terms.minimumOutputAtoms),
+    instructionFeeBps <= terms.feeBps && slippage === terms.slippageBps,
     "unverified-managed-swap-bounds");
   requireEvidence(platformFeeBps === 0 || (terms.feeMint ?? terms.output.mint) === terms.output.mint,
     "unverified-managed-fee-mint");
-  const minimum = slippageFloor(expected, slippage);
+  const grossMinimum = slippageFloor(expected, slippage);
+  const minimum = grossMinimum - grossMinimum * BigInt(platformFeeBps) / BigInt(10_000);
 
   const { input, output } = terms;
   const program = ix.program;
@@ -117,8 +112,7 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
   if (shared) {
     requireEvidence(!accounts[0].writable && [eventAuthority, ...(data[8] < 16 ? [accounts[0].address] : [])].includes(accounts[10].address) &&
       accounts[3].address !== input.ata && accounts[4].address !== output.ata &&
-      accounts[4].address !== terms.taker && !accounts[4].signer &&
-      (platformFeeBps === 0 || accounts[4].writable), "unexpected-managed-route-accounts");
+      accounts[4].address !== terms.taker && !accounts[4].signer, "unexpected-managed-route-accounts");
   } else {
     requireEvidence([program, output.ata].includes(accounts[7].address) ||
       accounts[7].address !== terms.taker && !accounts[7].signer, "unexpected-managed-route-accounts");
@@ -194,7 +188,7 @@ export type ManagedTrace = {
  */
 export function inspectManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer"> & {
   minimumOutputAtoms?: string;
-}, e: ManagedEffects["terms"], rent: bigint, size: number): ManagedTrace {
+}, e: ManagedEffects["terms"], rent: bigint, size: number, discoverFee = false): ManagedTrace {
   const { input, output, taker } = e;
   const fee = e.fee;
   const platformRateBps = fee?.platformRateBps ?? 0;
@@ -256,13 +250,15 @@ export function inspectManagedTrace(groups: unknown, plan: Pick<ReturnType<typeo
       // A sweep is admitted only under the fee authorization persisted with
       // this operation, and only to the destination named by the approved
       // instruction. A bare non-protected account is not evidence of a fee.
-      requireEvidence(fee !== undefined && fee.destination !== null && info.destination === fee.destination,
+      requireEvidence(fee !== undefined && fee.platformRateBps > 0 &&
+        (fee.destination === info.destination || discoverFee && fee.destination === null) &&
+        (feeDestination === null || feeDestination === info.destination),
         "unexpected-managed-platform-fee");
       requireEvidence(program === output.tokenProgram && (checked || program === tokenPrograms[0]),
         "unexpected-wallet-cpi");
       requireEvidence(!checked || info.mint === output.mint && rpcInteger(amount.decimals) === BigInt(output.decimals),
         "unexpected-wallet-cpi");
-      feeDestination = info.destination;
+      feeDestination = String(info.destination);
       platformFee += u64(amount.amount);
       continue;
     }
@@ -283,6 +279,7 @@ export function inspectManagedTrace(groups: unknown, plan: Pick<ReturnType<typeo
   const authorized = plan.minimumOutputAtoms === undefined ? effective :
     u64(plan.minimumOutputAtoms) > effective ? u64(plan.minimumOutputAtoms) : effective;
   requireEvidence(platformFee <= received * BigInt(platformRateBps) / BigInt(10_000), "unexpected-managed-platform-fee");
+  requireEvidence(!discoverFee || platformRateBps === 0 || feeDestination !== null, "unexpected-managed-platform-fee");
   const netReceived = received - platformFee;
   requireEvidence(spent === u64(e.inputAtoms) && netReceived >= authorized, "unexpected-managed-swap-effects");
   return { grossOutputAtoms: received, platformFeeAtoms: platformFee, netOutputAtoms: netReceived, feeDestination };
@@ -385,14 +382,15 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     };
     const effectiveMinimum = u64(plan.minimumOutputAtoms) > u64(e.minimumOutputAtoms) ?
       u64(plan.minimumOutputAtoms) : u64(e.minimumOutputAtoms);
-    const keys = [...new Set([...wire.signers.map(address), address(input.ata), address(output.ata),
-      ...(plan.feeAccount === null || feeAuthorization.platformRateBps === 0 ? [] : [address(plan.feeAccount)])])];
+    const keys = [...new Set([...wire.signers.map(address), address(input.ata), address(output.ata)])];
     const writable = wire.accounts.filter(key => key.writable).map(key => address(key.address));
     requireEvidence(writable.length <= 100, "unverified-writable-account-scope");
+    const simulationKeys = feeAuthorization.platformRateBps > 0 ? [...new Set([...keys, ...writable])] : keys.slice();
+    requireEvidence(simulationKeys.length <= 100, "unverified-writable-account-scope");
     phase = "simulation-pre-accounts";
     const [permissions, pre, fee, rent, residual] = await Promise.all([
       rpc.getMultipleAccounts(writable, { encoding: "jsonParsed", commitment: "confirmed", minContextSlot: e.minContextSlot }).send({ abortSignal }),
-      rpc.getMultipleAccounts(keys, { encoding: "base64", commitment: "confirmed", minContextSlot: e.minContextSlot }).send({ abortSignal }),
+      rpc.getMultipleAccounts(simulationKeys, { encoding: "base64", commitment: "confirmed", minContextSlot: e.minContextSlot }).send({ abortSignal }),
       rpc.getFeeForMessage(Buffer.from(packet.messageBytes).toString("base64") as TransactionMessageBytesBase64,
         { commitment: "confirmed", minContextSlot: e.minContextSlot }).send({ abortSignal }),
       e.outputExists ? zero : rpc.getMinimumBalanceForRentExemption(BigInt(size), { commitment: "confirmed" }).send({ abortSignal }),
@@ -401,7 +399,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     const slots = [permissions.context.slot, pre.context.slot, fee.context.slot];
     const slot = slots.reduce((a, b) => a > b ? a : b);
     requireEvidence(slots.every(value => value >= e.minContextSlot && slot - value <= BigInt(4)) &&
-      e.now() < e.expiresAt && permissions.value.length === writable.length && pre.value.length === keys.length,
+      e.now() < e.expiresAt && permissions.value.length === writable.length && pre.value.length === simulationKeys.length,
     "stale-before-simulation");
     const totalFee = BigInt(e.signatureFee) + plan.priority;
     requireEvidence(fee.value === totalFee && totalFee > zero && residual > zero &&
@@ -409,7 +407,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
 
     const keySet = new Set<string>(keys);
     const writableRows = new Map(writable.map((key, i) => [key, permissions.value[i]]));
-    const before = new Map<string, ReturnType<typeof snapshot>>(keys.map((key, i) => [key, snapshot(pre.value[i])]));
+    const before = new Map<string, ReturnType<typeof snapshot>>(simulationKeys.map((key, i) => [key, snapshot(pre.value[i])]));
     // A wallet signer must not have access to another writable token account
     // it owns, delegates, or can close, even if that account is unchanged in simulation.
     for (const [i, key] of writable.entries()) {
@@ -451,7 +449,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     phase = "simulation-rpc";
     const sim = await rpc.simulateTransaction(e.encoded as Base64EncodedWireTransaction, {
       encoding: "base64", commitment: "confirmed", sigVerify: false, replaceRecentBlockhash: false,
-      innerInstructions: true, minContextSlot: slot, accounts: { addresses: keys, encoding: "base64" },
+      innerInstructions: true, minContextSlot: slot, accounts: { addresses: simulationKeys, encoding: "base64" },
     }).send({ abortSignal });
     const v = sim.value as Record<string, unknown>;
     requireEvidence(sim.context.slot >= slot && sim.context.slot - slot <= BigInt(4) && e.now() < e.expiresAt &&
@@ -463,23 +461,28 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     const trace = inspectManagedTrace(v.innerInstructions, plan, {
       taker, input, output, inputAtoms: e.inputAtoms, minimumOutputAtoms: e.minimumOutputAtoms,
       effectiveMinimumOutputAtoms: String(effectiveMinimum), fee: feeAuthorization,
-    }, rent, size);
+    }, rent, size, true);
     const received = trace.netOutputAtoms;
-    if (trace.platformFeeAtoms > zero) {
+    if (trace.feeDestination !== null) {
+      const routeAccount = wire.instructions[plan.routeIndex].accounts.find(account => account.address === trace.feeDestination);
+      requireEvidence(routeAccount?.writable && !routeAccount.signer && !keySet.has(trace.feeDestination),
+        "unexpected-managed-fee-account");
+      feeAuthorization.destination = trace.feeDestination;
+      keys.push(address(trace.feeDestination));
       const row = (feeAuthorization.destination === null ? undefined : writableRows.get(address(feeAuthorization.destination))) as
         Record<string, unknown> | null | undefined;
       requireEvidence(row, "unexpected-managed-fee-account");
       requireEvidence(row.owner === output.tokenProgram && !Array.isArray(row.data), "unexpected-managed-fee-account");
       const parsed = object(object(row.data).parsed);
       const info = object(parsed.info);
-      requireEvidence(parsed.type === "account" && info.mint === output.mint && info.owner !== taker &&
+      requireEvidence(parsed.type === "account" && info.mint === output.mint && typeof info.owner === "string" && info.owner !== taker &&
         info.state === "initialized", "unexpected-managed-fee-account");
     }
     const { accounts, preBalances, postBalances } = v;
-    requireEvidence(Array.isArray(accounts) && accounts.length === keys.length &&
+    requireEvidence(Array.isArray(accounts) && accounts.length === simulationKeys.length &&
       Array.isArray(preBalances) && preBalances.length === wire.accounts.length &&
       Array.isArray(postBalances) && postBalances.length === wire.accounts.length, "missing-account-snapshots");
-    const post = new Map<string, ReturnType<typeof snapshot>>(keys.map((key, i) => [key, snapshot(accounts[i])]));
+    const post = new Map<string, ReturnType<typeof snapshot>>(simulationKeys.map((key, i) => [key, snapshot(accounts[i])]));
     const preRows = tokenRows(v.preTokenBalances, wire.accounts.length);
     const postRows = tokenRows(v.postTokenBalances, wire.accounts.length);
     for (const key of keys) {
@@ -498,10 +501,16 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
         const preRow = preRows.get(index);
         const postRow = postRows.get(index);
         const feeDelta = (postRow?.atoms ?? zero) - (preRow?.atoms ?? zero);
-        requireEvidence(postRow?.mint === output.mint && postRow.program === output.tokenProgram &&
-          postRow.owner !== taker && (preRow === undefined || preRow.owner === postRow.owner &&
-            preRow.mint === postRow.mint && preRow.program === postRow.program) &&
+        requireEvidence(preRow !== undefined && typeof preRow.owner === "string" && postRow?.mint === output.mint &&
+          postRow.program === output.tokenProgram && postRow.owner !== taker && preRow.owner === postRow.owner &&
+          preRow.mint === postRow.mint && preRow.program === postRow.program &&
+          preRow.decimals === BigInt(output.decimals) && preRow.decimals === postRow.decimals &&
           feeDelta === trace.platformFeeAtoms, "unexpected-managed-fee-account");
+        const a = tokenSnapshot(preAccount, output, preRow.owner);
+        const b = tokenSnapshot(postAccount, output, preRow.owner);
+        requireEvidence(a.atoms === preRow.atoms && b.atoms === postRow.atoms &&
+          a.bytes.subarray(0, 64).equals(b.bytes.subarray(0, 64)) &&
+          a.bytes.subarray(72).equals(b.bytes.subarray(72)), "unexpected-managed-fee-account");
         preRows.delete(index);
         postRows.delete(index);
         continue;

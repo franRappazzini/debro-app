@@ -6,7 +6,7 @@ import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { tokenPrograms } from "../lib/xstocks/catalog.mts";
 import { primaryCanaryDiagnostic } from "../lib/transactions/mainnet-canary.mts";
 import { jupiterNoRoute } from "../lib/transactions/jupiter-contract.mts";
-import { validateManagedTrace } from "../lib/transactions/jupiter-managed-swap.mts";
+import { inspectManagedTrace, validateManagedTrace } from "../lib/transactions/jupiter-managed-swap.mts";
 
 const key = (byte: number) => address(getBase58Decoder().decode(new Uint8Array(32).fill(byte)));
 const aaplx = verifiedAssets.find(asset => asset.assetId === "aaplx")!;
@@ -51,6 +51,19 @@ function observedTrace({ fee = "994", feeType = "transfer", feeAuthority = taker
 test("observed Metis sell trace admits only the declared platform fee", () => {
   assert.equal(validateManagedTrace(observedTrace(), plan, terms, BigInt(0), 0), BigInt(993403));
   assert.equal(validateManagedTrace(observedTrace({ feeType: "transferChecked" }), plan, terms, BigInt(0), 0), BigInt(993403));
+});
+
+test("fee discovery requires an observed, single destination within the route", () => {
+  const unbound = { ...terms, fee: { ...fee, destination: null } };
+  assert.equal(inspectManagedTrace(observedTrace(), plan, unbound, BigInt(0), 0, true).feeDestination, feeAccount);
+  const missing = observedTrace();
+  missing[0].instructions.pop();
+  assert.throws(() => inspectManagedTrace(missing, plan, unbound, BigInt(0), 0, true), /unexpected-managed-platform-fee/u);
+  const split = observedTrace();
+  split[0].instructions.push(observedTrace({ fee: "1", feeDestination: key(16) })[0].instructions[2]);
+  assert.throws(() => inspectManagedTrace(split, plan, unbound, BigInt(0), 0, true), /unexpected-managed-platform-fee/u);
+  assert.throws(() => inspectManagedTrace(observedTrace(), { ...plan, routeIndex: 4 }, unbound, BigInt(0), 0, true),
+    /unsupported-cpi-groups/u);
 });
 
 test("observed Metis sell trace rejects unauthorized or unbounded fee effects", () => {
