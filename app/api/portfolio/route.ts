@@ -29,15 +29,8 @@ export async function GET(request: NextRequest) {
       const identity = await verifyIdentity(selectedToken);
       if (!identity || identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
       if (!allowAssociation(identity.userId)) return json({ error: "rate_limited" }, 429);
-      let wallets: string[];
-      if (config) {
-        const runtime = await getCanaryRuntime();
-        if (!runtime) return json({ error: "association_unavailable" }, 503);
-        await runtime.reader.authorize(selectedToken!, config.wallet);
-        wallets = [config.wallet];
-      } else {
-        wallets = await resolve(identity.userId);
-      }
+      const runtime = config ? await getCanaryRuntime() : null;
+      const wallets = await (runtime?.resolveWallets ?? resolve)(identity.userId);
       if (identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
       return json({ associatedWallets: wallets, associationVerifiedAt: Date.now() }, 200);
     } catch {
@@ -45,15 +38,14 @@ export async function GET(request: NextRequest) {
     }
   }
   if (!config) return handle(request, token);
-  const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary,
-    load: async () => {
-      if (!config.capabilities.balances) return {
-        cluster: "mainnet", walletCount: 0, positions: [], fetchedAt: Date.now(),
-        status: "fresh", fundsStatus: "disabled", positionsStatus: "unavailable",
-      };
+  const selectedWallet = request.nextUrl.searchParams.get("wallet") ?? undefined;
+  const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary, selectedWallet,
+    load: async userId => {
       const runtime = await getCanaryRuntime();
       if (!runtime) throw new Error("canary-runtime-unavailable");
-      return runtime.portfolio(selectedToken!);
+      if (!selectedWallet) return { cluster: "mainnet", walletCount: (await runtime.resolveWallets(userId)).length,
+        positions: [], fetchedAt: Date.now(), status: "fresh", fundsStatus: "unavailable", positionsStatus: "unavailable" };
+      return runtime.portfolio(userId, selectedWallet);
     },
   });
   return handleCanary(request, token);

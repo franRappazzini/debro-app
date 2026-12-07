@@ -4,36 +4,29 @@ import { u64 } from "./amounts.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 import { createManagedJupiterExecute } from "./jupiter-adapter.mts";
 import { advanceManagedRecovery } from "./jupiter-recovery.mts";
-import { canaryPolicy, type createCanaryReader, type readCanaryConfiguration } from "./mainnet-canary.mts";
+import { investmentAsset, type createCanaryReader, type readCanaryConfiguration } from "./mainnet-canary.mts";
 import { decodeTransactionBase64, decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "./wire.mts";
-import type { SlippageSetting } from "./slippage-settings.mts";
-import { CanaryReviewFailure, exactDiagnosticAmount } from "./canary-review-diagnostics.mts";
-import { d4aInvestmentPolicy, d4aManagedSaleAuthorization, isD4aAuthorization, isD4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
+import { historicalCampaignVersion, investmentTerms, isD4aAuthorization, isD4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
 
 export function createCanaryInvestment(config: NonNullable<ReturnType<typeof readCanaryConfiguration>>,
   reader: ReturnType<typeof createCanaryReader>, storage: Awaited<ReturnType<typeof openCanaryStorage>>,
   rpc: ReturnType<typeof createSolanaRpc>, execute = createManagedJupiterExecute(config.jupiterApiKey), now = Date.now) {
-  const policy = config.executionPolicy ?? canaryPolicy;
-  const { capabilities, authorizationFrom, authorizationUntil } = config;
-  const financialCapabilities = capabilities.approval && capabilities.reservations && capabilities.signing && capabilities.execution;
+  const canConfirm = () => config.tradingEnabled;
   function authorized() {
-    const at = now();
-    if (!policy.approved || !financialCapabilities || !(authorizationFrom <= at && at < authorizationUntil)) {
-      throw new Error("inactive-canary-policy");
-    }
+    if (!canConfirm()) throw new Error("mainnet-trading-disabled");
   }
-  const canConfirm = () => {
-    const at = now();
-    return policy.approved && financialCapabilities && authorizationFrom <= at && at < authorizationUntil;
-  };
   async function fresh(token: string, wallet: string, operationId: string, consent?: string) {
-    const balance = await reader.balance(token, wallet);
-    const owner = { userId: balance.userId, sessionId: balance.sessionId, wallet: balance.wallet };
-    const reviewed = await storage.getExecutionEvidence(owner, operationId, balance, authorizationUntil, config.executionPolicy);
+    const identity = await reader.authorize(token, wallet);
+    const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet };
+    const review = await storage.getReview(owner, operationId);
+    const asset = investmentAsset(review.terms.assetId);
+    if (!asset) throw new Error("unsupported-investment-asset");
+    const balance = await reader.balance(token, wallet, asset);
+    const reviewed = await storage.getExecutionEvidence(owner, operationId, balance);
     if (consent !== undefined && consent !== reviewed.commitment) throw new Error("changed-canary-review");
     const original = decodeV0Transaction(reviewed.transaction);
     const wire = await inspectV0Transaction(reviewed.transaction, { feePayer: original.signers[0], signers: original.signers,
-      recentBlockhash: original.message.lifetimeToken, lookupTables: new Map(reviewed.execution?.verified.settlement.lookupTables) });
+      recentBlockhash: original.message.lifetimeToken, lookupTables: new Map(reviewed.execution.verified.settlement.lookupTables) });
     const { order } = reviewed;
     const { inspection } = order;
     const scale = mintQuantityRatio("1", balance.xstock.mint, now());
@@ -41,18 +34,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         order.terms.quantityScale.numerator !== String(scale.numerator) || order.terms.quantityScale.denominator !== String(scale.denominator)) {
       throw new Error("changed-canary-evidence");
     }
-    let refreshed: Awaited<ReturnType<typeof reader.revalidateExecutionOrder>> | undefined;
-    if (reviewed.execution) {
-      refreshed = await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
-    } else {
-      const sponsor = "signers" in inspection ? inspection.signers : [];
-      if (![2, 3].includes(wire.signers.length) || wire.signers.at(-1) !== wallet || wire.occupiedSignatureSlots[0] ||
-          wire.occupiedSignatureSlots.at(-1) || sponsor.length !== wire.signers.length ||
-          sponsor.some((entry, i) => entry.address !== wire.signers[i] ||
-            entry.role !== (i === 0 ? "market-maker" : i === sponsor.length - 1 ? "taker" : "jupiter-gas"))) {
-        throw new Error("changed-canary-signers");
-      }
-    }
+    const refreshed = await reader.revalidateExecutionOrder(reviewed.execution.verified, balance, wire.loadedAddresses);
     const abortSignal = AbortSignal.timeout(5_000);
     const valid = await rpc.isBlockhashValid(blockhash(wire.recentBlockhash), {
       commitment: "confirmed", minContextSlot: BigInt(order.inspection.blockhashSlot) as Slot,
@@ -68,93 +50,27 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
 
   return {
     canConfirm,
-    async prepareReview(token: string, wallet: string, direction: "buy" | "sell", inputAtoms: string,
-      requestSignal?: AbortSignal, slippage?: SlippageSetting) {
-      if (!config.executionPolicy?.approved || !financialCapabilities) {
-        // The legacy read-only review has no execution terms to bind a custom
-        // tolerance to, so report the unsupported mode instead of silently
-        // downgrading it to Auto.
-        if (slippage?.mode === "custom") throw new CanaryReviewFailure("policy_slippage", {
-          metadata: { actual: slippage.bps, limit: policy.maximumSlippageBps } });
-        return reader.prepareOrder(token, wallet, direction, inputAtoms, requestSignal);
-      }
-      authorized();
-      return reader.prepareExecutionOrder(token, wallet, direction, inputAtoms, config.executionPolicy, undefined, requestSignal, slippage);
-    },
-    async continueInvestment(token: string, wallet: string, fundingId: string, key: string, automatic = false) {
-      authorized();
-      if (!config.executionPolicy?.allowFunding) throw new Error("investment-continuation-unavailable");
-      const identity = await reader.authorize(token, wallet);
-      const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet: config.wallet };
-      const requestKey = `continue_${fundingId}_${key}`;
-      let review = await storage.getReviewByRequest(owner, requestKey);
-      if (!review) {
-        const { remainingAtoms, ...link } = await storage.continuation(owner, fundingId, config.executionPolicy);
-        const order = await reader.prepareExecutionOrder(token, wallet, "buy", remainingAtoms, config.executionPolicy, link);
-        if (order.evidence.sessionId !== owner.sessionId) throw new Error("changed-canary-session");
-        try { review = await storage.saveReview(order, requestKey); }
-        catch (error) {
-          review = await storage.getReviewByRequest(owner, requestKey);
-          if (!review) throw error;
-        }
-      }
-      if (automatic) {
-        if (!canConfirm() || !config.executionPolicy.allowBoundedContinuation) throw new Error("canary-approval-disabled");
-        const exact = await fresh(token, wallet, review.operationId, review.commitment);
-        try {
-          const approval = await storage.reserveApproved(exact.owner, review.operationId, review.commitment,
-            exact.balance, authorizationUntil, config.executionPolicy, true, exact.refreshed?.simulation);
-          return { ...review, ...approval, continuationApproved: approval.status === "prepared",
-            presentedAt: now(), canConfirm: canConfirm() };
-        } catch (error) {
-          if (!(error instanceof Error) || error.message !== "investment-continuation-unauthorized") throw error;
-        }
-      }
-      return { ...review, presentedAt: now(), canConfirm: canConfirm() };
-    },
+    prepareReview: reader.prepareExecutionOrder,
     async cancelInvestment(token: string, wallet: string, fundingId: string) {
       const identity = await reader.authorize(token, wallet);
-      return storage.cancelContinuation({ userId: identity.userId, wallet: config.wallet }, fundingId);
+      return storage.cancelContinuation({ userId: identity.userId, wallet }, fundingId);
     },
     async approve(token: string, wallet: string, id: string, commitment: string) {
       authorized();
-      if (!capabilities.approval || !capabilities.reservations) throw new Error("canary-approval-disabled");
       const review = await fresh(token, wallet, id, commitment);
-      const managedSale = review.order.terms.direction === "sell" &&
-        review.execution?.verified.settlement.managed !== undefined;
-      if (config.executionPolicy?.version === d4aInvestmentPolicy.version && managedSale) {
-        // Durable consent must still be the versioned D4-A amendment even when
-        // the frozen review's own payload was valid.
-        if (!isD4aAuthorization(review.authorization)) throw new CanaryReviewFailure("policy_authorization");
-        if (!isD4aManagedSaleAuthorization(review.managedSaleAuthorization)) {
-          throw new CanaryReviewFailure("policy_managed_sale_authorization", { metadata: {
-            limit: exactDiagnosticAmount(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms) } });
-        }
-        // The refreshed pre-approval simulation is authoritative: an earlier
-        // review simulation within the cap cannot authorize a new above-cap one.
-        const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
-        const refreshedOutput = review.refreshed?.simulation.outputCreditAtoms;
-        if (refreshedOutput !== null && refreshedOutput !== undefined && u64(refreshedOutput) > cap) {
-          throw new CanaryReviewFailure("policy_sale_output_quoted", { metadata: {
-            actual: exactDiagnosticAmount(refreshedOutput), limit: exactDiagnosticAmount(cap) } });
-        }
-      }
-      return storage.reserveApproved(review.owner, id, commitment, review.balance, authorizationUntil, config.executionPolicy,
-        false, review.refreshed?.simulation);
+      return storage.reserveApproved(review.owner, id, commitment, review.balance, review.refreshed.simulation);
     },
     async startSigning(token: string, wallet: string, id: string) {
       authorized();
-      if (!capabilities.signing) throw new Error("canary-signing-disabled");
       const review = await fresh(token, wallet, id);
       await storage.startSigning(review.owner, id, review.commitment);
       const { wire } = review;
       return { transaction: review.transaction, expiresAt: review.deadline, messageCommitment: wire.messageCommitment,
         expected: { feePayer: wire.feePayer, recentBlockhash: wire.recentBlockhash, signers: wire.signers },
-        lookupTables: review.execution?.verified.settlement.lookupTables };
+        lookupTables: review.execution.verified.settlement.lookupTables };
     },
     async submit(token: string, wallet: string, id: string, signedTransaction: string) {
       authorized();
-      if (!capabilities.execution) throw new Error("canary-execution-disabled");
       const review = await fresh(token, wallet, id);
       const slots = await validateWalletSignature(decodeTransactionBase64(review.transaction),
         decodeTransactionBase64(signedTransaction), wallet);
@@ -164,17 +80,17 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       const outcome = await execute({ requestId: claim.providerRequestId, signedTransaction,
         lastValidBlockHeight: review.order.inspection.providerLastValidBlockHeight, inputAtoms: claim.inputAtoms,
         outputAtoms: claim.outputAtoms,
-        ...(review.execution?.verified.settlement.managed ? { minimumOutputAtoms: claim.minimumOutputAtoms } : {}) });
+        ...(review.execution.verified.settlement.managed ? { minimumOutputAtoms: claim.minimumOutputAtoms } : {}) });
       await storage.recordOutcome(id, claim.attemptId, outcome);
       return { status: "pending" as const };
     },
     async reconcile(token: string, wallet: string, id: string) {
       const identity = await reader.authorize(token, wallet);
-      const owner = { userId: identity.userId, wallet: config.wallet };
+      const owner = { userId: identity.userId, wallet };
       const row = await storage.operation(owner, id);
       // Recovery revalidates the authorization provenance carried by the
       // durable approval before trusting its settlement commitment.
-      if (row.payload.order?.policy === d4aInvestmentPolicy.version) {
+      if (row.payload.order?.policy === historicalCampaignVersion) {
         if (row.payload.slippage?.mode === "custom" && !isD4aAuthorization(row.payload.authorization)) {
           throw new Error("changed-investment-authorization");
         }
@@ -228,7 +144,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
           }, declined: leg.kind === "funding" && settlement?.partial === true,
           uncertain: status === "pending" && (recovery || row.provider_kind === null || row.provider_kind === "ambiguous"),
           expiredUnsubmitted,
-          canResumeSigning: status === "prepared" && canConfirm() && row.session_id === identity.sessionId,
+          canResumeSigning: status === "prepared" && canConfirm() && row.session_id === identity.sessionId && row.payload.order.policy === investmentTerms.version,
           fundingId: leg.kind === "funding" ? id : leg.kind === "investment" ? leg.fundingId : null };
       };
       if (row.status !== "pending" || !row.signer_slots || !row.attempt_id) return state(row.status);

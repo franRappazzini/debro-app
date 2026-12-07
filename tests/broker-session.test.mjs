@@ -58,7 +58,7 @@ function harness() {
   const assigns = [];
   const compiled = { exports: {} };
   vm.runInNewContext(source, {
-    exports: compiled.exports, module: compiled, window, document, Date: { now: () => now },
+    exports: compiled.exports, module: compiled, window, document, process: { env: {} }, Date: { now: () => now },
     AbortController,
     fetch: () => { requests++; return new Promise((resolve, reject) => { resolveRequest = resolve; rejectRequest = reject; }); },
     require: name => {

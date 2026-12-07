@@ -26,14 +26,14 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "@tanstack/react-query") return { useQueryClient: () => ({ invalidateQueries: () => {} }), useQueries: ({ queries }) => queries.map(() => ({})), useQuery: options => { assert.equal(options.queryKey, portfolioOptions.queryKey); return { refetch: () => refreshes.push(true), ...query }; } };
         if (name.includes("i18n")) return { getI18n };
         if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); } };
-        if (name.includes("data/portfolio")) return { portfolioOptions };
+        if (name.includes("data/portfolio")) return { selectedPortfolioOptions: () => portfolioOptions };
         if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { estimatedTotal, estimatedValue, exactQuantity, portfolioState };
         if (name === "./portfolio-query" || name === "../app/broker/portfolio-query") return load("portfolio-query");
         if (name === "./home/home-view" || name === "../app/broker/home/home-view" || name.includes("home-view")) return { investedView, positionsView };
         if (name === "./portfolio/invested-assets-panel") return load("portfolio/invested-assets-panel");
         if (name === "./home/invested-assets-panel") return load("home/invested-assets-panel");
         if (name === "./allocation-bar") return { default: () => jsx("div", { children: "Allocation" }) };
-        if (name === "../wallet-session") return { WalletFunds: () => null };
+        if (name === "../wallet-session" || name === "./wallet-session") return { WalletFunds: () => null, useWalletSession: () => null };
         if (name === "@/components/ui/FinancialText") return { default: ({ children }) => jsx("span", { children }) };
         if (name === "./market-query") return { useMarketData: () => ({ viewState: "loading" }) };
         if (name === "./market-presentation.mts") return {};

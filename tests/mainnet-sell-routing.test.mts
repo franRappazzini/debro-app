@@ -4,7 +4,7 @@ import { address, getBase58Decoder } from "@solana/kit";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { tokenPrograms } from "../lib/xstocks/catalog.mts";
-import { primaryCanaryDiagnostic } from "../lib/transactions/mainnet-canary.mts";
+import { lastMeaningfulDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
 import { jupiterNoRoute } from "../lib/transactions/jupiter-contract.mts";
 import { inspectManagedTrace, validateManagedTrace } from "../lib/transactions/jupiter-managed-swap.mts";
 
@@ -91,11 +91,11 @@ test("observed Metis sell trace rejects unauthorized or unbounded fee effects", 
 test("a final transport rejection does not mask route-specific validation", () => {
   const simulation = { code: "simulation_evidence" as const, phase: "simulation-effects", reason: "unexpected-wallet-cpi" };
   const http = { code: "jupiter_http_rejection" as const, metadata: { httpStatus: 400 } };
-  assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: simulation }, { diagnostic: http }]), simulation);
-  assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: http }]), http);
+  assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: simulation }, { diagnostic: http }]), simulation);
+  assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: http }]), http);
   const noRoute = { code: "jupiter_no_route" as const };
-  assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: simulation }, { diagnostic: noRoute }]), simulation);
-  assert.deepEqual(primaryCanaryDiagnostic([{ diagnostic: noRoute }]), noRoute);
+  assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: simulation }, { diagnostic: noRoute }]), simulation);
+  assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: noRoute }]), noRoute);
   assert.equal(jupiterNoRoute({ error: "Failed to get quotes", transaction: null }), true);
   assert.equal(jupiterNoRoute({ error: "Invalid input mint", transaction: null }), false);
 });

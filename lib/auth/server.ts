@@ -14,7 +14,7 @@ export function authenticationConfigured() {
 
 function authenticationOptions() {
   const canary = readCanaryConfiguration(process.env);
-  if (canary) return { appId: canary.appId, appSecret: canary.appSecret, ownerId: canary.ownerId };
+  if (canary) return { appId: canary.appId, appSecret: canary.appSecret };
   const appId = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
   const appSecret = process.env.PRIVY_APP_SECRET;
   return appId && appSecret ? { appId, appSecret } : null;
@@ -29,8 +29,7 @@ export async function verifyIdentity(token: string | undefined) {
   if (!config) throw new Error("Authentication configuration unavailable");
   verify ??= createIdentityVerifier({ appId: config.appId, appSecret: config.appSecret });
   const identity = await verify(token);
-  return config.ownerId && (identity?.userId !== config.ownerId || !identity.sessionId ||
-    identity.expiresAt * 1000 <= Date.now()) ? null : identity;
+  return identity?.sessionId && identity.expiresAt * 1000 > Date.now() ? identity : null;
 }
 
 // Request-time only. Do not cache sessions, identities or tokens across requests.

@@ -20,7 +20,7 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
     if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => { callback = options?.onUserExited; return { fundWallet: async request => { calls.push(request); if (rejectFunding) throw Error("synthetic SDK error"); } }; } };
     if (id.includes("funding-preview")) return funding;
     if (id.includes("funds-view")) return helpers;
-    if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, portfolioOptions: { queryKey: ["private", "portfolio"] } };
+    if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, selectedPortfolioOptions: () => ({ queryKey: ["private", "portfolio"] }), portfolioOptions: { queryKey: ["private", "portfolio"] } };
     if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
     if (id.includes("Button")) return { default: () => null };
     throw Error(id);
@@ -67,7 +67,7 @@ test("ticket requests independent RPC balance evidence when the indexer is unava
   const compiled = { exports: {} };
   let query, requested;
   vm.runInNewContext(source, { exports: compiled.exports, module: compiled,
-    process: { env: { NEXT_PUBLIC_DEBRO_CANARY: "true" } },
+    process: { env: { NEXT_PUBLIC_DEBRO_CANARY: "true" } }, URLSearchParams,
     require: id => {
       if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (id === "@tanstack/react-query") return { useQuery: options => { query = options; return {}; } };
@@ -80,5 +80,5 @@ test("ticket requests independent RPC balance evidence when the indexer is unava
   compiled.exports.default({ asset: { assetId: "aaplx", mint: "mint", tokenProgram: "program", decimals: 8 }, logo: null });
   assert.equal(query.enabled, true);
   await query.queryFn({ signal: new AbortController().signal });
-  assert.equal(requested, "/api/trading/canary-balance");
+  assert.equal(requested, "/api/trading/canary-balance?wallet=owned&assetId=aaplx");
 });

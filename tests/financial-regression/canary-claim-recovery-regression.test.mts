@@ -19,7 +19,7 @@ test("the signing-to-pending claim binds signer slots to the approved packet", {
   const { packet, messageBytes, messageCommitment } = makePacket([sponsor, wallet]);
   const fixture = fixtureOrder({ wallet, spendAccount, packet, messageCommitment, providerRequestId: "claim-request" });
   const review = await storage.saveReview(fixture.order, "claim-order");
-  await storage.reserveApproved(fixture.owner, review.operationId, review.commitment, fixture.balance, now + 60_000);
+  await storage.reserveApproved(fixture.owner, review.operationId, review.commitment, fixture.balance, fixture.simulation);
   await storage.startSigning(fixture.owner, review.operationId, review.commitment);
 
   // A signature from a key that is not an approved signer must never be
@@ -43,7 +43,7 @@ test("settlement re-verifies the approved recovery snapshot and claimed signatur
   const { packet, messageBytes, messageCommitment } = makePacket([sponsor, wallet]);
   const fixture = fixtureOrder({ wallet, spendAccount, packet, messageCommitment, providerRequestId: "recovery-request" });
   const review = await storage.saveReview(fixture.order, "recovery-order");
-  await storage.reserveApproved(fixture.owner, review.operationId, review.commitment, fixture.balance, now + 60_000);
+  await storage.reserveApproved(fixture.owner, review.operationId, review.commitment, fixture.balance, fixture.simulation);
   await storage.startSigning(fixture.owner, review.operationId, review.commitment);
   const claimed = signatureFor(messageBytes, 23);
   const claim = await storage.claimSubmission(fixture.owner, review.operationId, review.commitment, [null, claimed]);

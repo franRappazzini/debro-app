@@ -1,7 +1,7 @@
 const codes = [
   "runtime_unavailable", "authentication_required", "authentication_failed", "wallet_selection_mismatch",
   "wallet_association_unavailable", "wallet_not_associated", "session_changed", "session_expired",
-  "review_rate_limited", "orders_disabled", "invalid_order_input", "sale_native_funds_required", "insufficient_balance",
+  "review_rate_limited", "orders_disabled", "invalid_order_input", "native_funds_required", "insufficient_balance",
   "jupiter_wallet_requirement", "jupiter_route_build_unavailable",
   "balance_network", "balance_accounts", "balance_stale", "mint_evidence", "mint_scale_changed",
   "db_balance_slot", "db_balance_holds", "db_review_lookup", "db_review_save", "db_review_recovery",
@@ -10,12 +10,8 @@ const codes = [
   "jupiter_no_route", "jupiter_duplicate_packet", "jupiter_malformed_response", "jupiter_http_rejection", "jupiter_order_unavailable",
   "jupiter_router_mismatch", "jupiter_invalid_request_id", "jupiter_missing_transaction",
   "inspection_failed", "provider_expiry_missing", "order_expired", "simulation_profile",
-  "simulation_rpc_error", "simulation_evidence", "policy_buy_amount", "policy_price_impact_invalid",
-  "policy_price_impact", "policy_slippage", "policy_minimum_output", "policy_trading_fee",
-  "policy_network_fee", "policy_rent", "policy_sell_volume", "policy_sale_output_unverified",
-  "policy_sale_output_quoted", "policy_authorization", "policy_managed_sale_authorization",
-  "policy_campaign_operations", "policy_campaign_native_cost", "policy_quoted_volume", "policy_reservation",
-  "policy_campaign_unresolved",
+  "simulation_rpc_error", "simulation_evidence", "policy_price_impact_invalid",
+  "policy_slippage", "policy_minimum_output", "policy_reservation",
   "order_presentation", "unexpected_review_failure",
   "valuation_reference_unavailable",
 ] as const;
@@ -151,7 +147,7 @@ export function readCanaryReviewDiagnostic(value: unknown): CanaryReviewDiagnost
   return result;
 }
 
-/** Sanitized route attempts are safe to return to the Owner-facing review. */
+/** Sanitized route attempts are safe to return to the authenticated review. */
 export type CanaryReviewAttempt = {
   router: string | null;
   stage: string;

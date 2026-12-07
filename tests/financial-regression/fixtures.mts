@@ -4,8 +4,10 @@ import postgres, { type Sql } from "postgres";
 import {
   address, getAddressEncoder, getBase58Decoder, getCompiledTransactionMessageEncoder, type Address,
 } from "@solana/kit";
-import { canaryAsset, canaryPolicy, liveCanaryProfile, type CanaryBalance, type CanaryOrder } from "../../lib/transactions/mainnet-canary.mts";
-import { canonicalDigest } from "../../lib/transactions/reconciliation.mts";
+import { investmentAsset, type CanaryBalance, type GeneralCanaryOrder } from "../../lib/transactions/mainnet-canary.mts";
+import { investmentTerms } from "../../lib/transactions/investment-execution-policy.mts";
+import { walletNetworks } from "../../lib/portfolio/networks.mts";
+import { canonicalDigest, digest } from "../../lib/transactions/reconciliation.mts";
 
 /**
  * Shared, offline fixtures for the focused financial regression files.
@@ -20,6 +22,7 @@ export const migrations = [
   "0007_jupiter_main_quota", "0008_canary_consent_provenance",
 ] as const;
 
+const canaryAsset = investmentAsset("aaplx")!;
 const base58 = getBase58Decoder();
 
 export function key(byte: number): Address {
@@ -65,6 +68,8 @@ export function fixtureOrder(input: {
   };
   const effects = { balanceEffectCommitment: canonicalDigest("fixture-balance-effects"),
     cpiCommitment: canonicalDigest("fixture-cpi"), feeLamports: "5000" };
+  const requestId = input.providerRequestId ?? "financial-request";
+  const settlement = { ...effects, transfer: {} };
   const order = {
     evidence, expiresAt, direction: "buy", assetId: "aaplx", inputAtoms: "1000000",
     outputAtoms: "286420", minimumOutputAtoms: "286420",
@@ -78,21 +83,39 @@ export function fixtureOrder(input: {
       minimumOutputAtoms: "286420", quantityScale: { numerator: "1", denominator: "1" },
       effectivePrice: { numerator: "1", denominator: "1" },
       costs: { tradingRateBps: 1, userPayableAdditionalLamports: "0" } },
-    spendAccount: input.spendAccount, providerRequestId: input.providerRequestId ?? "financial-request",
+    spendAccount: input.spendAccount, providerRequestId: requestId,
     transaction: input.packet,
     inspection: { messageCommitment: input.messageCommitment, blockhashSlot: "200",
-      providerLastValidBlockHeight: null, simulation: { status: "verified" as const, effects } },
-    profile: liveCanaryProfile, policy: canaryPolicy.version, eligibleForExecution: false as const,
-  } as unknown as CanaryOrder;
+      providerLastValidBlockHeight: null, settlement },
+    execution: {
+      leg: { kind: "direct", totalBudgetAtoms: "1000000" },
+      verified: {
+        candidate: { profile: "jupiterz-investment-v0", verification: "simulated", returnedSlippageBps: 0,
+          inputMint: walletNetworks.mainnet.usdcMint, outputMint: canaryAsset.mint,
+          costs: { setup: { lamports: "1559560" } } },
+        raw: { requestId, transaction: input.packet },
+        settlement,
+      },
+      policyCommitment: digest(investmentTerms), requestInputAtoms: "1000000", presentation: {},
+    },
+    profile: "jupiterz-investment-v0", policy: investmentTerms.version, eligibleForExecution: false as const,
+  } as unknown as GeneralCanaryOrder;
   const balance = {
     environment: "gecko-mainnet" as const, network: "mainnet" as const,
     userId: evidence.userId, sessionId: evidence.sessionId, wallet: input.wallet,
     observedAt: clock, expiresAt: clock + 60_000, slot: "200",
     usdc: { account: input.spendAccount, atoms: "10000000", availableAtoms: "10000000" },
-    xstock: { account: key(31), atoms: "0", availableAtoms: "0" },
+    xstock: { account: key(31), atoms: "0", availableAtoms: "0", mint: canaryAsset },
   } as unknown as CanaryBalance;
   const owner = { userId: evidence.userId, sessionId: evidence.sessionId, wallet: input.wallet };
-  return { order, balance, owner, effects, evidence };
+  const simulation = {
+    messageCommitment: input.messageCommitment, transactionCommitment: canonicalDigest(input.packet),
+    balanceEffectCommitment: effects.balanceEffectCommitment, cpiCommitment: effects.cpiCommitment,
+    inputDebitAtoms: "1000000", outputCreditAtoms: "286420", minimumOutputAtoms: "286420",
+    slot: "200", observedAt: clock,
+    costs: { feeLamports: "5000", rentLamports: "1559560", userPayableAdditionalLamports: "0", tradingRateBps: 1 },
+  };
+  return { order, balance, owner, effects, evidence, simulation };
 }
 
 function admin() {

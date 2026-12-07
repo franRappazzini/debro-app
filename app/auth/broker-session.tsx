@@ -46,7 +46,7 @@ export default function BrokerSession({ userId, cacheScope, initialExpiresAt, ch
   useEffect(() => {
     if (!ready || mismatch || closing || unavailable || revoked) return;
     void queryClient.prefetchQuery(catalogOptions);
-    void queryClient.prefetchQuery(portfolioOptions);
+    if (process.env.NEXT_PUBLIC_DEBRO_CANARY !== "true") void queryClient.prefetchQuery(portfolioOptions);
   }, [ready, mismatch, closing, unavailable, revoked, queryClient]);
 
   useEffect(() => {

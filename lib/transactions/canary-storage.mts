@@ -4,15 +4,13 @@ import type { Sql, TransactionSql } from "postgres";
 import { walletNetworks } from "../portfolio/networks.mts";
 import { integer, u64 } from "./amounts.mts";
 import { type RecoveryProgress, type RecoveryTarget, initialRecoveryProgress } from "./jupiter-recovery.mts";
-import { canaryPolicy, liveCanaryProfile, type CanaryOrder, type CanaryBalance, type GeneralCanaryOrder } from "./mainnet-canary.mts";
-import { checkExecutionOrder, withinInvestmentAuthorization, authorizeSlippage, d4aAuthorization, d4aInvestmentPolicy,
-  d4aManagedSaleAuthorization, isD4aAuthorization, isD4aManagedSaleAuthorization, type ExecutionAuthorization,
-  type ParentInvestmentAuthorization, type InvestmentExecutionPolicy } from "./investment-execution-policy.mts";
+import type { CanaryBalance, GeneralCanaryOrder } from "./mainnet-canary.mts";
+import { checkExecutionOrder, investmentTerms, type InvestmentLeg, type ParentInvestmentAuthorization } from "./investment-execution-policy.mts";
 import type { IntentStatus } from "./intent.mts";
 import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction, verifyClaimedSignatures } from "./wire.mts";
 import { canonicalDigest, digest } from "./reconciliation.mts";
-import { CanaryReviewFailure, exactDiagnosticAmount, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, exactDiagnosticAmount } from "./canary-review-diagnostics.mts";
 import { automaticSlippage, normalizeSlippageSetting, slippageCeilingBps, type SlippageSetting } from "./slippage-settings.mts";
 import { approvalProjection, approvalProjectionCommitment, verifyApprovalSeal, verifyLegacyProvenance,
   type ApprovalSeal, type LegacyProvenance, type RefreshedSimulation } from "./canary-consent.mts";
@@ -119,21 +117,29 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     WHERE id = ${environment} AND genesis = ${walletNetworks.mainnet.genesis} AND privy_app_id = ${privyAppId}
   `;
   if (!enrolled) throw new Error("unverified-canary-database");
-  type Owner = Pick<CanaryOrder["evidence"], "userId" | "sessionId" | "wallet">;
+  type Owner = Pick<CanaryBalance, "userId" | "sessionId" | "wallet">;
   type StoredReview = {
     id: string; wallet: string; commitment: string; expires_at_ms: string; format: "current-v2" | "legacy";
     attempts?: readonly unknown[] | null;
     payload: { order: OrderEvidence; terms: { direction: "buy" | "sell"; assetId: string; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
-      expiresAt: number; display: CanaryOrder["display"]; eligibleForExecution: false }; providerRequestId: string; transaction: string;
+      expiresAt: number; display: GeneralCanaryOrder["display"]; eligibleForExecution: false }; providerRequestId: string; transaction: string;
       commitmentVersion?: number; slippage?: SlippageSetting; authorization?: string; managedSaleAuthorization?: string;
-      priceImpactPercent?: number; execution?: GeneralCanaryOrder["execution"] };
+      priceImpactPercent?: number; execution?: StoredExecution };
   };
-  type OrderEvidence = Pick<CanaryOrder | GeneralCanaryOrder, "terms" | "spendAccount" | "profile" | "policy" | "inspection">;
+  type StoredExecution = Omit<GeneralCanaryOrder["execution"], "leg"> & {
+    leg: InvestmentLeg; parent?: ParentInvestmentAuthorization;
+  };
+  type OrderEvidence = Pick<GeneralCanaryOrder, "terms" | "spendAccount" | "profile"> & {
+    policy: string;
+    inspection: GeneralCanaryOrder["inspection"] | (Omit<GeneralCanaryOrder["inspection"], "settlement"> & {
+      simulation: { effects: GeneralCanaryOrder["inspection"]["settlement"] };
+    });
+  };
   type Journal = { id: string; status: IntentStatus; reservation: string; signature: string | null;
     signer_slots: (string | null)[] | null; message_commitment: string;
     direction: "buy" | "sell"; input_atoms: string; output_atoms: string; commitment: string;
     reconciliation: { inputDebitAtoms?: string; outputCreditAtoms?: string; partial?: boolean; slot?: string; blockTimeMs?: number; userNetworkLamports?: string; userSetupLamports?: string } | null;
-    leg: GeneralCanaryOrder["execution"]["leg"] | null; submission_at_ms?: string | null; attempt_id: string | null; parent: ParentInvestmentAuthorization | null; session_id: string; user_native_atoms: string | null };
+    leg: InvestmentLeg | null; submission_at_ms?: string | null; attempt_id: string | null; parent: ParentInvestmentAuthorization | null; session_id: string; user_native_atoms: string | null };
   const isoDay = (time: number) => new Date(time).toISOString().slice(0, 10);
   async function legacyProvenance(operationId: string, query: Sql | TransactionSql = sql) {
     const [row] = await query<LegacyProvenance[]>`
@@ -173,7 +179,9 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     return review;
   }
   function currentReview(review: StoredReview) {
-    if (review.format !== "current-v2") throw new Error("legacy-review-not-authorizing");
+    if (review.format !== "current-v2" || review.payload.order.policy !== investmentTerms.version) {
+      throw new Error("historical-review-not-authorizing");
+    }
     return review;
   }
   function projectionInput(review: StoredReview, intentId: string, terms: Record<string, unknown>, origin: unknown,
@@ -233,34 +241,6 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       intent.account_commitment, Number(intent.expires_at_ms), intent.bounds, simulation), await approvalSeal(tx, operationId));
     return intent;
   }
-  /**
-   * The refreshed simulation is an observation, so its costs are checked
-   * against the approved policy here instead of being trusted because the
-   * approval terms were derived from the same candidate.
-   */
-  function checkRefreshedPolicy(simulation: RefreshedSimulation | null | undefined,
-    policy: InvestmentExecutionPolicy | null | undefined, execution: StoredReview["payload"]["execution"],
-    direction: "buy" | "sell") {
-    if (!simulation || !policy) return;
-    const fail = (code: CanaryReviewDiagnostic["code"], actual: string, limit: string | number) => {
-      throw new CanaryReviewFailure(code, { metadata: {
-        actual: exactDiagnosticAmount(actual), limit: exactDiagnosticAmount(limit) } });
-    };
-    if (u64(simulation.costs.feeLamports) > BigInt(policy.maximumNetworkLamports)) {
-      fail("policy_network_fee", simulation.costs.feeLamports, policy.maximumNetworkLamports);
-    }
-    if (u64(simulation.costs.rentLamports) > BigInt(policy.maximumRentLamports)) {
-      fail("policy_rent", simulation.costs.rentLamports, policy.maximumRentLamports);
-    }
-    if (u64(simulation.costs.userPayableAdditionalLamports) > u64(policy.maximumUserNativeLamports)) {
-      fail("policy_campaign_native_cost", simulation.costs.userPayableAdditionalLamports, policy.maximumUserNativeLamports);
-    }
-    if (policy.version === d4aInvestmentPolicy.version && direction === "sell" &&
-        execution?.verified.settlement.managed !== undefined) {
-      const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
-      if (u64(simulation.outputCreditAtoms) > cap) fail("policy_sale_output_quoted", simulation.outputCreditAtoms, String(cap));
-    }
-  }
   type ConsentRow = { id: string; canary_review_id: string; payload_hash: string; approval: Record<string, unknown> | null;
     effect_commitment: string; account_commitment: string; expires_at_ms: string; bounds: unknown;
     format: "current-v2" | "legacy"; payload: StoredReview["payload"]; commitment: string };
@@ -318,76 +298,24 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     }
     return released;
   }
-  function evidence(review: StoredReview, policy?: InvestmentExecutionPolicy | null) {
-    const { order } = review.payload;
-    if (review.payload.execution) {
-      const { execution, providerRequestId, transaction } = review.payload;
-      if (!policy || policy.version !== order.policy || digest(policy) !== execution.policyCommitment ||
-          !("settlement" in order.inspection) || execution.verified.raw.requestId !== providerRequestId ||
-          execution.verified.raw.transaction !== transaction) throw new Error("changed-investment-policy");
-      const authorization: ExecutionAuthorization = { slippage: review.payload.authorization,
-        managedSale: review.payload.managedSaleAuthorization };
-      try {
-        authorizeSlippage(policy, review.payload.slippage, authorization.slippage);
-      } catch (error) {
-        if (error instanceof Error && error.message === "invalid-slippage-setting") throw error;
-        if (error instanceof Error && error.message === "slippage-outside-authorization") {
-          throw new CanaryReviewFailure("policy_slippage", { metadata: {
-            actual: review.payload.slippage?.mode === "custom" ? review.payload.slippage.bps : undefined,
-            limit: d4aAuthorization.customSlippage.maximumBps } });
-        }
-        throw new CanaryReviewFailure("policy_authorization");
-      }
-      const managedSale = order.terms.direction === "sell" && execution.verified.settlement.managed !== undefined;
-      if (policy.version === d4aInvestmentPolicy.version && managedSale &&
-          !isD4aAuthorization(authorization.slippage)) {
-        throw new CanaryReviewFailure("policy_authorization");
-      }
-      if (policy.version === d4aInvestmentPolicy.version && managedSale &&
-          !isD4aManagedSaleAuthorization(authorization.managedSale)) {
-        throw new CanaryReviewFailure("policy_managed_sale_authorization", { metadata: {
-          actual: Number(execution.verified.candidate.expectedOutputAtoms),
-          limit: Number(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms) } });
-      }
-      try {
-        checkExecutionOrder(policy, execution.verified, execution.leg,
-          slippageCeilingBps(review.payload.slippage, policy.maximumSlippageBps), authorization);
-      } catch (error) {
-        const cap = u64(d4aManagedSaleAuthorization.maximumQuotedOutputAtoms);
-        const simulated = execution.verified.candidate.simulatedOutputAtoms;
-        if (managedSale && (u64(execution.verified.candidate.expectedOutputAtoms) > cap ||
-            simulated !== null && u64(simulated) > cap)) {
-          throw new CanaryReviewFailure("policy_sale_output_quoted", { metadata: {
-            actual: Number(u64(execution.verified.candidate.expectedOutputAtoms) > cap ? execution.verified.candidate.expectedOutputAtoms : simulated),
-            limit: Number(cap) } });
-        }
-        throw error;
-      }
-      return { ...order, inspection: order.inspection, effects: order.inspection.settlement };
+  function authorizeFresh(owner: Owner, review: StoredReview, balance: CanaryBalance) {
+    const { order, execution, transaction, providerRequestId, slippage } = review.payload;
+    if (!execution || execution.leg.kind !== "direct" || order.policy !== investmentTerms.version ||
+        execution.policyCommitment !== digest(investmentTerms) || !("settlement" in order.inspection) ||
+        execution.verified.raw.requestId !== providerRequestId || execution.verified.raw.transaction !== transaction) {
+      throw new Error("unverified-investment-review");
     }
-    if (policy) throw new Error("changed-investment-policy");
-    if (order?.profile !== liveCanaryProfile || order.policy !== canaryPolicy.version ||
-        !("messageCommitment" in order.inspection) || !("blockhashSlot" in order.inspection) ||
-        !("simulation" in order.inspection) || !order.inspection.simulation ||
-        order.inspection.simulation.status !== "verified" || !("effects" in order.inspection.simulation)) {
-      throw new Error("unverified-live-review");
-    }
-    const { effects } = order.inspection.simulation;
-    if (!effects.balanceEffectCommitment || !effects.cpiCommitment) throw new Error("incomplete-live-effects");
-    return { ...order, inspection: order.inspection,
-      effects: { ...effects, balanceEffectCommitment: effects.balanceEffectCommitment } };
-  }
-  function authorizeFresh(owner: Owner, review: StoredReview, balance: CanaryBalance, authorizationUntil: number, policy?: InvestmentExecutionPolicy | null) {
-    const order = evidence(review, policy);
+    checkExecutionOrder(execution.verified, slippageCeilingBps(slippage, investmentTerms.maximumSlippageBps));
     const at = now();
-    const deadline = Math.min(Number(review.expires_at_ms), balance.expiresAt, authorizationUntil);
+    const deadline = Math.min(Number(review.expires_at_ms), balance.expiresAt);
     const spend = order.terms.direction === "buy" ? balance.usdc : balance.xstock;
     if (balance.userId !== owner.userId || balance.sessionId !== owner.sessionId || balance.wallet !== owner.wallet ||
         balance.network !== "mainnet" || balance.environment !== environment || at < balance.observedAt || at >= deadline ||
-        order.spendAccount !== spend.account || u64(order.terms.inputAtoms) > u64(spend.atoms)) {
+        order.terms.assetMint !== balance.xstock.mint.mint || order.spendAccount !== spend.account ||
+        u64(order.terms.inputAtoms) > u64(spend.atoms)) {
       throw new Error("canary-review-or-funds-expired");
     }
-    return { order, at, spend, deadline };
+    return { order: { ...order, inspection: order.inspection, effects: order.inspection.settlement }, execution, at, spend, deadline };
   }
   const present = (row: StoredReview | undefined) => {
     if (!row || now() >= Number(row.expires_at_ms)) throw new CanaryReviewFailure("review_expired");
@@ -403,7 +331,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       slippage: normalizeSlippageSetting(row.payload.slippage),
       authorizationRevision: row.payload.authorization,
       ...(execution ? { execution: execution.display, presentation,
-        authorization: execution.parent ? { deadline: execution.parent.deadline } : undefined, messageCommitment: execution.verified.candidate.messageCommitment,
+        messageCommitment: execution.verified.candidate.messageCommitment,
         requestInputAtoms: execution.requestInputAtoms } : {}),
       // Presentation-only routing history stored beside the committed payload.
       ...(row.attempts?.length ? { attempts: row.attempts } : {}) };
@@ -456,7 +384,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         return heldForAccount(tx, scope.account, scope.observedAt);
       });
     },
-    async saveReview(order: CanaryOrder | GeneralCanaryOrder, idempotencyKey: string, slippage: SlippageSetting = automaticSlippage) {
+    async saveReview(order: GeneralCanaryOrder, idempotencyKey: string, slippage: SlippageSetting = automaticSlippage) {
       const { evidence, expiresAt, policy, inspection } = order;
       if (evidence.environment !== environment || evidence.network !== "mainnet" ||
           now() >= expiresAt || expiresAt > evidence.expiresAt || !/^[A-Za-z0-9_-]{1,128}$/u.test(idempotencyKey)) {
@@ -468,12 +396,9 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         wallet: evidence.wallet, policy, balanceSlot: evidence.slot, balanceObservedAt: evidence.observedAt,
         orderCosts: order.orderCosts, slippageBps: order.slippageBps, priceImpactPercent: order.priceImpactPercent,
         slippage: normalizeSlippageSetting(slippage),
-        authorization: "execution" in order ? order.execution.authorization :
-          policy === d4aInvestmentPolicy.version ? d4aAuthorization.version : undefined,
-        managedSaleAuthorization: "execution" in order ? order.execution.managedSaleAuthorization : undefined,
         providerRequestId: order.providerRequestId, transaction: order.transaction,
         order: { terms: order.terms, spendAccount: order.spendAccount, profile: order.profile, policy, inspection },
-        ...("execution" in order ? { commitmentVersion: 2, execution: order.execution } : {}) };
+        commitmentVersion: 2, execution: order.execution };
       const id = randomUUID();
       // Financial consent always binds the review ID through the canonical
       // jsonb-safe representation. The original insertion-order digest is only
@@ -503,16 +428,16 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         WHERE environment = ${environment} AND user_id = ${owner.userId} AND session_id = ${owner.sessionId}
           AND wallet = ${owner.wallet} AND idempotency_key = ${idempotencyKey}
       `;
-      return row ? present(row) : null;
+      return row ? present(currentReview(row)) : null;
     },
     async getReview(owner: Owner, operationId: string) {
       return present(await loadReview(owner, operationId));
     },
-    async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: CanaryBalance, authorizationUntil: number, policy?: InvestmentExecutionPolicy | null, derived = false, simulation?: RefreshedSimulation | null) {
+    async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: CanaryBalance, simulation: RefreshedSimulation) {
       const review = currentReview(await loadReview(owner, operationId));
       if (review.commitment !== commitment) throw new Error("changed-canary-review");
       return sql.begin(async tx => {
-        await tx`SELECT pg_advisory_xact_lock(38142097, hashtext(${owner.userId}))`;
+        await tx`SELECT pg_advisory_xact_lock(38142097, hashtext(${owner.wallet}))`;
         const current = now();
         const expired = await tx<{ id: string }[]>`
           SELECT id FROM debro_transactions.intents
@@ -521,177 +446,47 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
             AND expires_at_ms <= ${current}
           FOR UPDATE
         `;
-        const released = await releaseUnclaimed(tx, expired.map(row => row.id), current);
-        // An expired obligation whose consent no longer verifies keeps its
-        // reservation and blocks admission until the Owner resolves it.
-        if (expired.some(row => !released.has(row.id))) throw new Error("unresolved-canary-campaign");
-        const prior = await tx<Journal[]>`
-          SELECT id, status, reservation, approval->>'commitment' AS commitment, attempt_id, approval #> '{terms,parent}' AS parent,
-            approval #>> '{terms,sessionId}' AS session_id, approval #>> '{terms,direction}' AS direction, spend_atoms::text AS input_atoms,
-            bounds->>'quotedOutputAtoms' AS output_atoms, reconciliation, approval #> '{terms,leg}' AS leg,
-            approval #>> '{terms,costs,userPayableAdditionalLamports}' AS user_native_atoms
-          FROM debro_transactions.intents i WHERE wallet = ${owner.wallet} AND canary_policy = ${policy?.version ?? canaryPolicy.version}
-            AND (EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
-                WHERE s.review_id = i.canary_review_id AND s.intent_id = i.id)
-              OR EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p WHERE p.operation_id = i.id))
-          ORDER BY created_at_ms, id
+        await releaseUnclaimed(tx, expired.map(row => row.id), current);
+        const [existing] = await tx<{ status: IntentStatus }[]>`
+          SELECT status FROM debro_transactions.intents
+          WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet}
         `;
-        const existing = prior.find(row => row.id === operationId);
         if (existing) {
-          if (existing.commitment !== commitment) throw new Error("changed-canary-approval");
-          const seal = await approvalSeal(tx, operationId);
-          if (!seal || seal.intent_id !== operationId || seal.commitment !== commitment) throw new Error("changed-canary-approval");
           await verifyLockedConsent(tx, review, operationId, "changed-canary-approval");
-          // A retry re-derives a fresh observation, so replay authenticates and
-          // bounds the sealed evidence, never the newly observed one.
-          const sealedSimulation = seal.projection && typeof seal.projection === "object"
-            ? (seal.projection as { simulation?: RefreshedSimulation | null }).simulation ?? null : null;
-          checkRefreshedPolicy(sealedSimulation, policy, review.payload.execution, review.payload.order.terms.direction);
           return { operationId, status: existing.status };
         }
-        const [unproven] = await tx`
-          SELECT 1 FROM debro_transactions.intents i
-          WHERE i.wallet = ${owner.wallet} AND i.canary_policy IS NOT NULL
-            AND NOT EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
-              WHERE s.review_id = i.canary_review_id AND s.intent_id = i.id)
-            AND NOT EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p WHERE p.operation_id = i.id)
-            AND (i.reservation = 'held' OR i.status <> 'expired' OR i.attempt_id IS NOT NULL)
-          LIMIT 1
+        const [unresolved] = await tx`
+          SELECT 1 FROM debro_transactions.intents
+          WHERE wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND reservation = 'held'
         `;
-        // An unknown or unauthenticated obligation retains exposure and blocks
-        // admission until the Owner resolves or imports it. It must never be
-        // silently excluded from the campaign limits.
-        if (unproven) throw new Error("unresolved-canary-campaign");
-        // The wallet-wide unique index also protects simultaneous reservations.
-        // A finalized funding leg can still hold a continuation budget without a held intent.
-        const [otherCampaignHold] = await tx`
-          SELECT 1 FROM debro_transactions.intents i
-          WHERE i.wallet = ${owner.wallet} AND i.canary_policy <> ${policy?.version ?? canaryPolicy.version}
-            AND (EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
-                WHERE s.review_id = i.canary_review_id AND s.intent_id = i.id)
-              OR EXISTS (SELECT 1 FROM debro_transactions.canary_legacy_provenance p WHERE p.operation_id = i.id))
-            AND (i.reservation = 'held' OR (
-              i.status = 'finalized' AND i.approval #> '{terms,parent}' IS NOT NULL
-              AND i.reconciliation->>'partial' IS NULL AND NOT EXISTS (
-                SELECT 1 FROM debro_transactions.intents child
-                WHERE child.approval #>> '{terms,leg,fundingId}' = i.id::text
-                  AND (child.attempt_id IS NOT NULL OR child.status <> 'expired')
-              )
-            ))
-          LIMIT 1
-        `;
-        if (otherCampaignHold) throw new Error("unresolved-canary-campaign");
-        const { order, at, spend, deadline: reviewDeadline } = authorizeFresh(owner, review, balance, authorizationUntil, policy);
-        const { direction, inputAtoms, expectedOutputAtoms, minimumOutputAtoms } = order.terms;
-        const counted = prior.filter(row => row.reservation !== "released" || row.attempt_id !== null);
-        const buy = counted.find(row => row.direction === "buy" && row.status === "finalized");
-        const execution = review.payload.execution;
-        let deadline = reviewDeadline;
-        let origin: { kind: "parent-investment"; id: string; commitment: string; finalizedFunding: Journal["reconciliation"] } |
-          { kind: "user-confirmation" } = { kind: "user-confirmation" };
-        if (derived && (!policy?.allowBoundedContinuation || execution?.leg.kind !== "investment")) {
-          throw new Error("investment-continuation-unauthorized");
-        }
-        if (policy && execution) {
-          const { leg } = execution;
-          const funding = counted.find(row => row.leg?.kind === "funding" && row.status === "finalized");
-          const filledBuy = counted.find(row => row.direction === "buy" && row.leg?.kind !== "funding" && row.status === "finalized");
-          const fundingDebit = u64(funding?.reconciliation?.inputDebitAtoms ?? "0");
-          const buyDebit = u64(filledBuy?.reconciliation?.inputDebitAtoms ?? "0");
-          const buyVolume = policy.exactBuyAtoms === undefined ? buyDebit : u64(filledBuy?.input_atoms ?? "0");
-          const eligiblePurchase = filledBuy && (policy.exactBuyAtoms === undefined ||
-            (filledBuy.leg?.kind === "direct" && filledBuy.attempt_id !== null &&
-              filledBuy.input_atoms === policy.exactBuyAtoms && buyDebit === buyVolume));
-          const hasContinuation = prior.some(row => row.leg?.kind === "investment" && (row.status !== "expired" || row.attempt_id !== null));
-          const nativeAuthorized = counted.reduce((sum, row) => sum + u64(row.user_native_atoms ?? "0"),
-            u64(order.terms.costs.userPayableAdditionalLamports));
-          const fail = (code: CanaryReviewDiagnostic["code"],
-            actual: number | bigint | string, limit: number | bigint | string) => {
-            throw new CanaryReviewFailure(code, { metadata: {
-              actual: exactDiagnosticAmount(actual), limit: exactDiagnosticAmount(limit) } });
-          };
-          const unresolved = counted.filter(row => row.reservation === "held" || row.status === "failed").length;
-          if (unresolved > 0) {
-            fail("policy_campaign_unresolved", unresolved, 0);
-          }
-          if (counted.length >= policy.maximumOrders) {
-            fail("policy_campaign_operations", counted.length, policy.maximumOrders);
-          }
-          if (nativeAuthorized > u64(policy.maximumCampaignUserNativeLamports)) {
-            fail("policy_campaign_native_cost", nativeAuthorized, u64(policy.maximumCampaignUserNativeLamports));
-          }
-          if (direction === "buy") {
-            if (leg.kind === "investment") {
-              if (!funding || funding.id !== leg.fundingId || funding.reconciliation?.partial || hasContinuation ||
-                  !fundingDebit || funding.leg?.totalBudgetAtoms !== leg.totalBudgetAtoms ||
-                  leg.fundingEvidence.debitAtoms !== funding.reconciliation?.inputDebitAtoms ||
-                  leg.fundingEvidence.creditLamports !== funding.reconciliation?.outputCreditAtoms ||
-                  leg.fundingEvidence.slot !== funding.reconciliation?.slot || fundingDebit + u64(inputAtoms) !== u64(leg.totalBudgetAtoms)) {
-                throw new Error("investment-continuation-unauthorized");
-              }
-            } else {
-              if (counted.length !== 0) fail("policy_campaign_operations", counted.length, 1);
-              if (leg.kind === "funding" ? u64(inputAtoms) >= u64(leg.totalBudgetAtoms) : inputAtoms !== leg.totalBudgetAtoms) {
-                fail("policy_buy_amount", inputAtoms, leg.totalBudgetAtoms);
-              }
-            }
-          } else {
-            if (leg.kind !== "direct") throw new Error("investment-campaign-limit");
-            if (counted.some(row => row.direction === "sell")) fail("policy_campaign_operations", 1, 1);
-            if (policy.saleRequiresCampaignPurchase && !eligiblePurchase) fail("policy_campaign_unresolved", 0, 1);
-            if (policy.saleRequiresCampaignPurchase &&
-                u64(inputAtoms) > u64(filledBuy?.reconciliation?.outputCreditAtoms ?? "0")) {
-              fail("policy_sell_volume", inputAtoms, filledBuy?.reconciliation?.outputCreditAtoms ?? "0");
-            }
-            if (u64(expectedOutputAtoms) > u64(policy.maximumSellOutputAtoms)) {
-              fail("policy_sell_volume", expectedOutputAtoms, policy.maximumSellOutputAtoms);
-            }
-            if (fundingDebit + buyVolume + u64(expectedOutputAtoms) > u64(policy.maximumQuotedVolumeUsdcAtoms)) {
-              fail("policy_quoted_volume", fundingDebit + buyVolume + u64(expectedOutputAtoms), policy.maximumQuotedVolumeUsdcAtoms);
-            }
-          }
-          if (derived) {
-            const parent = funding?.parent;
-            const candidate = execution.verified.candidate;
-            if (!funding || !parent || funding.session_id !== owner.sessionId || parent.budgetAtoms !== leg.totalBudgetAtoms ||
-                fundingDebit !== u64(parent.fundingDebitAtoms) || fundingDebit > u64(parent.maximumFundingAtoms) ||
-                u64(funding.reconciliation?.outputCreditAtoms ?? "0") < u64(parent.fundingMinimumCreditAtoms) ||
-                !(Math.abs(Number(execution.verified.raw.priceImpact)) * 100 <= parent.maximumPriceImpactBps) ||
-                !withinInvestmentAuthorization(parent, { ...candidate, assetMint: order.terms.assetMint,
-                  quantityScale: order.terms.quantityScale }, now())) {
-              throw new Error("investment-continuation-unauthorized");
-            }
-            deadline = Math.min(deadline, parent.deadline);
-            origin = { kind: "parent-investment", id: funding.id, commitment: funding.commitment, finalizedFunding: funding.reconciliation };
-          }
-        } else if (counted.some(row => row.reservation === "held" || row.status === "failed") ||
-            counted.length >= canaryPolicy.maximumOrders ||
-            (direction === "buy" ? counted.length !== 0 || u64(inputAtoms) > u64(canaryPolicy.campaignCapitalAtoms) :
-              !buy || counted.length !== 1 || u64(inputAtoms) > u64(buy.output_atoms) ||
-              u64(buy.input_atoms) + u64(expectedOutputAtoms) > u64(canaryPolicy.maximumSettledVolumeUsdcAtoms))) {
-          throw new Error("canary-campaign-limit");
-        }
+        if (unresolved) throw new Error("unresolved-wallet-operation");
+        const { order, execution, at, spend, deadline } = authorizeFresh(owner, review, balance);
+        const { inputAtoms, expectedOutputAtoms, minimumOutputAtoms } = order.terms;
         await tx`SELECT pg_advisory_xact_lock(38142098, hashtext(${spend.account}))`;
-        const held = await heldForAccount(tx, spend.account, balance.observedAt,
-          execution?.leg.kind === "investment" ? execution.leg.fundingId : null);
+        const held = await heldForAccount(tx, spend.account, balance.observedAt);
         const created = now();
         if (created < at || created >= deadline) throw new Error("canary-reservation-unavailable");
         // The existing freshness window also applies to the refreshed
         // observation at first approval. Replay and recovery authenticate the
         // sealed evidence instead and are not re-aged here.
-        if (simulation && (simulation.observedAt > created ||
-            created - simulation.observedAt > Number(policy?.freshnessMs ?? canaryPolicy.freshnessMs) ||
-            simulation.observedAt < Number(balance.observedAt))) {
+        if (!simulation) throw new Error("canary-refreshed-simulation-required");
+        if (simulation.observedAt > created ||
+            created - simulation.observedAt > investmentTerms.freshnessMs ||
+            simulation.observedAt < Number(balance.observedAt)) {
           throw new Error("stale-canary-simulation");
         }
-        const requested = BigInt(held) + u64(execution?.parent?.budgetAtoms ?? inputAtoms);
+        if (simulation.costs.feeLamports !== String(order.effects.feeLamports) ||
+            simulation.costs.rentLamports !== execution.verified.candidate.costs.setup.lamports) {
+          throw new Error("changed-canary-simulation-costs");
+        }
+        const requested = BigInt(held) + u64(inputAtoms);
         if (requested > u64(spend.atoms)) {
           throw new CanaryReviewFailure("policy_reservation", { metadata: {
             actual: exactDiagnosticAmount(requested), limit: exactDiagnosticAmount(u64(spend.atoms)) } });
         }
         const decoded = decodeV0Transaction(review.payload.transaction);
-        const [inputMint, outputMint] = execution ? [execution.verified.candidate.inputMint, execution.verified.candidate.outputMint] : direction === "buy" ? [walletNetworks.mainnet.usdcMint, order.terms.assetMint] :
-          [order.terms.assetMint, walletNetworks.mainnet.usdcMint];
+        const { inputMint, outputMint } = execution.verified.candidate;
+        const origin = { kind: "user-confirmation" as const };
         const bounds = { inputMint, outputMint, inputAtoms, quotedOutputAtoms: expectedOutputAtoms, minimumOutputAtoms,
           blockhash: decoded.message.lifetimeToken, lastValidBlockHeight: order.inspection.providerLastValidBlockHeight };
         const messageCommitment = order.inspection.messageCommitment;
@@ -700,19 +495,12 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           userId: owner.userId, sessionId: owner.sessionId, wallet: owner.wallet, messageCommitment, providerRequestId,
           policy: order.policy, profile: order.profile, signers: decoded.signers, inputMint, outputMint,
           slippage: normalizeSlippageSetting(review.payload.slippage),
-          authorization: review.payload.authorization,
-          managedSaleAuthorization: review.payload.managedSaleAuthorization,
           ...(execution?.verified.settlement.managed?.terms.fee ? {
             fee: execution.verified.settlement.managed.terms.fee,
             ...(execution.verified.settlement.managed.terms.effectiveMinimumOutputAtoms === undefined ? {} :
               { managedMinimumOutputAtoms: execution.verified.settlement.managed.terms.effectiveMinimumOutputAtoms }),
           } : {}),
-          ...(execution ? { leg: execution.leg, ...(execution.parent ? { parent: execution.parent } : {}), policyCommitment: execution.policyCommitment } : {}) } };
-        // The seal is written once, atomically with the reservation, and is
-        // never derived from caller-supplied state alone. Executable approvals
-        // must carry the independently refreshed simulation they were reviewed
-        // against so the seal binds its identity, debit, floor and costs.
-        if (execution && simulation == null) throw new Error("canary-refreshed-simulation-required");
+          leg: execution.leg, policyCommitment: execution.policyCommitment } };
         const projectionCommitment = approvalProjectionCommitment(projectionInput(review, operationId, approval.terms,
           origin, order.effects.balanceEffectCommitment, order.effects.cpiCommitment, deadline, bounds, simulation));
         await tx`
@@ -728,9 +516,6 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const seal = await approvalSeal(tx, operationId);
         verifyApprovalSeal(projectionInput(review, operationId, approval.terms, origin, order.effects.balanceEffectCommitment,
           order.effects.cpiCommitment, deadline, bounds, simulation), seal);
-        // The 2 USDC cap applies to the managed sale quote and every
-        // pre-approval simulation, so the refreshed credit is capped too.
-        checkRefreshedPolicy(simulation, policy, execution, direction);
         await tx`
           INSERT INTO debro_transactions.intents (id, user_id, wallet, network, idempotency_key, provider_request_id,
             payload_hash, message_commitment, account_commitment, effect_commitment, bounds, status, created_at_ms,
@@ -743,15 +528,14 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         return { operationId, status: "prepared" as const };
       });
     },
-    async getExecutionEvidence(owner: Owner, operationId: string, balance: CanaryBalance, authorizationUntil: number, policy?: InvestmentExecutionPolicy | null) {
+    async getExecutionEvidence(owner: Owner, operationId: string, balance: CanaryBalance) {
       const review = currentReview(await loadReview(owner, operationId));
-      const { order, deadline } = authorizeFresh(owner, review, balance, authorizationUntil, policy);
+      const { order, deadline, execution } = authorizeFresh(owner, review, balance);
       const [approved] = await sql<{ deadline: string }[]>`
         SELECT expires_at_ms AS deadline FROM debro_transactions.intents WHERE id = ${operationId}
       `;
       return { order, deadline: Math.min(deadline, approved ? Number(approved.deadline) : Infinity), transaction: review.payload.transaction, providerRequestId: review.payload.providerRequestId,
-        commitment: review.commitment, execution: review.payload.execution,
-        authorization: review.payload.authorization, managedSaleAuthorization: review.payload.managedSaleAuthorization };
+        commitment: review.commitment, execution };
     },
     async startSigning(owner: Owner, operationId: string, commitment: string) {
       const at = now();
@@ -841,13 +625,14 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
               AND s.intent_id = debro_transactions.intents.id AND s.commitment = debro_transactions.intents.payload_hash)
       `;
     },
-    async unresolved(owner: Pick<Owner, "userId" | "wallet">) {
+    async unresolved(owner: Pick<Owner, "userId" | "wallet">, assetId: string) {
       const [row] = await sql<{ id: string }[]>`
-        SELECT id FROM debro_transactions.intents
-        WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND canary_policy IS NOT NULL
+        SELECT i.id FROM debro_transactions.intents i
+        JOIN debro_transactions.canary_reviews r ON r.id = i.canary_review_id
+        WHERE r.payload #>> '{terms,assetId}' = ${assetId} AND i.user_id = ${owner.userId} AND i.wallet = ${owner.wallet} AND canary_policy IS NOT NULL
           AND (reservation = 'held' OR (approval #> '{terms,leg}' IS NOT NULL AND status <> 'expired')
             OR (status = 'expired' AND reconciliation->>'kind' = 'unclaimed-expiry'))
-        ORDER BY (reservation = 'held') DESC, created_at_ms DESC, id DESC LIMIT 1
+        ORDER BY (reservation = 'held') DESC, i.created_at_ms DESC, i.id DESC LIMIT 1
       `;
       return row?.id ?? null;
     },
@@ -905,37 +690,6 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         return row;
       });
     },
-    async continuation(owner: Pick<Owner, "userId" | "wallet">, fundingId: string, policy: InvestmentExecutionPolicy) {
-      const at = now();
-      return sql.begin(async tx => {
-        const candidates = await tx<{ id: string }[]>`
-          SELECT id FROM debro_transactions.intents
-          WHERE user_id = ${owner.userId} AND wallet = ${owner.wallet} AND approval #>> '{terms,leg,fundingId}' = ${fundingId}
-            AND status IN ('prepared', 'signing') AND reservation = 'held' AND expires_at_ms <= ${at}
-            AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
-          FOR UPDATE
-        `;
-        await releaseUnclaimed(tx, candidates.map(row => row.id), at);
-        const [row] = await tx<{ budget: string; debit: string; credit: string; slot: string }[]>`
-          SELECT i.approval #>> '{terms,leg,totalBudgetAtoms}' AS budget, i.reconciliation->>'inputDebitAtoms' AS debit,
-            i.reconciliation->>'outputCreditAtoms' AS credit, i.reconciliation->>'slot' AS slot
-          FROM debro_transactions.intents i
-          WHERE i.id = ${fundingId} AND i.user_id = ${owner.userId} AND i.wallet = ${owner.wallet}
-            AND i.canary_policy = ${policy.version} AND i.approval #>> '{terms,leg,kind}' = 'funding'
-            AND i.approval #>> '{terms,policyCommitment}' = ${digest(policy)}
-            AND i.status = 'finalized' AND i.reconciliation->>'partial' IS NULL
-            AND EXISTS (SELECT 1 FROM debro_transactions.canary_approval_seals s
-              WHERE s.review_id = i.canary_review_id AND s.intent_id = i.id AND s.commitment = i.payload_hash)
-            AND NOT EXISTS (
-              SELECT 1 FROM debro_transactions.intents child WHERE child.approval #>> '{terms,leg,fundingId}' = i.id::text
-                AND (child.attempt_id IS NOT NULL OR child.status <> 'expired')
-            )
-        `;
-        if (!row || !u64(row.debit) || !u64(row.credit) || !u64(row.slot) || u64(row.debit) >= u64(row.budget)) throw new Error("investment-continuation-unavailable");
-        return { fundingId, totalBudgetAtoms: row.budget, remainingAtoms: String(u64(row.budget) - u64(row.debit)),
-          fundingEvidence: { debitAtoms: row.debit, creditLamports: row.credit, slot: row.slot } };
-      });
-    },
     async cancelContinuation(owner: Pick<Owner, "userId" | "wallet">, fundingId: string) {
       const at = now();
       return sql.begin(async tx => {
@@ -984,7 +738,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           } else if (child.reservation === "held") {
             // Expiry uses the same consent-before-release rule as admission.
             if (!(await releaseUnclaimed(tx, [child.id], at)).has(child.id)) {
-              throw new Error("unresolved-canary-campaign");
+              throw new Error("unresolved-wallet-operation");
             }
           }
         }

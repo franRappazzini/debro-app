@@ -78,7 +78,7 @@ export function slippageFloor(output: bigint, bps: number) {
 }
 
 export function validatePlanningQuote(raw: Record<string, unknown>, request: JupiterQuoteRequest, taker: string | null,
-  policy: { maximumSlippageBps: number; maximumPriceImpactBps: number }, requestedSlippageBps?: number) {
+  policy: { maximumSlippageBps: number }, requestedSlippageBps?: number) {
   const quote = normalizeManagedAmounts(raw);
   if (quote.inputMint !== request.inputMint || quote.outputMint !== request.outputMint ||
       quote.inputAtoms !== request.inputAtoms || raw.swapMode !== "ExactIn" || (raw.taker ?? null) !== taker ||
@@ -86,8 +86,6 @@ export function validatePlanningQuote(raw: Record<string, unknown>, request: Jup
       raw.referralAccount != null || raw.referralFee != null || raw.payer != null || raw.receiver != null ||
       (taker === null && raw.transaction !== null)) throw new Error("order-intent-mismatch");
   if (typeof raw.priceImpact !== "number" || !Number.isFinite(raw.priceImpact)) throw new Error("policy_price_impact_invalid");
-  // Swap V2 priceImpact is in percentage points. One percentage point is 100 bps.
-  if (Math.abs(raw.priceImpact) > policy.maximumPriceImpactBps / 100) throw new Error("policy_price_impact");
   const slippageBps = integer(raw.slippageBps, 0, 10_000);
   if (slippageBps > (requestedSlippageBps ?? policy.maximumSlippageBps) ||
       slippageBps > policy.maximumSlippageBps || (quote.router === "jupiterz" && slippageBps !== 0)) {

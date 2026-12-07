@@ -18,7 +18,7 @@ test("admission verifies an expired obligation before releasing it", { skip: !en
   const first = fixtureOrder({ wallet, spendAccount: key(34), packet: firstPacket.packet,
     messageCommitment: firstPacket.messageCommitment, providerRequestId: "first-request" });
   const firstReview = await storage.saveReview(first.order, "first-order");
-  await storage.reserveApproved(first.owner, firstReview.operationId, firstReview.commitment, first.balance, now + 60_000);
+  await storage.reserveApproved(first.owner, firstReview.operationId, firstReview.commitment, first.balance, first.simulation);
 
   // The approval JSON is runtime-writable and the seal is only checked for
   // membership on this path. The obligation must be verified, not expired.
@@ -33,8 +33,8 @@ test("admission verifies an expired obligation before releasing it", { skip: !en
     messageCommitment: secondPacket.messageCommitment, providerRequestId: "second-request", clock: time });
   const secondReview = await storage.saveReview(second.order, "second-order");
   await assert.rejects(
-    storage.reserveApproved(second.owner, secondReview.operationId, secondReview.commitment, second.balance, time + 60_000),
-    /changed-canary-approval|unresolved-canary-campaign/u,
+    storage.reserveApproved(second.owner, secondReview.operationId, secondReview.commitment, second.balance, second.simulation),
+    /changed-canary-approval|unresolved-wallet-operation/u,
   );
   const [firstIntent] = await db.sql`
     SELECT status, reservation FROM debro_transactions.intents WHERE id = ${firstReview.operationId}

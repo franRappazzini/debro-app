@@ -11,13 +11,10 @@ import { createOfflineJupiterAdapter, type OrderRequest } from "../lib/transacti
 import { validatedInvestmentDisplay } from "../lib/transactions/investment-preview.mts";
 import { signPersistedFixture } from "../lib/transactions/fixture-workflow.mts";
 import { TransactionRepository, type FixtureApproval } from "../lib/transactions/repository.mts";
-import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { advanceManagedRecovery, discoverManagedOrder, initialRecoveryProgress, reconcileManagedOrder } from "../lib/transactions/jupiter-recovery.mts";
 import { balanceEffectCommitment, cpiCommitment, readFinalizedBalanceEffects } from "../lib/transactions/jupiter-balance-effects.mts";
-import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "../lib/transactions/wire.mts";
-import { canaryPolicy, liveCanaryProfile, type CanaryOrder } from "../lib/transactions/mainnet-canary.mts";
 import type { ReconciliationEvidence } from "../lib/transactions/reconciliation.mts";
 import { prepareOfflineJupiterIntent, SOL_FEE_MINT, type FixtureEconomics } from "../lib/transactions/jupiter-economics.mts";
 
@@ -490,158 +487,6 @@ test("disposable PostgreSQL transaction journal", {
   } finally {
     migration.release();
   }
-
-  await t.test("enrolled canary review and recovery round-trip across instances with no hold", async () => {
-    const appId = "synthetic-canary";
-    await assert.rejects(openCanaryStorage(sql, appId), /unverified-canary-database/);
-    await sql`INSERT INTO debro_transactions.canary_environment VALUES ('gecko-mainnet', ${walletNetworks.mainnet.genesis}, ${appId})`;
-    let time = now;
-    const storage = await openCanaryStorage(sql, appId, () => time);
-    const data = await investmentFixture();
-    const evidence = { environment: "gecko-mainnet", network: "mainnet", userId: "owner", sessionId: "test-session",
-      wallet, expiresAt: now + 1000 };
-    const order = { direction: "buy", assetId: "aaplx", inputAtoms: data.raw.inAmount, outputAtoms: data.raw.outAmount,
-      minimumOutputAtoms: data.raw.otherAmountThreshold, policy: "gecko-mainnet-draft-1", eligibleForExecution: false, providerRequestId: data.raw.requestId, evidence,
-      transaction: data.raw.transaction, expiresAt: now + 1000, inspection: {} } as unknown as CanaryOrder;
-    const [review, retry] = await Promise.all([storage.saveReview(order, "same-order"), storage.saveReview(order, "same-order")]);
-    assert.deepEqual(review, retry);
-    assert.equal(review.terms.eligibleForExecution, false);
-    assert.equal(JSON.stringify(review).includes(data.raw.requestId), false);
-    const connection = connect();
-    try {
-      const restarted = await openCanaryStorage(connection, appId, () => time);
-      assert.deepEqual(await restarted.getReview(evidence, review.operationId), review);
-      assert.deepEqual(await restarted.getReviewByRequest(evidence, "same-order"), review);
-      await assert.rejects(restarted.getReview({ ...evidence, sessionId: "other" }, review.operationId), /unavailable-canary-review/);
-      await assert.rejects(restarted.saveReview({ ...order, outputAtoms: "1" }, "same-order"), /review_idempotency_conflict/);
-      const target = { wallet, originalTransaction: data.raw.transaction, submittedSlots: [null, null, null],
-        firstSlot: "100", lastSlot: "200" };
-      const checkpoint = await restarted.recoveryProgress(review.operationId, target);
-      const writes = await Promise.all([storage, restarted].map(instance => instance.checkpointRecovery(review.operationId,
-        target, checkpoint.revision, { ...checkpoint.progress, attempts: 1, retryAt: now + 2000 })));
-      assert.deepEqual(writes.toSorted(), [false, true]);
-      assert.equal((await storage.recoveryProgress(review.operationId, target)).progress.attempts, 1);
-      await assert.rejects(storage.recoveryProgress(review.operationId, { ...target, lastSlot: "201" }), /recovery-target-conflict/);
-      assert.equal(await restarted.heldAtoms({ environment: "gecko-mainnet", network: "mainnet",
-        account: source, observedAt: now }), "0");
-      const [counts] = await sql`SELECT count(*)::int AS intents FROM debro_transactions.intents`;
-      assert.equal(counts.intents, 0);
-      time += 1000;
-      await assert.rejects(restarted.getReview(evidence, review.operationId), /review_expired/);
-      await assert.rejects(restarted.getReviewByRequest(evidence, "same-order"), /review_expired/);
-    } finally {
-      await connection.end();
-    }
-  });
-
-  await t.test("canary approval and claim survive process restart, enforce campaign limits, and persist correlation before settlement", async subtest => {
-    const appId = "synthetic-canary";
-    const storage = await openCanaryStorage(sql, appId, () => now);
-    const data = await investmentFixture({ nonce: 250 });
-    const original = decodeV0Transaction(data.raw.transaction);
-    const twoSigners = [original.signers[0], original.signers[2]];
-    const message = Buffer.from(getCompiledTransactionMessageEncoder().encode({
-      version: 0, header: { numSignerAccounts: 2, numReadonlySignerAccounts: 1, numReadonlyNonSignerAccounts: 0 },
-      staticAccounts: twoSigners, lifetimeToken: original.message.lifetimeToken, instructions: [],
-    }));
-    const packet = Buffer.concat([Buffer.of(2), Buffer.alloc(128), message]);
-    const signed = Buffer.from(packet);
-    sign(null, message, privateFixtureKey).copy(signed, 65);
-    const final = Buffer.from(signed);
-    sign(null, message, fixtureKey(21)).copy(final, 1);
-    const signature = getBase58Decoder().decode(final.subarray(1, 65));
-    const slots = await validateWalletSignature(packet, signed, wallet);
-    const wire = await inspectV0Transaction(final.toString("base64"), {
-      feePayer: twoSigners[0], signers: twoSigners, recentBlockhash: original.message.lifetimeToken,
-    });
-    const meta = { err: null, fee: 10000, innerInstructions: [], preBalances: [20000, 0], postBalances: [10000, 0],
-      preTokenBalances: [], postTokenBalances: [] };
-    const balance = { environment: "gecko-mainnet", network: "mainnet", userId: "canary-owner", sessionId: "isolated-session",
-      wallet, observedAt: now, expiresAt: now + 1000, usdc: { account: source, atoms: "10000000" } } as unknown as CanaryOrder["evidence"];
-    const order = {
-      evidence: balance, direction: "buy", assetId: "aaplx", spendAccount: source, inputAtoms: "10000000",
-      outputAtoms: "1000", minimumOutputAtoms: "1000", policy: canaryPolicy.version, profile: liveCanaryProfile,
-      terms: { inputAtoms: "10000000", expectedOutputAtoms: "1000", minimumOutputAtoms: "1000", direction: "buy", assetMint: outputMint,
-        network: "mainnet" },
-      providerRequestId: "live-profile-fixture", transaction: packet.toString("base64"), expiresAt: now + 1000,
-      inspection: { messageCommitment: createHash("sha256").update(message).digest("hex"), blockhashSlot: "400",
-        simulation: { status: "verified", effects: {
-          balanceEffectCommitment: balanceEffectCommitment(readFinalizedBalanceEffects(meta, wire)),
-          cpiCommitment: cpiCommitment(meta.innerInstructions), feeLamports: "10000",
-        } },
-        providerLastValidBlockHeight: null },
-    } as unknown as CanaryOrder;
-    const review = await storage.saveReview(order, "new-order");
-    assert.equal(JSON.stringify(review).includes(order.providerRequestId), false);
-    await assert.rejects(storage.reserveApproved(balance, review.operationId, "wrong", balance, now + 1000), /changed-canary-review/);
-    const reserve = () => storage.reserveApproved(balance, review.operationId, review.commitment, balance, now + 1000);
-    assert.deepEqual((await Promise.all([reserve(), reserve()])).map(row => row.status), ["prepared", "prepared"]);
-    const account = { environment: "gecko-mainnet", network: "mainnet", account: source, observedAt: now } as const;
-    assert.equal(await storage.heldAtoms(account), "10000000");
-    const another = await storage.saveReview({ ...order, providerRequestId: "conflicting-order" }, "conflicting-order");
-    await assert.rejects(storage.reserveApproved(balance, another.operationId, another.commitment, balance, now + 1000), /canary-campaign-limit/);
-    await storage.startSigning(balance, review.operationId, review.commitment);
-    const claims = await Promise.allSettled([
-      storage.claimSubmission(balance, review.operationId, review.commitment, slots),
-      storage.claimSubmission(balance, review.operationId, review.commitment, slots),
-    ]);
-    assert.equal(claims.filter(claim => claim.status === "fulfilled").length, 1);
-    const restartedConnection = connect();
-    subtest.after(() => restartedConnection.end());
-    const restarted = await openCanaryStorage(restartedConnection, appId, () => now + 5000);
-    const pending = await restarted.operation(balance, review.operationId);
-    assert.equal(pending.status, "pending");
-    assert.equal(pending.signature, null);
-    assert.deepEqual(pending.signer_slots, slots);
-    const unrelated = await investmentFixture({ nonce: 251 });
-    assert.equal(unrelated.finalEvidence.kind, "transaction");
-    const wrong = unrelated.finalEvidence.signedTransaction;
-    const wrongSignature = unrelated.signature;
-    await restarted.recordOutcome(review.operationId, pending.attempt_id!, { kind: "ambiguous", reason: "response", signature: wrongSignature });
-    const reported = await restarted.operation(balance, review.operationId);
-    assert.equal(reported.signature, null);
-    assert.equal(reported.provider_signature, wrongSignature);
-    // Emulate a pending row written by the prior deployment.
-    await sql`UPDATE debro_transactions.intents SET signature = ${wrongSignature} WHERE id = ${review.operationId}`;
-    assert.equal(await restarted.heldAtoms(account), "10000000");
-    const status = { slot: BigInt(420), confirmationStatus: "finalized", err: null };
-    const send = <T,>(value: T) => ({ send: async () => value });
-    let reportedLookups = 0;
-    let historyPages = 0;
-    const rpc = {
-      getGenesisHash: () => send(walletNetworks.mainnet.genesis),
-      getSignaturesForAddress: () => { historyPages++; return send([{ ...status, signature }]); },
-      getSignatureStatuses: () => send({ value: [status] }),
-      getTransaction: (id: string, options: { encoding: string }) => {
-        if (id === wrongSignature) reportedLookups++;
-        else assert.equal(id, signature);
-        const encoded = id === wrongSignature ? wrong : final.toString("base64");
-        const signatures = decodeV0Transaction(encoded).slots.map(slot => getBase58Decoder().decode(slot));
-        return send({ version: BigInt(0), slot: status.slot, meta, transaction: options.encoding === "base64" ?
-          [encoded, "base64"] : { signatures } });
-      },
-    } as unknown as Parameters<typeof createCanaryInvestment>[3];
-    const config = { wallet, capabilities: {} } as Parameters<typeof createCanaryInvestment>[0];
-    const reader = { authorize: async () => balance } as unknown as Parameters<typeof createCanaryInvestment>[1];
-    const first = createCanaryInvestment(config, reader, storage, rpc);
-    assert.deepEqual(await first.reconcile("fixture", wallet, review.operationId), { status: "pending" });
-    assert.equal(await restarted.heldAtoms(account), "10000000");
-    const resumed = createCanaryInvestment(config, reader, restarted, rpc);
-    await Promise.all([resumed.reconcile("fixture", wallet, review.operationId), resumed.reconcile("fixture", wallet, review.operationId)]);
-    const settled = await restarted.operation(balance, review.operationId);
-    assert.equal(settled.status, "finalized");
-    assert.equal(settled.signature, signature);
-    assert.equal(settled.provider_signature, wrongSignature);
-    assert.equal(reportedLookups, 2);
-    assert.equal(historyPages, 1);
-    await restarted.recordOutcome(review.operationId, pending.attempt_id!, { kind: "ambiguous", reason: "response", signature });
-    assert.deepEqual(await resumed.reconcile("fixture", wallet, review.operationId), { status: "finalized" });
-    const afterDuplicate = await restarted.operation(balance, review.operationId);
-    assert.equal(afterDuplicate.provider_signature, wrongSignature);
-    assert.equal(afterDuplicate.signature, signature);
-    assert.equal(await restarted.latestFinalizedSlot(wallet), BigInt(420));
-    assert.equal(await restarted.heldAtoms({ ...account, observedAt: now + 6000 }), "0");
-  });
 
   let clock = now;
   const repository = new TransactionRepository(sql, () => clock);

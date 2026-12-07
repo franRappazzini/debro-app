@@ -2,6 +2,7 @@ import { type NextRequest } from "next/server";
 import { cgGet } from "@/lib/market-data/coingecko/client.mts";
 import { object } from "@/lib/xstocks/catalog.mts";
 import { createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
+import { verifyIdentity } from "@/lib/auth/server";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
 
 const allow = createRequestLimit();
@@ -13,7 +14,8 @@ export async function GET(request: NextRequest) {
   try {
     const runtime = await getCanaryRuntime();
     if (!runtime) return json({ error: "unavailable" }, 404);
-    const identity = await runtime.reader.authorize(token, runtime.config.wallet);
+    const identity = await verifyIdentity(token);
+    if (!identity) return json({ error: "unauthorized" }, 401);
     if (!allow(identity.userId)) return json({ error: "rate_limited" }, 429);
     const data = object(await cgGet("/simple/price?ids=solana%2Cusd-coin&vs_currencies=usd&include_last_updated_at=true"));
     const sol = object(data.solana), usdc = object(data["usd-coin"]), now = Date.now();
