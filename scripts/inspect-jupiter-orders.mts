@@ -57,6 +57,18 @@ async function run() {
     const inspectionStarted = Date.now();
     const inspected = await inspectJupiterDiagnosticOrder({ rpc, simulationRpc: rpc, managedRpc: rpc, planning: true,
       raw, request, taker: wallet, input, output, observedAt: Date.now() });
+    const simulation = ("managedSimulation" in inspected ? inspected.managedSimulation : undefined) ??
+      ("simulation" in inspected ? inspected.simulation : undefined);
+    const effects = simulation && "effects" in simulation ? simulation.effects : undefined;
+    observation.simulation = simulation ? { status: simulation.status,
+      ...("phase" in simulation ? { phase: simulation.phase } : {}),
+      ...("reason" in simulation ? { reason: simulation.reason } : {}),
+      ...(effects && "effectiveMinimumOutputAtoms" in effects ? { effectiveMinimumOutputAtoms: effects.effectiveMinimumOutputAtoms } : {}),
+      ...(effects && "outputCreditAtoms" in effects ? { outputCreditAtoms: effects.outputCreditAtoms } : {}),
+      ...(effects && "inputDebitAtoms" in effects ? { inputDebitAtoms: effects.inputDebitAtoms } : {}),
+      ...(effects && "feeLamports" in effects ? { feeLamports: effects.feeLamports } : {}),
+      ...(effects && "platformFeeAtoms" in effects ? { platformFeeAtoms: effects.platformFeeAtoms } : {}),
+    } : null;
     observation.inspection = { status: inspected.status, ...( "phase" in inspected ? { phase: inspected.phase } : {}),
       ...( "reason" in inspected ? { reason: inspected.reason } : {}),
       ...( "simulation" in inspected && inspected.simulation ? { simulationStatus: inspected.simulation.status } : {}),

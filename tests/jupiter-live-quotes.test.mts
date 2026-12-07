@@ -374,3 +374,30 @@ test("the sell conversion fails closed if mint evidence is unavailable or expire
   });
   assert.equal((await expired(query, "valid")).status, 503);
 });
+
+
+test("indicative custom slippage is exact, validated and isolated from automatic quotes", async () => {
+  const params = new URLSearchParams("assetId=aaplx&direction=buy&inputAtoms=1000000&slippageBps=125");
+  assert.deepEqual(parseXStockQuoteRequest(params).slippage, { mode: "custom", bps: 125 });
+  for (const value of ["0", "501", "1.5", "", "no"]) {
+    params.set("slippageBps", value);
+    assert.throws(() => parseXStockQuoteRequest(params));
+  }
+});
+
+test("custom indicative quotes reach Jupiter and cannot reuse an Auto cache entry", async () => {
+  const tolerances: (string | null)[] = [];
+  const loader = createJupiterQuoteLoader(createJupiterQuoteTransport({ apiKey: () => "fixture",
+    fetcher: async input => {
+      const bps = new URL(String(input)).searchParams.get("slippageBps");
+      tolerances.push(bps);
+      return Response.json({ ...metis, slippageBps: bps === null ? 0 : Number(bps) });
+    } }), () => now);
+  assert.equal((await loader(buy)).kind, "quote");
+  assert.equal((await loader(buy, undefined, false, { slippageBps: 125 })).kind, "quote");
+  assert.equal((await loader(buy, undefined, false, { slippageBps: 125 })).kind, "quote");
+  assert.deepEqual(tolerances, [null, "125"]);
+  const altered = createJupiterQuoteLoader(createJupiterQuoteTransport({ apiKey: () => "fixture",
+    fetcher: async () => Response.json(metis) }), () => now);
+  assert.equal((await altered(buy, undefined, false, { slippageBps: 125 })).kind, "malformed-response");
+});

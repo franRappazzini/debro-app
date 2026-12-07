@@ -1,3 +1,4 @@
+import { readSlippageSetting, slippageRequestBps } from "./slippage-settings.mts";
 import { env } from "node:process";
 import type { Identity } from "../auth/identity.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
@@ -16,7 +17,10 @@ export function parseXStockQuoteRequest(params: URLSearchParams) {
   const assetId = params.get("assetId");
   const direction = params.get("direction");
   const inputAtoms = params.get("inputAtoms");
-  if (params.size !== 3 || !assetId || !inputAtoms || (direction !== "buy" && direction !== "sell")) {
+  const slippageValue = params.get("slippageBps");
+  const slippage = readSlippageSetting(slippageValue === null ? undefined : { mode: "custom", bps: Number(slippageValue) });
+  if (slippageValue !== null && !/^[0-9]+$/u.test(slippageValue)) throw new Error("invalid-quote-request");
+  if (params.size !== (slippageValue === null ? 3 : 4) || !assetId || !inputAtoms || (direction !== "buy" && direction !== "sell")) {
     throw new Error("invalid-quote-request");
   }
   const asset = mainnetAssetsById.get(assetId);
@@ -24,7 +28,7 @@ export function parseXStockQuoteRequest(params: URLSearchParams) {
     throw new Error("invalid-quote-request");
   }
   const [inputMint, outputMint] = direction === "buy" ? [mainnetUsdc, asset.mint] : [asset.mint, mainnetUsdc];
-  return { assetId, direction, inputMint, outputMint, inputAtoms };
+  return { assetId, direction, inputMint, outputMint, inputAtoms, ...(slippage.mode === "custom" ? { slippage } : {}) };
 }
 
 const defaultDisplayAgeMs = 15_000;
@@ -105,7 +109,7 @@ export function createXStockQuoteHandler({
       let params;
       try {
         if (requestedInputQuantity !== null) {
-          if (search.size !== 3 || search.get("direction") !== "sell" ||
+          if (search.size !== (search.has("slippageBps") ? 4 : 3) || search.get("direction") !== "sell" ||
               search.getAll("inputQuantity").length !== 1 || search.has("inputAtoms") ||
               !/^(?:0|[1-9][0-9]{0,19})(?:\.[0-9]{1,18})?$/u.test(requestedInputQuantity) ||
               !/[1-9]/u.test(requestedInputQuantity)) throw new Error("invalid-quote-request");
@@ -132,7 +136,7 @@ export function createXStockQuoteHandler({
         }
       }
 
-      const result = await load(params, request.signal);
+      const result = await load(params, request.signal, false, { slippageBps: slippageRequestBps(params.slippage) });
       if (identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
       const retryAfterMs = "retryAt" in result && result.retryAt !== undefined ? Math.max(100, result.retryAt - now()) : undefined;
       switch (result.kind) {

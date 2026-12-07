@@ -1,6 +1,5 @@
 const windowMs = 60_000;
 export const jupiterGetDeadlineMs = 5_000;
-const maxConcurrency = 2;
 
 export type JupiterQuotaState = {
   started: number[];
@@ -49,17 +48,12 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         for (const [lease, expires] of Object.entries(state.active)) {
           if (expires <= now) delete state.active[lease];
         }
-        const active = Object.values(state.active);
-        const reserve = optional ? Math.min(6, capacity) : 0;
+        const reserve = 0;
         const limit = capacity - reserve;
         const windowReady = state.started.length >= limit
           ? (state.started[state.started.length - limit] ?? now) + windowMs : now;
-        const concurrencyReady = active.length >= maxConcurrency || optional && active.length > 0
-          ? now + 100 : now;
         const providerReady = state.remaining !== null && state.remaining <= reserve ? state.resetAt : now;
-        const retryAt = Math.max(windowReady, concurrencyReady, providerReady, state.blockedUntil,
-          (state.started.at(-1) ?? -Infinity) + Math.min(pace, 150),
-          (state.started.at(-2) ?? -Infinity) + pace);
+        const retryAt = Math.max(windowReady, providerReady, state.blockedUntil);
         if (signal.aborted || retryAt > now || optional && state.remaining !== null && state.remaining <= reserve) {
           return { retryAt: Math.max(retryAt, now + 25) };
         }

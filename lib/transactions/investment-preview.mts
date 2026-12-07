@@ -1,3 +1,4 @@
+import { slippageRequestBps, type SlippageSetting } from "./slippage-settings.mts";
 import type { InvestmentReview } from "./repository.mts";
 import type { IntentStatus } from "./intent.mts";
 import type { TradeSide } from "../../components/ui/buy-sell.mts";
@@ -10,7 +11,7 @@ const settlement = walletNetworks.mainnet;
 
 type Instrument = { assetId: string; mint: string; decimals: number; tokenProgram: string };
 type QuoteInput = { inputAtoms: string } | { inputQuantity: string };
-export type PreviewRequest = { asset: Instrument; direction: TradeSide; input: QuoteInput };
+export type PreviewRequest = { asset: Instrument; direction: TradeSide; input: QuoteInput; slippage?: SlippageSetting };
 export type BalanceEvidence = {
   cluster: "mainnet" | "devnet";
   wallet: string;
@@ -207,6 +208,8 @@ export function createInvestmentQuoteReader(fetchQuote: typeof fetch = (...args)
     const requestedAt = now();
     if (requestedAt < retryAt) return { issue: "rateLimited" };
     const search = new URLSearchParams({ assetId: request.asset.assetId, direction: request.direction, ...request.input });
+    const slippageBps = slippageRequestBps(request.slippage);
+    if (slippageBps !== undefined) search.set("slippageBps", String(slippageBps));
     try {
       const response = await fetchQuote("/api/trading/quote?" + search, { credentials: "same-origin", cache: "no-store", signal });
       if (response.status === 429) {
