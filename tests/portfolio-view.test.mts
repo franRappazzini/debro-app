@@ -7,6 +7,7 @@ import { compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantit
 import { portfolioDisplayFreshness } from "../lib/portfolio/funds-view.mts";
 
 import type { Portfolio, Position } from "../lib/portfolio/holdings.mts";
+import type { MarketAsset } from "../lib/market-data/contract.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 const empty: Portfolio = { status: "fresh", cluster: "devnet", fetchedAt: 1_000, walletCount: 1, positions: [] };
 test("late finalized RPC snapshots cannot replace newer wallet evidence", () => {
@@ -47,6 +48,23 @@ test("CoinGecko price values current RPC quantities only when price units are pr
     assert.equal(compatibleMarketValuation({ ...position, ...changed }, market as never), null);
   for (const changed of [{ mint: "other" }, { priceScope: "aggregated_rwa" }, { priceFreshness: "stale" }, { indicativePriceUsd: "NaN" }])
     assert.equal(compatibleMarketValuation(position, { ...market, ...changed } as never), null);
+});
+test("on-chain CoinGecko supply and FDV establish base-token pricing for scaled RPC quantities", () => {
+  const position = { asset: { id: "aaplx", mint: "mint", verification: "verified" }, rawAmount: "100000000", decimals: 8,
+    baseAmount: "1", uiAmount: "1.0038023", multiplier: 1.0038023030588032, scaled: true } as Position;
+  // Public CoinGecko/GeckoTerminal AAPLx token data and its finalized mint
+  // supply were read independently on 2026-12-07; no user wallet is involved.
+  const market = { assetId: "aaplx", mint: "mint", network: "solana-mainnet", statisticsFreshness: "fresh",
+    onchainValuation: { rawSupply: "15376017448776.0", normalizedSupply: "153760.17448776",
+      priceUsd: "350.7646616487", fdvUsd: "53933635.5792434" } } as unknown as MarketAsset;
+  const value = compatibleMarketValuation(position, market)!;
+  assert.equal(value.value, 350.7646616487);
+  assert.ok(Math.abs(value.price - 349.436) < 0.001);
+  const quote = market.onchainValuation!;
+  for (const change of [{ rawSupply: "15376017448777.0" }, { normalizedSupply: "153760.18" }, { fdvUsd: "1" }, { priceUsd: "0" }])
+    assert.equal(compatibleMarketValuation(position, { ...market, onchainValuation: { ...quote, ...change } } as never), null);
+  assert.equal(compatibleMarketValuation({ ...position, baseAmount: "2" }, market), null);
+  assert.equal(compatibleMarketValuation(position, { ...market, statisticsFreshness: "stale" } as never), null);
 });
 test("quantity display/sorting preserves exact digits beyond safe integers", () => {
   assert.equal(exactQuantity("9007199254740993.00000001"), "9,007,199,254,740,993.00000001");

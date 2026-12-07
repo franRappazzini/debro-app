@@ -161,6 +161,12 @@ test("Mainnet valuation follows current RPC quantity with a compatible independe
   const unverified = render({ data: { ...data, positions: [{ ...position, multiplier: 2, uiAmount: "4" }] } },
     new Map(), "portfolio-table", { now: 2000, mainnet: true, marketAssets: [market] });
   assert.equal(unverified.tables[0].rows[0].value, null);
+  const scaled = { ...position, decimals: 8, rawAmount: "200000000", baseAmount: "2", uiAmount: "4", multiplier: 2 };
+  const evidence = { ...market, statisticsFreshness: "fresh", onchainValuation: {
+    rawSupply: "1000000000.0", normalizedSupply: "10", priceUsd: "10", fdvUsd: "100" } };
+  const scaledView = render({ data: { ...data, positions: [scaled] } }, new Map(), "portfolio-table", { now: 2000, mainnet: true, marketAssets: [evidence] });
+  assert.equal(scaledView.tables[0].rows[0].value, 20);
+  assert.equal(scaledView.tables[0].rows[0].asset.priceUsd, 5);
 });
 test("a missing provider observation and unavailable initial read never render an empty-wallet zero", () => {
   const missing = { ...empty, cluster: "mainnet", fetchedAt: 1000, indexedAt: null, positionsStatus: "unavailable", fundsStatus: "unavailable", positions: [] };

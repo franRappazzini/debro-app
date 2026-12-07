@@ -50,6 +50,18 @@ test("mismatched mint, coin identity or decimals suppresses token statistics, no
  const get=createCoinGeckoAdapter({fetcher:async input=>{const u=String(input);if(!u.includes("tokens/multi"))return response(u);return Response.json({data:fixtureAssets.map((a,i)=>({attributes:i===0?mutation({address:a.mint,coingecko_coin_id:a.coinGeckoId,decimals:8,market_cap_usd:"1"}):{address:a.mint,coingecko_coin_id:a.coinGeckoId,decimals:8}}))})}}).getMarketData;
  const first=(await get()).assets[0];assert.equal(first.marketCapUsd,null);assert.equal(first.indicativePriceUsd,"12.34");}
 });
+test("on-chain valuation evidence stays tied to the exact mint and statistics observation", async()=>{
+ process.env.COINGECKO_API_KEY="fixture-secret";
+ const apple=fixtureAssets.find(a=>a.assetId==="aaplx")!;
+ const get=createCoinGeckoAdapter({assets:[apple],now:()=>1000,fetcher:async input=>{
+  const url=String(input);if(!url.includes("tokens/multi"))return response(url);
+  return Response.json({data:[{attributes:{address:apple.mint,coingecko_coin_id:apple.coinGeckoId,decimals:apple.decimals,
+   total_supply:"15376017448776.0",normalized_total_supply:"153760.17448776",price_usd:"350.7646616487",fdv_usd:"53933635.5792434"}}]});
+ }}).getMarketData;
+ const [value]=(await get([apple.assetId])).assets;
+ assert.deepEqual(value.onchainValuation,{rawSupply:"15376017448776.0",normalizedSupply:"153760.17448776",priceUsd:"350.7646616487",fdvUsd:"53933635.5792434"});
+ assert.equal(value.statisticsFreshness,"fresh");
+});
 test("limits token batches and concurrency while isolating failed statistics batches",async()=>{
  process.env.COINGECKO_API_KEY="fixture-secret";const assets=Array.from({length:45},(_,i)=>({...verifiedAssets[0],assetId:`asset${i}`,mint:`mint${i}`,coinGeckoId:`coin${i}`}));
  let active=0,maximum=0;const sizes:number[]=[];

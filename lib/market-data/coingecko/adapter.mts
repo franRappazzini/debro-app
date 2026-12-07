@@ -94,6 +94,10 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
    const validTimestamp=typeof timestamp==="string"&&!Number.isNaN(Date.parse(timestamp))?timestamp:null;
    const idMatch=s.address===asset.mint&&(s.coingecko_coin_id==null||s.coingecko_coin_id===asset.coinGeckoId)&&s.decimals===asset.decimals;
    const volume=idMatch?money(obj(s.volume_usd).h24):null,cap=idMatch?money(s.market_cap_usd):null,reserve=idMatch?money(s.total_reserve_in_usd):null,fdv=idMatch?money(s.fdv_usd):null;
+   const onchainPrice=idMatch?money(s.price_usd):null,normalizedSupply=idMatch?money(s.normalized_total_supply):null;
+   const rawSupply=idMatch&&typeof s.total_supply==="string"&&/^(?:0|[1-9]\d{0,19})(?:\.0+)?$/u.test(s.total_supply)?s.total_supply:null;
+   const onchainValuation=onchainPrice!==null&&normalizedSupply!==null&&fdv!==null&&rawSupply!==null
+     ?{priceUsd:onchainPrice,rawSupply,normalizedSupply,fdvUsd:fdv}:null;
    let meta=metadata.get(asset.assetId);
    if(!fresh(meta?.at,marketMetadataMs)&&typeof c.name==="string") {
     meta={name:c.name,imageUrl:image(c.image),at:catalog.at};metadata.set(asset.assetId,meta);
@@ -102,7 +106,7 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
    const availability=price!==null&&change!==null&&volume!==null&&cap!==null&&reserve!==null&&fdv!==null&&hasStats&&typeof c.name==="string"&&imageUrl!==null?"available":price!==null||hasStats?"partial":"unavailable";
    const metadataFreshness:Freshness=meta?fresh(meta.at,marketMetadataMs)?"fresh":"stale":"unavailable",priceFreshness=priceData?freshnessOf(priceData,60_000):"unavailable",statisticsFreshness=freshnessOf(stats,300_000);
    const stale=[metadataFreshness,priceFreshness,statisticsFreshness].includes("stale");
-   const observed:MarketAsset={assetId:asset.assetId,symbol:asset.symbol,name,classification:asset.classification,network:"solana-mainnet",mint:asset.mint,imageUrl,indicativePriceUsd:price,change24hPercent:change,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:reserve,fullyDilutedValuationUsd:fdv,retrievedAt:Math.min(catalog.at||retrievedAt,priceData?.at||retrievedAt,stats.at||retrievedAt),metadataRetrievedAt:meta?.at??null,priceRetrievedAt:priceData?.at||null,statisticsRetrievedAt:idMatch?stats.at||null:null,providerTimestamp:validTimestamp,providerTimestampSource:validTimestamp?(scope==="individual_xstock"?"coin_last_updated":"rwa_tokenized_last_updated"):null,priceScope:scope,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh",priceUnitCompatibility:"unverified",eligibleForValuation:false};
+   const observed:MarketAsset={assetId:asset.assetId,symbol:asset.symbol,name,classification:asset.classification,network:"solana-mainnet",mint:asset.mint,imageUrl,indicativePriceUsd:price,change24hPercent:change,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:reserve,fullyDilutedValuationUsd:fdv,onchainValuation,retrievedAt:Math.min(catalog.at||retrievedAt,priceData?.at||retrievedAt,stats.at||retrievedAt),metadataRetrievedAt:meta?.at??null,priceRetrievedAt:priceData?.at||null,statisticsRetrievedAt:idMatch?stats.at||null:null,providerTimestamp:validTimestamp,providerTimestampSource:validTimestamp?(scope==="individual_xstock"?"coin_last_updated":"rwa_tokenized_last_updated"):null,priceScope:scope,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh",priceUnitCompatibility:"unverified",eligibleForValuation:false};
    const merged=mergeMarketAsset(latest.get(asset.assetId),observed);
    const priceFreshnessNow=merged.priceRetrievedAt===null?"unavailable":fresh(merged.priceRetrievedAt,marketPriceMs)?"fresh":"stale";
    const statsFreshnessNow=merged.statisticsRetrievedAt===null?"unavailable":fresh(merged.statisticsRetrievedAt,marketStatisticsMs)?"fresh":"stale";
@@ -114,7 +118,7 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
      priceScope:hasPrice?merged.priceScope:null,providerTimestamp:hasPrice?merged.providerTimestamp:null,
      providerTimestampSource:hasPrice?merged.providerTimestampSource:null,
      volume24hUsd:hasStatistics?merged.volume24hUsd:null,marketCapUsd:hasStatistics?merged.marketCapUsd:null,
-     liquidityUsd:hasStatistics?merged.liquidityUsd:null,fullyDilutedValuationUsd:hasStatistics?merged.fullyDilutedValuationUsd:null,
+     liquidityUsd:hasStatistics?merged.liquidityUsd:null,fullyDilutedValuationUsd:hasStatistics?merged.fullyDilutedValuationUsd:null,onchainValuation:hasStatistics?merged.onchainValuation:null,
      availability:hasPrice||hasStatistics?merged.availability==="available"?"available":"partial":"unavailable",
      freshness:!hasPrice&&!hasStatistics?"unavailable":[metadataFreshness,priceFreshnessNow,statsFreshnessNow].includes("stale")?"stale":"fresh"};
    latest.set(asset.assetId,merged);

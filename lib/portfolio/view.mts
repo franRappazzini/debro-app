@@ -1,6 +1,7 @@
 import { fundsFresh, portfolioDisplayFreshness } from "./funds-view.mts";
 import type { Portfolio, Position } from "./holdings.mts";
 import type { MarketAsset } from "../market-data/contract.mts";
+import { decimalAmount } from "../xstocks/mint-amounts.mts";
 export function portfolioState(data: Portfolio | undefined, failed: boolean, now: number) {
   if (!data) return failed ? "unavailable" : "loading";
   if (data.fundsStatus === "disabled") return !fundsFresh(data.fetchedAt, now, failed) ? "unavailable" : "disabled";
@@ -20,18 +21,34 @@ export function estimatedValue(position: Position, price: number | null | undefi
   return Number.isFinite(value) ? value : null;
 }
 
-/** CoinGecko does not declare scaled-UI price units; a unit multiplier makes either interpretation identical. */
+/** Validate the on-chain quote's supply unit and FDV relationship before using it for RPC quantities. */
 export function compatibleMarketValuation(position: Position, market: MarketAsset | undefined) {
   if (!market || market.network !== "solana-mainnet" || market.assetId !== position.asset.id ||
-      position.asset.verification !== "verified" || !position.asset.mint || market.mint !== position.asset.mint || market.priceScope !== "individual_xstock" ||
-      market.priceFreshness !== "fresh" || market.indicativePriceUsd === null || position.multiplier !== 1 ||
-      position.uiAmount !== position.baseAmount || !/^(0|[1-9]\d*)$/u.test(position.rawAmount) ||
-      !/^(?:\d+)(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(market.indicativePriceUsd) ||
+      position.asset.verification !== "verified" || !position.asset.mint || market.mint !== position.asset.mint ||
+      !/^(0|[1-9]\d*)$/u.test(position.rawAmount) ||
       BigInt(position.rawAmount) > BigInt(Number.MAX_SAFE_INTEGER)) return null;
-  const price = Number(market.indicativePriceUsd), quantity = Number(position.baseAmount);
-  if (!Number.isFinite(price) || price < 0 || !Number.isFinite(quantity) || quantity < 0) return null;
-  const value = quantity * price;
-  return Number.isFinite(value) ? { price, value } : null;
+  const number = (value: string) => /^(?:\d+)(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(value) ? Number(value) : NaN;
+  const quantity = number(position.baseAmount), ui = number(position.uiAmount);
+  if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(ui) || ui <= 0) return null;
+  if (position.multiplier === 1 && position.uiAmount === position.baseAmount && market.priceScope === "individual_xstock" &&
+      market.priceFreshness === "fresh" && market.indicativePriceUsd !== null) {
+    const price = number(market.indicativePriceUsd), value = quantity * price;
+    return Number.isFinite(price) && price >= 0 && Number.isFinite(value) ? { price, value } : null;
+  }
+  const quote = market.onchainValuation;
+  if (!quote || market.statisticsFreshness !== "fresh" || !Number.isInteger(position.decimals) || position.decimals < 0 || position.decimals > 255 ||
+      !/^(0|[1-9]\d{0,19})(?:\.0+)?$/u.test(quote.rawSupply) || !/^\d+(?:\.\d+)?$/u.test(quote.normalizedSupply)) return null;
+  const rawSupply = quote.rawSupply.split(".")[0];
+  if (BigInt(rawSupply) === BigInt(0) || BigInt(rawSupply) > BigInt("18446744073709551615")) return null;
+  const canonical = (value: string) => value.replace(/^0+(?=\d)/u, "").replace(/(\.\d*?)0+$/u, "$1").replace(/\.$/u, "");
+  if (canonical(quote.normalizedSupply) !== decimalAmount(BigInt(rawSupply), position.decimals) ||
+      canonical(position.baseAmount) !== decimalAmount(BigInt(position.rawAmount), position.decimals)) return null;
+  const basePrice = number(quote.priceUsd), supply = number(quote.normalizedSupply), fdv = number(quote.fdvUsd);
+  const expected = basePrice * supply;
+  if (!Number.isFinite(expected) || expected <= 0 || !Number.isFinite(fdv) || fdv <= 0 ||
+      Math.abs(expected - fdv) > Math.max(expected, fdv) * 0.000001) return null;
+  const value = quantity * basePrice, price = value / ui;
+  return Number.isFinite(value) && Number.isFinite(price) ? { price, value } : null;
 }
 export function estimatedTotal(values: readonly (number | null)[]) {
   if (!values.length || values.some(value => value === null)) return null;
