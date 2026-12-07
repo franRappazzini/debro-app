@@ -25,9 +25,9 @@ function fixture({ accounts = (() => []) as (wallet: string, program: string) =>
     calls.push({ method: String(method), params });
     if (fail === method) throw new Error("private upstream failure");
     if (method === "getGenesisHash") return genesis;
-    if (method === "getBalance") return { value: sol };
+    if (method === "getBalance") return { context: { slot: BigInt(120) }, value: sol };
     if (method === "getAccountInfo") return { value: usdcAccount };
-    if (method === "getTokenAccountsByOwner") return { value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
+    if (method === "getTokenAccountsByOwner") return { context: { slot: BigInt(121) }, value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
     if (method === "getMultipleAccounts") return { context: { slot: BigInt(123) }, value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { slot: BigInt(123), unixTimestamp: Math.floor(Date.now() / 1000) } } } }] };
     throw new Error("Unexpected method");
   } }); } });
@@ -82,6 +82,8 @@ test("native SOL is finalized and aggregated exactly across distinct wallets", a
   const { read, calls } = fixture();
   const result = await read([wallet, other, wallet], catalog);
   assert.equal(result.solLamports, "18014398509481986");
+  assert.equal(result.fundsStatus, "fresh");
+  assert.deepEqual(result.observationSlots, { sol: "120", tokenPrograms: Object.fromEntries(tokenPrograms.map(program => [program, "121"])) });
   const balances = calls.filter(call => call.method === "getBalance");
   assert.equal(balances.length, 2);
   assert.deepEqual(balances[0].params[1], { commitment: "finalized" });
