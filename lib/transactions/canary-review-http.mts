@@ -73,7 +73,7 @@ export async function handleCanaryReview(
     let order;
     try {
       request.signal.throwIfAborted();
-      order = await runtime.investment.prepareReview(token, wallet, asset, direction, inputAtoms, request.signal, slippage);
+      order = await runtime.investment.prepareReview(token, wallet, asset, direction, inputAtoms, request.signal, slippage, identity);
       request.signal.throwIfAborted();
     } catch (error) {
       return orderFailure(canaryReviewFailure(error, "unexpected_review_failure"),

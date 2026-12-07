@@ -1288,6 +1288,14 @@ test("automatic slippage accepts Jupiter recommendations without an override", a
   assert.ok(fixture.calls.every(call => call.only === undefined || typeof call.only !== "object" || !("slippageBps" in call.only)));
 });
 
+test("request-scoped authorization remains bound to its selected wallet", async () => {
+  const fixture = planningFixture({});
+  const reader = fixture.makeReader(async () => "0");
+  const identity = await reader.authorize("fixture", taker);
+  await assert.rejects(reader.balance("fixture", taker, canaryAsset, undefined,
+    { ...identity, selectedWallet: otherWallet }), /session_expired/u);
+});
+
 test("a verified user-funded route does not trigger a comparison or valuation", async () => {
   const fixture = planningFixture({ nativeBalance: 3_000_000 });
   const plan = await fixture.run();
@@ -1303,7 +1311,7 @@ test("ticket endpoint keeps successful presentation routing-free and exposes fai
     const runtime = {
       config: { capabilities: { orders: true, balances: true } },
       reader: {
-        async authorize() { return { userId, sessionId: "ticket-session", expiresAt: Number.MAX_SAFE_INTEGER }; },
+        async authorize(_token: string, selectedWallet: string) { return { userId, sessionId: "ticket-session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet }; },
         planTicket(_token: string, _wallet: string, _asset: typeof canaryAsset, _direction: "buy" | "sell", atoms: string) {
           return planner.planTicket(atoms);
         },

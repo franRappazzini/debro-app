@@ -17,9 +17,9 @@ test("review HTTP returns fixed diagnostics only after wallet authorization and 
   let prepareError = new CanaryReviewFailure("inspection_failed", { phase: "wire-decoding", reason: privateDetail, metadata: { signerCount: 2 } });
   const fixture: Awaited<ReturnType<Parameters<typeof handleCanaryReview>[2]>> = {
     reader: {
-      async authorize() {
+      async authorize(_token, selectedWallet) {
         if (!authorized) throw new CanaryReviewFailure("wallet_not_associated");
-        return { userId: "test-owner", sessionId: "test-session", expiresAt: Number.MAX_SAFE_INTEGER };
+        return { userId: "test-owner", sessionId: "test-session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet };
       },
     },
     storage: {

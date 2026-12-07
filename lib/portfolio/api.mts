@@ -4,7 +4,7 @@ import type { Portfolio } from "./holdings.mts";
 
 export const privateHeaders = { "Cache-Control": "private, no-store, max-age=0", Vary: "Cookie, Authorization" };
 // A bounded per-instance abuse guard, not a distributed quota or authorization cache.
-export function createRequestLimit(now = Date.now) {
+export function createRequestLimit(now = Date.now, maxRequests = 12) {
   const windows = new Map<string, { until: number; count: number }>();
   return (userId: string) => {
     for (const [key, window] of windows) if (window.until <= now()) windows.delete(key);
@@ -13,7 +13,7 @@ export function createRequestLimit(now = Date.now) {
       if (windows.size >= 5_000) return false;
       window = { until: now() + 60_000, count: 0 }; windows.set(userId, window);
     }
-    return ++window.count <= 12;
+    return ++window.count <= maxRequests;
   };
 }
 export function createPortfolioHandler({ verify, load, allow = createRequestLimit(), now = Date.now, selectedWallet }: {

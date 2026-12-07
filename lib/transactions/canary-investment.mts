@@ -25,8 +25,14 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
   function authorized() {
     if (!canConfirm()) throw new Error("mainnet-trading-disabled");
   }
-  async function fresh(token: string, wallet: string, operationId: string, consent?: string) {
-    const identity = await reader.authorize(token, wallet);
+  type Identity = Awaited<ReturnType<typeof reader.authorize>>;
+  async function requestIdentity(token: string, wallet: string, identity?: Identity) {
+    const result = identity ?? await reader.authorize(token, wallet);
+    if (result.selectedWallet !== wallet || result.expiresAt * 1000 <= now()) throw new Error("unauthorized-wallet");
+    return result;
+  }
+  async function fresh(token: string, wallet: string, operationId: string, consent?: string, authorization?: Identity) {
+    const identity = await requestIdentity(token, wallet, authorization);
     const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet };
     const review = await storage.getReview(owner, operationId);
     const asset = investmentAsset(review.terms.assetId);
@@ -61,27 +67,27 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
   const lifecycle = {
     canConfirm,
     prepareReview: reader.prepareExecutionOrder,
-    async cancelInvestment(token: string, wallet: string, fundingId: string) {
-      const identity = await reader.authorize(token, wallet);
+    async cancelInvestment(token: string, wallet: string, fundingId: string, authorization?: Identity) {
+      const identity = await requestIdentity(token, wallet, authorization);
       return storage.cancelContinuation({ userId: identity.userId, wallet }, fundingId);
     },
-    async approve(token: string, wallet: string, id: string, commitment: string) {
+    async approve(token: string, wallet: string, id: string, commitment: string, authorization?: Identity) {
       authorized();
-      const review = await fresh(token, wallet, id, commitment);
+      const review = await fresh(token, wallet, id, commitment, authorization);
       return storage.reserveApproved(review.owner, id, commitment, review.balance, review.refreshed.simulation);
     },
-    async startSigning(token: string, wallet: string, id: string) {
+    async startSigning(token: string, wallet: string, id: string, authorization?: Identity) {
       authorized();
-      const review = await fresh(token, wallet, id);
+      const review = await fresh(token, wallet, id, undefined, authorization);
       await storage.startSigning(review.owner, id, review.commitment);
       const { wire } = review;
       return { transaction: review.transaction, expiresAt: review.deadline, messageCommitment: wire.messageCommitment,
         expected: { feePayer: wire.feePayer, recentBlockhash: wire.recentBlockhash, signers: wire.signers },
         lookupTables: review.execution.verified.settlement.lookupTables };
     },
-    async submit(token: string, wallet: string, id: string, signedTransaction: string) {
+    async submit(token: string, wallet: string, id: string, signedTransaction: string, authorization?: Identity) {
       authorized();
-      const review = await fresh(token, wallet, id);
+      const review = await fresh(token, wallet, id, undefined, authorization);
       const slots = await validateWalletSignature(decodeTransactionBase64(review.transaction),
         decodeTransactionBase64(signedTransaction), wallet);
       if (now() >= review.deadline) throw new Error("expired-canary-order");
@@ -94,8 +100,8 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
       await storage.recordOutcome(id, claim.attemptId, outcome);
       return { status: "pending" as const };
     },
-    async reconcile(token: string, wallet: string, id: string) {
-      const identity = await reader.authorize(token, wallet);
+    async reconcile(token: string, wallet: string, id: string, authorization?: Identity) {
+      const identity = await requestIdentity(token, wallet, authorization);
       const owner = { userId: identity.userId, wallet };
       const row = await storage.operation(owner, id);
       // Recovery revalidates the authorization provenance carried by the
