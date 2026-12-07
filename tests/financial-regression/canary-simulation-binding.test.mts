@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { openCanaryStorage } from "../../lib/transactions/canary-storage.mts";
-import { canaryAsset } from "../../lib/transactions/mainnet-canary.mts";
-import { d4aInvestmentPolicy } from "../../lib/transactions/investment-execution-policy.mts";
+import { investmentAsset } from "../../lib/transactions/mainnet-canary.mts";
+import { investmentTerms } from "../../lib/transactions/investment-execution-policy.mts";
 import { investmentCosts } from "../../lib/transactions/investment-costs.mts";
 import { canonicalDigest, digest } from "../../lib/transactions/reconciliation.mts";
 import { approvalProjection, approvalProjectionCommitment, verifyApprovalSeal, verifyRefreshedSimulation,
@@ -11,10 +11,11 @@ import { walletNetworks } from "../../lib/portfolio/networks.mts";
 import { appId, createDatabase, enroll, fixtureOrder, key, makePacket, now } from "./fixtures.mts";
 
 const enabled = Boolean(process.env.DEBRO_TEST_POSTGRES_SOCKET);
-const policy = d4aInvestmentPolicy;
+const policy = investmentTerms;
+const canaryAsset = investmentAsset("aaplx")!;
 
 /**
- * A direct D4-A buy review whose persisted execution payload is complete
+ * A direct buy review whose persisted execution payload is complete
  * enough for the storage authorization checks. The refreshed simulation is
  * supplied separately so each test can vary exactly one property.
  */
@@ -33,7 +34,7 @@ function executableOrder(fixture: ReturnType<typeof fixtureOrder>) {
   });
   const inspection = fixture.order.inspection as unknown as { messageCommitment: string };
   const settlement = { balanceEffectCommitment: fixture.effects.balanceEffectCommitment,
-    cpiCommitment: fixture.effects.cpiCommitment, feeLamports: "5000" };
+    cpiCommitment: fixture.effects.cpiCommitment, feeLamports: "5000", transfer: {} };
   const candidate = {
     profile: "jupiterz-investment-v0" as const, router: "jupiterz" as const, route: {},
     requestedSlippageBps: 0, returnedSlippageBps: 0, priceImpactBps: 0, priceImpactFavorable: true,
@@ -93,13 +94,13 @@ async function setup(t: { after: (fn: () => unknown) => void }, label: string) {
 test("approval rejects a missing refreshed simulation for executable consent", { skip: !enabled }, async t => {
   const { storage, fixture, review } = await setup(t, "sim_missing");
   await assert.rejects(storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-    fixture.balance, now + 60_000, policy), /canary-refreshed-simulation-required/u);
+    fixture.balance, undefined as never), /canary-refreshed-simulation-required/u);
 });
 
 test("approval rejects stale refreshed simulation evidence", { skip: !enabled }, async t => {
   const { storage, fixture, review } = await setup(t, "sim_stale");
   await assert.rejects(storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-    fixture.balance, now + 60_000, policy, false, simulation(fixture, { observedAt: now + 30_001 })),
+    fixture.balance, simulation(fixture, { observedAt: now + 30_001 })),
   /stale-canary-simulation/u);
 });
 
@@ -113,7 +114,7 @@ test("approval rejects altered refreshed debit or credit", { skip: !enabled }, a
       userPayableAdditionalLamports: "1", tradingRateBps: 1 } }, /changed-canary-simulation-costs/u],
   ] as const) {
     await assert.rejects(storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-      fixture.balance, now + 60_000, policy, false, simulation(fixture, overrides)), expected);
+      fixture.balance, simulation(fixture, overrides)), expected);
   }
 });
 
@@ -122,20 +123,20 @@ test("approval rejects simulation evidence for another transaction or effect", {
   for (const overrides of [{ messageCommitment: "f".repeat(64) }, { transactionCommitment: "f".repeat(64) },
     { balanceEffectCommitment: "f".repeat(64) }, { cpiCommitment: "f".repeat(64) }]) {
     await assert.rejects(storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-      fixture.balance, now + 60_000, policy, false, simulation(fixture, overrides)),
+      fixture.balance, simulation(fixture, overrides)),
     /changed-canary-simulation/u);
   }
 });
 
-test("approval rejects refreshed costs above the approved policy limits", { skip: !enabled }, async t => {
+test("approval rejects refreshed costs different from reviewed costs", { skip: !enabled }, async t => {
   const { storage, fixture, review } = await setup(t, "sim_cost_limits");
   const base = simulation(fixture).costs;
   for (const [overrides, expected] of [
-    [{ costs: { ...base, feeLamports: "18001" } }, /policy_network_fee/u],
-    [{ costs: { ...base, rentLamports: "1559561" } }, /policy_rent/u],
+    [{ costs: { ...base, feeLamports: "18001" } }, /changed-canary-simulation-costs/u],
+    [{ costs: { ...base, rentLamports: "1559561" } }, /changed-canary-simulation-costs/u],
   ] as const) {
     await assert.rejects(storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-      fixture.balance, now + 60_000, policy, false, simulation(fixture, overrides)), expected);
+      fixture.balance, simulation(fixture, overrides)), expected);
   }
 });
 
@@ -143,7 +144,7 @@ test("the append-only seal binds the refreshed simulation for later boundaries",
   const { db, storage, fixture, review } = await setup(t, "sim_bound");
   const refreshed = simulation(fixture);
   await storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-    fixture.balance, now + 60_000, policy, false, refreshed);
+    fixture.balance, refreshed);
   const [seal] = await db.sql<{ projection: { simulation: RefreshedSimulation } }[]>`
     SELECT projection FROM debro_transactions.canary_approval_seals WHERE review_id = ${review.operationId}
   `;
@@ -159,20 +160,20 @@ test("the append-only seal binds the refreshed simulation for later boundaries",
 test("approval rejects an excessively old refreshed observation", { skip: !enabled }, async t => {
   const { storage, fixture, review } = await setup(t, "sim_freshness");
   await assert.rejects(storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-    fixture.balance, now + 60_000, policy, false, simulation(fixture, { observedAt: now - 30_001, slot: "199" })),
+    fixture.balance, simulation(fixture, { observedAt: now - 30_001, slot: "199" })),
   /stale-canary-simulation/u);
 });
 
 test("a retried approval stays idempotent against the sealed simulation", { skip: !enabled }, async t => {
   const { storage, fixture, review } = await setup(t, "sim_replay");
   assert.equal((await storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-    fixture.balance, now + 60_000, policy, false, simulation(fixture))).status, "prepared");
+    fixture.balance, simulation(fixture))).status, "prepared");
   // The caller re-derives a fresh observation on retry; replay must authenticate
   // the sealed one and return the durable status instead of rejecting or
   // re-applying the freshness window.
   for (const replay of [{ observedAt: now + 1, slot: "201" }, { observedAt: now - 60_000, slot: "199" }]) {
     assert.equal((await storage.reserveApproved(fixture.owner, review.operationId, review.commitment,
-      fixture.balance, now + 60_000, policy, false, simulation(fixture, replay))).status, "prepared");
+      fixture.balance, simulation(fixture, replay))).status, "prepared");
   }
 });
 

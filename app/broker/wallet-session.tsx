@@ -4,7 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useFundWallet } from "@privy-io/react-auth/solana";
 import { fundingPreviewRequest } from "@/lib/portfolio/funding-preview.mts";
-import { associationOptions, associationValidityMs, portfolioOptions, portfolioRefreshDue, portfolioRefreshMs, portfolioRoute, refreshPortfolio } from "@/lib/data/portfolio.mts";
+import { associationOptions, associationValidityMs, portfolioOptions, portfolioRefreshDue, portfolioRefreshMs, portfolioRoute, refreshPortfolio, selectedPortfolioOptions } from "@/lib/data/portfolio.mts";
 import { selectedAddress, fundsFresh, portfolioDisplayFreshness, formatAtoms, copyAddress } from "@/lib/portfolio/funds-view.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import Button from "@/components/ui/Button";
@@ -18,8 +18,6 @@ export const useWalletSession = () => useContext(WalletSessionContext);
 export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey }: { children: ReactNode; sessionValid: boolean; expiresAt: number; walletLinkKey: string }) {
   const pathname = usePathname();
   const onPortfolioRoute = portfolioRoute(pathname);
-  const query = useQuery({ ...portfolioOptions, enabled: sessionValid,
-    refetchInterval: onPortfolioRoute ? portfolioRefreshMs : false, refetchIntervalInBackground: false });
   const association = useQuery({ ...associationOptions, enabled: sessionValid,
     refetchInterval: associationValidityMs - 10_000, refetchIntervalInBackground: false });
   const queryClient = useQueryClient();
@@ -37,16 +35,10 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     const previous = previousWalletSet.current;
     previousWalletSet.current = verifiedWalletSet;
     if (previous !== undefined && previous !== verifiedWalletSet) {
-      void queryClient.resetQueries({ queryKey: portfolioOptions.queryKey, exact: true });
+      void queryClient.resetQueries({ queryKey: portfolioOptions.queryKey });
     }
   }, [queryClient, sessionValid, verifiedWalletSet]);
   const { fundWallet } = useFundWallet();
-  useEffect(() => {
-    if (sessionValid && onPortfolioRoute && document.visibilityState === "visible" &&
-        portfolioRefreshDue(queryClient.getQueryState(portfolioOptions.queryKey)?.dataUpdatedAt ?? 0, Date.now())) {
-      void refreshPortfolio(queryClient).catch(() => undefined);
-    }
-  }, [pathname, onPortfolioRoute, queryClient, sessionValid]);
   useEffect(() => {
     const revalidate = () => {
       if (sessionValid && document.visibilityState === "visible") void queryClient.fetchQuery(associationOptions).catch(() => undefined);
@@ -58,14 +50,26 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const [preference, setPreference] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); const update = () => setNow(Date.now()); window.addEventListener("focus", update); return () => { clearInterval(timer); window.removeEventListener("focus", update); }; }, []);
-  const wallets = (addresses ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const associatedAt = association.data?.associationVerifiedAt;
   const associationFreshAt = (time: number) => sessionValid && Number.isFinite(expiresAt) && expiresAt * 1000 > time &&
     !association.isError && associatedAt !== undefined && time >= associatedAt && time - associatedAt < associationValidityMs;
   const associationFresh = associationFreshAt(now);
-  const address = associationFresh ? selectedAddress(wallets, preference) : null;
+  const address = associationFresh ? selectedAddress((addresses ?? []).map(address => ({ address })), preference) : null;
+  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
+  const portfolioWallet = mainnet ? address ?? undefined : undefined;
+  const portfolio = selectedPortfolioOptions(portfolioWallet);
+  const portfolioEnabled = sessionValid && (!mainnet || associationFresh);
+  const query = useQuery({ ...portfolio, enabled: portfolioEnabled,
+    refetchInterval: onPortfolioRoute ? portfolioRefreshMs : false, refetchIntervalInBackground: false });
+  useEffect(() => {
+    if (portfolioEnabled && onPortfolioRoute && document.visibilityState === "visible" &&
+        portfolioRefreshDue(queryClient.getQueryState(selectedPortfolioOptions(portfolioWallet).queryKey)?.dataUpdatedAt ?? 0, Date.now())) {
+      void refreshPortfolio(queryClient, portfolioWallet).catch(() => undefined);
+    }
+  }, [pathname, onPortfolioRoute, queryClient, portfolioEnabled, portfolioWallet]);
+  const wallets = (addresses ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const selected = wallets.find(wallet => wallet.address === address) ?? null;
-  const snapshot = query.data;
+  const snapshot = mainnet && !associationFresh ? undefined : query.data;
   const indexedAt = snapshot?.fundsIndexedAt === undefined ? snapshot?.indexedAt : snapshot.fundsIndexedAt;
   const observedAt = snapshot?.cluster === "mainnet" ? indexedAt ?? null : undefined;
   const balanceFreshness = snapshot && portfolioDisplayFreshness(snapshot.fundsFetchedAt ?? snapshot.fetchedAt,
@@ -73,17 +77,17 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const canCopy = associationFresh && selected !== null;
   const state = !snapshot ? query.isError ? "unavailable" : "loading"
     : snapshot.fundsStatus === "disabled" ? fundsFresh(snapshot.fetchedAt, now, query.isError) ? "disabled" : "unavailable"
-    : snapshot.fundsStatus === "unavailable" ? "unavailable"
-    : !associationFresh || balanceFreshness === "stale" ? "stale"
     : snapshot.walletCount === 0 ? "noWallet"
     : !selected ? "select"
+    : snapshot.fundsStatus === "unavailable" ? "unavailable"
+    : !associationFresh || balanceFreshness === "stale" ? "stale"
     : selected.solLamports === undefined || selected.usdcAvailableAtoms === undefined ? "unavailable"
     : balanceFreshness ?? "unavailable";
   if (association.data && preference && !wallets.some(wallet => wallet.address === preference)) setPreference(null);
   const select = (value: string) => {
     if (value !== address && associationFreshAt(currentTime()) && wallets.some(wallet => wallet.address === value)) {
       setPreference(value);
-      void refreshPortfolio(queryClient).catch(() => undefined);
+      void refreshPortfolio(queryClient, mainnet ? value : undefined).catch(() => undefined);
     }
   };
   const copySelected = async () => {

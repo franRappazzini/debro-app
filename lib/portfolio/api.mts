@@ -16,9 +16,10 @@ export function createRequestLimit(now = Date.now) {
     return ++window.count <= 12;
   };
 }
-export function createPortfolioHandler({ verify, load, allow = createRequestLimit(), now = Date.now }: {
+export function createPortfolioHandler({ verify, load, allow = createRequestLimit(), now = Date.now, selectedWallet }: {
   verify: (token: string | undefined) => Promise<Identity | null>;
   load: (userId: string) => Promise<Portfolio>;
+  selectedWallet?: string;
   allow?: (userId: string) => boolean; now?: () => number;
 }) {
   return async (request: Request, cookieToken?: string) => {
@@ -28,8 +29,8 @@ export function createPortfolioHandler({ verify, load, allow = createRequestLimi
     try {
       const identity = await verify(token);
       if (!identity || identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
-      // No address, RPC endpoint, network or other client selection is accepted.
-      if (new URL(request.url).search || request.headers.get("content-length") && request.headers.get("content-length") !== "0") return json({ error: "invalid_request" }, 400);
+      const expectedSearch = selectedWallet === undefined ? "" : `?wallet=${encodeURIComponent(selectedWallet)}`;
+      if (new URL(request.url).search !== expectedSearch || request.headers.get("content-length") && request.headers.get("content-length") !== "0") return json({ error: "invalid_request" }, 400);
       if (!allow(identity.userId)) return Response.json({ error: "rate_limited" }, { status: 429, headers: { ...privateHeaders, "Retry-After": "60" } });
       const result = await load(identity.userId);
       if (identity.expiresAt * 1_000 <= now()) return json({ error: "unauthorized" }, 401);
@@ -63,20 +64,21 @@ export function createAssociatedPortfolioLoader({ resolve, catalog, read, now = 
   };
 }
 
-/** Authorize the enrolled wallet independently before consulting the indexer. */
-export function createCanaryPortfolioLoader({ wallet, authorize, read, now = Date.now }: {
-  wallet: string; authorize: (token: string, wallet: string) => Promise<unknown>;
+/** Read the selected wallet only after checking its current Privy association. */
+export function createCanaryPortfolioLoader({ resolve, read, now = Date.now }: {
+  resolve: (userId: string) => Promise<string[]>;
   read: (wallet: string) => Promise<Portfolio>; now?: () => number;
 }) {
-  return async (token: string): Promise<Portfolio> => {
-    await authorize(token, wallet);
+  return async (userId: string, wallet: string): Promise<Portfolio> => {
+    const associatedWallets = await resolve(userId);
     const associationVerifiedAt = now();
+    if (!associatedWallets.includes(wallet)) throw new Error("wallet-not-associated");
     try {
       const result = await read(wallet);
-      return { ...result, associatedWallets: [wallet], associationVerifiedAt };
+      return { ...result, associatedWallets, associationVerifiedAt };
     } catch (error) {
       if (error instanceof RateLimited) throw error;
-      return { cluster: "mainnet", walletCount: 1, associatedWallets: [wallet], associationVerifiedAt,
+      return { cluster: "mainnet", walletCount: 1, associatedWallets, associationVerifiedAt,
         fetchedAt: now(), status: "fresh", fundsStatus: "unavailable", positionsStatus: "unavailable", positions: [] };
     }
   };

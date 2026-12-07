@@ -16,7 +16,7 @@ test("held reads do not trust a mutable approval parent budget over the sealed r
   const { packet, messageCommitment } = makePacket([key(2), wallet]);
   const fixture = fixtureOrder({ wallet, spendAccount, packet, messageCommitment, providerRequestId: "ledger-request" });
   const review = await storage.saveReview(fixture.order, "ledger-order");
-  await storage.reserveApproved(fixture.owner, review.operationId, review.commitment, fixture.balance, now + 60_000);
+  await storage.reserveApproved(fixture.owner, review.operationId, review.commitment, fixture.balance, fixture.simulation);
   const scope = { environment: "gecko-mainnet" as const, network: "mainnet" as const, account: spendAccount, observedAt: now };
   assert.equal(await storage.heldAtoms(scope), "1000000");
 
@@ -42,7 +42,7 @@ test("a release path verifies consent before mutating an expired intent", { skip
   const { packet, messageCommitment } = makePacket([key(2), wallet]);
   const fixture = fixtureOrder({ wallet, spendAccount, packet, messageCommitment, providerRequestId: "release-request" });
   const review = await storage.saveReview(fixture.order, "release-order");
-  await storage.reserveApproved(fixture.owner, review.operationId, review.commitment, fixture.balance, now + 60_000);
+  await storage.reserveApproved(fixture.owner, review.operationId, review.commitment, fixture.balance, fixture.simulation);
 
   time = now + 60_000;
   // The review payload is mutable storage. Breaking it must fail closed

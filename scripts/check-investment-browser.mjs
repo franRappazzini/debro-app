@@ -290,40 +290,9 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
           };
         });
       }
-      if (execution && body.action === "continue-authorized") {
-        const presentedAt = Date.now(), expiresAt = presentedAt + 30_000;
-        return Promise.resolve(Response.json({ canConfirm: true, presentedAt,
-          operationId: "00000000-0000-4000-8000-000000000002", commitment: "a".repeat(64), messageCommitment: "b".repeat(64),
-          execution: { kind: "investment", budget: "10", accountSetup: "0.105", networkFees: "0.00055", retainedFunds: "0.045" },
-          terms: { inputAtoms: "9850000", outputAtoms: "2800000", minimumOutputAtoms: "2772000", expiresAt,
-            display: { input: "9.85", output: "0.028", minimum: "0.02772", orderPrice: "351.78", tradingRate: "0.001" } } }));
-      }
       if (execution && body.action === "decline") return Promise.resolve(Response.json({ status: "partial-completion" }));
       if (body.action === "current") fixture.currentResolved = (fixture.currentResolved ?? 0) + 1;
       return Promise.resolve(Response.json(fixture.operation ?? { operationId: null }));
-    }
-    if (canary && url.pathname === "/api/trading/canary-plan") {
-      const body = JSON.parse(options.body);
-      Object.assign(fixture.calls.at(-1), { body });
-      const presentedAt = Date.now();
-      return Promise.resolve(Response.json({ classification: "funding-required", totalUsdcBudgetAtoms: body.inputAtoms,
-        eligibleForExecution: false, presentedAt, alternative: null,
-        terms: { router: "metis", profile: "managed-swap-v0", verification: "conditional",
-          route: [{ label: "Orca Whirlpool", bps: 10_000 }], requestedSlippageBps: 50, returnedSlippageBps: 50,
-          simulatedOutputAtoms: null, observedAt: presentedAt,
-          nativeCosts: { signature: { payer: "taker", lamports: "5000" }, priority: { payer: "taker", lamports: "2366" },
-            setup: { payer: "taker", lamports: "1559560" }, requiredLamports: "2217166" },
-          fundingRouter: "jupiterz",
-          investmentUsdcAtoms: "9850000", expectedOutputAtoms: "2800000", minimumOutputAtoms: "2800000",
-          quantityScale: { numerator: "1", denominator: "100000000" },
-          tradingFee: { rateBps: 119, platformRateBps: null, platformAtoms: null, feeMint: usdc },
-          accountSetupPayer: "taker", accountSetupUsdcAtoms: { numerator: "110000", denominator: "1" },
-          additionalNetworkCostUsdcAtoms: { numerator: "0", denominator: "1" }, fundingConversionUsdcAtoms: "150000",
-          fundingVerification: "simulated", fundingTradingFeeBps: 2, sponsorship: "partially-sponsored",
-          residualNetworkReserveUsdcAtoms: { numerator: "45000", denominator: "1" },
-          valuationSource: "simulated-funding-order", expiresAt: presentedAt + 30_000 },
-        attempts: [{ router: "metis", stage: "investment", result: "rejected", route: [],
-          requestedSlippageBps: null, returnedSlippageBps: 522, diagnostic: { code: "policy_slippage" } }] }));
     }
     if (canary && url.pathname === "/api/trading/investment-plan") {
       const body = JSON.parse(options.body);
@@ -333,10 +302,9 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         return Promise.resolve(Response.json({ reason: "no-supported-route", retryAfterMs: fixture.retryDelay ?? 150 }));
       }
       const buy = body.direction === "buy";
-      const sequential = buy && fixture.scenario === "funding";
       const sponsored = buy && (!fixture.scenario || fixture.scenario === "sponsored");
       const atoms = BigInt(body.inputAtoms);
-      const invested = sequential ? atoms - BigInt(150000) : atoms;
+      const invested = atoms;
       const cash = decimalAmount(buy ? atoms : atoms * BigInt(3522) / BigInt(1000), 6);
       const stock = decimalAmount(buy ? invested * BigInt(284) / BigInt(1000) : invested, 8);
       const presentedAt = Date.now(), expiresAt = presentedAt + 30_000;
@@ -345,10 +313,10 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
         display: { input: buy ? decimalAmount(invested, 6) : stock, output: buy ? stock : cash,
           minimum: buy ? "0.01350" : "10.15", orderPrice: "351.58", tradingRate: "0.0116" },
         ...(fixture.omitPlanCosts ? {} : { costs: {
-          budget: cash, invested: decimalAmount(invested, 6), preparation: sequential ? "0.15" : null, total: cash,
+          total: cash,
           sponsored, additional: sponsored ? "0" : fixture.scenario === "unknown" ? null : "0.11",
           setup: sponsored ? "0" : "0.109", setupRequired: !sponsored, network: sponsored ? "0" : "0.001",
-          tradingRate: "0.0116", fundingTradingRate: sequential ? "0.0002" : null,
+          tradingRate: "0.0116",
           alternative: buy && atoms < BigInt(8500000) && !sponsored && fixture.scenario !== "unknown"
             ? { amount: "8.5", expiresAt: presentedAt + (fixture.scenario === "expired" ? -1 : 29_000) } : null } }),
       } });
@@ -476,7 +444,7 @@ async function openTicket(recovering = false) {
 }
 if (lifecycle) {
   run("goto", ["--url", origin]);
-  act('sessionStorage.removeItem("debro-fixture-journal"); sessionStorage.removeItem("debro-browser-fixture"); sessionStorage.removeItem("debro:investment:dismissed:aaplx:did:privy:offline"); Object.keys(localStorage).filter(key => key.startsWith("debro:mainnet:investment:acknowledged:")).forEach(key => localStorage.removeItem(key));');
+  act('sessionStorage.removeItem("debro-fixture-journal"); sessionStorage.removeItem("debro-browser-fixture"); Object.keys(sessionStorage).filter(key => key.startsWith("debro:investment:dismissed:")).forEach(key => sessionStorage.removeItem(key)); Object.keys(localStorage).filter(key => key.startsWith("debro:mainnet:investment:acknowledged:")).forEach(key => localStorage.removeItem(key));');
 }
 if (historicalReview) {
   const ticket = '[...document.querySelectorAll(".ds-ticket")].find(ticket => ticket.getClientRects().length)';
@@ -488,7 +456,7 @@ if (historicalReview) {
   async function loadHistoricalTicket() {
     run("goto", ["--url", origin]);
     act(`sessionStorage.removeItem("debro-fixture-journal"); sessionStorage.removeItem("debro-browser-fixture");
-      sessionStorage.removeItem("debro:investment:dismissed:aaplx:did:privy:offline");
+      Object.keys(sessionStorage).filter(key => key.startsWith("debro:investment:dismissed:")).forEach(key => sessionStorage.removeItem(key));
       sessionStorage.setItem("debro-fixture-journal", ${JSON.stringify(JSON.stringify(historicalBuy))});`);
     setupReload(false, true);
     run("goto", ["--url", origin + "/assets/aaplx?network=mainnet"]);
@@ -887,37 +855,19 @@ if (execution) {
   act(`investmentFixture.operation = { operationId: "00000000-0000-4000-8000-000000000001",
     status: "finalized", stage: "funding-finalized", fundingId: "00000000-0000-4000-8000-000000000001" }`);
   act('window.dispatchEvent(new Event("online"))');
-  await until(`!!${button("Resume investment")}`);
-  click("Resume investment");
-  await until(`!!${button("Confirm buy")}`);
-  assert.match(evaluate('document.querySelector(".ds-ticket").textContent'), /9\.85.*Additional fees/u);
-  assert.doesNotMatch(evaluate('document.querySelector(".ds-ticket").textContent'), /Jupiter|Metis|lamport/u);
-  assert.equal(evaluate('investmentFixture.calls.filter(call => call.body?.action === "continue-authorized").length'), 1);
-  assert.equal(evaluate('investmentFixture.calls.some(call => ["approve","sign","submit"].includes(call.body?.action))'), false);
+  await until(`!!${button("Decline purchase")}`);
+  assert.equal(evaluate(`!!${button("Resume investment")}`), false);
   click("Decline purchase");
   await until('document.querySelector(".ds-ticket").textContent.includes("Any funds converted during preparation remain in your wallet.")');
   assert.equal(evaluate('investmentFixture.calls.filter(call => call.body?.action === "decline").length'), 1);
-  console.log("Passed: finalized funding, exact refreshed purchase review, separate estimated costs, and partial completion after decline.");
+  console.log("Passed: historical funded operation can be declined from the ticket.");
   process.exit(0);
 }
 if (canary) {
   click("50%");
   await until(`!${button("Review order")}.disabled`);
   const details = label => `[...document.querySelectorAll(".ds-ticket details")].find(details => details.querySelector("summary").textContent === ${JSON.stringify(label)})`;
-  const plan = details("Mainnet Preview investment plan");
-  act(`${plan}.querySelector("summary").click()`);
-  click("Inspect live plan");
-  await until(`${plan}.textContent.includes("conditional")`);
-  assert.match(evaluate(`${plan}.textContent`), /9\.85 USDC.*0\.15 USDC.*policy_slippage/u);
-  assert.deepEqual(evaluate('investmentFixture.calls.findLast(call => call.path === "/api/trading/canary-plan").body'),
-    { assetId: "aaplx", wallet: "11111111111111111111111111111111", inputAtoms: "10000000" });
   assert.equal(evaluate('investmentFixture.calls.some(call => call.path === "/api/trading/canary-review")'), false);
-  assert.equal(evaluate(`!!${button("Confirm buy")}`), false);
-  run("viewport", ["--width", "390", "--height", "844", "--mobile"]);
-  layoutFits();
-  act(`${plan}.querySelector("summary").scrollIntoView({ block: "start" })`);
-  capture("investment-plan-mobile");
-  run("viewport", ["--width", "1440", "--height", "1000"]);
   const ticketText = 'document.querySelector(".ds-ticket").textContent';
   async function reviewScenario(name, amount, image) {
     act(`investmentFixture.scenario = ${JSON.stringify(name)}`);
@@ -944,11 +894,6 @@ if (canary) {
   assert.match(evaluate(ticketText), /At an investment of 8.50 USDC/u);
   assert.equal(evaluate('getComputedStyle(document.querySelector(".ds-ticket__costNote")).fontSize'), "12px");
   assert.match(evaluate(`${details("Cost details")}.textContent`), /usually required once per asset while the account stays open/u);
-  click("Back");
-  run("viewport", ["--width", "390", "--height", "1060", "--mobile"]);
-  await reviewScenario("funding", "6", "sequential-buy-mobile");
-  assert.match(evaluate(ticketText), /Amount invested5.85 USDC.*Balance preparation0.15 USDC.*Total USDC budget6.00 USDC/u);
-  assert.match(evaluate(ticketText), /This plan has two stages/u);
   click("Back");
   await reviewScenario("unknown", "5.1");
   assert.match(evaluate(ticketText), /Additional costsEstimate unavailable/u);
@@ -999,7 +944,7 @@ if (canary) {
   layoutFits();
   capture("sale-review-mobile");
   assert.equal(evaluate('investmentFixture.calls.some(call => call.path === "/api/trading/canary-review")'), false);
-  console.log("Passed: normal ticket scenarios, cost disclosures, sponsored alternative and expiry, exact Sell Max, responsive layout, read-only confirmation, and protected planning diagnostics.");
+  console.log("Passed: normal ticket scenarios, cost disclosures, sponsored alternative and expiry, exact Sell Max, responsive layout, read-only confirmation, and read-only prices.");
   process.exit(0);
 }
 act('document.querySelector(".detail-identity button[aria-label=Refresh]").click()');

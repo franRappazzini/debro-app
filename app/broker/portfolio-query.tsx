@@ -1,13 +1,16 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { portfolioOptions, refreshPortfolio } from "@/lib/data/portfolio.mts";
+import { selectedPortfolioOptions, refreshPortfolio } from "@/lib/data/portfolio.mts";
 import { estimatedTotal, estimatedValue, portfolioState } from "@/lib/portfolio/view.mts";
+import { useWalletSession } from "./wallet-session";
 import { useReferencePrices } from "./reference-prices";
 
 // Home and Portfolio observe the same session-owned query and presentation rules.
 export function usePortfolio() {
-  const query = useQuery({ ...portfolioOptions, enabled: false });
+  const session = useWalletSession();
+  const wallet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? session?.selected?.address : undefined;
+  const query = useQuery({ ...selectedPortfolioOptions(wallet), enabled: false });
   const client = useQueryClient();
   const [now, setNow] = useState(0);
   useEffect(() => {
@@ -28,6 +31,6 @@ export function usePortfolio() {
       value: mainnet ? multiplierExpired ? null : position.indicativeValueUsd ?? null : holdingsState === "stale" ? null : estimatedValue(position, price) };
   });
   const state = mainnet && holdingsState === "holdings" && positions.some(position => position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt) ? "stale" : holdingsState;
-  function refresh() { void refreshPortfolio(client).catch(() => undefined); }
+  function refresh() { void refreshPortfolio(client, wallet).catch(() => undefined); }
   return { query, state, mainnet, rows, refresh, total: estimatedTotal(rows.map(row => row.value)) } as const;
 }

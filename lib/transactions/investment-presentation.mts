@@ -17,7 +17,6 @@ export function presentInvestment(plan: Exclude<InvestmentPlan, { kind: "unavail
     effectivePrice: { numerator: price.numerator, denominator: String(BigInt(price.denominator) * BigInt(1_000_000)) },
     costs: { tradingRateBps: terms.tradingFee.rateBps, userPayableAdditionalLamports: investment.costs.netNativeConsumptionLamports },
   } }, mint, at);
-  const funding = plan.kind === "funding-required" ? plan.funding : null;
   const alternative = plan.optionalAlternative;
   return {
     inputAtoms: investment.inputAtoms, outputAtoms: investment.expectedOutputAtoms, minimumOutputAtoms: investment.minimumOutputAtoms,
@@ -27,15 +26,12 @@ export function presentInvestment(plan: Exclude<InvestmentPlan, { kind: "unavail
     priceImpactBps: investment.priceImpactBps,
     priceImpactFavorable: investment.priceImpactFavorable,
     costs: {
-      budget: cash(plan.totalUsdcBudgetAtoms), invested: display.input,
-      preparation: funding ? cash(funding.inputAtoms) : null,
       total: direction === "buy" ? cash(plan.totalUsdcBudgetAtoms) : display.output,
       sponsored: terms.sponsorship === "fully-sponsored", additional: estimate(terms.userNativeCostUsdcAtoms),
       setup: investment.costs.setup.payer === "taker" ? estimate(terms.accountSetupUsdcAtoms) : "0",
       setupRequired: investment.costs.setup.lamports !== "0",
       network: estimate(terms.additionalNetworkCostUsdcAtoms),
       tradingRate: display.tradingRate,
-      fundingTradingRate: funding ? decimalAmount(BigInt(funding.costs.tradingFee.rateBps), 4) : null,
       alternative: alternative && alternative.expiresAt > at && u64(alternative.inputAtoms) > u64(plan.totalUsdcBudgetAtoms)
         ? { amount: cash(alternative.inputAtoms), expiresAt: Math.min(expiresAt, alternative.expiresAt) } : null,
     },

@@ -15,7 +15,7 @@ export const associationOptions = queryOptions({
   refetchOnWindowFocus: false, refetchOnReconnect: false,
 });
 
-const settlementIndexFloor = new WeakMap<QueryClient, number>();
+const settlementIndexFloor = new WeakMap<QueryClient, Map<string, number>>();
 function applyIndexFloor(snapshot: Portfolio, floor: number): Portfolio {
   if (snapshot.cluster !== "mainnet" || !floor || (snapshot.indexedAt ?? 0) >= floor) return snapshot;
   return { ...snapshot,
@@ -25,15 +25,15 @@ function applyIndexFloor(snapshot: Portfolio, floor: number): Portfolio {
 }
 
 const limitedUntil = new WeakMap<QueryClient, number>();
-export const portfolioOptions = queryOptions({
-  queryKey: ["private", "portfolio"],
+export const selectedPortfolioOptions = (wallet?: string) => queryOptions({
+  queryKey: wallet ? ["private", "portfolio", wallet] : ["private", "portfolio"],
   queryFn: async ({ signal, client, queryKey }): Promise<Portfolio> => {
     const until = limitedUntil.get(client) ?? 0;
     if (Date.now() < until) throw new RequestRateLimited(until);
     try {
-      const next: Portfolio = await privateJson("/api/portfolio", signal);
+      const next: Portfolio = await privateJson(wallet ? `/api/portfolio?wallet=${encodeURIComponent(wallet)}` : "/api/portfolio", signal);
       signal.throwIfAborted();
-      return applyIndexFloor(retainPortfolioEvidence(client.getQueryData<Portfolio>(queryKey), next), settlementIndexFloor.get(client) ?? 0);
+      return applyIndexFloor(retainPortfolioEvidence(client.getQueryData<Portfolio>(queryKey), next), settlementIndexFloor.get(client)?.get(wallet ?? "") ?? 0);
     } catch (error) {
       if (error instanceof RequestRateLimited) limitedUntil.set(client, error.until);
       throw error;
@@ -43,8 +43,10 @@ export const portfolioOptions = queryOptions({
   refetchOnMount: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
 });
 
-export function refreshPortfolio(client: QueryClient) {
-  return client.fetchQuery({ ...portfolioOptions, staleTime: 0 });
+export const portfolioOptions = selectedPortfolioOptions();
+
+export function refreshPortfolio(client: QueryClient, wallet?: string) {
+  return client.fetchQuery({ ...selectedPortfolioOptions(wallet), staleTime: 0 });
 }
 
 export function portfolioRoute(path: string) {
@@ -73,16 +75,19 @@ export async function catchUpPortfolio(load: () => Promise<Portfolio>, settledAt
 }
 
 /** A settlement event survives route changes, but is canceled with its authenticated cache. */
-export function refreshAfterSettlement(client: QueryClient, operationId: string, settledAt: number) {
-  const floor = Math.max(settlementIndexFloor.get(client) ?? 0, settledAt);
-  settlementIndexFloor.set(client, floor);
-  const current = client.getQueryState(portfolioOptions.queryKey);
+export function refreshAfterSettlement(client: QueryClient, operationId: string, settledAt: number, wallet?: string) {
+  const floors = settlementIndexFloor.get(client) ?? new Map<string, number>();
+  const floor = Math.max(floors.get(wallet ?? "") ?? 0, settledAt);
+  floors.set(wallet ?? "", floor);
+  settlementIndexFloor.set(client, floors);
+  const { queryKey } = selectedPortfolioOptions(wallet);
+  const current = client.getQueryState(queryKey);
   if (current?.data && (current.data.indexedAt ?? 0) < floor) {
-    client.setQueryData(portfolioOptions.queryKey, applyIndexFloor(current.data, floor), { updatedAt: current.dataUpdatedAt });
+    client.setQueryData(queryKey, applyIndexFloor(current.data, floor), { updatedAt: current.dataUpdatedAt });
   }
   return client.fetchQuery({
     queryKey: ["private", "portfolio-settlement", operationId],
-    queryFn: ({ signal }) => catchUpPortfolio(() => refreshPortfolio(client), settledAt, signal),
+    queryFn: ({ signal }) => catchUpPortfolio(() => refreshPortfolio(client, wallet), settledAt, signal),
     staleTime: Infinity, gcTime: Infinity,
   }).catch(() => undefined);
 }
