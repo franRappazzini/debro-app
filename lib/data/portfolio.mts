@@ -17,7 +17,7 @@ export const associationOptions = queryOptions({
 
 const settlementIndexFloor = new WeakMap<QueryClient, Map<string, number>>();
 function applyIndexFloor(snapshot: Portfolio, floor: number): Portfolio {
-  if (snapshot.cluster !== "mainnet" || !floor || (snapshot.indexedAt ?? 0) >= floor) return snapshot;
+  if (snapshot.cluster !== "mainnet" || snapshot.indexedAt === undefined || !floor || (snapshot.indexedAt ?? 0) >= floor) return snapshot;
   return { ...snapshot,
     fundsStatus: snapshot.fundsStatus === "fresh" ? "stale" : snapshot.fundsStatus,
     positionsStatus: snapshot.positionsStatus === "fresh" ? "stale" : snapshot.positionsStatus,

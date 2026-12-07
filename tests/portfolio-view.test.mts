@@ -112,3 +112,8 @@ test("an old provider response, failed refresh or catch-up snapshot cannot pass 
   assert.equal(portfolioState({ ...snapshot, indexedAt: null }, false, 50_000), "stale");
   assert.equal(portfolioState({ ...snapshot, fetchedAt: 200_000 }, false, 200_000), "stale");
 });
+
+test("a direct Mainnet RPC snapshot does not require an indexer timestamp", () => {
+  const snapshot: Portfolio = { ...empty, cluster: "mainnet", positionsStatus: "fresh", fundsStatus: "fresh", fetchedAt: 1_000 };
+  assert.equal(portfolioState(snapshot, false, 1_001), "empty");
+});

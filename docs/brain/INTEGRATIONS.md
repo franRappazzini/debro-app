@@ -8,7 +8,7 @@ Use configured provider MCP tools, official documentation and existing SDKs. Ver
 | Privy | Exclusive authentication, wallet association and explicit user-authorized signing |
 | Solana RPC | Trusted chain, mint/account state, relevant simulation and finality |
 | xStocks Public Assets API | Issuer identity and exact asset/mint mapping |
-| CoinGecko | Indicative market data and indexed portfolio, not spending authority |
+| CoinGecko | Indicative market prices and valuations, not wallet balances or spending authority |
 | TradingView | Informational charts |
 | Neon/PostgreSQL | Durable consent, reservations, operation state, recovery and receipts |
 
@@ -36,7 +36,7 @@ Respect actual provider account capacity and retry headers across instances. Kee
 
 Use the verified asset registry and exact mint/network, token program, decimals and applicable extensions. xStocks Stage/Development API maps to Devnet, not Mainnet staging. Use exact integer raw atoms and verified Scaled UI Amount multiplier/Clock, including scheduled changes. Never authorize spending from rounded display values.
 
-CoinGecko indexed holdings and valuations are indicative, not executable balances. Separate verified spendable funds from total holdings, including non-ATA holdings; support legitimate spendability using documented provider capabilities. Never silently consolidate or transfer tokens. Show real stale/unavailable/insufficient states, not mock values. Use actual selected-wallet funds for Sell Max.
+Solana RPC supplies authoritative wallet quantities; CoinGecko supplies indicative market prices and valuations, never executable balances. Finalized settlement effects update shared portfolio state with exact amounts, idempotency and response ordering. Separate verified spendable funds from total holdings, including non-ATA holdings; support legitimate spendability using documented provider capabilities. Never silently consolidate or transfer tokens. Show real stale/unavailable/insufficient states, not mock values. Use actual selected-wallet funds for Sell Max.
 
 Authenticate every protected request with official Privy SDKs; bind server-verified wallet association to the current user/session and exact operation. Login is not signing authority. Reuse request-scoped authorization without share-caching identity or secrets. Keep wallet selection, logout and state isolation correct.
 
