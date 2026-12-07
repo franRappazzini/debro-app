@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSolanaRpc } from "@solana/kit";
+import { createSolanaRpc, getBase58Decoder } from "@solana/kit";
 import { associatedWallets } from "../lib/portfolio/wallets.mts";
 import { createPortfolioReader, type Portfolio } from "../lib/portfolio/holdings.mts";
 import { createPortfolioHandler, createRequestLimit, createAssociatedPortfolioLoader } from "../lib/portfolio/api.mts";
@@ -48,6 +48,8 @@ test("Privy server user association supports embedded/external Solana wallets an
   const external = { ...embedded, address: other, wallet_client: "unknown" };
   assert.deepEqual(associatedWallets({ id: "user", linked_accounts: [embedded, external, embedded, { type: "email" }, { ...external, chain_type: "ethereum" }] }, "user"), [wallet, other]);
   assert.deepEqual(associatedWallets({ id: "user", linked_accounts: [] }, "user"), []);
+  const many = Array.from({ length: 201 }, (_, i) => ({ ...embedded, address: getBase58Decoder().decode(Uint8Array.from({ length: 32 }, (_, j) => j === 30 ? Math.floor(i / 256) : j === 31 ? i % 256 : 0)) }));
+  assert.deepEqual(associatedWallets({ id: "user", linked_accounts: many }, "user"), many.map(account => account.address));
   assert.throws(() => associatedWallets({ id: "attacker", linked_accounts: [embedded] }, "user"));
   assert.throws(() => associatedWallets({ id: "user", linked_accounts: [{ ...embedded, address: "bad" }] }, "user"));
 });

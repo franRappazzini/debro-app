@@ -9,7 +9,7 @@ export function createWalletResolver(options: PrivyClientOptions) {
 }
 export function associatedWallets(value: unknown, userId: string): string[] {
   const user = object(value);
-  if (user.id !== userId || !Array.isArray(user.linked_accounts) || user.linked_accounts.length > 200) throw new Error("Invalid user");
+  if (user.id !== userId || !Array.isArray(user.linked_accounts)) throw new Error("Invalid user");
   const wallets = new Set<string>();
   for (const value of user.linked_accounts) {
     const account = object(value);
@@ -17,6 +17,5 @@ export function associatedWallets(value: unknown, userId: string): string[] {
     if (typeof account.address !== "string" || !isAddress(account.address)) throw new Error("Invalid wallet");
     wallets.add(account.address);
   }
-  if (wallets.size > 10) throw new Error("Wallet limit exceeded");
   return [...wallets];
 }

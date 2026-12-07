@@ -159,8 +159,8 @@ function createOrderGet({
 export function createJupiterQuoteTransport(options?: Parameters<typeof createOrderGet>[0]) {
   const get = createOrderGet(options);
   // Extra caller properties or arguments cannot turn a public quote into an order.
-  return (request: JupiterQuoteRequest, signal?: AbortSignal, optional = false) =>
-    get(request, undefined, undefined, { optional, budget: { remaining: optional ? 1 : 2, deadline: Infinity, signal } });
+  return (request: JupiterQuoteRequest, signal?: AbortSignal, optional = false, options?: OrderOptions) =>
+    get(request, undefined, options, { optional, budget: { remaining: optional ? 1 : 2, deadline: Infinity, signal } });
 }
 
 // Only server-side diagnostic and canary readers supply a taker.
