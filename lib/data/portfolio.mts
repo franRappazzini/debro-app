@@ -1,5 +1,5 @@
 import { queryOptions, type QueryClient } from "@tanstack/react-query";
-import { privateJson, RequestRateLimited, SessionRejected } from "./queries.mts";
+import { privateJson, RequestRateLimited } from "./queries.mts";
 import { retainPortfolioEvidence } from "../portfolio/view.mts";
 import type { Portfolio } from "../portfolio/holdings.mts";
 import { applyPortfolioSettlement, type PortfolioSettlement, type SettlementPosition } from "../portfolio/settlement.mts";
@@ -16,15 +16,6 @@ export const associationOptions = queryOptions({
   refetchOnWindowFocus: false, refetchOnReconnect: false,
 });
 
-const settlementIndexFloor = new WeakMap<QueryClient, Map<string, number>>();
-function applyIndexFloor(snapshot: Portfolio, floor: number): Portfolio {
-  if (snapshot.cluster !== "mainnet" || snapshot.indexedAt === undefined || !floor || (snapshot.indexedAt ?? 0) >= floor) return snapshot;
-  return { ...snapshot,
-    fundsStatus: snapshot.fundsStatus === "fresh" ? "stale" : snapshot.fundsStatus,
-    positionsStatus: snapshot.positionsStatus === "fresh" ? "stale" : snapshot.positionsStatus,
-  };
-}
-
 const limitedUntil = new WeakMap<QueryClient, number>();
 export const selectedPortfolioOptions = (wallet?: string) => queryOptions({
   queryKey: wallet ? ["private", "portfolio", wallet] : ["private", "portfolio"],
@@ -34,7 +25,7 @@ export const selectedPortfolioOptions = (wallet?: string) => queryOptions({
     try {
       const next: Portfolio = await privateJson(wallet ? `/api/portfolio?wallet=${encodeURIComponent(wallet)}` : "/api/portfolio", signal);
       signal.throwIfAborted();
-      return applyIndexFloor(retainPortfolioEvidence(client.getQueryData<Portfolio>(queryKey), next), settlementIndexFloor.get(client)?.get(wallet ?? "") ?? 0);
+      return retainPortfolioEvidence(client.getQueryData<Portfolio>(queryKey), next);
     } catch (error) {
       if (error instanceof RequestRateLimited) limitedUntil.set(client, error.until);
       throw error;
@@ -71,37 +62,41 @@ export function portfolioRefreshDue(updatedAt: number, now: number) {
   return !updatedAt || now - updatedAt >= portfolioRefreshMs;
 }
 
-export async function catchUpPortfolio(load: () => Promise<Portfolio>, settledAt: number, signal: AbortSignal,
-  wait = (ms: number) => new Promise<void>(resolve => setTimeout(resolve, ms))) {
-  for (const delay of [0, 4_000, 12_000, 30_000]) {
-    if (delay) await wait(delay);
-    if (signal.aborted || (delay > 0 && typeof document !== "undefined" && document.hidden)) break;
-    try {
-      const snapshot = await load();
-      if (snapshot.cluster !== "mainnet" || snapshot.fundsStatus === "disabled" ||
-          snapshot.fundsStatus === "fresh" && snapshot.positionsStatus === "fresh" &&
-          snapshot.indexedAt != null && snapshot.indexedAt >= settledAt) break;
-    } catch (error) {
-      if (error instanceof SessionRejected || error instanceof RequestRateLimited) break;
-    }
-  }
-  return true;
-}
-
-/** A settlement event survives route changes, but is canceled with its authenticated cache. */
-export function refreshAfterSettlement(client: QueryClient, operationId: string, settledAt: number, wallet?: string) {
-  const floors = settlementIndexFloor.get(client) ?? new Map<string, number>();
-  const floor = Math.max(floors.get(wallet ?? "") ?? 0, settledAt);
-  floors.set(wallet ?? "", floor);
-  settlementIndexFloor.set(client, floors);
+/** A single finalized RPC fallback survives navigation but not disposal of its private cache. */
+export function refreshAfterSettlement(client: QueryClient, operationId: string, slot: string | undefined, wallet: string) {
+  const validSlot = slot !== undefined && /^(0|[1-9]\d{0,19})$/u.test(slot) && BigInt(slot) <= BigInt("18446744073709551615") ? slot : undefined;
+  const settlementKey = ["private", "portfolio-settlement", wallet, operationId];
+  if (client.getQueryData(settlementKey) === true) return Promise.resolve(true);
   const { queryKey } = selectedPortfolioOptions(wallet);
   const current = client.getQueryState(queryKey);
-  if (current?.data && (current.data.indexedAt ?? 0) < floor) {
-    client.setQueryData(queryKey, applyIndexFloor(current.data, floor), { updatedAt: current.dataUpdatedAt });
+  const query = client.getQueryCache().find({ queryKey, exact: true });
+  if (current?.data) {
+    const previousFloor = current.data.settlementFloor;
+    const floor = validSlot === undefined ? previousFloor : previousFloor === undefined || BigInt(validSlot) > BigInt(previousFloor) ? validSlot : previousFloor;
+    client.setQueryData(queryKey, { ...current.data, settlementFloor: floor,
+      fundsStatus: "stale", positionsStatus: "stale" }, { updatedAt: current.dataUpdatedAt });
   }
   return client.fetchQuery({
-    queryKey: ["private", "portfolio-settlement", operationId],
-    queryFn: ({ signal }) => catchUpPortfolio(() => refreshPortfolio(client, wallet), settledAt, signal),
+    queryKey: settlementKey,
+    queryFn: async ({ signal }) => {
+      const params = `?wallet=${encodeURIComponent(wallet)}${validSlot === undefined ? "" : `&minSlot=${validSlot}`}`;
+      const next: Portfolio = await privateJson(`/api/portfolio${params}`, signal);
+      signal.throwIfAborted();
+      if (query && client.getQueryCache().find({ queryKey, exact: true }) === query) {
+        const existing = client.getQueryData<Portfolio>(queryKey);
+        const retained = retainPortfolioEvidence(existing, next);
+        // Legacy receipts without a slot cannot prove that the response is
+        // after the settlement; keep the display explicitly stale.
+        const result = validSlot === undefined ? { ...retained, fundsStatus: "stale" as const, positionsStatus: "stale" as const } : retained;
+        client.setQueryData(queryKey, result);
+        if (validSlot !== undefined && (result.fundsStatus !== "fresh" || result.positionsStatus !== "fresh" ||
+            !result.observationSlots || BigInt(result.observationSlots.sol) < BigInt(validSlot) ||
+            Object.values(result.observationSlots.tokenPrograms).some(observed => BigInt(observed) < BigInt(validSlot)))) {
+          throw new Error("portfolio-settlement-slot-unavailable");
+        }
+      }
+      return true;
+    },
     staleTime: Infinity, gcTime: Infinity,
   }).catch(() => undefined);
 }

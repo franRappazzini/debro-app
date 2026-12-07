@@ -1,4 +1,4 @@
-import { address, createSolanaRpc, isAddress } from "@solana/kit";
+import { address, createSolanaRpc, isAddress, type Slot } from "@solana/kit";
 import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../xstocks/catalog.mts";
 import { clockAddress, decimalAmount, rawAtomsToScaledUi, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
 import type { BalanceEvidence } from "../transactions/investment-preview.mts";
@@ -14,7 +14,7 @@ export type InvestmentBalances = { assetId: string; planningAvailable: boolean; 
 export type PortfolioTokenAccount = { address: string; owner: string; mint: string; program: string; decimals: number; atoms: string; state: "initialized" | "frozen" | "unknown" };
 export type Portfolio = { observationSlots?: { sol: string; tokenPrograms: Record<string, string> }; tokenAccounts?: PortfolioTokenAccount[]; settlementFloor?: string; appliedSettlements?: string[]; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; indexedAt?: number | null; status: "fresh"; positionsStatus?: "fresh" | "stale" | "unavailable"; positionsFetchedAt?: number; fundsFetchedAt?: number; fundsIndexedAt?: number | null; fundsStatus?: "fresh" | "stale" | "unavailable" | "disabled"; associatedWallets?: string[]; associationVerifiedAt?: number; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
-  return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null): Promise<Portfolio> => {
+  return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null, minSlot?: bigint): Promise<Portfolio> => {
     const unique = [...new Set(wallets)];
     if (unique.some(wallet => !isAddress(wallet))) throw new Error("Invalid wallets");
     if (unique.length === 0) return { cluster: network.cluster, walletCount: 0, positions: [], walletBalances: [], fetchedAt: Date.now(), status: "fresh" };
@@ -26,17 +26,19 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
     let solLamports = BigInt(0);
     let solSlot: bigint | undefined;
     const programSlots = new Map<string, bigint>();
-    const slot = (value: unknown) => { if (typeof value !== "bigint" || value < BigInt(0)) throw new Error("Invalid RPC context slot"); return value; };
+    const slot = (value: unknown) => { if (typeof value !== "bigint" || value < BigInt(0) || (minSlot !== undefined && value < minSlot)) throw new Error("Invalid RPC context slot"); return value; };
+    const minimum = minSlot === undefined ? {} : { minContextSlot: minSlot as Slot };
     const walletBalances = new Map(unique.map(address => [address, { address, solLamports: "0", usdcTotalAtoms: "0", usdcAvailableAtoms: "0" }]));
     for (const wallet of unique) {
-      const balance = await rpc.getBalance(address(wallet), { commitment: "finalized" }).send({ abortSignal: signal() });
+      const balance = await rpc.getBalance(address(wallet), { commitment: "finalized", ...minimum }).send({ abortSignal: signal() });
       if (typeof balance.value !== "bigint" || balance.value < BigInt(0) || balance.value > BigInt("18446744073709551615")) throw new Error("Invalid SOL balance");
       const observed = slot(balance.context.slot);
       solSlot = solSlot === undefined || observed < solSlot ? observed : solSlot;
       solLamports += balance.value;
       walletBalances.get(wallet)!.solLamports = balance.value.toString();
     }
-    const usdcResponse = await rpc.getAccountInfo(address(network.usdcMint), { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal: signal() });
+    const usdcResponse = await rpc.getAccountInfo(address(network.usdcMint), { encoding: "jsonParsed", commitment: "finalized", ...minimum }).send({ abortSignal: signal() });
+    if (minSlot !== undefined) slot(usdcResponse.context.slot);
     const usdcMint = parseMint(usdcResponse.value);
     if (!usdcMint || usdcMint.tokenProgram !== network.usdcProgram || usdcMint.decimals !== network.usdcDecimals) throw new Error("Invalid USDC mint");
     let usdcTotalAtoms = BigInt(0), usdcAvailableAtoms = BigInt(0);
@@ -51,7 +53,7 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
     // Sequential, bounded calls avoid wallet fan-out against public Devnet RPC.
     for (const wallet of unique) for (const program of tokenPrograms) {
       let response;
-      try { response = await rpc.getTokenAccountsByOwner(address(wallet), { programId: address(program) }, { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal: signal() }); }
+      try { response = await rpc.getTokenAccountsByOwner(address(wallet), { programId: address(program) }, { encoding: "jsonParsed", commitment: "finalized", ...minimum }).send({ abortSignal: signal() }); }
       catch (error) { if (program === tokenPrograms[1]) { catalogAvailable = false; continue; } throw error; }
       try {
       const observed = slot(response.context.slot);
@@ -99,7 +101,8 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
     for (let offset = 0; catalogAvailable && offset < held.length; offset += 99) {
       const batch = held.slice(offset, offset + 99);
       // Mint config and Clock are read from the same bank, including scheduled multiplier changes.
-      const response = await rpc.getMultipleAccounts([...batch.map(([mint]) => address(mint)), address(clockAddress)], { encoding: "jsonParsed", commitment: "finalized" }).send({ abortSignal: signal() });
+      const response = await rpc.getMultipleAccounts([...batch.map(([mint]) => address(mint)), address(clockAddress)], { encoding: "jsonParsed", commitment: "finalized", ...minimum }).send({ abortSignal: signal() });
+      slot(response.context.slot);
       if (response.value.length !== batch.length + 1) throw new Error("Incomplete mints");
       const observedAt = Date.now();
       const clock = readMintClock(response.value[batch.length], response.context.slot, observedAt);

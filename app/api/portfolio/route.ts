@@ -39,13 +39,14 @@ export async function GET(request: NextRequest) {
   }
   if (!config) return handle(request, token);
   const selectedWallet = request.nextUrl.searchParams.get("wallet") ?? undefined;
-  const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary, selectedWallet,
+  const minSlot = request.nextUrl.searchParams.get("minSlot") ?? undefined;
+  const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary, selectedWallet, minSlot,
     load: async userId => {
       const runtime = await getCanaryRuntime();
       if (!runtime) throw new Error("canary-runtime-unavailable");
       if (!selectedWallet) return { cluster: "mainnet", walletCount: (await runtime.resolveWallets(userId)).length,
         positions: [], fetchedAt: Date.now(), status: "fresh", fundsStatus: "unavailable", positionsStatus: "unavailable" };
-      return runtime.portfolio(userId, selectedWallet);
+      return runtime.portfolio(userId, selectedWallet, minSlot === undefined ? undefined : BigInt(minSlot));
     },
   });
   return handleCanary(request, token);

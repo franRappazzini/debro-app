@@ -40,7 +40,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const reader = createCanaryReader(config, storage.heldAtoms, { rpc, latestFinalizedSlot: storage.latestFinalizedSlot,
       orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter) });
     const readRpcPortfolio = createPortfolioReader(rpc, walletNetworks.mainnet);
-    const readPortfolio = async (wallet: string) => readRpcPortfolio([wallet], mainnetCatalog);
+    const readPortfolio = async (wallet: string, minSlot?: bigint) => readRpcPortfolio([wallet], mainnetCatalog, minSlot);
     const investment = createCanaryInvestment(config, reader, storage, rpc);
     const { canConfirm } = investment;
     const resolveWallets = createWalletResolver({ appId: config.appId, appSecret: config.appSecret });

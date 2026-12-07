@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
-import { associationOptions, catchUpPortfolio, portfolioOptions, portfolioRefreshDue, portfolioRefreshMs, portfolioRoute, refreshAfterSettlement, refreshPortfolio } from "../lib/data/portfolio.mts";
-import { clearPrivateQueries, marketAssetOptions, marketDataOptions, RequestRateLimited } from "../lib/data/queries.mts";
+import { associationOptions, portfolioOptions, portfolioRefreshDue, portfolioRefreshMs, portfolioRoute, refreshAfterSettlement, refreshPortfolio, selectedPortfolioOptions } from "../lib/data/portfolio.mts";
+import { clearPrivateQueries, marketAssetOptions, marketDataOptions } from "../lib/data/queries.mts";
 import { portfolioState } from "../lib/portfolio/view.mts";
 import type { Portfolio } from "../lib/portfolio/holdings.mts";
 import type { MarketDataResult } from "../lib/market-data/contract.mts";
@@ -48,54 +48,55 @@ test("portfolio is session-owned and deduplicated, wallet association remains av
   assert.deepEqual(requests, ["/api/portfolio", "/api/portfolio", "/api/portfolio?view=association"]);
 });
 
-test("settlement catch-up uses the provider observation, stops on fresh evidence, and stays bounded", async () => {
-  const delays: number[] = [];
-  let calls = 0;
-  const signal = new AbortController().signal;
-  const wait = async (delay: number) => { delays.push(delay); };
-  await catchUpPortfolio(async () => ({ ...snapshot, indexedAt: ++calls === 3 ? 105 : 95 }), 100, signal, wait);
-  assert.equal(calls, 3);
-  assert.deepEqual(delays, [4000, 12000]);
-  calls = 0;
-  delays.length = 0;
-  await catchUpPortfolio(async () => { calls++; return snapshot; }, 100, signal, wait);
-  assert.equal(calls, 4);
-  assert.deepEqual(delays, [4000, 12000, 30000]);
-  await catchUpPortfolio(async () => { throw new RequestRateLimited(99_000); }, 100, signal, async () => assert.fail("retry before Retry-After"));
-  const cancel = new AbortController();
-  calls = 0;
-  await catchUpPortfolio(async () => { calls++; return snapshot; }, 100, cancel.signal, async () => cancel.abort());
-  assert.equal(calls, 1);
-});
-
 test("duplicate finalized responses share one refresh and discard work when the private session closes", async t => {
   const client = new QueryClient();
   let calls = 0;
   t.after(() => clearPrivateQueries(client));
-  t.mock.method(globalThis, "fetch", async () => { calls++; return Response.json(snapshot); });
-  await Promise.all([refreshAfterSettlement(client, "op", 95), refreshAfterSettlement(client, "op", 95)]);
-  await refreshAfterSettlement(client, "op", 95);
+  const key = selectedPortfolioOptions("fixture-wallet").queryKey;
+  client.setQueryData(key, snapshot);
+  const observed = { ...snapshot, observationSlots: { sol: "95", tokenPrograms: { token: "95" } } };
+  t.mock.method(globalThis, "fetch", async (url: string) => { calls++; assert.equal(url, "/api/portfolio?wallet=fixture-wallet&minSlot=95"); return Response.json(observed); });
+  await Promise.all([refreshAfterSettlement(client, "op", "95", "fixture-wallet"), refreshAfterSettlement(client, "op", "95", "fixture-wallet")]);
+  await refreshAfterSettlement(client, "op", "95", "fixture-wallet");
   assert.equal(calls, 1);
   clearPrivateQueries(client);
-  assert.equal(client.getQueryData(portfolioOptions.queryKey), undefined);
+  assert.equal(client.getQueryData(key), undefined);
 });
 
-test("a successful cached snapshot warns immediately when settlement is ahead of the index", async t => {
+test("a settlement fallback warns immediately and waits for an RPC snapshot at the finalized slot", async t => {
   const client = new QueryClient();
   t.after(() => clearPrivateQueries(client));
   const now = 125_000;
-  const cached = { ...snapshot, fetchedAt: 1_000, indexedAt: 999 };
-  client.setQueryData(portfolioOptions.queryKey, cached);
+  const key = selectedPortfolioOptions("fixture-wallet").queryKey;
+  const cached = { ...snapshot, fetchedAt: 1_000, indexedAt: undefined,
+    walletBalances: [{ address: "fixture-wallet", solLamports: "1", usdcTotalAtoms: "1", usdcAvailableAtoms: "1" }],
+    observationSlots: { sol: "10", tokenPrograms: { token: "10" } } };
+  client.setQueryData(key, cached);
   let finish!: (value: Response) => void;
   t.mock.method(globalThis, "fetch", () => new Promise<Response>(resolve => { finish = resolve; }));
-  assert.equal(portfolioState(client.getQueryData(portfolioOptions.queryKey), false, now), "empty");
-  const refresh = refreshAfterSettlement(client, "new-settlement", 110_000);
-  assert.equal(portfolioState(client.getQueryData(portfolioOptions.queryKey), false, now), "stale");
-  assert.equal(client.getQueryData(portfolioOptions.queryKey)?.indexedAt, 999);
-  finish(Response.json({ ...snapshot, fetchedAt: now, indexedAt: 114_000 }));
+  assert.equal(portfolioState(client.getQueryData(key), false, now), "empty");
+  const refresh = refreshAfterSettlement(client, "new-settlement", "11", "fixture-wallet");
+  assert.equal(portfolioState(client.getQueryData(key), false, now), "stale");
+  finish(Response.json({ ...cached, fetchedAt: now, observationSlots: { sol: "11", tokenPrograms: { token: "11" } } }));
   await refresh;
-  assert.equal(portfolioState(client.getQueryData(portfolioOptions.queryKey), false, now), "empty");
-  assert.equal(client.getQueryData(portfolioOptions.queryKey)?.indexedAt, 114_000);
+  assert.equal(portfolioState(client.getQueryData(key), false, now), "empty");
+  assert.equal(client.getQueryData(key)?.observationSlots?.sol, "11");
+  await refreshAfterSettlement(client, "new-settlement", "11", "fixture-wallet");
+  assert.equal(portfolioState(client.getQueryData(key), false, now), "empty");
+});
+
+test("a late fallback cannot write into a new private session", async t => {
+  const client = new QueryClient(), wallet = "fixture-wallet", key = selectedPortfolioOptions(wallet).queryKey;
+  client.setQueryData(key, snapshot);
+  let finish!: (response: Response) => void;
+  t.mock.method(globalThis, "fetch", () => new Promise<Response>(resolve => { finish = resolve; }));
+  const pending = refreshAfterSettlement(client, "old", "11", wallet);
+  clearPrivateQueries(client);
+  const replacement = { ...snapshot, fetchedAt: 900 };
+  client.setQueryData(key, replacement);
+  finish(Response.json({ ...snapshot, fetchedAt: 500 }));
+  await pending;
+  assert.equal(client.getQueryData(key), replacement);
 });
 
 test("catalog cache is shared across mounts and targeted prices batch and update the catalog in place", async t => {

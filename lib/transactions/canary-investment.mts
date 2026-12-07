@@ -168,6 +168,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
         }
         const terms = row.payload.order.terms;
         return { status, stage, settlement: result,
+          settlementSlot: status === "finalized" ? settlement?.slot : undefined,
           portfolioEffects: status === "finalized" && settlement?.slot && settlement.portfolioEffects
             ? { operationId: id, slot: settlement.slot, ...settlement.portfolioEffects } : undefined,
           wasPending: row.status === "pending",

@@ -26,7 +26,7 @@ function fixture({ accounts = (() => []) as (wallet: string, program: string) =>
     if (fail === method) throw new Error("private upstream failure");
     if (method === "getGenesisHash") return genesis;
     if (method === "getBalance") return { context: { slot: BigInt(120) }, value: sol };
-    if (method === "getAccountInfo") return { value: usdcAccount };
+    if (method === "getAccountInfo") return { context: { slot: BigInt(122) }, value: usdcAccount };
     if (method === "getTokenAccountsByOwner") return { context: { slot: BigInt(121) }, value: accounts(String(params[0]), String((params[1] as { programId: string }).programId)) };
     if (method === "getMultipleAccounts") return { context: { slot: BigInt(123) }, value: [mintAccount, { owner: "Sysvar1111111111111111111111111111111111111", executable: false, data: { parsed: { type: "clock", info: { slot: BigInt(123), unixTimestamp: Math.floor(Date.now() / 1000) } } } }] };
     throw new Error("Unexpected method");
@@ -88,6 +88,16 @@ test("native SOL is finalized and aggregated exactly across distinct wallets", a
   assert.equal(balances.length, 2);
   assert.deepEqual(balances[0].params[1], { commitment: "finalized" });
   assert.ok(calls.findIndex(call => call.method === "getGenesisHash") < calls.findIndex(call => call.method === "getBalance"));
+});
+test("a settlement floor is passed to every portfolio RPC read and enforced", async () => {
+  const { read, calls } = fixture({ accounts: (_w, p) => p === tokenPrograms[1] ? [account()] : [] });
+  await read([wallet], catalog, BigInt(120));
+  for (const method of ["getBalance", "getAccountInfo", "getTokenAccountsByOwner", "getMultipleAccounts"]) {
+    const call = calls.find(item => item.method === method)!;
+    const options = call.params.at(-1) as { minContextSlot: bigint };
+    assert.equal(options.minContextSlot, BigInt(120));
+  }
+  await assert.rejects(read([wallet], catalog, BigInt(121)), /Invalid RPC context slot/u);
 });
 test("SOL zero requires a successful read; malformed balances fail closed", async () => {
   assert.equal((await fixture({ sol: BigInt(0) }).read([wallet], catalog)).solLamports, "0");
@@ -191,6 +201,19 @@ test("bounded request windows and expiry during refresh", async () => {
   time = 60_000; assert.equal(limit("user"), true);
   const response = await createPortfolioHandler({ now: () => time, verify: async () => ({ userId: "user", sessionId: "s", expiresAt: 61 }), load: async () => { time = 61_000; return {} as Portfolio; } })(new Request("https://app.test/api/portfolio"));
   assert.equal(response.status, 401);
+});
+
+test("portfolio minimum slot accepts only the canonical selected-wallet request", async () => {
+  const verify = async () => ({ userId: "user", sessionId: "session", expiresAt: 9999 });
+  const load = async () => ({ status: "fresh", cluster: "mainnet", fetchedAt: 1, walletCount: 1, positions: [] } as Portfolio);
+  const request = (suffix: string) => new Request(`https://app.test/api/portfolio${suffix}`);
+  const handler = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, minSlot: "121" });
+  assert.equal((await handler(request(`?wallet=${wallet}&minSlot=121`))).status, 200);
+  assert.equal((await handler(request(`?wallet=${wallet}&minSlot=121&minSlot=122`))).status, 400);
+  for (const bad of ["01", "-1", "18446744073709551616", "1e3"]) {
+    const invalid = createPortfolioHandler({ verify, load, now: () => 1, selectedWallet: wallet, minSlot: bad });
+    assert.equal((await invalid(request(`?wallet=${wallet}&minSlot=${bad}`))).status, 400);
+  }
 });
 
 test("fresh verified association survives balance failure without fabricating funds", async () => {

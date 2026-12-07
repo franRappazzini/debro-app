@@ -563,14 +563,13 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   const finish = useEffectEvent((id: string, result: {
     status: IntentStatus; stage?: ExecutionStage; settlement?: Operation["settlement"]; wasPending?: boolean; submittedAt?: number; settledAt?: number;
-    portfolioEffects?: PortfolioSettlement;
+    portfolioEffects?: PortfolioSettlement; settlementSlot?: string;
   }, tracked: boolean) => {
     if (!mounted.current || result.status !== "finalized" || !(tracked || result.wasPending)) return;
-    const settledAt = result.settledAt ?? result.submittedAt;
     const effects = result.portfolioEffects;
     const applied = wallet && effects?.operationId === id &&
       applySettlementToCache(queryClient, wallet, effects, currentTime(), settlementPosition(asset.assetId, verifiedSell?.mintEvidence));
-    if (!applied) void refreshAfterSettlement(queryClient, id, typeof settledAt === "number" ? settledAt : currentTime(), wallet ?? undefined);
+    if (!applied && wallet) void refreshAfterSettlement(queryClient, id, result.settlementSlot, wallet);
     void queryClient.invalidateQueries({ queryKey: ["private", "investment-balances"] });
     if (!user || !result.settlement || !completesActiveInvestment(result, tracked)) return;
     const key = completionKey(user.id, id);
