@@ -123,7 +123,7 @@ test("Mainnet Portfolio distinguishes disabled, unavailable, stale and verified 
   const stale = show({ data: mainnet }, 301_001);
   assert.match(stale, /Showing older holdings/u);
   assert.doesNotMatch(stale, /Mainnet checked|\$0\.00/u);
-  assert.match(show({ data: mainnet }), /CoinGecko wallet data/u);
+  assert.match(show({ data: mainnet }), /latest wallet snapshot/u);
   assert.match(show({ data: mainnet }), /\$0\.00/u);
 });
 test("Mainnet shared portfolio query presents CoinGecko xStock valuation and retains stale values", () => {
