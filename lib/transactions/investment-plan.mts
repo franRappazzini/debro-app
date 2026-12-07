@@ -460,7 +460,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
     let best: Candidate | null = null;
     let options: Requote | "jupiterz" | undefined;
     const excluded = new Set<JupiterRouter>();
-    for (let i = 0; i < 3 && !rateLimited && !outOfTime(); i++) {
+    for (let i = 0; orderBudget.remaining > 0 && !rateLimited && !outOfTime(); i++) {
       const before = attempts.length;
       const candidate = await inspect(inMint, outMint, atoms, stage, options);
       const row = attempts.length > before ? attempts.at(-1) : undefined;

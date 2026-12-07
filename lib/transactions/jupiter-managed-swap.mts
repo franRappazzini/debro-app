@@ -244,13 +244,13 @@ export function inspectManagedTrace(groups: unknown, plan: Pick<ReturnType<typeo
     // Managed ExactIn routes may collect their declared platform fee from the
     // output account after crediting it. This is not a second wallet debit:
     // the fee is bounded by the order's own rate and deducted from net output.
-    const feeDebit = fee?.mint === output.mint && transfer && info.source === output.ata && info.authority === taker &&
+    const feeDebit = transfer && info.source === output.ata && info.authority === taker &&
       typeof info.destination === "string" && !protectedKeys.has(info.destination);
     if (feeDebit) {
       // A sweep is admitted only under the fee authorization persisted with
       // this operation, and only to the destination named by the approved
       // instruction. A bare non-protected account is not evidence of a fee.
-      requireEvidence(fee !== undefined && fee.platformRateBps > 0 &&
+      requireEvidence(fee !== undefined && fee.mint === output.mint && fee.platformRateBps > 0 &&
         (fee.destination === info.destination || discoverFee && fee.destination === null) &&
         (feeDestination === null || feeDestination === info.destination),
         "unexpected-managed-platform-fee");
