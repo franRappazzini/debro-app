@@ -5,7 +5,7 @@ import { canaryAsset } from "../../lib/transactions/mainnet-canary.mts";
 import { d4aInvestmentPolicy } from "../../lib/transactions/investment-execution-policy.mts";
 import { investmentCosts } from "../../lib/transactions/investment-costs.mts";
 import { canonicalDigest, digest } from "../../lib/transactions/reconciliation.mts";
-import { approvalProjection, approvalProjectionCommitment, verifyApprovalSeal,
+import { approvalProjection, approvalProjectionCommitment, verifyApprovalSeal, verifyRefreshedSimulation,
   type ApprovalProjectionInput, type RefreshedSimulation } from "../../lib/transactions/canary-consent.mts";
 import { walletNetworks } from "../../lib/portfolio/networks.mts";
 import { appId, createDatabase, enroll, fixtureOrder, key, makePacket, now } from "./fixtures.mts";
@@ -212,4 +212,26 @@ test("seal verification rejects a removed or tampered stored simulation", () => 
   assert.throws(() => verifyApprovalSeal({ ...input, simulation: undefined },
     { ...seal, projection: { ...projection, simulation: { ...refreshed, outputCreditAtoms: "1" } } }),
   /altered-canary-simulation/u);
+});
+
+test("the refreshed observation cannot select or downgrade the approved profile", () => {
+  const fee = { rateBps: 10, platformRateBps: 10, mint: "usdc", tokenProgram: "token",
+    destination: "fee-account", instructionRateBps: 10 };
+  const terms = { direction: "sell" as const, inputMint: "stock", outputMint: "usdc", inputAtoms: "286420",
+    expectedOutputAtoms: "993403", minimumOutputAtoms: "983468", policy: "test", providerRequestId: "request",
+    messageCommitment: "message", costs: { userPayableAdditionalLamports: "0", tradingRateBps: 10 } };
+  const simulation: RefreshedSimulation = { messageCommitment: "message", transactionCommitment: "transaction",
+    balanceEffectCommitment: "effect", cpiCommitment: "cpi", inputDebitAtoms: "286420", outputCreditAtoms: "993403",
+    minimumOutputAtoms: "983468", slot: "1", observedAt: now,
+    costs: { feeLamports: "5000", rentLamports: "0", userPayableAdditionalLamports: "0", tradingRateBps: 10 } };
+  const input: ApprovalProjectionInput = { environment: "test", reviewId: "review", reviewCommitment: "review",
+    intentId: "intent", userId: "user", sessionId: "session", wallet: "wallet", network: "mainnet", terms,
+    origin: null, effectCommitment: "effect", cpiCommitment: "cpi", expiresAt: now + 1000,
+    transactionCommitment: "transaction", bounds: null };
+  verifyRefreshedSimulation(input, simulation);
+  assert.throws(() => verifyRefreshedSimulation(input, { ...simulation, managed: {} as NonNullable<RefreshedSimulation["managed"]> }),
+    /changed-canary-simulation-profile/u);
+  const reviewedManaged = { terms: { fee } } as NonNullable<ApprovalProjectionInput["reviewedManaged"]>;
+  assert.throws(() => verifyRefreshedSimulation({ ...input, reviewedManaged }, simulation),
+    /changed-canary-simulation-profile/u);
 });

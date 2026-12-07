@@ -17,7 +17,25 @@ const computeProgram = "ComputeBudget111111111111111111111111111111";
 const zero = BigInt(0);
 type Leg = { ata: string; mint: string; tokenProgram: string; decimals: number };
 type Terms = { taker: string; input: Leg; output: Leg; inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string;
-  slippageBps: number; feeBps: number; signatureFee: number; priorityFee: number; rentPayer: string | null };
+  slippageBps: number; feeBps: number; platformFeeBps?: number; feeMint?: string;
+  signatureFee: number; priorityFee: number; rentPayer: string | null };
+
+/**
+ * Authorization for the platform fee that a managed ExactIn route may sweep
+ * from the taker's output token account. A destination must be established
+ * from verified transaction and simulation evidence before authorization.
+ */
+export type ManagedFeeAuthorization = {
+  /** Total order fee rate. */
+  rateBps: number;
+  /** Jupiter platform fee rate, independently encoded by the instruction. */
+  platformRateBps: number;
+  mint: string;
+  tokenProgram: string;
+  destination: string | null;
+  /** Platform fee rate decoded from the approved swap instruction data. */
+  instructionRateBps: number;
+};
 type Rpc = SimulationRpc & Pick<ReturnType<typeof createSolanaRpc>, "getFeeForMessage">;
 type Instruction = ResolvedTransaction["instructions"][number];
 
@@ -47,7 +65,7 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
       accounts[0].signer && accounts[1].writable && accounts[2].writable &&
       accounts.every((key, i) => (!key.signer || key.address === terms.taker && (i === 0 || i >= fixed.length)) &&
         (![terms.input.mint, terms.output.mint].includes(key.address) || !key.writable)), "unexpected-managed-route-accounts");
-    return { minimumOutputAtoms: String(minimum) };
+    return { minimumOutputAtoms: String(minimum), feeAccount: null, instructionFeeBps: 0 };
   }
   const shared = discriminator === "d19853937cfed8e9";
   requireEvidence(ix.program === JUPITER_SWAP_PROGRAM && (shared || discriminator === "bb64facc31c4af14"),
@@ -60,12 +78,28 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
   requireEvidence(count > 0 && count <= Math.floor((data.length - vector - 4) / 5), "invalid-managed-route-data");
   const expected = data.readBigUInt64LE(offset + 8);
   const slippage = data.readUInt16LE(offset + 16);
-  const fee = data.readUInt16LE(offset + 18);
+  const instructionFeeBps = data.readUInt16LE(offset + 18);
+  const integratorFeeBps = data.readUInt16LE(offset + 20);
+  const platformFeeBps = terms.platformFeeBps ?? 0;
+  // RouteV2 and SharedAccountsRouteV2 do not identify a platform fee account
+  // in their fixed account layouts. In particular, shared account 4 is the
+  // program destination token account, not a verified fee destination.
+  // Reject fee-bearing routes until the remaining-account binding is proven.
+  requireEvidence(platformFeeBps === 0, "managed-fee-destination-unestablished");
+  const netOutput = u64(terms.outputAtoms);
+  // The instruction quotes gross output before the platform fee; the order's
+  // outAmount is the net amount the taker receives. They may differ only by
+  // the declared platform fee at the instruction's own rate and rounding.
   // Inclusive floor, allowing the on-chain program to impose a stricter bound.
   requireEvidence(data.readBigUInt64LE(offset) === u64(terms.inputAtoms) &&
-    expected === u64(terms.outputAtoms) && slippage === terms.slippageBps &&
-    slippageFloor(expected, slippage) >= u64(terms.minimumOutputAtoms) &&
-    fee <= terms.feeBps && data.readUInt16LE(offset + 20) <= 10_000, "unverified-managed-swap-bounds");
+    expected >= netOutput && expected - netOutput <= expected * BigInt(platformFeeBps) / BigInt(10_000) &&
+    (platformFeeBps > 0 || expected === netOutput) &&
+    instructionFeeBps === platformFeeBps && integratorFeeBps === 0 &&
+    instructionFeeBps <= terms.feeBps && slippage === terms.slippageBps &&
+    slippageFloor(expected, slippage) >= u64(terms.minimumOutputAtoms),
+    "unverified-managed-swap-bounds");
+  requireEvidence(platformFeeBps === 0 || (terms.feeMint ?? terms.output.mint) === terms.output.mint,
+    "unverified-managed-fee-mint");
   const minimum = slippageFloor(expected, slippage);
 
   const { input, output } = terms;
@@ -82,18 +116,27 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
   "unexpected-managed-route-accounts");
   if (shared) {
     requireEvidence(!accounts[0].writable && [eventAuthority, ...(data[8] < 16 ? [accounts[0].address] : [])].includes(accounts[10].address) &&
-      accounts[3].address !== input.ata && accounts[4].address !== output.ata, "unexpected-managed-route-accounts");
-  } else requireEvidence([program, output.ata].includes(accounts[7].address), "unexpected-managed-route-accounts");
-  return { minimumOutputAtoms: String(minimum) };
+      accounts[3].address !== input.ata && accounts[4].address !== output.ata &&
+      accounts[4].address !== terms.taker && !accounts[4].signer &&
+      (platformFeeBps === 0 || accounts[4].writable), "unexpected-managed-route-accounts");
+  } else {
+    requireEvidence([program, output.ata].includes(accounts[7].address) ||
+      accounts[7].address !== terms.taker && !accounts[7].signer, "unexpected-managed-route-accounts");
+  }
+  // Neither V2 fixed account position identifies an authorized fee recipient.
+  return { minimumOutputAtoms: String(minimum), feeAccount: null, instructionFeeBps };
 }
 
 export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Terms, outputExists: boolean): {
   routeIndex: number; setupIndex: number; setupPayer: string | null; priority: bigint; minimumOutputAtoms: string;
+  feeAccount: string | null; instructionFeeBps: number;
 } {
   let routeIndex = -1;
   let setupIndex = -1;
   let setupPayer: string | null = null;
   let minimumOutputAtoms: string | undefined;
+  let feeAccount: string | null = null;
+  let instructionFeeBps = 0;
   const compute = new Set<number>();
   let limit = zero;
   let price = zero;
@@ -119,7 +162,10 @@ export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Ter
       return;
     }
     requireEvidence(routeIndex < 0, "unexpected-managed-instruction");
-    minimumOutputAtoms = readManagedSwapIntent(ix, terms).minimumOutputAtoms;
+    const intent = readManagedSwapIntent(ix, terms);
+    minimumOutputAtoms = intent.minimumOutputAtoms;
+    feeAccount = intent.feeAccount;
+    instructionFeeBps = intent.instructionFeeBps;
     routeIndex = index;
   });
   requireEvidence(routeIndex >= 0 && (outputExists || setupIndex >= 0), "unverified-managed-entrypoint");
@@ -128,7 +174,7 @@ export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Ter
   const priority = (limit * price + BigInt(999_999)) / BigInt(1_000_000);
   requireEvidence(priority === BigInt(terms.priorityFee), "unverified-priority-fee-or-tip");
   requireEvidence(minimumOutputAtoms !== undefined, "unverified-managed-swap-bounds");
-  return { routeIndex, setupIndex, setupPayer, priority, minimumOutputAtoms };
+  return { routeIndex, setupIndex, setupPayer, priority, minimumOutputAtoms, feeAccount, instructionFeeBps };
 }
 
 type Evidence = Terms & {
@@ -136,15 +182,29 @@ type Evidence = Terms & {
   minContextSlot: Slot; expiresAt: number; now: () => number; requestSignal?: AbortSignal;
 };
 
-export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer"> & {
+export type ManagedTrace = {
+  grossOutputAtoms: bigint; platformFeeAtoms: bigint; netOutputAtoms: bigint; feeDestination: string | null;
+};
+
+/**
+ * Validate the complete wallet-facing CPI trace and return the gross credit,
+ * the authorized platform-fee sweep and the net credit. Fee authorization is
+ * mandatory for a sweep: an operation without it preserves the historical
+ * no-sweep semantics and cannot pay a platform fee.
+ */
+export function inspectManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer"> & {
   minimumOutputAtoms?: string;
-}, e: ManagedEffects["terms"] & { feeBps?: number }, rent: bigint, size: number) {
+}, e: ManagedEffects["terms"], rent: bigint, size: number): ManagedTrace {
   const { input, output, taker } = e;
-  const feeBps = e.feeBps ?? 0;
+  const fee = e.fee;
+  const platformRateBps = fee?.platformRateBps ?? 0;
+  const totalRateBps = fee?.rateBps ?? 0;
+  requireEvidence(platformRateBps <= totalRateBps, "unexpected-managed-platform-fee");
   requireEvidence(Array.isArray(groups) && groups.length === (rent ? 2 : 1), "unsupported-cpi-groups");
   let spent = zero;
   let received = zero;
   let platformFee = zero;
+  let feeDestination: string | null = null;
   if (rent) {
     const setup = object(groups[0]);
     requireEvidence(rpcInteger(setup.index) === BigInt(plan.setupIndex) && Array.isArray(setup.instructions) &&
@@ -193,10 +253,16 @@ export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<type
     const feeDebit = transfer && info.source === output.ata && info.authority === taker &&
       typeof info.destination === "string" && !protectedKeys.has(info.destination);
     if (feeDebit) {
+      // A sweep is admitted only under the fee authorization persisted with
+      // this operation, and only to the destination named by the approved
+      // instruction. A bare non-protected account is not evidence of a fee.
+      requireEvidence(fee !== undefined && fee.destination !== null && info.destination === fee.destination,
+        "unexpected-managed-platform-fee");
       requireEvidence(program === output.tokenProgram && (checked || program === tokenPrograms[0]),
         "unexpected-wallet-cpi");
       requireEvidence(!checked || info.mint === output.mint && rpcInteger(amount.decimals) === BigInt(output.decimals),
         "unexpected-wallet-cpi");
+      feeDestination = info.destination;
       platformFee += u64(amount.amount);
       continue;
     }
@@ -210,41 +276,73 @@ export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<type
     if (debit) spent += u64(amount.amount);
     else received += u64(amount.amount);
   }
-  // The instruction's own floor is the authorized minimum; the provider
-  // threshold may only be looser. Both are independently enforced here.
-  const authorized = plan.minimumOutputAtoms === undefined ? u64(e.minimumOutputAtoms) :
-    u64(plan.minimumOutputAtoms) > u64(e.minimumOutputAtoms) ? u64(plan.minimumOutputAtoms) : u64(e.minimumOutputAtoms);
-  requireEvidence(platformFee <= received * BigInt(feeBps) / BigInt(10_000), "unexpected-managed-platform-fee");
+  // The instruction's own floor and the provider threshold are both
+  // independently enforced; the effective authorization is their greater.
+  const effective = e.effectiveMinimumOutputAtoms === undefined ? u64(e.minimumOutputAtoms) :
+    u64(e.effectiveMinimumOutputAtoms);
+  const authorized = plan.minimumOutputAtoms === undefined ? effective :
+    u64(plan.minimumOutputAtoms) > effective ? u64(plan.minimumOutputAtoms) : effective;
+  requireEvidence(platformFee <= received * BigInt(platformRateBps) / BigInt(10_000), "unexpected-managed-platform-fee");
   const netReceived = received - platformFee;
   requireEvidence(spent === u64(e.inputAtoms) && netReceived >= authorized, "unexpected-managed-swap-effects");
-  return netReceived;
+  return { grossOutputAtoms: received, platformFeeAtoms: platformFee, netOutputAtoms: netReceived, feeDestination };
 }
 
-type ManagedEffects = {
-  terms: Pick<Terms, "input" | "output" | "taker" | "inputAtoms" | "minimumOutputAtoms">;
-  plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer">;
+/** Backward-compatible net-output projection used by existing callers. */
+export function validateManagedTrace(groups: unknown, plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer"> & {
+  minimumOutputAtoms?: string;
+}, e: ManagedEffects["terms"], rent: bigint, size: number) {
+  return inspectManagedTrace(groups, plan, e, rent, size).netOutputAtoms;
+}
+
+export type ManagedTerms = Pick<Terms, "input" | "output" | "taker" | "inputAtoms" | "minimumOutputAtoms"> & {
+  /** Greater of the instruction-derived floor and the provider threshold. */
+  effectiveMinimumOutputAtoms?: string;
+  /** Absent only for genuine operations that predate fee-sweep support. */
+  fee?: ManagedFeeAuthorization;
+};
+
+export type ManagedEffects = {
+  terms: ManagedTerms;
+  plan: Pick<ReturnType<typeof inspectManagedInstructions>, "routeIndex" | "setupIndex" | "setupPayer"> & {
+    /** Instruction-derived minimum output, independently of the provider. */
+    minimumOutputAtoms?: string;
+  };
   rentLamports: string;
   size: number;
   feeLamports: string;
 };
 
-export type { ManagedEffects };
-
 export function managedBalanceEffects(effects: ReturnType<typeof readFinalizedBalanceEffects>, evidence: ManagedEffects) {
   const { terms, plan, feeLamports, rentLamports } = evidence;
   const rent = u64(rentLamports);
+  const fee = terms.fee;
+  const effectiveMinimum = terms.effectiveMinimumOutputAtoms === undefined ? u64(terms.minimumOutputAtoms)
+    : u64(terms.effectiveMinimumOutputAtoms);
   requireEvidence(effects.status === "success" && effects.feeLamports === feeLamports, "unexpected-network-fee");
   let outputCredit = zero;
+  let platformFee = zero;
   const normalized = effects.changes.map((change, index) => {
     const leg = change.address === terms.input.ata ? terms.input : change.address === terms.output.ata ? terms.output : null;
     const before = change.tokenBefore;
     const after = change.tokenAfter;
+    const feeAccount = fee !== undefined && fee.platformRateBps > 0 && fee.destination !== null &&
+      change.address === fee.destination;
     const lamports = (index === 0 ? -u64(feeLamports) : zero) -
       (change.address === plan.setupPayer ? rent : zero) + (change.address === terms.output.ata ? rent : zero);
-    // The protected scope includes every signer through the verified payer/setup
-    // and the wallet/user token accounts. Pool balances can vary at settlement.
-    if (index === 0 || leg || [terms.taker, plan.setupPayer].includes(change.address)) {
+    // The protected scope includes every signer through the verified payer/setup,
+    // the wallet/user token accounts and the authorized fee destination.
+    if (index === 0 || leg || feeAccount || [terms.taker, plan.setupPayer].includes(change.address)) {
       requireEvidence(change.lamports === String(lamports), "unexpected-managed-native-cost");
+    }
+    if (feeAccount) {
+      requireEvidence(fee !== undefined && after?.owner !== terms.taker && after?.mint === fee.mint &&
+        after?.program === fee.tokenProgram && after?.owner === before?.owner &&
+        after?.mint === before?.mint && after?.program === before?.program,
+      "unexpected-managed-fee-account");
+      platformFee = u64(after?.atoms ?? "0") - u64(before?.atoms ?? "0");
+      requireEvidence(platformFee >= zero, "unexpected-managed-fee-account");
+      return null;
     }
     if (!leg) {
       requireEvidence(before?.owner !== terms.taker && after?.owner !== terms.taker, "unexpected-token-balance-accounts");
@@ -257,13 +355,16 @@ export function managedBalanceEffects(effects: ReturnType<typeof readFinalizedBa
     const delta = u64(after?.atoms ?? "0") - u64(before?.atoms ?? "0");
     if (leg === terms.input) requireEvidence(delta === -u64(terms.inputAtoms), "unexpected-managed-input-debit");
     else {
-      requireEvidence(delta >= u64(terms.minimumOutputAtoms), "managed-minimum-output-not-met");
+      requireEvidence(delta >= effectiveMinimum, "managed-minimum-output-not-met");
       outputCredit = delta;
     }
-    return [change.address, leg.mint, leg.tokenProgram, leg.decimals, change.lamports, before !== null, leg === terms.input ? String(delta) : terms.minimumOutputAtoms];
+    return [change.address, leg.mint, leg.tokenProgram, leg.decimals, change.lamports, before !== null, leg === terms.input ? String(delta) : String(effectiveMinimum)];
   });
   requireEvidence(outputCredit > zero && normalized.filter(Boolean).length === 2, "incomplete-managed-token-effects");
+  requireEvidence(platformFee <= (outputCredit + platformFee) * BigInt(fee?.platformRateBps ?? 0) / BigInt(10_000),
+    "unexpected-managed-platform-fee");
   return { commitment: cpiCommitment([feeLamports, terms.taker, normalized]), outputCreditAtoms: String(outputCredit),
+    grossOutputAtoms: String(outputCredit + platformFee), platformFeeAtoms: String(platformFee),
     inputDebitAtoms: terms.inputAtoms, accountSetupLamports: rentLamports,
     userNetworkLamports: effects.changes[0].address === terms.taker ? feeLamports : "0",
     userSetupLamports: plan.setupPayer === terms.taker ? rentLamports : "0" };
@@ -278,7 +379,14 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     const plan = inspectManagedInstructions(wire, e, e.outputExists);
     const abortSignal = e.requestSignal ? AbortSignal.any([e.requestSignal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000);
     const { size, extensions } = outputAccountLayout(e);
-    const keys = [...new Set([...wire.signers.map(address), address(input.ata), address(output.ata)])];
+    const feeAuthorization: ManagedFeeAuthorization = {
+      rateBps: e.feeBps, platformRateBps: e.platformFeeBps ?? 0, mint: output.mint, tokenProgram: output.tokenProgram,
+      destination: plan.feeAccount, instructionRateBps: plan.instructionFeeBps,
+    };
+    const effectiveMinimum = u64(plan.minimumOutputAtoms) > u64(e.minimumOutputAtoms) ?
+      u64(plan.minimumOutputAtoms) : u64(e.minimumOutputAtoms);
+    const keys = [...new Set([...wire.signers.map(address), address(input.ata), address(output.ata),
+      ...(plan.feeAccount === null || feeAuthorization.platformRateBps === 0 ? [] : [address(plan.feeAccount)])])];
     const writable = wire.accounts.filter(key => key.writable).map(key => address(key.address));
     requireEvidence(writable.length <= 100, "unverified-writable-account-scope");
     phase = "simulation-pre-accounts";
@@ -300,6 +408,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
       (e.outputExists || rent > zero && plan.setupPayer !== null), "unexpected-network-fee");
 
     const keySet = new Set<string>(keys);
+    const writableRows = new Map(writable.map((key, i) => [key, permissions.value[i]]));
     const before = new Map<string, ReturnType<typeof snapshot>>(keys.map((key, i) => [key, snapshot(pre.value[i])]));
     // A wallet signer must not have access to another writable token account
     // it owns, delegates, or can close, even if that account is unchanged in simulation.
@@ -351,7 +460,21 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     checkLoadedAddresses(v.loadedAddresses, wire);
     phase = "simulation-effects";
     requireEvidence(rpcInteger(v.fee) === totalFee && rpcInteger(v.unitsConsumed) > zero, "unexpected-network-fee");
-    const received = validateManagedTrace(v.innerInstructions, plan, e, rent, size);
+    const trace = inspectManagedTrace(v.innerInstructions, plan, {
+      taker, input, output, inputAtoms: e.inputAtoms, minimumOutputAtoms: e.minimumOutputAtoms,
+      effectiveMinimumOutputAtoms: String(effectiveMinimum), fee: feeAuthorization,
+    }, rent, size);
+    const received = trace.netOutputAtoms;
+    if (trace.platformFeeAtoms > zero) {
+      const row = (feeAuthorization.destination === null ? undefined : writableRows.get(address(feeAuthorization.destination))) as
+        Record<string, unknown> | null | undefined;
+      requireEvidence(row, "unexpected-managed-fee-account");
+      requireEvidence(row.owner === output.tokenProgram && !Array.isArray(row.data), "unexpected-managed-fee-account");
+      const parsed = object(object(row.data).parsed);
+      const info = object(parsed.info);
+      requireEvidence(parsed.type === "account" && info.mint === output.mint && info.owner !== taker &&
+        info.state === "initialized", "unexpected-managed-fee-account");
+    }
     const { accounts, preBalances, postBalances } = v;
     requireEvidence(Array.isArray(accounts) && accounts.length === keys.length &&
       Array.isArray(preBalances) && preBalances.length === wire.accounts.length &&
@@ -371,6 +494,18 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
       if (key === output.ata) delta += rent;
       requireEvidence(rpcInteger(preBalances[index]) === beforeLamports && rpcInteger(postBalances[index]) === afterLamports &&
         afterLamports - beforeLamports === delta, "lamport-snapshot-mismatch");
+      if (key === feeAuthorization.destination && feeAuthorization.platformRateBps > 0) {
+        const preRow = preRows.get(index);
+        const postRow = postRows.get(index);
+        const feeDelta = (postRow?.atoms ?? zero) - (preRow?.atoms ?? zero);
+        requireEvidence(postRow?.mint === output.mint && postRow.program === output.tokenProgram &&
+          postRow.owner !== taker && (preRow === undefined || preRow.owner === postRow.owner &&
+            preRow.mint === postRow.mint && preRow.program === postRow.program) &&
+          feeDelta === trace.platformFeeAtoms, "unexpected-managed-fee-account");
+        preRows.delete(index);
+        postRows.delete(index);
+        continue;
+      }
       const leg = key === input.ata ? input : key === output.ata ? output : null;
       if (!leg) {
         requireEvidence(!postAccount || postAccount.program === SYSTEM_PROGRAM_ADDRESS && postAccount.bytes.length === 0,
@@ -393,13 +528,20 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
       postRows.delete(index);
     }
     requireEvidence([...preRows.values(), ...postRows.values()].every(row => row.owner !== taker), "unexpected-token-balance-accounts");
-    const managed: ManagedEffects = { terms: { taker, input, output, inputAtoms: e.inputAtoms, minimumOutputAtoms: e.minimumOutputAtoms },
-      plan: { routeIndex: plan.routeIndex, setupIndex: plan.setupIndex, setupPayer: plan.setupPayer },
+    const managed: ManagedEffects = { terms: { taker, input, output, inputAtoms: e.inputAtoms,
+      minimumOutputAtoms: e.minimumOutputAtoms, effectiveMinimumOutputAtoms: String(effectiveMinimum), fee: feeAuthorization },
+      plan: { routeIndex: plan.routeIndex, setupIndex: plan.setupIndex, setupPayer: plan.setupPayer,
+        minimumOutputAtoms: plan.minimumOutputAtoms },
       rentLamports: String(rent), size, feeLamports: String(totalFee) };
     const commitment = managedBalanceEffects(readFinalizedBalanceEffects(v, wire), managed);
+    requireEvidence(commitment.outputCreditAtoms === String(received) &&
+      commitment.platformFeeAtoms === String(trace.platformFeeAtoms), "unexpected-managed-swap-effects");
     return { status: "verified" as const, slot: String(sim.context.slot), setupPayer: plan.setupPayer,
       effects: { inputAtomsBefore: String(startingInput.atoms), outputCreditAtoms: String(received),
-        authorizedMinimumOutputAtoms: plan.minimumOutputAtoms,
+        authorizedMinimumOutputAtoms: String(effectiveMinimum), effectiveMinimumOutputAtoms: String(effectiveMinimum),
+        instructionMinimumOutputAtoms: plan.minimumOutputAtoms, providerMinimumOutputAtoms: e.minimumOutputAtoms,
+        grossOutputAtoms: String(trace.grossOutputAtoms), platformFeeAtoms: String(trace.platformFeeAtoms),
+        feeDestination: trace.feeDestination,
         takerSolLamportsBefore: String(available), ata: { rentLamports: String(rent) },
         balanceEffectCommitment: commitment.commitment, cpiCommitment: cpiCommitment(v.innerInstructions),
         feeLamports: String(totalFee), inputDebitAtoms: e.inputAtoms, managed, nativeOutput: false, temporaryFunding: "0", temporaryRefund: "0" } };

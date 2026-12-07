@@ -19,7 +19,9 @@ const poolOutput = key(13);
 const poolAuthority = key(14);
 const feeAccount = key(15);
 const plan = { routeIndex: 3, setupIndex: -1, setupPayer: null };
-const terms = { taker, input, output, inputAtoms: "286420", minimumOutputAtoms: "983468", feeBps: 10 };
+const fee = { rateBps: 10, platformRateBps: 10, mint: output.mint, tokenProgram: output.tokenProgram,
+  destination: feeAccount, instructionRateBps: 10 };
+const terms = { taker, input, output, inputAtoms: "286420", minimumOutputAtoms: "983468", fee };
 
 /**
  * Structure observed from a live Metis/Raydium CLMM AAPLx -> USDC sell
@@ -57,13 +59,17 @@ test("observed Metis sell trace rejects unauthorized or unbounded fee effects", 
     [observedTrace({ feeAuthority: poolAuthority }), /unexpected-wallet-cpi/u],
     [observedTrace({ feeProgram: tokenPrograms[1] }), /unexpected-wallet-cpi/u],
     [observedTrace({ feeDestination: output.ata }), /unexpected-wallet-cpi/u],
+    [observedTrace({ feeDestination: key(16) }), /unexpected-managed-platform-fee/u],
     [observedTrace({ feeType: "transferChecked", feeMint: input.mint }), /unexpected-wallet-cpi/u],
   ] as const) {
     assert.throws(() => validateManagedTrace(trace, plan, terms, BigInt(0), 0), reason);
   }
-  // The rate comes from the order, not from the packet.
+  // A sweep without persisted fee authorization keeps historical no-sweep semantics.
   assert.throws(() => validateManagedTrace(observedTrace(), plan,
-    { ...terms, feeBps: 9 }, BigInt(0), 0), /unexpected-managed-platform-fee/u);
+    { ...terms, fee: undefined }, BigInt(0), 0), /unexpected-managed-platform-fee/u);
+  // The rate comes from the authorization, not from the packet.
+  assert.throws(() => validateManagedTrace(observedTrace(), plan,
+    { ...terms, fee: { ...fee, platformRateBps: 9 } }, BigInt(0), 0), /unexpected-managed-platform-fee/u);
   // Net output after the fee, not the gross credit, must meet the floor.
   assert.throws(() => validateManagedTrace(observedTrace(), plan,
     { ...terms, minimumOutputAtoms: "993404" }, BigInt(0), 0), /unexpected-managed-swap-effects/u);

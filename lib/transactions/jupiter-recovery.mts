@@ -5,7 +5,7 @@ import { integer, u64 } from "./amounts.mts";
 import { decodeV0Transaction, inspectV0Transaction, verifyV0Signatures, type LookupTableSnapshot, type ResolvedTransaction } from "./wire.mts";
 
 import { balanceEffectCommitment, cpiCommitment, readFinalizedBalanceEffects } from "./jupiter-balance-effects.mts";
-import { managedBalanceEffects, validateManagedTrace, type ManagedEffects } from "./jupiter-managed-swap.mts";
+import { inspectManagedTrace, managedBalanceEffects, type ManagedEffects } from "./jupiter-managed-swap.mts";
 
 type Rpc = Pick<ReturnType<typeof createSolanaRpc>, "getGenesisHash" | "getSignaturesForAddress" | "getTransaction" | "getSignatureStatuses">;
 export type RecoveryTarget = {
@@ -202,7 +202,7 @@ export async function discoverManagedOrder(rpc: Rpc, target: RecoveryTarget, pro
   }
 }
 
-type SettlementTarget = RecoveryTarget & {
+export type SettlementTarget = RecoveryTarget & {
   messageCommitment: string; balanceEffectCommitment: string; cpiCommitment: string; feeLamports?: string;
 };
 
@@ -300,10 +300,21 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
     try {
       const actual = managedBalanceEffects(effects, target.managed);
       const parsedActual = managedBalanceEffects(parsedEffects, target.managed);
-      const credit = validateManagedTrace(parsedEffects.innerInstructions, target.managed.plan, target.managed.terms,
+      const trace = inspectManagedTrace(parsedEffects.innerInstructions, target.managed.plan, target.managed.terms,
         u64(target.managed.rentLamports), target.managed.size);
-      if (actual.commitment !== target.balanceEffectCommitment || parsedActual.commitment !== actual.commitment ||
-          actual.outputCreditAtoms !== parsedActual.outputCreditAtoms || String(credit) !== actual.outputCreditAtoms) throw new Error("unexpected-managed-settlement");
+      // Variable-output settlement changes the gross credit, fee and net
+      // credit, so the original simulation commitment is not an equality
+      // target. The authorized terms above bound every economic field, and the
+      // two RPC encodings plus the CPI trace must agree independently.
+      if (parsedActual.commitment !== actual.commitment ||
+          actual.outputCreditAtoms !== parsedActual.outputCreditAtoms ||
+          actual.platformFeeAtoms !== parsedActual.platformFeeAtoms ||
+          String(trace.netOutputAtoms) !== actual.outputCreditAtoms ||
+          String(trace.grossOutputAtoms) !== actual.grossOutputAtoms ||
+          String(trace.platformFeeAtoms) !== actual.platformFeeAtoms ||
+          (trace.platformFeeAtoms > BigInt(0) && trace.feeDestination !== target.managed.terms.fee?.destination)) {
+        throw new Error("unexpected-managed-settlement");
+      }
       return { kind: "finalized-success", signature: id, slot, feeLamports: effects.feeLamports, ...actual, ...observation } as const;
     } catch {
       throw new FinalizedMismatch("unexpected-finalized-managed-effects", slot);

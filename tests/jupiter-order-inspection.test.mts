@@ -135,7 +135,8 @@ const raw = {
 };
 const order: Parameters<typeof inspectOrderSigners>[1] = {
   ...request, outputAtoms: amountOut, minimumOutputAtoms: amountOut, slippageBps: 0, router: "jupiterz", taker, maker,
-  gasless: true, feeBps: 119, signaturePayer: maker, priorityPayer: maker, rentPayer: gas, signatureFee: 15_000,
+  gasless: true, feeBps: 119, platformFeeBps: 0, platformFeeAtoms: null, feeMint: input.mint,
+  signaturePayer: maker, priorityPayer: maker, rentPayer: gas, signatureFee: 15_000,
   priorityFee: 927, rent: 1_488_440, providerExpiresAt: expiry, providerLastValidBlockHeight: null,
 };
 
@@ -835,7 +836,9 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
   const intermediateMint = key(61);
   const event = address("D8cy77BBepLMngZx6ZukaTff5hCt1HrWyKk3Hnd9oitf");
   const [assetFrom, assetTo] = sell ? [output, input] : [input, output];
-  const lookupKeys = managed ? [assetFrom.ata, assetTo.ata, assetFrom.makerAta, assetTo.makerAta] : [input.ata, output.ata];
+  const platformFeeAccount = key(21);
+  const lookupKeys = managed ? [assetFrom.ata, assetTo.ata, assetFrom.makerAta, assetTo.makerAta,
+    ...(platformFeeBps ? [platformFeeAccount] : [])] : [input.ata, output.ata];
   const mintAccount = (leg: Parameters<typeof tokenRpc>[0]) => ({
     executable: false, owner: leg.tokenProgram, data: {
       program: leg.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 82,
@@ -853,6 +856,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
     [input.ata, sell && !managed && !existing ? null : tokenRpc(input, taker, sell ? "1" : spendable)], [input.mint, mintAccount(inputMint)],
     [output.ata, existing || sell ? tokenRpc(output, taker, sell ? spendable : "1") : null], [output.mint, mintAccount(outputMint)],
     [input.makerAta, tokenRpc(input, unsafeWritable ? taker : maker, "20000000")], [output.makerAta, tokenRpc(output, maker, "5000000")],
+    ...(platformFeeBps ? [[platformFeeAccount, tokenRpc(assetTo, maker, "0")] as const] : []),
     [wrapped.mint, mintAccount(wrapped)], [makerWrapped, tokenRpc(wrapped, maker, "6000000")], [clockAddress, clock],
   ]);
   const fundingLeg = { ...wrapped, ata: makerWrapped, makerAta: makerWrapped };
@@ -867,6 +871,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
     [taker, takerBinary], [maker, snapshot(system, 10_000_000)], [gas, snapshot(system, 4_000_000)],
     [input.ata, sell && !managed && !existing ? null : usdcBinary], [input.makerAta, token(input, maker, "20000000")],
     [output.ata, xstockBinary], [output.makerAta, token(output, maker, "5000000")],
+    ...(platformFeeBps ? [[platformFeeAccount, token(assetTo, maker, "0")] as const] : []),
     [makerWrapped, makerNative(BigInt(6_000_000))], [tempWrapped, null],
   ]);
   const fixtureRpc = {
@@ -952,7 +957,12 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         after.set(to.ata, token(to, taker, String(receive + destinationBefore - platformFee)));
         after.set(to.makerAta, token(to, maker, String(poolOutput - receive)));
         fill.push(transfer(to, to.makerAta, to.ata, maker, receive));
-        if (platformFee) fill.push(transfer(to, to.ata, key(21), taker, platformFee));
+        if (platformFee) {
+          const feeBefore = before.get(platformFeeAccount);
+          const feeAtoms = feeBefore ? Buffer.from(feeBefore.data[0], "base64").readBigUInt64LE(64) : BigInt(0);
+          after.set(platformFeeAccount, token(to, maker, String(feeAtoms + platformFee)));
+          fill.push(transfer(to, to.ata, platformFeeAccount, taker, platformFee));
+        }
       }
       if (managedPacket) {
         fill.unshift({ programId: liquidityProgram, stackHeight: 2, parsed: { type: "syntheticSwap", info: {} } });
@@ -964,7 +974,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
       const tokenBalances = (accounts: typeof before) => wire.accounts.flatMap(({ address: account }, accountIndex) => {
         const row = accounts.get(account);
         if (!row || row.owner === system) return [];
-        const trade = row.owner === tokenPrograms[1] ? output : account === makerWrapped ? fundingLeg : input;
+        const trade = account === platformFeeAccount ? assetTo : row.owner === tokenPrograms[1] ? output : account === makerWrapped ? fundingLeg : input;
         return [{ accountIndex, mint: trade.mint, programId: trade.tokenProgram,
           owner: account === input.ata || account === output.ata ? taker : maker,
           uiTokenAmount: { amount: String(Buffer.from(row.data[0], "base64").readBigUInt64LE(64)), decimals: trade.decimals } }];
@@ -1054,6 +1064,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         data.writeBigUInt64LE(BigInt(request.inputAtoms), offset);
         data.writeBigUInt64LE(BigInt(quotedOutput), offset + 8);
         data.writeUInt16LE(withheldMinimum ? slippageBps + 1 : slippageBps, offset + 16);
+        data.writeUInt16LE(platformFeeBps ?? 0, offset + 18);
+        data.writeUInt16LE(0, offset + 20);
         data.writeUInt32LE(split ? 3 : 1, vectorOffset);
         // Synthetic liquidity route bodies. The validator delegates their decoding to the router.
         const routePlan = [
@@ -1064,7 +1076,7 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
           ] : []),
         ];
         const routeAccounts = sharedRoute ?
-          [ix(authority), takerIndex, sourceIndex, sourceIndex + 2, sourceIndex + 3, outputIndex,
+          [ix(authority), takerIndex, sourceIndex, sourceIndex + 2, platformFeeBps ? sourceIndex + 4 : sourceIndex + 3, outputIndex,
             ix(input.mint), ix(output.mint), ix(address(input.tokenProgram)), ix(address(output.tokenProgram)), ix(event), ix(aggregator)] :
           managedRouter === "okx" ?
           [takerIndex, sourceIndex, outputIndex, ix(input.mint), ix(output.mint), ix(event), ix(aggregator)] :
@@ -1075,7 +1087,8 @@ function planningFixture({ nativeBalance = 0, sponsorship = "taker", def = "jupi
         const transaction = packet({ ...baseMessage,
           lifetimeToken: managedOrderRevision ? key(70 + managedOrderRevision) : baseMessage.lifetimeToken,
           header: { numSignerAccounts: signers.length, numReadonlySignerAccounts: 0, numReadonlyNonSignerAccounts: sharedRoute ? 10 : 9 },
-          staticAccounts, addressTableLookups: [{ lookupTableAddress: metisTable, writableIndexes: metisOutputReadonly ? [0, 2, 3] : [0, 1, 2, 3],
+          staticAccounts, addressTableLookups: [{ lookupTableAddress: metisTable,
+            writableIndexes: [...(metisOutputReadonly ? [0, 2, 3] : [0, 1, 2, 3]), ...(platformFeeBps ? [4] : [])],
             readonlyIndexes: metisOutputReadonly ? [1] : [] }],
           instructions: [
             ...(!existing ? [{ programAddressIndex: ix(ASSOCIATED_TOKEN_PROGRAM_ADDRESS),
@@ -1980,17 +1993,16 @@ test("general managed ExactIn sales are supported when the canary fixed-output p
   assert.ok(plan.attempts.every(attempt => attempt.diagnostic?.code !== "simulation_profile"));
 });
 
-test("a managed sale platform fee is bounded by the order rate and netted from output", async () => {
+test("a managed sale with an unestablished fee destination fails closed", async () => {
   const policy = { ...proposedInvestmentPolicy, approved: true, saleRequiresCampaignPurchase: false,
     requireFixedSaleOutput: false, maximumSellOutputAtoms: "2000000" };
   const fixture = planningFixture({ sell: true, managed: true, existing: true, nativeBalance: 3_000_000,
-    executionPolicy: policy, quotedOutput: "1900000", platformFeeBps: 10 });
+    executionPolicy: policy, quotedOutput: "1900000", platformFeeBps: 10, sharedRoute: true });
   const plan = await fixture.makeReader(async () => "0")
     .planInvestment("fixture-token", taker, "sell", "2700000");
-  assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "verified"),
+  assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.result === "rejected"),
     JSON.stringify(plan.attempts));
-  assert.ok(fixture.simulations.includes("investment"));
-  assert.ok(plan.attempts.every(attempt => attempt.diagnostic?.code !== "simulation_evidence"),
+  assert.ok(plan.attempts.some(attempt => attempt.router === "metis" && attempt.diagnostic?.phase === "instruction-policy"),
     JSON.stringify(plan.attempts));
 });
 
