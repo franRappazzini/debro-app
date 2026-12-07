@@ -1,16 +1,13 @@
 # Product context — DeBro MVP
 
-DeBro is a decentralized broker-like interface for eligible tokenized assets. The application domain is `app.debro.finance`; the institutional website is a separate project.
+DeBro is a decentralized brokerage for eligible tokenized real-world assets on Solana. The experience should feel like a serious, intuitive broker: discover assets, inspect information, monitor real holdings and buy/sell through explicit user authorization. The application domain is app.debro.finance; the institutional website is separate.
 
-The product should feel like a serious brokerage (not a generic crypto dashboard): search and inspect assets, examine issuer information and indicative charts, link a wallet, monitor token holdings, and eventually buy/sell eligible tokenized equities using user-authorized Solana transactions.
+- Identity and wallets: Privy, with verified user/wallet association and user-controlled signing.
+- Assets: xStocks issuer identity and exact on-chain mint verification.
+- Market data: CoinGecko indicative market and indexed portfolio data; TradingView informational charts.
+- Trading: Jupiter Swap API V2 /order + /execute; provider owns routing and execution, DeBro owns authorized economics and the investment experience.
+- Custody: never hold user signing keys or trade autonomously.
+- Launch UI: English, USD display, existing i18n and design system.
+- Monetization: no DeBro commission or referral in initial MVP.
 
-- **Chain:** Solana.
-- **Identity/wallets:** Privy with embedded and external wallets, with server-side authorization checks.
-- **Issuer and asset identity:** xStocks metadata plus exact on-chain mint/network verification.
-- **Prices and charts:** informative TradingView widgets, never the sole execution-price source.
-- **Trading:** Jupiter Swap API V2 Meta-Aggregator, real swaps only on Mainnet after approval.
-- **Custody:** user controls wallet authorization; DeBro must not hold user signing keys.
-- **Localization:** English (`en`) launch UI, USD initially; i18n required from first scaffold.
-- **Monetization:** no DeBro commission or referral program in the initial MVP.
-
-Features require independent security, eligibility and operational gates before being offered to users. Do not imply trading is available while only mock screens or contracts exist.
+Private Mainnet user-authorized testing is already approved and implemented on gecko-mainnet. The current priority is reliable, responsive buy/sell, truthful balances and finalized history. This is not a public launch; functionality varies by environment and actual asset/wallet/liquidity availability. See the [architecture](ARCHITECTURE.md) and [runbook](../security/GECKO_MAINNET_RUNBOOK.md). Public eligibility and releases require separate Owner decisions.

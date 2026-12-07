@@ -1,11 +1,8 @@
-## Scope
-<!-- What this PR changes, and what it explicitly does NOT change -->
-
-## Acceptance criteria
-<!-- Linked Issue or concise criteria -->
+## Outcome
+<!-- Requested functional result and material scope -->
 
 ## Verification
-<!-- Commands run, results, known gaps. Include screenshots for material UI work -->
+<!-- Actual checks, affected user flow, exact head, meaningful limitations -->
 
-## Risk and review
-<!-- Security / auth / financial / governance implications; manual approval if applicable -->
+## Remaining work / release
+<!-- Genuine blockers or Owner-only acceptance; manual merge for governance and protected releases. No extra approval for routine eligible work. -->

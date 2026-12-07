@@ -1,8 +1,8 @@
 # Optional task brief
 
-- Outcome and target branch:
-- Observable acceptance criteria:
-- Material constraints / excluded scope:
-- Focused verification:
+- Outcome and target branch/PR:
+- Observable acceptance:
+- Material constraints:
+- Owned files or dependencies (only for delegated work):
 
-Delivery: PR, exact SHA, actual results and concrete blockers.
+Delivery: integrated changes, exact SHA, actual results and genuine blockers. No separate specification or approval by default.
