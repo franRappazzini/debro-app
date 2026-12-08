@@ -7,6 +7,7 @@ const validAgent = (s: string | undefined): s is string => !!s && s.length <= 20
 
 // One instance per controlled ingestion process. This is not a distributed rate limiter.
 export function createEdgarClient(options: { userAgent?: string; fetcher?: typeof fetch; now?: () => number; sleep?: (ms: number) => Promise<void>; random?: () => number } = {}) {
+  if (typeof window !== 'undefined') throw new Error('EDGAR is server-only');
   const { userAgent, fetcher = fetch, now = Date.now, sleep = ms => new Promise<void>(r => setTimeout(r, ms)), random = Math.random } = options;
   let tail = Promise.resolve(), next = 0, cooldown = 0, queued = 0;
   const pending = new Map<string, Promise<Result<unknown>>>();
@@ -17,9 +18,12 @@ export function createEdgarClient(options: { userAgent?: string; fetcher?: typeo
     queued++;
     const deadline = now() + 30_000;
     const task = (async (): Promise<Result<T>> => {
-      const previous = tail; let release!: () => void; tail = new Promise<void>(r => { release = r; });
-      await previous;
+      const previous = tail; let release!: () => void; const gate = new Promise<void>(r => { release = r; }); tail = previous.then(() => gate);
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      const acquired = await Promise.race([previous.then(() => true), new Promise<false>(r => { timer = setTimeout(() => r(false), Math.max(0, deadline - now())); })]);
+      if (timer) clearTimeout(timer);
       try {
+        if (!acquired || now() >= deadline) return fail('timeout');
         for (let attempt = 0; attempt < 3; attempt++) {
           const delay = Math.max(0, next - now(), cooldown - now());
           if (now() + delay >= deadline) return fail(cooldown > now() ? 'rate_limited' : 'timeout');
@@ -35,7 +39,7 @@ export function createEdgarClient(options: { userAgent?: string; fetcher?: typeo
             if (status === 403) { cooldown = Math.max(cooldown, now() + 60_000); return fail('unavailable', status); }
             if (status === 429 || status === 503) {
               const header = response.headers.get('retry-after'), seconds = header && /^\d+$/.test(header) ? Number(header) * 1000 : header ? Date.parse(header) - now() : 0;
-              cooldown = Math.max(cooldown, now() + Math.max(1000, Number.isFinite(seconds) ? seconds : 0));
+              cooldown = Math.max(cooldown, now() + Math.max(1000, seconds === Infinity ? Infinity : Number.isFinite(seconds) ? seconds : 0));
             }
             if (![429, 500, 502, 503, 504].includes(status) || attempt === 2) return fail(status === 429 ? 'rate_limited' : 'unavailable', status);
             const backoff = (2 ** attempt * 500) + Math.floor(random() * 250); if (now() + backoff >= deadline) return fail(status === 429 ? 'rate_limited' : 'timeout', status);
@@ -46,7 +50,7 @@ export function createEdgarClient(options: { userAgent?: string; fetcher?: typeo
           if (!response.body) return fail('invalid_response', response.status);
           const reader = response.body.getReader(), chunks: Uint8Array[] = []; let bytes = 0;
           try { for (;;) { const part = await reader.read(); if (part.done) break; bytes += part.value.byteLength; if (bytes > max) { await reader.cancel(); return fail('invalid_response', response.status); } chunks.push(part.value); } }
-          catch { return fail('unavailable'); }
+          catch (error) { return fail(error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError') ? 'timeout' : 'unavailable'); }
           try { const buffer = new Uint8Array(bytes); let offset = 0; for (const part of chunks) { buffer.set(part, offset); offset += part.length; } const decoded = new TextDecoder('utf-8', { fatal: true }).decode(buffer); return { ok: true, data: parse(JSON.parse(decoded)), bytes }; }
           catch (e) { return fail(e instanceof Error && e.message === 'identity_mismatch' ? 'identity_mismatch' : 'invalid_response', response.status); }
         }

@@ -1,0 +1,1028 @@
+{
+  "retrievedAt": "2026-12-08T18:43:01.234Z",
+  "registrySource": "https://www.sec.gov/files/company_tickers_exchange.json",
+  "registry": [
+    {
+      "cik": "0000320193",
+      "name": "Apple Inc.",
+      "ticker": "AAPL",
+      "exchange": "Nasdaq"
+    },
+    {
+      "cik": "0001045810",
+      "name": "NVIDIA CORP",
+      "ticker": "NVDA",
+      "exchange": "Nasdaq"
+    },
+    {
+      "cik": "0000789019",
+      "name": "MICROSOFT CORP",
+      "ticker": "MSFT",
+      "exchange": "Nasdaq"
+    },
+    {
+      "cik": "0001318605",
+      "name": "Tesla, Inc.",
+      "ticker": "TSLA",
+      "exchange": "Nasdaq"
+    },
+    {
+      "cik": "0001535527",
+      "name": "CrowdStrike Holdings, Inc.",
+      "ticker": "CRWD",
+      "exchange": "Nasdaq"
+    }
+  ],
+  "companies": [
+    {
+      "ticker": "AAPL",
+      "cik": "0000320193",
+      "submissionsSource": "https://data.sec.gov/submissions/CIK0000320193.json",
+      "factsSource": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000320193.json",
+      "submissions": {
+        "cik": "0000320193",
+        "name": "Apple Inc.",
+        "entityType": "operating",
+        "sic": "3571",
+        "fiscalYearEnd": "0925",
+        "tickers": [
+          "AAPL"
+        ],
+        "exchanges": [
+          "Nasdaq"
+        ],
+        "recent": {
+          "accessionNumber": [
+            "0001140361-26-046868",
+            "0001140361-26-046128",
+            "0001950047-26-011560",
+            "0001140361-26-045775"
+          ],
+          "filingDate": [
+            "2026-12-03",
+            "2026-11-30",
+            "2026-11-27",
+            "2026-11-25"
+          ],
+          "reportDate": [
+            "2026-12-01",
+            "2026-11-25",
+            "",
+            "2026-11-24"
+          ],
+          "form": [
+            "4",
+            "4",
+            "144",
+            "4"
+          ],
+          "primaryDocument": [
+            "xslF345X06/form4.xml",
+            "xslF345X06/form4.xml",
+            "xsl144X01/primary_doc.xml",
+            "xslF345X06/form4.xml"
+          ]
+        },
+        "files": []
+      },
+      "facts": {
+        "cik": "0000320193",
+        "entityName": "Apple Inc.",
+        "facts": {
+          "us-gaap": {
+            "Assets": {
+              "label": "Assets",
+              "description": "Sum of the carrying amounts as of the balance sheet date of all assets that are recognized. Assets are probable future economic benefits obtained or controlled by an entity as a result of past transactions or events.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 379297000000,
+                    "end": "2025-12-27",
+                    "accn": "0000320193-26-000006",
+                    "form": "10-Q",
+                    "filed": "2026-01-30",
+                    "fp": "Q1",
+                    "frame": "CY2025Q4I",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 371082000000,
+                    "end": "2026-03-28",
+                    "accn": "0000320193-26-000013",
+                    "form": "10-Q",
+                    "filed": "2026-05-01",
+                    "fp": "Q2",
+                    "frame": "CY2026Q1I",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 383266000000,
+                    "end": "2026-06-27",
+                    "accn": "0000320193-26-000020",
+                    "form": "10-Q",
+                    "filed": "2026-07-31",
+                    "fp": "Q3",
+                    "frame": "CY2026Q2I",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 404548000000,
+                    "end": "2026-09-26",
+                    "accn": "0000320193-26-000026",
+                    "form": "10-K",
+                    "filed": "2026-11-03",
+                    "fp": "FY",
+                    "frame": "CY2026Q3I",
+                    "fy": 2026
+                  }
+                ]
+              }
+            },
+            "NetIncomeLoss": {
+              "label": "Net Income (Loss) Attributable to Parent",
+              "description": "The portion of profit or loss for the period, net of income taxes, which is attributable to the parent.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 29578000000,
+                    "end": "2026-03-28",
+                    "start": "2025-12-28",
+                    "accn": "0000320193-26-000013",
+                    "form": "10-Q",
+                    "filed": "2026-05-01",
+                    "fp": "Q2",
+                    "frame": "CY2026Q1",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 101464000000,
+                    "end": "2026-06-27",
+                    "start": "2025-09-28",
+                    "accn": "0000320193-26-000020",
+                    "form": "10-Q",
+                    "filed": "2026-07-31",
+                    "fp": "Q3",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 29789000000,
+                    "end": "2026-06-27",
+                    "start": "2026-03-29",
+                    "accn": "0000320193-26-000020",
+                    "form": "10-Q",
+                    "filed": "2026-07-31",
+                    "fp": "Q3",
+                    "frame": "CY2026Q2",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 132175000000,
+                    "end": "2026-09-26",
+                    "start": "2025-09-28",
+                    "accn": "0000320193-26-000026",
+                    "form": "10-K",
+                    "filed": "2026-11-03",
+                    "fp": "FY",
+                    "frame": "CY2026",
+                    "fy": 2026
+                  }
+                ]
+              }
+            },
+            "RevenueFromContractWithCustomerExcludingAssessedTax": {
+              "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+              "description": "Amount, excluding tax collected from customer, of revenue from satisfaction of performance obligation by transferring promised good or service to customer. Tax collected from customer is tax assessed by governmental authority that is both imposed on and concurrent with specific revenue-producing transaction, including, but not limited to, sales, use, value added and excise.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 111184000000,
+                    "end": "2026-03-28",
+                    "start": "2025-12-28",
+                    "accn": "0000320193-26-000013",
+                    "form": "10-Q",
+                    "filed": "2026-05-01",
+                    "fp": "Q2",
+                    "frame": "CY2026Q1",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 364357000000,
+                    "end": "2026-06-27",
+                    "start": "2025-09-28",
+                    "accn": "0000320193-26-000020",
+                    "form": "10-Q",
+                    "filed": "2026-07-31",
+                    "fp": "Q3",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 109417000000,
+                    "end": "2026-06-27",
+                    "start": "2026-03-29",
+                    "accn": "0000320193-26-000020",
+                    "form": "10-Q",
+                    "filed": "2026-07-31",
+                    "fp": "Q3",
+                    "frame": "CY2026Q2",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 478834000000,
+                    "end": "2026-09-26",
+                    "start": "2025-09-28",
+                    "accn": "0000320193-26-000026",
+                    "form": "10-K",
+                    "filed": "2026-11-03",
+                    "fp": "FY",
+                    "frame": "CY2026",
+                    "fy": 2026
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "ticker": "NVDA",
+      "cik": "0001045810",
+      "submissionsSource": "https://data.sec.gov/submissions/CIK0001045810.json",
+      "factsSource": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001045810.json",
+      "submissions": {
+        "cik": "0001045810",
+        "name": "NVIDIA CORP",
+        "entityType": "operating",
+        "sic": "3674",
+        "fiscalYearEnd": "0131",
+        "tickers": [
+          "NVDA"
+        ],
+        "exchanges": [
+          "Nasdaq"
+        ],
+        "recent": {
+          "accessionNumber": [
+            "0001921094-26-001293",
+            "0001045810-26-000095",
+            "0001197647-26-000015",
+            "0001197649-26-000015"
+          ],
+          "filingDate": [
+            "2026-12-07",
+            "2026-12-04",
+            "2026-12-04",
+            "2026-12-02"
+          ],
+          "reportDate": [
+            "",
+            "2026-12-04",
+            "2026-12-02",
+            "2026-11-22"
+          ],
+          "form": [
+            "144",
+            "NT 10-Q",
+            "4",
+            "3"
+          ],
+          "primaryDocument": [
+            "xsl144X01/primary_doc.xml",
+            "q3fy27nt10-q.htm",
+            "xslF345X06/wk-form4_1796419973.xml",
+            "xslF345X06/wk-form3_1796262602.xml"
+          ]
+        },
+        "files": []
+      },
+      "facts": {
+        "cik": "0001045810",
+        "entityName": "NVIDIA CORP",
+        "facts": {
+          "us-gaap": {
+            "Assets": {
+              "label": "Assets",
+              "description": "Sum of the carrying amounts as of the balance sheet date of all assets that are recognized. Assets are probable future economic benefits obtained or controlled by an entity as a result of past transactions or events.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 206803000000,
+                    "end": "2026-01-25",
+                    "accn": "0001045810-26-000052",
+                    "form": "10-Q",
+                    "filed": "2026-05-20",
+                    "fp": "Q1",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 206803000000,
+                    "end": "2026-01-25",
+                    "accn": "0001045810-26-000075",
+                    "form": "10-Q",
+                    "filed": "2026-08-26",
+                    "fp": "Q2",
+                    "frame": "CY2025Q4I",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 259474000000,
+                    "end": "2026-04-26",
+                    "accn": "0001045810-26-000052",
+                    "form": "10-Q",
+                    "filed": "2026-05-20",
+                    "fp": "Q1",
+                    "frame": "CY2026Q1I",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 320272000000,
+                    "end": "2026-07-26",
+                    "accn": "0001045810-26-000075",
+                    "form": "10-Q",
+                    "filed": "2026-08-26",
+                    "fp": "Q2",
+                    "frame": "CY2026Q2I",
+                    "fy": 2027
+                  }
+                ]
+              }
+            },
+            "NetIncomeLoss": {
+              "label": "Net Income (Loss) Attributable to Parent",
+              "description": "The portion of profit or loss for the period, net of income taxes, which is attributable to the parent.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 120067000000,
+                    "end": "2026-01-25",
+                    "start": "2025-01-27",
+                    "accn": "0001045810-26-000036",
+                    "form": "DEF 14A",
+                    "filed": "2026-05-12",
+                    "frame": "CY2025"
+                  },
+                  {
+                    "val": 58321000000,
+                    "end": "2026-04-26",
+                    "start": "2026-01-26",
+                    "accn": "0001045810-26-000052",
+                    "form": "10-Q",
+                    "filed": "2026-05-20",
+                    "fp": "Q1",
+                    "frame": "CY2026Q1",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 118010000000,
+                    "end": "2026-07-26",
+                    "start": "2026-01-26",
+                    "accn": "0001045810-26-000075",
+                    "form": "10-Q",
+                    "filed": "2026-08-26",
+                    "fp": "Q2",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 59688000000,
+                    "end": "2026-07-26",
+                    "start": "2026-04-27",
+                    "accn": "0001045810-26-000075",
+                    "form": "10-Q",
+                    "filed": "2026-08-26",
+                    "fp": "Q2",
+                    "frame": "CY2026Q2",
+                    "fy": 2027
+                  }
+                ]
+              }
+            },
+            "RevenueFromContractWithCustomerExcludingAssessedTax": {
+              "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+              "description": "Amount, excluding tax collected from customer, of revenue from satisfaction of performance obligation by transferring promised good or service to customer. Tax collected from customer is tax assessed by governmental authority that is both imposed on and concurrent with specific revenue-producing transaction, including, but not limited to, sales, use, value added and excise.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 3105000000,
+                    "end": "2020-01-26",
+                    "start": "2019-10-28",
+                    "accn": "0001045810-20-000010",
+                    "form": "10-K",
+                    "filed": "2020-02-20",
+                    "fp": "FY",
+                    "frame": "CY2019Q4",
+                    "fy": 2020
+                  },
+                  {
+                    "val": 16675000000,
+                    "end": "2021-01-31",
+                    "start": "2020-01-27",
+                    "accn": "0001045810-21-000010",
+                    "form": "10-K",
+                    "filed": "2021-02-26",
+                    "fp": "FY",
+                    "fy": 2021
+                  },
+                  {
+                    "val": 16675000000,
+                    "end": "2021-01-31",
+                    "start": "2020-01-27",
+                    "accn": "0001045810-22-000036",
+                    "form": "10-K",
+                    "filed": "2022-03-18",
+                    "fp": "FY",
+                    "frame": "CY2020",
+                    "fy": 2022
+                  },
+                  {
+                    "val": 26914000000,
+                    "end": "2022-01-30",
+                    "start": "2021-02-01",
+                    "accn": "0001045810-22-000036",
+                    "form": "10-K",
+                    "filed": "2022-03-18",
+                    "fp": "FY",
+                    "frame": "CY2021",
+                    "fy": 2022
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "ticker": "TSLA",
+      "cik": "0001318605",
+      "submissionsSource": "https://data.sec.gov/submissions/CIK0001318605.json",
+      "factsSource": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001318605.json",
+      "submissions": {
+        "cik": "0001318605",
+        "name": "Tesla, Inc.",
+        "entityType": "operating",
+        "sic": "3711",
+        "fiscalYearEnd": "1231",
+        "tickers": [
+          "TSLA"
+        ],
+        "exchanges": [
+          "Nasdaq"
+        ],
+        "recent": {
+          "accessionNumber": [
+            "0001950047-26-011959",
+            "0001628280-26-077532",
+            "0001628280-26-077324",
+            "0001104659-26-133875"
+          ],
+          "filingDate": [
+            "2026-12-07",
+            "2026-12-07",
+            "2026-12-04",
+            "2026-12-02"
+          ],
+          "reportDate": [
+            "",
+            "2026-12-07",
+            "2026-12-03",
+            ""
+          ],
+          "form": [
+            "144",
+            "8-K",
+            "8-K",
+            "DEFA14A"
+          ],
+          "primaryDocument": [
+            "xsl144X01/primary_doc.xml",
+            "tsla-20261207.htm",
+            "tsla-20261203.htm",
+            "tm267596d19_defa14a.htm"
+          ]
+        },
+        "files": []
+      },
+      "facts": {
+        "cik": "0001318605",
+        "entityName": "Tesla, Inc.",
+        "facts": {
+          "us-gaap": {
+            "Assets": {
+              "label": "Assets",
+              "description": "Sum of the carrying amounts as of the balance sheet date of all assets that are recognized. Assets are probable future economic benefits obtained or controlled by an entity as a result of past transactions or events.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 137806000000,
+                    "end": "2025-12-31",
+                    "accn": "0001628280-26-066775",
+                    "form": "10-Q",
+                    "filed": "2026-10-22",
+                    "fp": "Q3",
+                    "frame": "CY2025Q4I",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 143724000000,
+                    "end": "2026-03-31",
+                    "accn": "0001628280-26-026673",
+                    "form": "10-Q",
+                    "filed": "2026-04-23",
+                    "fp": "Q1",
+                    "frame": "CY2026Q1I",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 148524000000,
+                    "end": "2026-06-30",
+                    "accn": "0001628280-26-049270",
+                    "form": "10-Q",
+                    "filed": "2026-07-23",
+                    "fp": "Q2",
+                    "frame": "CY2026Q2I",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 157517000000,
+                    "end": "2026-09-30",
+                    "accn": "0001628280-26-066775",
+                    "form": "10-Q",
+                    "filed": "2026-10-22",
+                    "fp": "Q3",
+                    "frame": "CY2026Q3I",
+                    "fy": 2026
+                  }
+                ]
+              }
+            },
+            "NetIncomeLoss": {
+              "label": "Net Income (Loss) Attributable to Parent",
+              "description": "The portion of profit or loss for the period, net of income taxes, which is attributable to the parent.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 1591000000,
+                    "end": "2026-06-30",
+                    "start": "2026-01-01",
+                    "accn": "0001628280-26-049270",
+                    "form": "10-Q",
+                    "filed": "2026-07-23",
+                    "fp": "Q2",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 1114000000,
+                    "end": "2026-06-30",
+                    "start": "2026-04-01",
+                    "accn": "0001628280-26-049270",
+                    "form": "10-Q",
+                    "filed": "2026-07-23",
+                    "fp": "Q2",
+                    "frame": "CY2026Q2",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 2378000000,
+                    "end": "2026-09-30",
+                    "start": "2026-01-01",
+                    "accn": "0001628280-26-066775",
+                    "form": "10-Q",
+                    "filed": "2026-10-22",
+                    "fp": "Q3",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 787000000,
+                    "end": "2026-09-30",
+                    "start": "2026-07-01",
+                    "accn": "0001628280-26-066775",
+                    "form": "10-Q",
+                    "filed": "2026-10-22",
+                    "fp": "Q3",
+                    "frame": "CY2026Q3",
+                    "fy": 2026
+                  }
+                ]
+              }
+            },
+            "RevenueFromContractWithCustomerExcludingAssessedTax": {
+              "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+              "description": "Amount, excluding tax collected from customer, of revenue from satisfaction of performance obligation by transferring promised good or service to customer. Tax collected from customer is tax assessed by governmental authority that is both imposed on and concurrent with specific revenue-producing transaction, including, but not limited to, sales, use, value added and excise.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 50623000000,
+                    "end": "2026-06-30",
+                    "start": "2026-01-01",
+                    "accn": "0001628280-26-049270",
+                    "form": "10-Q",
+                    "filed": "2026-07-23",
+                    "fp": "Q2",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 28236000000,
+                    "end": "2026-06-30",
+                    "start": "2026-04-01",
+                    "accn": "0001628280-26-049270",
+                    "form": "10-Q",
+                    "filed": "2026-07-23",
+                    "fp": "Q2",
+                    "frame": "CY2026Q2",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 78669000000,
+                    "end": "2026-09-30",
+                    "start": "2026-01-01",
+                    "accn": "0001628280-26-066775",
+                    "form": "10-Q",
+                    "filed": "2026-10-22",
+                    "fp": "Q3",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 28046000000,
+                    "end": "2026-09-30",
+                    "start": "2026-07-01",
+                    "accn": "0001628280-26-066775",
+                    "form": "10-Q",
+                    "filed": "2026-10-22",
+                    "fp": "Q3",
+                    "frame": "CY2026Q3",
+                    "fy": 2026
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "ticker": "MSFT",
+      "cik": "0000789019",
+      "submissionsSource": "https://data.sec.gov/submissions/CIK0000789019.json",
+      "factsSource": "https://data.sec.gov/api/xbrl/companyfacts/CIK0000789019.json",
+      "submissions": {
+        "cik": "0000789019",
+        "name": "MICROSOFT CORP",
+        "entityType": "operating",
+        "sic": "7372",
+        "fiscalYearEnd": "0630",
+        "tickers": [
+          "MSFT"
+        ],
+        "exchanges": [
+          "Nasdaq"
+        ],
+        "recent": {
+          "accessionNumber": [
+            "0001214659-26-015156",
+            "0000789019-26-000240",
+            "0000789019-26-000239",
+            "0001214659-26-014752"
+          ],
+          "filingDate": [
+            "2026-12-07",
+            "2026-12-01",
+            "2026-12-01",
+            "2026-11-25"
+          ],
+          "reportDate": [
+            "",
+            "2026-11-30",
+            "2026-11-30",
+            ""
+          ],
+          "form": [
+            "PX14A6G",
+            "4",
+            "4",
+            "PX14A6G"
+          ],
+          "primaryDocument": [
+            "j127263px14a6g.htm",
+            "xslF345X06/form4.xml",
+            "xslF345X06/form4.xml",
+            "w1125263px14a6g.htm"
+          ]
+        },
+        "files": []
+      },
+      "facts": {
+        "cik": "0000789019",
+        "entityName": "MICROSOFT CORP",
+        "facts": {
+          "us-gaap": {
+            "Assets": {
+              "label": "Assets",
+              "description": "Sum of the carrying amounts as of the balance sheet date of all assets that are recognized. Assets are probable future economic benefits obtained or controlled by an entity as a result of past transactions or events.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 694228000000,
+                    "end": "2026-03-31",
+                    "accn": "0001193125-26-191507",
+                    "form": "10-Q",
+                    "filed": "2026-04-29",
+                    "fp": "Q3",
+                    "frame": "CY2026Q1I",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 758376000000,
+                    "end": "2026-06-30",
+                    "accn": "0001193125-26-323660",
+                    "form": "10-K",
+                    "filed": "2026-07-29",
+                    "fp": "FY",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 758376000000,
+                    "end": "2026-06-30",
+                    "accn": "0001193125-26-436133",
+                    "form": "10-Q",
+                    "filed": "2026-10-28",
+                    "fp": "Q1",
+                    "frame": "CY2026Q2I",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 779403000000,
+                    "end": "2026-09-30",
+                    "accn": "0001193125-26-436133",
+                    "form": "10-Q",
+                    "filed": "2026-10-28",
+                    "fp": "Q1",
+                    "frame": "CY2026Q3I",
+                    "fy": 2027
+                  }
+                ]
+              }
+            },
+            "NetIncomeLoss": {
+              "label": "Net Income (Loss) Attributable to Parent",
+              "description": "The portion of profit or loss for the period, net of income taxes, which is attributable to the parent.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 31778000000,
+                    "end": "2026-03-31",
+                    "start": "2026-01-01",
+                    "accn": "0001193125-26-191507",
+                    "form": "10-Q",
+                    "filed": "2026-04-29",
+                    "fp": "Q3",
+                    "frame": "CY2026Q1",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 133749000000,
+                    "end": "2026-06-30",
+                    "start": "2025-07-01",
+                    "accn": "0001193125-26-323660",
+                    "form": "10-K",
+                    "filed": "2026-07-29",
+                    "fp": "FY",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 133749000000,
+                    "end": "2026-06-30",
+                    "start": "2025-07-01",
+                    "accn": "0001193125-26-427849",
+                    "form": "DEF 14A",
+                    "filed": "2026-10-21",
+                    "frame": "CY2026"
+                  },
+                  {
+                    "val": 36629000000,
+                    "end": "2026-09-30",
+                    "start": "2026-07-01",
+                    "accn": "0001193125-26-436133",
+                    "form": "10-Q",
+                    "filed": "2026-10-28",
+                    "fp": "Q1",
+                    "frame": "CY2026Q3",
+                    "fy": 2027
+                  }
+                ]
+              }
+            },
+            "RevenueFromContractWithCustomerExcludingAssessedTax": {
+              "label": "Revenue from Contract with Customer, Excluding Assessed Tax",
+              "description": "Amount, excluding tax collected from customer, of revenue from satisfaction of performance obligation by transferring promised good or service to customer. Tax collected from customer is tax assessed by governmental authority that is both imposed on and concurrent with specific revenue-producing transaction, including, but not limited to, sales, use, value added and excise.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 241832000000,
+                    "end": "2026-03-31",
+                    "start": "2025-07-01",
+                    "accn": "0001193125-26-191507",
+                    "form": "10-Q",
+                    "filed": "2026-04-29",
+                    "fp": "Q3",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 82886000000,
+                    "end": "2026-03-31",
+                    "start": "2026-01-01",
+                    "accn": "0001193125-26-191507",
+                    "form": "10-Q",
+                    "filed": "2026-04-29",
+                    "fp": "Q3",
+                    "frame": "CY2026Q1",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 331839000000,
+                    "end": "2026-06-30",
+                    "start": "2025-07-01",
+                    "accn": "0001193125-26-323660",
+                    "form": "10-K",
+                    "filed": "2026-07-29",
+                    "fp": "FY",
+                    "frame": "CY2026",
+                    "fy": 2026
+                  },
+                  {
+                    "val": 92279000000,
+                    "end": "2026-09-30",
+                    "start": "2026-07-01",
+                    "accn": "0001193125-26-436133",
+                    "form": "10-Q",
+                    "filed": "2026-10-28",
+                    "fp": "Q1",
+                    "frame": "CY2026Q3",
+                    "fy": 2027
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "ticker": "CRWD",
+      "cik": "0001535527",
+      "submissionsSource": "https://data.sec.gov/submissions/CIK0001535527.json",
+      "factsSource": "https://data.sec.gov/api/xbrl/companyfacts/CIK0001535527.json",
+      "submissions": {
+        "cik": "0001535527",
+        "name": "CrowdStrike Holdings, Inc.",
+        "entityType": "operating",
+        "sic": "7372",
+        "fiscalYearEnd": "0131",
+        "tickers": [
+          "CRWD"
+        ],
+        "exchanges": [
+          "Nasdaq"
+        ],
+        "recent": {
+          "accessionNumber": [
+            "0001778564-26-000223",
+            "0001778564-26-000222",
+            "0001201326-26-000031",
+            "0001778564-26-000219"
+          ],
+          "filingDate": [
+            "2026-12-04",
+            "2026-12-04",
+            "2026-12-02",
+            "2026-12-02"
+          ],
+          "reportDate": [
+            "2026-12-02",
+            "2026-12-02",
+            "2026-12-01",
+            "2026-11-30"
+          ],
+          "form": [
+            "4",
+            "4",
+            "4",
+            "4"
+          ],
+          "primaryDocument": [
+            "xslF345X06/form4-12042026_081204.xml",
+            "xslF345X06/form4-12042026_081201.xml",
+            "xslF345X06/form4-12022026_081204.xml",
+            "xslF345X06/form4-12022026_081201.xml"
+          ]
+        },
+        "files": []
+      },
+      "facts": {
+        "cik": "0001535527",
+        "entityName": "CROWDSTRIKE HOLDINGS, INC.",
+        "facts": {
+          "us-gaap": {
+            "Assets": {
+              "label": "Assets",
+              "description": "Sum of the carrying amounts as of the balance sheet date of all assets that are recognized. Assets are probable future economic benefits obtained or controlled by an entity as a result of past transactions or events.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 11086684000,
+                    "end": "2026-01-31",
+                    "accn": "0001535527-26-000038",
+                    "form": "10-Q",
+                    "filed": "2026-11-23",
+                    "fp": "Q3",
+                    "frame": "CY2025Q4I",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 11270100000,
+                    "end": "2026-04-30",
+                    "accn": "0001535527-26-000025",
+                    "form": "10-Q",
+                    "filed": "2026-06-04",
+                    "fp": "Q1",
+                    "frame": "CY2026Q1I",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 12025001000,
+                    "end": "2026-07-31",
+                    "accn": "0001535527-26-000031",
+                    "form": "10-Q",
+                    "filed": "2026-08-27",
+                    "fp": "Q2",
+                    "frame": "CY2026Q2I",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 13120723000,
+                    "end": "2026-10-31",
+                    "accn": "0001535527-26-000038",
+                    "form": "10-Q",
+                    "filed": "2026-11-23",
+                    "fp": "Q3",
+                    "frame": "CY2026Q3I",
+                    "fy": 2027
+                  }
+                ]
+              }
+            },
+            "NetIncomeLoss": {
+              "label": "Net Income (Loss) Attributable to Parent",
+              "description": "The portion of profit or loss for the period, net of income taxes, which is attributable to the parent.",
+              "units": {
+                "USD": [
+                  {
+                    "val": 33080000,
+                    "end": "2026-07-31",
+                    "start": "2026-02-01",
+                    "accn": "0001535527-26-000031",
+                    "form": "10-Q",
+                    "filed": "2026-08-27",
+                    "fp": "Q2",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 5306000,
+                    "end": "2026-07-31",
+                    "start": "2026-05-01",
+                    "accn": "0001535527-26-000031",
+                    "form": "10-Q",
+                    "filed": "2026-08-27",
+                    "fp": "Q2",
+                    "frame": "CY2026Q2",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 57936000,
+                    "end": "2026-10-31",
+                    "start": "2026-02-01",
+                    "accn": "0001535527-26-000038",
+                    "form": "10-Q",
+                    "filed": "2026-11-23",
+                    "fp": "Q3",
+                    "fy": 2027
+                  },
+                  {
+                    "val": 24856000,
+                    "end": "2026-10-31",
+                    "start": "2026-08-01",
+                    "accn": "0001535527-26-000038",
+                    "form": "10-Q",
+                    "filed": "2026-11-23",
+                    "fp": "Q3",
+                    "frame": "CY2026Q3",
+                    "fy": 2027
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}
