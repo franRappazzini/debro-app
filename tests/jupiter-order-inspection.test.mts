@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
+import { createHash, createPrivateKey, createPublicKey, randomUUID, sign } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync, mkdirSync } from "node:fs";
 import { join } from "node:path";
@@ -10,6 +10,7 @@ import { postgresJupiterQuota } from "../lib/transactions/jupiter-postgres-quota
 import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter.mts";
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
+import { parseHistoryCursor } from "../lib/transactions/investment-history.mts";
 import { investmentTerms } from "../lib/transactions/investment-execution-policy.mts";
 import { validatePlanningQuote } from "../lib/transactions/jupiter-contract.mts";
 import { canonicalDigest, digest } from "../lib/transactions/reconciliation.mts";
@@ -1779,7 +1780,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     return { fixture, order, review, owner, storage, service, signReview, build, walletToken, dispatches: () => dispatches };
   }
 
-  type LegacyWriter = Omit<Awaited<ReturnType<typeof openCanaryStorage>>, "reserveApproved"> & {
+  type LegacyWriter = Omit<Awaited<ReturnType<typeof openCanaryStorage>>, "reserveApproved" | "investmentHistory"> & {
     reserveApproved(owner: Parameters<Awaited<ReturnType<typeof openCanaryStorage>>["reserveApproved"]>[0],
       operationId: string, commitment: string, balance: Parameters<Awaited<ReturnType<typeof openCanaryStorage>>["reserveApproved"]>[3],
       deadline: number): Promise<unknown>;
@@ -1956,6 +1957,13 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       const [historicalReceipt] = await legacy`SELECT count(*)::int AS count
         FROM debro_transactions.canary_finalized_receipts WHERE operation_id = ${historicalReview.operationId}`;
       assert.equal(historicalReceipt.count, 0);
+      const history = await current.investmentHistory(historicalOwner, canaryAsset.mint, null);
+      assert.equal(history.trades.length, 1);
+      assert.equal(history.trades[0].id, historicalReview.operationId);
+      assert.equal(history.trades[0].investment.signature, historicalReconciliation.signature);
+      assert.equal(history.trades[0].investment.usdc, "1");
+      assert.equal(history.trades[0].investment.nativeCosts, null);
+      assert.equal(history.trades[0].blockTimeMs, null);
       assert.equal(await current.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: input.ata,
         observedAt: time + 1 }), "1000000");
       const recovered = await current.operation({ userId: owner.userId, wallet: taker }, review.operationId);
@@ -2053,6 +2061,10 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
         WHERE operation_id = ${saleReview.operationId}`;
       assert.equal(saleIntent.reservation, "settled");
       assert.equal(saleReceipts.count, 1);
+      const saleHistory = await saleStorage.investmentHistory(saleOwner, canaryAsset.mint, null);
+      const saleTrade = saleHistory.trades.find(trade => trade.id === saleReview.operationId);
+      assert.equal(saleTrade?.investment.usdc, "1.998999");
+      assert.equal(saleTrade?.investment.outputFee, "0.002001");
       // Legacy provenance never authorizes a new reservation, signature or dispatch.
       await assert.rejects(current.startSigning(owner, review.operationId, review.commitment), /historical-review-not-authorizing/u);
       await assert.rejects(current.reserveApproved(owner, review.operationId, review.commitment, balance, undefined as never),
@@ -2069,7 +2081,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
   });
 
   await t.test("two authenticated wallets independently sell existing shares and repeat buys and sells", async () => {
-    for (const [index, direction] of (["sell", "buy", "sell", "buy"] as const).entries()) {
+    const ordered = new Map<string, { id: string; slot: string }[]>();
+    for (let index = 0; index < 17; index++) {
+      const direction = index % 2 === 0 ? "sell" : "buy";
       const amount = String(15_000_000 + index);
       const flows = await Promise.all([defaultAccounts, otherAccounts].map(async accounts => {
         const { taker: wallet, asset, userId } = accounts;
@@ -2106,6 +2120,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
         sign(null, decoded.messageBytes, fixtureKey(accounts.seed)).copy(bytes, 1 + 64 * decoded.signers.indexOf(wallet));
         await service.submit(session, wallet, review.operationId, bytes.toString("base64"));
         assert.equal((await storage.operation(user, review.operationId)).status, "pending");
+        assert.equal((await storage.investmentHistory(user, null, null)).trades.some(trade => trade.id === review.operationId), false);
         await fixture.land(packet.transaction, bytes.toString("base64"));
         return { user, storage, service, session, operationId: review.operationId, dispatches };
       }));
@@ -2118,10 +2133,92 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
         assert.equal(row.reconciliation?.inputDebitAtoms, amount);
         assert.equal(row.reservation, "settled");
         assert.equal(flow.dispatches, 1);
+        assert.ok(row.reconciliation?.slot);
+        const entries = ordered.get(flow.user.wallet) ?? [];
+        entries.push({ id: flow.operationId, slot: row.reconciliation.slot });
+        ordered.set(flow.user.wallet, entries);
       }
     }
+    const storage = await openCanaryStorage(sql, "fixture");
+    for (const { userId, taker: wallet, asset } of [defaultAccounts, otherAccounts]) {
+      const first = await storage.investmentHistory({ userId, wallet }, asset.mint, null);
+      assert.equal(first.trades.length, 15);
+      assert.ok(first.nextCursor);
+      const second = await storage.investmentHistory({ userId, wallet }, asset.mint, parseHistoryCursor(first.nextCursor));
+      assert.equal(second.trades.length, 2);
+      assert.equal(second.nextCursor, null);
+      const expected = ordered.get(wallet)!.sort((a, b) =>
+        a.slot === b.slot ? b.id.localeCompare(a.id) : Number(BigInt(b.slot) - BigInt(a.slot)));
+      assert.deepEqual([...first.trades, ...second.trades].map(trade => trade.id), expected.map(entry => entry.id));
+      assert.deepEqual((await storage.investmentHistory({ userId: "other-user", wallet }, null, null)).trades, []);
+      assert.deepEqual((await storage.investmentHistory({ userId, wallet }, walletNetworks.mainnet.usdcMint, null)).trades, []);
+      assert.deepEqual((await storage.investmentHistory({ userId, wallet: wallet === taker ? otherWallet : taker }, null, null)).trades, []);
+    }
     const [receipts] = await sql`SELECT count(*)::int AS count FROM debro_transactions.canary_finalized_receipts`;
-    assert.equal(receipts.count, 8);
+    assert.equal(receipts.count, 34);
+  });
+
+  await t.test("history groups verified funding legs and preserves unavailable evidence", async () => {
+    const storage = await openCanaryStorage(sql, "fixture");
+    const user = { userId: "history-fixture", wallet: taker };
+    const usdc = walletNetworks.mainnet.usdcMint;
+    const mint = canaryAsset.mint;
+    async function insertLeg(index: number, kind: "funding" | "investment", fundingId?: string, debitAtoms = "250000",
+      state: "finalized" | "failed" = "finalized") {
+      const id = randomUUID(), attempt = randomUUID();
+      const signature = getBase58Decoder().decode(new Uint8Array(64).fill(index));
+      const requestId = `history-fixture-${index}`, message = digest(requestId);
+      const funding = kind === "funding";
+      const payload = { order: { terms: { assetMint: mint, assetDecimals: 8,
+        quantityScale: { numerator: "1", denominator: "100000000" } } } };
+      const commitment = canonicalDigest({ reviewId: id, payload });
+      const leg = funding ? { kind } : { kind, fundingId: fundingId!,
+        fundingEvidence: { debitAtoms, creditLamports: "1000000", slot: "290" } };
+      const approval = { terms: { operationId: id, userId: user.userId, wallet: user.wallet, network: "mainnet",
+        inputAtoms: "1", messageCommitment: message, providerRequestId: requestId, leg } };
+      const projection = { ...approval.terms, direction: "buy", inputMint: usdc, outputMint: funding ? SOL_FEE_MINT : mint };
+      const slot = funding ? "290" : "300";
+      const debit = funding ? "250000" : "2000000", credit = funding ? "1000000" : "445566";
+      const receiptState = state === "finalized" ? "finalized-success" : "finalized-failure";
+      const evidence = { kind: receiptState, signature, slot, blockTimeMs: now,
+        inputDebitAtoms: debit, outputCreditAtoms: credit, userNetworkLamports: "5000", userSetupLamports: "0",
+        platformFeeAtoms: funding ? "0" : "12" };
+      await sql.begin(async tx => {
+        await tx`INSERT INTO debro_transactions.canary_reviews
+          (id, environment, user_id, session_id, wallet, idempotency_key, expires_at_ms, commitment, payload)
+          VALUES (${id}, 'gecko-mainnet', ${user.userId}, 'old-session', ${user.wallet}, ${requestId}, ${now + 1000},
+            ${commitment}, ${tx.json(payload)})`;
+        await tx`INSERT INTO debro_transactions.canary_approval_seals
+          (environment, review_id, intent_id, commitment, projection, projection_commitment, message_commitment, effect_commitment, sealed_at_ms)
+          VALUES ('gecko-mainnet', ${id}, ${id}, ${commitment}, ${tx.json(projection)}, ${canonicalDigest(projection)}, ${message}, ${message}, ${now})`;
+        await tx`INSERT INTO debro_transactions.intents
+          (id, user_id, wallet, network, idempotency_key, provider_request_id, payload_hash, message_commitment,
+            account_commitment, effect_commitment, bounds, status, created_at_ms, updated_at_ms, expires_at_ms, reserved_day, settled_day,
+            reservation, attempt_id, signature, submission_at_ms, reconciliation, canary_policy, canary_review_id,
+            approval, signer_slots, spend_atoms, spend_account)
+          VALUES (${id}, ${user.userId}, ${user.wallet}, 'mainnet', ${requestId}, ${requestId}, ${commitment}, ${message}, ${message},
+            ${message}, '{}', ${state}, ${now}, ${now}, ${now + 1000}, '2026-01-01', '2026-01-01', 'settled', ${attempt},
+            ${signature}, ${now}, ${tx.json(evidence)}, 'fixture', ${id}, ${tx.json(approval)}, ${tx.json([signature, signature])}, 1, ${user.wallet})`;
+        await tx`INSERT INTO debro_transactions.canary_finalized_receipts
+          (environment, operation_id, attempt_id, signature, slot, state, input_debit, output_credit, user_network_lamports,
+            user_setup_lamports, reconciliation, recorded_at_ms)
+          VALUES ('gecko-mainnet', ${id}, ${attempt}, ${signature}, ${slot}, ${receiptState}, ${debit}, ${credit}, '5000', '0', ${tx.json(evidence)}, ${now})`;
+      });
+      return { id, signature };
+    }
+    const funding = await insertLeg(31, "funding");
+    const completed = await insertLeg(32, "investment", funding.id);
+    const standalone = await insertLeg(33, "funding");
+    const incompleteEvidence = await insertLeg(34, "investment", standalone.id, "200000");
+    await insertLeg(35, "investment", randomUUID(), "250000", "failed");
+    const { trades } = await storage.investmentHistory(user, mint, null);
+    assert.equal(trades.length, 2);
+    const multi = trades.find(trade => trade.id === completed.id);
+    assert.equal(multi?.blockTimeMs, now);
+    assert.equal(multi?.quantity, "0.00445566");
+    assert.deepEqual(multi?.investment, { signature: completed.signature, usdc: "2", nativeCosts: "0.000005", outputFee: "0.00000012" });
+    assert.deepEqual(multi?.funding, { signature: funding.signature, usdc: "0.25", nativeCosts: "0.000005", solReceived: "0.001" });
+    assert.equal(trades.find(trade => trade.id === incompleteEvidence.id)?.funding, null);
   });
 
   await t.test("approved lifecycle reuses simulation through signing and single dispatch", async () => {
@@ -2220,6 +2317,14 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(result.status, "finalized");
     assert.equal(result.reconciliation?.inputDebitAtoms, "10000000");
     assert.equal(result.reconciliation?.outputCreditAtoms, "2799100");
+    const { trades } = await storage.investmentHistory(owner, canaryAsset.mint, null);
+    assert.equal(trades.length, 1);
+    assert.equal(trades[0].side, "sell");
+    assert.equal(trades[0].quantity, "0.1");
+    assert.equal(trades[0].investment.usdc, "2.7991");
+    assert.equal(trades[0].investment.signature, result.signature);
+    assert.equal(trades[0].blockTimeMs, result.reconciliation?.blockTimeMs ?? null);
+    assert.equal(trades[0].funding, undefined);
   });
 
   await t.test("custom 500 bps is bound through review, reservation, signing and submission", async () => {

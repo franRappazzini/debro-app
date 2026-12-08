@@ -7,8 +7,8 @@ export class RequestRateLimited extends Error {
   readonly until: number;
   constructor(until: number) { super("Request rate limited"); this.until = until; }
 }
-export async function privateJson(url: string, signal: AbortSignal) {
-  const response = await fetch(url, { credentials: "same-origin", cache: "no-store", signal });
+export async function privateJson(url: string, signal: AbortSignal, headers?: HeadersInit) {
+  const response = await fetch(url, { credentials: "same-origin", cache: "no-store", signal, headers });
   if (response.status === 401 || response.status === 403) throw new SessionRejected("Session rejected");
   if (response.status === 429) {
     const value = response.headers.get("retry-after");

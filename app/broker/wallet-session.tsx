@@ -13,7 +13,7 @@ const currentTime = () => Date.now();
 const fundingExitGraceMs = 5_000;
 
 type Wallet = { address: string; solLamports?: string; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
-type WalletContext = { wallets: Wallet[]; selected: Wallet | null; select: (address: string) => void; canCopy: boolean; copySelected: () => Promise<"copied" | "error">; canFund: boolean; openFunding: () => Promise<void>; state: "loading" | "disabled" | "unavailable" | "stale" | "noWallet" | "select" | "fresh" | "cached" };
+type WalletContext = { sessionScope: string; associationState: "loading" | "unavailable" | "verified"; wallets: Wallet[]; selected: Wallet | null; select: (address: string) => void; canCopy: boolean; copySelected: () => Promise<"copied" | "error">; canFund: boolean; openFunding: () => Promise<void>; state: "loading" | "disabled" | "unavailable" | "stale" | "noWallet" | "select" | "fresh" | "cached" };
 export const WalletSessionContext = createContext<WalletContext | null>(null);
 export const useWalletSession = () => useContext(WalletSessionContext);
 export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey, sessionScope }: { children: ReactNode; sessionValid: boolean; expiresAt: number; walletLinkKey: string; sessionScope: string }) {
@@ -231,7 +231,8 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
       if (mounted.current) setFundingError(true);
     }
   };
-  const wallet = { wallets, selected, select, canCopy, copySelected, canFund, openFunding, state } satisfies WalletContext;
+  const associationState = associationFresh ? "verified" : association.isError || association.data ? "unavailable" : "loading";
+  const wallet = { sessionScope, associationState, wallets, selected, select, canCopy, copySelected, canFund, openFunding, state } satisfies WalletContext;
   return <WalletSessionContext value={wallet}>
     {children}
     {fundingError && <p className="wallet-funding-error" role="alert">{getI18n().t("wallet.fundingError")}</p>}

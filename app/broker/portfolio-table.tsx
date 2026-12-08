@@ -13,6 +13,8 @@ import Disclosure from "@/components/ui/Disclosure";
 import Link from "next/link";
 import AssetIdentity from "./asset-identity";
 import TokenAccountLinks from "./token-account-links";
+import ActivityTabs from "./activity-tabs";
+import InvestmentHistory from "./investment-history";
 import { sortFinancialRows, toggleSort, type SortKey, type SortState } from "./table-data.mts";
 import { investedView } from "./home/home-view.mts";
 import InvestedAssetsPanel from "./portfolio/invested-assets-panel";
@@ -57,15 +59,6 @@ export default function PortfolioTable() {
               <Skeleton width="min(220px, 70%)" height={40} radius="compact" label={t(mainnet ? "broker.portfolio.mainnetLoading" : "home.loading")} />
             </Surface>
           </div>
-          <Surface as="section" padding="none" className="portfolio-panel portfolio-holdings" aria-busy="true">
-            <div className="portfolio-panel__header">
-              <h2 className="portfolio-panel__title">{t("portfolio.holdings.title")}</h2>
-            </div>
-            <div className="portfolio-holdings__body">
-              <Skeleton width="100%" height={56} radius="compact" />
-              <Skeleton width="100%" height={56} radius="compact" />
-            </div>
-          </Surface>
         </>
       ) : null}
 
@@ -75,20 +68,17 @@ export default function PortfolioTable() {
             <InvestedAssetsPanel mainnet={mainnet} view={invested} />
             {allocation ? <AllocationPanel segments={allocation} /> : null}
           </div>
+        </>
+      ) : null}
 
-          <Surface as="section" padding="none" className="portfolio-panel portfolio-holdings" aria-labelledby="portfolio-holdings-title">
-            <div className="portfolio-panel__header">
-              <h2 id="portfolio-holdings-title" className="portfolio-panel__title">
-                {t("portfolio.holdings.title")}
-              </h2>
-              {state === "holdings" ? (
-                sortedRows.length > 0 ? (
-                  <span className="portfolio-holdings__count">{plural("broker.table.results", sortedRows.length)}</span>
-                ) : null
-              ) : null}
-            </div>
+      <Surface as="section" padding="none" className="portfolio-panel portfolio-holdings">
+        <ActivityTabs label={t("broker.nav.portfolio")} primaryLabel={t("history.holdingsTab")} history={<InvestmentHistory />} primary={<>
+            {state === "holdings" && sortedRows.length > 0 && <div className="portfolio-panel__header">
+              <span className="portfolio-holdings__count">{plural("broker.table.results", sortedRows.length)}</span>
+            </div>}
 
             <div className="portfolio-holdings__body">
+              {state === "loading" && <Skeleton width="100%" height={56} radius="compact" label={t("home.loading")} />}
               {state === "empty" ? (
                 <div className="portfolio-empty">
                   <h3 className="portfolio-empty__title">{t("portfolio.empty.title")}</h3>
@@ -196,9 +186,8 @@ export default function PortfolioTable() {
                 </>
               ) : null}
             </div>
-          </Surface>
-        </>
-      ) : null}
+        </>} />
+      </Surface>
     </>
   );
 }

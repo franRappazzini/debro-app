@@ -1,4 +1,5 @@
 "use client";
+import { investmentHistoryKey } from "@/lib/data/investment-history.mts";
 
 import Link from "next/link";
 import { usePrivy } from "@privy-io/react-auth";
@@ -568,6 +569,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     portfolioEffects?: PortfolioSettlement; settlementSlot?: string;
   }, tracked: boolean) => {
     if (!mounted.current || result.status !== "finalized" || !(tracked || result.wasPending)) return;
+    if (wallet && result.stage === "investment-finalized") {
+      void queryClient.invalidateQueries({ queryKey: investmentHistoryKey(wallet) });
+    }
     const effects = result.portfolioEffects;
     const applied = wallet && effects?.operationId === id &&
       applySettlementToCache(queryClient, wallet, effects, currentTime(), settlementPosition(asset.assetId, verifiedSell?.mintEvidence));

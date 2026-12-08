@@ -29,6 +29,8 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); } };
         if (name.includes("data/portfolio")) return { selectedPortfolioOptions: () => portfolioOptions };
         if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState };
+        if (name === "./activity-tabs") return { default: ({ primary }) => primary };
+        if (name === "./investment-history") return { default: () => null };
         if (name === "./portfolio-query" || name === "../app/broker/portfolio-query") return load("portfolio-query");
         if (name === "./home/home-view" || name === "../app/broker/home/home-view" || name.includes("home-view")) return { investedView, positionsView };
         if (name === "./portfolio/invested-assets-panel") return load("portfolio/invested-assets-panel");
