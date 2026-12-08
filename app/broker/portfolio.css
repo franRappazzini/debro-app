@@ -384,7 +384,7 @@
   align-items: center;
   column-gap: var(--ds-space-3);
   min-height: 56px;
-  padding-block: var(--ds-space-2);
+  padding: var(--ds-space-2);
   border-radius: var(--ds-radius-compact);
   color: var(--ds-color-text);
   text-decoration: none;
