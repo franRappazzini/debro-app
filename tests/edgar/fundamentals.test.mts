@@ -20,7 +20,7 @@ test('annual ratios, PP&E FCF and TTM preserve fiscal inputs and true zero',()=>
  const result=buildFundamentals(synthetic()), last=(id:string)=>result.annual[id].at(-1)!;
  assert.equal(last('fcfPpe').value,80);assert.equal(last('currentRatio').value,2);assert.equal(last('grossMargin').value,50);assert.equal(last('revenueGrowth').value,25);
  assert.ok(Math.abs(last('roa').value!-50/450*100)<1e-10);assert.ok(Math.abs(last('roe').value!-40/150*100)<1e-10);
- assert.equal(result.currentTtm.revenue?.value,1000);assert.equal(result.currentTtm.revenue?.period.kind,'ttm');assert.equal(result.currentTtm.assets?.period.kind,'instant');assert.equal(result.quarterly.roe.at(-1)?.status,'missing');assert.equal(result.currentTtm.dilutedEps?.status,'missing');
+ assert.equal(result.currentTtm.revenue?.value,1000);assert.equal(result.currentTtm.revenue?.period.kind,'ttm');assert.equal(result.currentTtm.assets?.period.kind,'instant');assert.equal(result.annual.assets.at(-1)?.period.kind,'instant');assert.equal(result.quarterly.assets.at(-1)?.period.kind,'instant');assert.equal(result.quarterly.roe.at(-1)?.status,'missing');assert.equal(result.currentTtm.dilutedEps?.status,'missing');
 });
 test('zero bases, missing or negative capex, and unauthorized identity fail honestly',()=>{
  const input=synthetic(), concepts=input.facts.facts['us-gaap'];concepts.RevenueFromContractWithCustomerExcludingAssessedTax.units.USD.find(o=>o.end==='2023-12-31')!.val=0;concepts.LiabilitiesCurrent.units.USD.find(o=>o.end==='2024-12-31')!.val=0;concepts.PaymentsToAcquirePropertyPlantAndEquipment.units.USD.find(o=>o.end==='2024-12-31')!.val=-20;
@@ -85,7 +85,7 @@ test('average balances retain a half-dollar without rounding',()=>{
 test('historical growth uses evidence outside the visible window and prior TTM is adjacent',async()=>{
  const x=JSON.parse(await readFile(new URL('../fixtures/edgar/normalization/aapl.json',import.meta.url),'utf8'));const r=buildFundamentals({facts:x.facts,submissions:x.submissions,mapping:mapping(x.facts.cik,x.facts.entityName),asOf:'2026-12-08',fetchedAt:'2026-12-08T19:00:00Z'});
  const first=r.annual.revenueGrowth[0];assert.deepEqual(first.inputs.map(p=>p.value),[394328000000,365817000000]);assert.ok(Math.abs(first.value!-(394328000000-365817000000)/365817000000*100)<1e-10);
- assert.equal(r.currentTtm.revenue?.value,478834000000);assert.equal(r.priorTtm.revenue?.value,416161000000);assert.equal(r.ttm.revenue.length,8);assert.equal(r.ttm.revenueGrowth.length,8);
+ assert.equal(r.currentTtm.revenue?.value,478834000000);assert.equal(r.priorTtm.revenue?.value,416161000000);assert.equal(r.ttm.revenue.length,8);assert.equal(r.ttm.revenueGrowth.length,8);assert.ok(Math.abs(r.ttm.revenueGrowth.at(-1)!.value!-(478834000000-416161000000)/416161000000*100)<1e-10);
 });
 
 test('five standalone quarterly parent-income observations match SEC filing contexts',async()=>{

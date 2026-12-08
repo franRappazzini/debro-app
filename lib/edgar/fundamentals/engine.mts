@@ -13,7 +13,7 @@ const sameBasis = (points: Point[]) => points.every(p => usable(p) && p.unit ===
 const safeSum = (values: number[]) => { let total=0; for(const value of values) { total+=value; if(!Number.isSafeInteger(total)) return NaN; } return total; };
 const next = (date: string) => new Date(Date.parse(`${date}T00:00:00Z`) + 86400000).toISOString().slice(0, 10);
 function raw(metric: Metric, p: Period, value: Selection): Point {
-  return { id: metric, period:p, value:value.value, scope:value.scope, status:value.status, unit:value.unit, formula:value.reason, sources:value.sources, inputs:(value.operands ?? []).map(v=>raw(metric,v.period,v)), methodologyVersion:fundamentalsVersion };
+  return { id: metric, period:value.period, value:value.value, scope:value.scope, status:value.status, unit:value.unit, formula:value.reason, sources:value.sources, inputs:(value.operands ?? []).map(v=>raw(metric,v.period,v)), methodologyVersion:fundamentalsVersion };
 }
 const inputScope = (inputs:Point[]):Point['scope'] => inputs.length && inputs.every(p=>p.scope===inputs[0].scope) ? inputs[0].scope : 'derived';
 function missing(id: string, period: Period, unit: string, reason: string, inputs: Point[] = [], status: Point['status'] = 'missing'): Point {
@@ -26,11 +26,13 @@ function derived(id: string, period: Period, unit: string, formula: string, inpu
   return { id,period,value,scope:inputScope(inputs),status:'derived',unit,formula,sources:inputs.flatMap(p=>p.sources),inputs,methodologyVersion:fundamentalsVersion };
 }
 function ratio(id: string, p: Period, numerator: Point, denominator: Point, percent: boolean, formula: string, positiveDenominator = false): Point {
+  if (numerator.period.start !== denominator.period.start || numerator.period.end !== denominator.period.end || numerator.period.kind !== denominator.period.kind) return missing(id,p,percent?'percent':'ratio',`${formula}; incompatible periods`,[numerator,denominator]);
   if (!usable(numerator) || !usable(denominator)) return missing(id,p,percent?'percent':'ratio',formula,[numerator,denominator],blockedStatus([numerator,denominator]));
   if (denominator.value === 0 || (positiveDenominator && denominator.value! <= 0)) return missing(id,p,percent?'percent':'ratio',`${formula}; denominator is not meaningful`,[numerator,denominator],'not_meaningful');
   return derived(id,p,percent?'percent':'ratio',formula,[numerator,denominator],()=>numerator.value! / denominator.value! * (percent?100:1));
 }
-function contiguous(points: Point[]) { return points.every((p,i)=>i===0 || (!!p.period.start && next(points[i-1].period.end)===p.period.start)); }
+function contiguousPeriods(periods: Period[]) { return periods.every((p,i)=>i===0 || (!!p.start && next(periods[i-1].end)===p.start)); }
+function contiguous(points: Point[]) { return contiguousPeriods(points.map(p=>p.period)); }
 function sum(id: string, p: Period, parts: Point[], formula: string): Point {
   if (!parts.length || !sameBasis(parts)) return missing(id,p,'USD',`${formula}; incompatible basis`,parts);
   return derived(id,p,parts[0].unit,formula,parts,()=>safeSum(parts.map(part=>part.value!)));
@@ -79,7 +81,8 @@ export function buildFundamentals(input: { mapping: Mapping; facts: CompanyFacts
     for(const key of keys)series[key]=[];
     for(let i=0;i<periods.length;i++) {
       const p=mode==='ttm'?series.revenue[i].period:periods[i], rev=series.revenue[i], net=series.netIncome[i], op=series.operatingCashFlow[i], capex=series.capexPpe[i];
-      const fcf=usable(capex) && capex.value! < 0 ? missing('fcfPpe',p,'USD','PP&E cash outflow has unexpected sign',[op,capex],'not_meaningful') : derived('fcfPpe',p,'USD','Operating cash flow minus cash PP&E additions',[op,capex],()=>op.value!-capex.value!);
+      const periodsMatch=op.period.kind===capex.period.kind && op.period.start===capex.period.start && op.period.end===capex.period.end;
+      const fcf=!periodsMatch ? missing('fcfPpe',op.period,'USD','Operating cash flow and PP&E periods differ',[op,capex]) : usable(capex) && capex.value! < 0 ? missing('fcfPpe',op.period,'USD','PP&E cash outflow has unexpected sign',[op,capex],'not_meaningful') : derived('fcfPpe',op.period,'USD','Operating cash flow minus cash PP&E additions',[op,capex],()=>op.value!-capex.value!);
       series.fcfPpe.push(fcf);
       series.grossMargin.push(ratio('grossMargin',p,series.grossProfit[i],rev,true,'Gross profit / revenue',true));
       series.operatingMargin.push(ratio('operatingMargin',p,series.operatingIncome[i],rev,true,'Operating income / revenue',true));
@@ -88,14 +91,17 @@ export function buildFundamentals(input: { mapping: Mapping; facts: CompanyFacts
       series.currentRatio.push(ratio('currentRatio',mode==='ttm'?{...p,kind:'instant',start:null}:p,series.currentAssets[i],series.currentLiabilities[i],false,'Current assets / current liabilities',true));
       const index=allPeriods.findIndex(x=>x.end===p.end), offset=mode==='annual'?1:4, prior=index>=offset?allPeriods[index-offset]:null;
       for(const [id,metric] of [['revenueGrowth','revenue'],['netIncomeGrowth','netIncome']] as const) {
-        let previous:Point|undefined;
-        if(prior && (mode==='annual' ? !!p.start && next(prior.end)===p.start : p.quarter===prior.quarter && contiguous(allPeriods.slice(index-4,index+1).map(x=>get(metric,x))))) previous=mode==='ttm'?ttm(metric,index-4):get(metric,prior);
-        const current=series[metric][i];
-        if(!previous || !comparableMetric(current,previous)) { series[id].push(missing(id,p,'percent','Comparable prior fiscal period unavailable',previous?[current,previous]:[current],blockedStatus(previous?[current,previous]:[current]))); continue; }
-        if(previous.value!<=0) { series[id].push(missing(id,p,'percent','Prior value must be positive',[current,previous],'not_meaningful')); continue; }
-        series[id].push(derived(id,p,'percent','(Current − prior) / prior × 100',[current,previous],()=>safeSum([current.value!,-previous!.value!])/previous!.value!*100));
+        let previous:Point|undefined; const current=series[metric][i];
+        if(prior && (mode==='annual' ? !!p.start && next(prior.end)===p.start : p.quarter===prior.quarter && contiguousPeriods(allPeriods.slice(index-4,index+1)))) {
+          const candidate=mode==='ttm'?ttm(metric,index-4):get(metric,prior);
+          const a=current.period,b=candidate.period;
+          if(a.start && b.start && Math.abs((Date.parse(a.end)-Date.parse(a.start))-(Date.parse(b.end)-Date.parse(b.start)))<=7*86400000 && (mode!=='ttm' || next(b.end)===a.start)) previous=candidate;
+        }
+        if(!previous || !comparableMetric(current,previous)) { series[id].push(missing(id,current.period,'percent','Comparable prior fiscal period unavailable',previous?[current,previous]:[current],blockedStatus(previous?[current,previous]:[current]))); continue; }
+        if(previous.value!<=0) { series[id].push(missing(id,current.period,'percent','Prior value must be positive',[current,previous],'not_meaningful')); continue; }
+        series[id].push(derived(id,current.period,'percent','(Current − prior) / prior × 100',[current,previous],()=>safeSum([current.value!,-previous!.value!])/previous!.value!*100));
       }
-      const returnWindow=mode!=='quarter' && !!prior && (mode==='annual' ? !!p.start && next(prior.end)===p.start : p.quarter===prior.quarter && contiguous(allPeriods.slice(index-4,index+1).map(x=>get('equity',x))));
+      const returnWindow=mode!=='quarter' && !!prior && (mode==='annual' ? !!p.start && next(prior.end)===p.start : p.quarter===prior.quarter && contiguousPeriods(allPeriods.slice(index-4,index+1)));
       for(const [id,balance,numerator] of [['roa','assets',series.consolidatedNetIncome[i]],['roe','equity',net]] as const) {
         const annualIndex=annualPeriods.findIndex(a=>a.end===p.end);
         if(mode==='ttm' && numerator.formula==='Latest completed fiscal year' && annualIndex>=0) {const point=annual[id][annualIndex];series[id].push({...point,period:p,formula:`Year-end TTM: ${point.formula}`});continue;}
