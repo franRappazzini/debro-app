@@ -5,6 +5,7 @@ import { exactQuantity } from "@/lib/portfolio/view.mts";
 import { usePortfolio } from "./portfolio-query";
 import InvestmentHistory from "./investment-history";
 import AssetIdentity from "./asset-identity";
+import ActivityTabs from "./activity-tabs";
 
 export default function AssetActivity({ assetId, mint }: { assetId: string; mint: string | null }) {
   const { t, currency } = getI18n();
@@ -24,7 +25,6 @@ export default function AssetActivity({ assetId, mint }: { assetId: string; mint
     ]}/><div className="detail-holdings-mobile">{positions.map(row => <div key={row.asset.id}><AssetIdentity asset={row.asset} /><span><span>{exactQuantity(row.quantity)}</span><span>{row.value === null ? <span aria-label={t("broker.unavailable")}>—</span> : currency(row.value)}</span></span></div>)}</div></> : state !== "stale" && <StateMessage kind="empty" title={t(mainnet ? "detail.noMainnetPosition" : "detail.noPosition")} />}</>;
   };
   return <div className="detail-activity">
-    <Surface padding="md"><h2>{t("detail.positions")}</h2>{content()}</Surface>
-    {mint && <InvestmentHistory assetId={assetId} />}
+    <Surface padding="md"><ActivityTabs label={t("detail.activity")} primaryLabel={t("detail.positions")} primary={content()} history={mint ? <InvestmentHistory assetId={assetId} /> : undefined} /></Surface>
   </div>;
 }

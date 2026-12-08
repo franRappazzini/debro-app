@@ -1,8 +1,8 @@
 "use client";
 import { useId, useRef, type KeyboardEvent, type ReactNode } from "react";
 export interface TabOption<T extends string> { value: T; label: ReactNode; content: ReactNode }
-export interface TabsProps<T extends string> { label: string; options: readonly TabOption<T>[]; value: T; onChange: (value: T) => void; className?: string }
-export default function Tabs<T extends string>({ label, options, value, onChange, className }: TabsProps<T>) {
+export interface TabsProps<T extends string> { label: string; options: readonly TabOption<T>[]; value: T; onChange: (value: T) => void; className?: string; keepMounted?: boolean }
+export default function Tabs<T extends string>({ label, options, value, onChange, className, keepMounted = false }: TabsProps<T>) {
   const id = useId();
   const refs = useRef<Array<HTMLButtonElement | null>>([]);
   const strip = useRef<HTMLDivElement>(null);
@@ -25,5 +25,5 @@ export default function Tabs<T extends string>({ label, options, value, onChange
     else return;
     event.preventDefault(); onChange(options[next].value); refs.current[next]?.focus({ preventScroll: true }); reveal(next);
   }
-  return <div className={className}><div ref={strip} className="ds-tabs" role="tablist" aria-label={label}>{options.map((option, index) => <button key={option.value} ref={element => { refs.current[index] = element; }} type="button" role="tab" id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} aria-selected={index === selected} tabIndex={index === selected ? 0 : -1} onClick={() => { onChange(option.value); reveal(index); }} onKeyDown={event => key(event, index)}><span>{option.label}</span></button>)}</div>{options.map((option, index) => <div key={option.value} role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} hidden={index !== selected}>{index === selected && option.content}</div>)}</div>;
+  return <div className={className}><div ref={strip} className="ds-tabs" role="tablist" aria-label={label}>{options.map((option, index) => <button key={option.value} ref={element => { refs.current[index] = element; }} type="button" role="tab" id={`${id}-tab-${index}`} aria-controls={`${id}-panel-${index}`} aria-selected={index === selected} tabIndex={index === selected ? 0 : -1} onClick={() => { onChange(option.value); reveal(index); }} onKeyDown={event => key(event, index)}><span>{option.label}</span></button>)}</div>{options.map((option, index) => <div key={option.value} role="tabpanel" id={`${id}-panel-${index}`} aria-labelledby={`${id}-tab-${index}`} hidden={index !== selected}>{(keepMounted || index === selected) && option.content}</div>)}</div>;
 }

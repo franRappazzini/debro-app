@@ -20,6 +20,7 @@ function renderPositions(mint, rows = [], state = "holdings", mainnet = false) {
     if (name === "@/lib/portfolio/view.mts") return { exactQuantity };
     if (name === "./portfolio-query") return { usePortfolio: () => ({ query: { data: { walletCount: 1 }, refetch() {} }, state, mainnet, rows }) };
     if (name === "./investment-history") return { default: ({ assetId }) => mainnet ? jsx("div", { "data-history-asset": assetId }) : null };
+    if (name === "./activity-tabs") return { default: ({ primaryLabel, primary, history }) => jsxs("div", { children: [jsx("span", { children: primaryLabel }), primary, history] }) };
     if (name === "./asset-identity") return { default: () => null };
     if (name === "@/components/ui") return { Surface: wrapper, Skeleton: ({ label }) => jsx("span", { "aria-label": label }), FinancialTable: ({ label, rows }) => jsx("div", { "data-label": label, children: rows.map(row => jsx("span", { key: row.asset.id, children: row.asset.id })) }), Button: wrapper, StateMessage: ({ title, description }) => jsx("p", { children: [title, description] }) };
     throw Error(name);
@@ -40,7 +41,7 @@ test("asset detail shows only the selected verified asset and no order-book or b
     { asset: { id: "other", mint: "other-mint", name: "Unrelated", ticker: "OTH" }, quantity: "2", value: 2 },
   ];
   const html = renderPositions("verified-mint", rows);
-  assert.match(html, /<h2>Positions<\/h2>/);
+  assert.match(html, />Positions</);
   assert.match(html, /data-label="Positions"/);
   assert.match(html, />asset</);
   assert.doesNotMatch(html, />other</);

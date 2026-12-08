@@ -182,7 +182,7 @@ function quoteFixture(asset, usdc, canary, execution, signingPacket, recovering 
   window.fetch = (input, options) => {
     const url = new URL(typeof input === "string" ? input : input.url ?? String(input), location.href);
     if (canary && url.pathname === "/api/portfolio" && url.searchParams.get("view") === "association") {
-      return Promise.resolve(Response.json({ associatedWallets: [wallet], associationVerifiedAt: Date.now() }));
+      return nativeFetch("/api/auth/session").then(async response => { const session = await response.json(); return Response.json({ associatedWallets: [wallet], associationVerifiedAt: Date.now(), network: "mainnet", sessionScope: response.headers.get("X-DeBro-Session-Scope"), expiresAt: session.expiresAt }); });
     }
     if (canary && ["/api/portfolio", "/api/trading/canary-balance"].includes(url.pathname)) {
       const now = Date.now();
