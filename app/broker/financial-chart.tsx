@@ -37,7 +37,8 @@ export default function FinancialChart({ points, unit, kind, label }: {
     </>
   );
   return (
-    <div className="detail-financials-chart" role="img" aria-label={label} style={{ width: "100%", height: 280 }}>
+    <div className="detail-financials-chart" style={{ width: "100%", height: 280 }}>
+      <span className="ds-visually-hidden">{label}</span>
       <ResponsiveContainer width="100%" height="100%">
         {kind === "line" ? (
           <LineChart {...common}>
