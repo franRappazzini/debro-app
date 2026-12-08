@@ -88,7 +88,7 @@ export function buildFundamentals(input: { mapping: Mapping; facts: CompanyFacts
       series.operatingMargin.push(ratio('operatingMargin',p,series.operatingIncome[i],rev,true,'Operating income / revenue',true));
       series.netMargin.push(ratio('netMargin',p,net,rev,true,'Parent net income / revenue',true));
       series.fcfMargin.push(ratio('fcfMargin',p,fcf,rev,true,'PP&E-basis free cash flow / revenue',true));
-      series.currentRatio.push(ratio('currentRatio',mode==='ttm'?{...p,kind:'instant',start:null}:p,series.currentAssets[i],series.currentLiabilities[i],false,'Current assets / current liabilities',true));
+      series.currentRatio.push(ratio('currentRatio',{...p,kind:'instant',start:null},series.currentAssets[i],series.currentLiabilities[i],false,'Current assets / current liabilities',true));
       const index=allPeriods.findIndex(x=>x.end===p.end), offset=mode==='annual'?1:4, prior=index>=offset?allPeriods[index-offset]:null;
       for(const [id,metric] of [['revenueGrowth','revenue'],['netIncomeGrowth','netIncome']] as const) {
         let previous:Point|undefined; const current=series[metric][i];

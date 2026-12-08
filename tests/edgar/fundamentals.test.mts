@@ -18,7 +18,7 @@ function synthetic() {
 }
 test('annual ratios, PP&E FCF and TTM preserve fiscal inputs and true zero',()=>{
  const result=buildFundamentals(synthetic()), last=(id:string)=>result.annual[id].at(-1)!;
- assert.equal(last('fcfPpe').value,80);assert.equal(last('currentRatio').value,2);assert.equal(last('grossMargin').value,50);assert.equal(last('revenueGrowth').value,25);
+ assert.equal(last('fcfPpe').value,80);assert.equal(last('currentRatio').value,2);assert.equal(last('currentRatio').period.kind,'instant');assert.equal(last('grossMargin').value,50);assert.equal(last('revenueGrowth').value,25);
  assert.ok(Math.abs(last('roa').value!-50/450*100)<1e-10);assert.ok(Math.abs(last('roe').value!-40/150*100)<1e-10);
  assert.equal(result.currentTtm.revenue?.value,1000);assert.equal(result.currentTtm.revenue?.period.kind,'ttm');assert.equal(result.currentTtm.assets?.period.kind,'instant');assert.equal(result.annual.assets.at(-1)?.period.kind,'instant');assert.equal(result.quarterly.assets.at(-1)?.period.kind,'instant');assert.equal(result.quarterly.roe.at(-1)?.status,'missing');assert.equal(result.currentTtm.dilutedEps?.status,'missing');
 });
