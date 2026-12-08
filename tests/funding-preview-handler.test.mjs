@@ -7,25 +7,28 @@ import * as helpers from "../lib/portfolio/funds-view.mts";
 import * as funding from "../lib/portfolio/funding-preview.mts";
 
 const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-session.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding = false, portfolio = {} } = {}) {
+function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding = false, portfolio = {}, mainnet = false, association = {}, rechecked, expiresAt = 10 } = {}) {
   let callback, calls = [], invalidations = [], state = [], queries = [];
   const react = { createContext: () => ({}), useContext: () => null, useEffect: () => {}, useRef: value => ({ current: value }), useState: initial => { const value = typeof initial === "function" ? initial() : initial; return [value, next => state.push(next)]; } };
+  const associationQuery = { data: { sessionScope: "scope", network: "mainnet", manualMainnetDeposit: true, expiresAt: 10, ...association }, isError: false };
   const query = { data: { associatedWallets: ["owned"], walletBalances: [{ address: "owned", solLamports: "1", usdcAvailableAtoms: "0" }], walletCount: 1, fetchedAt: 1000, associationVerifiedAt: 1000, ...portfolio }, isError: false };
+  Object.assign(associationQuery.data, { associatedWallets: query.data.associatedWallets, associationVerifiedAt: query.data.associationVerifiedAt }, association);
   const compiled = { exports: {} };
-  vm.runInNewContext(source, { exports: compiled.exports, module: compiled, process: { env: { NODE_ENV: mode, NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: flag } }, Date: { now: () => 1000 }, navigator: { clipboard: { writeText: async value => { calls.push({ copied: value }); } } }, window: { location: { hostname: "localhost" } }, require: id => {
+  vm.runInNewContext(source, { exports: compiled.exports, module: compiled, process: { env: { NODE_ENV: mode, NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: flag, NEXT_PUBLIC_DEBRO_CANARY: mainnet ? "true" : undefined } }, Date: { now: () => 1000 }, navigator: { clipboard: { writeText: async value => { calls.push({ copied: value }); } } }, window: { location: { hostname: "localhost" } }, require: id => {
     if (id === "next/navigation") return { usePathname: () => "/" };
     if (id === "react") return react;
     if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
-    if (id === "@tanstack/react-query") return { useQuery: options => { queries.push(options); return query; }, useQueryClient: () => ({ invalidateQueries: value => { invalidations.push(value); return Promise.resolve(); } }) };
+    if (id === "@tanstack/react-query") return { useQuery: options => { queries.push(options); return mainnet && options.refetchInterval ? associationQuery : query; }, useQueryClient: () => ({ fetchQuery: async options => { calls.push({ recheck: options.staleTime }); return rechecked ?? associationQuery.data; }, invalidateQueries: value => { invalidations.push(value); return Promise.resolve(); } }) };
     if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => { callback = options?.onUserExited; return { fundWallet: async request => { calls.push(request); if (rejectFunding) throw Error("synthetic SDK error"); } }; } };
     if (id.includes("funding-preview")) return funding;
     if (id.includes("funds-view")) return helpers;
     if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, selectedPortfolioOptions: () => ({ queryKey: ["private", "portfolio"] }), portfolioOptions: { queryKey: ["private", "portfolio"] } };
     if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
+    if (id === "./deposit-dialog") return { default: "deposit-dialog" };
     if (id.includes("Button")) return { default: () => null };
     throw Error(id);
   } });
-  const element = compiled.exports.WalletSession({ children: null, sessionValid, expiresAt: 10 });
+  const element = compiled.exports.WalletSession({ children: null, sessionValid, expiresAt, sessionScope: "scope", walletLinkKey: "links" });
   return { wallet: element.props.value, exit: () => callback?.(), calls, invalidations, state, query, queries };
 }
 test("wallet association revalidates while portfolio balances do not poll", () => {
@@ -89,4 +92,44 @@ test("ticket requests independent RPC balance evidence when the indexer is unava
   assert.equal(requested, "/api/trading/canary-balance?wallet=owned&assetId=aaplx");
   order.props.refreshBalance();
   assert.equal(refreshes, 1);
+});
+
+test("Mainnet receipt rechecks association independently of unavailable or zero balances", async () => {
+  for (const portfolio of [{ fundsStatus: "unavailable", walletBalances: [] }, {
+    fundsStatus: "fresh", walletBalances: [{ address: "owned", solLamports: "0", usdcAvailableAtoms: "0" }],
+  }]) {
+    const h = harness({ mainnet: true, mode: "production", portfolio });
+    assert.equal(h.wallet.canFund, true);
+    await h.wallet.openFunding();
+    assert.deepEqual(h.calls, [{ recheck: 0 }]);
+    assert.equal(h.state.at(-1).address, "owned");
+    assert.equal(h.queries[1].refetchInterval, undefined);
+  }
+});
+
+test("Mainnet receipt requires selected wallet, active session, and protected Mainnet evidence", async () => {
+  for (const options of [
+    { sessionValid: false }, { expiresAt: 1 }, { association: { expiresAt: 1 } },
+    { association: { sessionScope: "other-session" } }, { association: { network: "devnet" } },
+    { association: { manualMainnetDeposit: false } }, { association: { associatedWallets: [] } },
+    { association: { associatedWallets: ["owned", "another"] } }, { association: { associationVerifiedAt: -119_000 } },
+  ]) {
+    const h = harness({ mainnet: true, ...options });
+    assert.equal(h.wallet.canFund, false);
+    await h.wallet.openFunding();
+    assert.equal(h.calls.length, 0);
+  }
+});
+
+test("Mainnet receipt stays closed if the selected address or session changes during recheck", async () => {
+  for (const rechecked of [
+    { associatedWallets: ["another"] }, { sessionScope: "other-session" }, { network: "devnet" }, { expiresAt: 1 },
+  ]) {
+    const h = harness({ mainnet: true, rechecked: {
+      manualMainnetDeposit: true, network: "mainnet", sessionScope: "scope", expiresAt: 10, associatedWallets: ["owned"], ...rechecked,
+    } });
+    await h.wallet.openFunding();
+    assert.deepEqual(h.calls, [{ recheck: 0 }]);
+    assert.equal(h.state.at(-1), true);
+  }
 });

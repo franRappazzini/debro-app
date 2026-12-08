@@ -282,7 +282,7 @@
 .wallet-funds p { margin: 4px 0; }
 .wallet-funds__label { font-weight: 600; }
 .wallet-funds__note { color: var(--ds-color-text-muted); }
-/* Compact account menu; funding remains disabled until Privy can enforce manual-only Devnet. */
+/* Compact account menu and wallet funding actions. */
 .broker-accountMenu { width: 244px; min-width: 0; max-width: calc(100vw - 24px); padding: 8px; box-shadow: 0 8px 24px rgb(20 27 61 / 10%); }
 .account-wallet-row { display: flex; align-items: center; min-height: 40px; gap: 4px; padding-left: 8px; }
 .account-wallet-address { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 14px; font-weight: 500; }
@@ -302,3 +302,8 @@
 .investment-completion header { display: grid; justify-items: center; gap: var(--ds-space-2); text-align: center; }
 .investment-completion header svg { color: var(--ds-color-positive); }
 .investment-completion h2 { font-size: var(--type-heading-2); font-weight: 600; }
+
+.deposit-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
+.deposit-dialog__body { display: grid; gap: var(--ds-space-3); padding: var(--ds-space-5); }
+.deposit-dialog h2 { font-size: var(--type-heading-2); font-weight: 600; }
+.deposit-dialog code { overflow-wrap: anywhere; user-select: all; }

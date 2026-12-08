@@ -2,6 +2,7 @@ import { readCanaryConfiguration } from "@/lib/transactions/mainnet-canary.mts";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
 import { NextRequest, NextResponse } from "next/server";
 import { authenticationConfigured, verifyIdentity } from "@/lib/auth/server";
+import { sessionCacheScope } from "@/lib/auth/identity.mts";
 import { getCatalog } from "@/lib/xstocks/server";
 import { createWalletResolver } from "@/lib/portfolio/wallets.mts";
 import { createPortfolioReader } from "@/lib/portfolio/holdings.mts";
@@ -9,6 +10,7 @@ import { createPortfolioHandler, createAssociatedPortfolioLoader, createRequestL
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 
 let resolveWallets: ReturnType<typeof createWalletResolver> | undefined;
+let resolveMainnetWallets: ReturnType<typeof createWalletResolver> | undefined;
 const readPortfolio = createPortfolioReader();
 const resolve = (userId: string) => {
   resolveWallets ??= createWalletResolver({ appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!, appSecret: process.env.PRIVY_APP_SECRET! });
@@ -30,10 +32,18 @@ export async function GET(request: NextRequest) {
       const identity = await verifyIdentity(selectedToken);
       if (!identity || identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
       if (!allowAssociation(identity.userId)) return json({ error: "rate_limited" }, 429);
-      const runtime = config ? await getCanaryRuntime() : null;
-      const wallets = await (runtime?.resolveWallets ?? resolve)(identity.userId);
+      // Receipt only needs verified Privy association and the configured network.
+      // Portfolio refresh verifies the RPC cluster separately before reading balances.
+      const resolver = config
+        ? (resolveMainnetWallets ??= createWalletResolver({ appId: config.appId, appSecret: config.appSecret }))
+        : resolve;
+      const wallets = await resolver(identity.userId);
       if (identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
-      return json({ associatedWallets: wallets, associationVerifiedAt: Date.now() }, 200);
+      return json({ associatedWallets: wallets, associationVerifiedAt: Date.now(),
+        sessionScope: sessionCacheScope(identity), expiresAt: identity.expiresAt,
+        network: config?.network ?? "devnet",
+        manualMainnetDeposit: Boolean(config && process.env.DEBRO_CANARY_AUDIT_ACCESS === "protected-owner-only"),
+      }, 200);
     } catch {
       return json({ error: "association_unavailable" }, 503);
     }

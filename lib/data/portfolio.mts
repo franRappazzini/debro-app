@@ -9,9 +9,17 @@ import { portfolioRefreshMs } from "../portfolio/funds-view.mts";
 
 export { portfolioRefreshMs };
 export const associationValidityMs = 120_000;
+type WalletAssociation = {
+  associatedWallets: string[];
+  associationVerifiedAt: number;
+  sessionScope: string;
+  expiresAt: number;
+  network: "mainnet" | "devnet";
+  manualMainnetDeposit: boolean;
+};
 export const associationOptions = queryOptions({
   queryKey: ["private", "wallet-association"],
-  queryFn: ({ signal }): Promise<{ associatedWallets: string[]; associationVerifiedAt: number }> =>
+  queryFn: ({ signal }): Promise<WalletAssociation> =>
     privateJson("/api/portfolio?view=association", signal),
   staleTime: 110_000, gcTime: Infinity, retry: false,
   refetchOnWindowFocus: false, refetchOnReconnect: false,
