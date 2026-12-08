@@ -1,12 +1,10 @@
 import { redirect } from "next/navigation";
-import { Suspense } from "react";
 import { requireIdentity } from "@/lib/auth/server";
 import HomeOverview from "@/app/broker/home-overview";
 import VerifiedLayout from "@/app/broker/verified-layout";
-import AuthStatus from "@/app/auth/status";
 
 export default function Home(props: PageProps<"/">) {
-  return <Suspense fallback={<AuthStatus />}><HomeEntry {...props} /></Suspense>;
+  return <HomeEntry {...props} />;
 }
 
 async function HomeEntry(props: PageProps<"/">) {
