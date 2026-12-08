@@ -10,6 +10,7 @@ export type HistoryLeg = {
   signature: string | null;
   usdc: string | null;
   nativeCosts: string | null;
+  outputFee?: string | null;
 };
 
 export type InvestmentHistoryPage = {
@@ -57,6 +58,7 @@ type Receipt = {
   outputCreditAtoms?: string;
   userNetworkLamports?: string;
   userSetupLamports?: string;
+  platformFeeAtoms?: string;
 };
 
 type Row = {
@@ -75,14 +77,19 @@ type Row = {
   format: "current-v2" | "legacy";
 };
 
-function historyLeg(receipt: Receipt, canonical: string | null, usdc: unknown): HistoryLeg {
+function historyLeg(receipt: Receipt, canonical: string | null, usdc: unknown,
+  formatOutputFee: (fee: bigint) => string | null): HistoryLeg {
   let verifiedSignature = null;
   if (canonical && receipt.signature === canonical) {
     try { verifiedSignature = signature(canonical); } catch { /* Older evidence may lack a usable signature. */ }
   }
   const network = atoms(receipt.userNetworkLamports), setup = atoms(receipt.userSetupLamports);
+  // The reconciliation's platformFeeAtoms is the independently verified
+  // output sweep. Any input-side fee remains part of the exact wallet debit.
+  const outputFee = atoms(receipt.platformFeeAtoms);
   return { signature: verifiedSignature, usdc: amount(usdc, walletNetworks.mainnet.usdcDecimals),
-    nativeCosts: network === null || setup === null ? null : decimalAmount(network + setup, 9) };
+    nativeCosts: network === null || setup === null ? null : decimalAmount(network + setup, 9),
+    ...(outputFee !== null && outputFee > BigInt(0) && { outputFee: formatOutputFee(outputFee) }) };
 }
 
 function toTrade(row: Row): InvestmentHistoryPage["trades"][number] {
@@ -91,20 +98,25 @@ function toTrade(row: Row): InvestmentHistoryPage["trades"][number] {
   const terms = row.format === "legacy" || canonicalDigest({ reviewId: row.id, payload: row.payload }) === row.review_commitment
     ? row.payload.order?.terms : undefined;
   const decimals = terms?.assetDecimals, scale = terms?.quantityScale;
-  const raw = atoms(side === "buy" ? receipt.outputCreditAtoms : receipt.inputDebitAtoms);
   const numerator = scaleFactor(scale?.numerator), denominator = scaleFactor(scale?.denominator);
-  const quantity = terms?.assetMint === row.mint && decimals !== undefined && Number.isInteger(decimals) &&
+  const shareAmount = (raw: bigint | null) => terms?.assetMint === row.mint && decimals !== undefined && Number.isInteger(decimals) &&
     decimals >= 0 && decimals <= 255 && raw !== null && numerator !== null && denominator !== null
     ? decimalAmount(raw * numerator * BigInt(10) ** BigInt(decimals) / denominator, decimals) : null;
+  const quantity = shareAmount(atoms(side === "buy" ? receipt.outputCreditAtoms : receipt.inputDebitAtoms));
   const blockTime = receipt.blockTimeMs;
   return {
     id: row.id, asset: { mint: row.mint, symbol: asset?.symbol ?? null }, side,
     blockTimeMs: typeof blockTime === "number" && Number.isSafeInteger(blockTime) &&
       blockTime > 0 && blockTime <= 8_640_000_000_000_000 ? blockTime : null,
     quantity,
-    investment: historyLeg(receipt, row.signature, side === "buy" ? receipt.inputDebitAtoms : receipt.outputCreditAtoms),
+    investment: side === "buy"
+      ? historyLeg(receipt, row.signature, receipt.inputDebitAtoms, fee => {
+        const scaled = shareAmount(fee);
+        return scaled === "0" ? null : scaled;
+      })
+      : historyLeg(receipt, row.signature, receipt.outputCreditAtoms, fee => decimalAmount(fee, walletNetworks.mainnet.usdcDecimals)),
     ...(row.kind === "investment" && { funding: row.funding_receipt ? {
-      ...historyLeg(row.funding_receipt, row.funding_signature, row.funding_receipt.inputDebitAtoms),
+      ...historyLeg(row.funding_receipt, row.funding_signature, row.funding_receipt.inputDebitAtoms, fee => decimalAmount(fee, 9)),
       solReceived: amount(row.funding_receipt.outputCreditAtoms, 9),
     } : null }),
   };

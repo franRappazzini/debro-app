@@ -15,7 +15,8 @@ buys and sells from the canary journal. The history endpoint verifies the
 current Privy session and wallet association on every page. Results are
 ordered by finalized slot, with the operation ID breaking ties. Trade amounts
 use the verified debit and net credit, with the persisted review scale for
-share quantities. Dates use the transaction's observed block time in UTC
+share quantities. Verified swap fees deducted from output are shown in the
+output asset. Dates use the transaction's observed block time in UTC
 when available.
 
 A completed buy with a historical funding leg has separate funding and

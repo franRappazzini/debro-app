@@ -195,6 +195,7 @@ export const en = {
   "history.timeUnavailable": "Block time unavailable",
   "history.usdcPaid": "Trade debit",
   "history.usdcReceived": "Trade proceeds",
+  "history.outputFee": "Swap fee (deducted from output)",
   "history.nativeCosts": "Network and setup costs",
   "history.investmentTransaction": "Investment transaction",
   "history.fundingTransaction": "Funding transaction",

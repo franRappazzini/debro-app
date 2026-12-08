@@ -38,6 +38,8 @@ function TradeRow({ trade }: { trade: Trade }) {
       <div><dt>{t("broker.table.quantity")}</dt><dd>{amount(trade.quantity)}</dd></div>
       <div><dt>{t(buy ? "history.usdcPaid" : "history.usdcReceived")}</dt><dd>{amount(trade.investment.usdc, "USDC")}</dd></div>
       <div><dt>{t("history.nativeCosts")}</dt><dd>{amount(trade.investment.nativeCosts, "SOL")}</dd></div>
+      {trade.investment.outputFee !== undefined && <div><dt>{t("history.outputFee")}</dt>
+        <dd>{amount(trade.investment.outputFee, buy ? trade.asset.symbol ?? trade.asset.mint : "USDC")}</dd></div>}
     </dl>
     <TransactionLink signature={trade.investment.signature} label={t("history.investmentTransaction")} />
     {trade.funding === null && <p className="history-muted">{t("history.fundingUnavailable")}</p>}
@@ -46,6 +48,8 @@ function TradeRow({ trade }: { trade: Trade }) {
         <div><dt>{t("history.fundingPaid")}</dt><dd>{amount(trade.funding.usdc, "USDC")}</dd></div>
         <div><dt>{t("history.solReceived")}</dt><dd>{amount(trade.funding.solReceived, "SOL")}</dd></div>
         <div><dt>{t("history.nativeCosts")}</dt><dd>{amount(trade.funding.nativeCosts, "SOL")}</dd></div>
+        {trade.funding.outputFee !== undefined && <div><dt>{t("history.outputFee")}</dt>
+          <dd>{amount(trade.funding.outputFee, "SOL")}</dd></div>}
       </dl>
       <TransactionLink signature={trade.funding.signature} label={t("history.fundingTransaction")} />
     </div>}

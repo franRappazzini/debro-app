@@ -2061,6 +2061,10 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
         WHERE operation_id = ${saleReview.operationId}`;
       assert.equal(saleIntent.reservation, "settled");
       assert.equal(saleReceipts.count, 1);
+      const saleHistory = await saleStorage.investmentHistory(saleOwner, canaryAsset.mint, null);
+      const saleTrade = saleHistory.trades.find(trade => trade.id === saleReview.operationId);
+      assert.equal(saleTrade?.investment.usdc, "1.998999");
+      assert.equal(saleTrade?.investment.outputFee, "0.002001");
       // Legacy provenance never authorizes a new reservation, signature or dispatch.
       await assert.rejects(current.startSigning(owner, review.operationId, review.commitment), /historical-review-not-authorizing/u);
       await assert.rejects(current.reserveApproved(owner, review.operationId, review.commitment, balance, undefined as never),
@@ -2177,7 +2181,8 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       const debit = funding ? "250000" : "2000000", credit = funding ? "1000000" : "445566";
       const receiptState = state === "finalized" ? "finalized-success" : "finalized-failure";
       const evidence = { kind: receiptState, signature, slot, blockTimeMs: now,
-        inputDebitAtoms: debit, outputCreditAtoms: credit, userNetworkLamports: "5000", userSetupLamports: "0" };
+        inputDebitAtoms: debit, outputCreditAtoms: credit, userNetworkLamports: "5000", userSetupLamports: "0",
+        platformFeeAtoms: funding ? "0" : "12" };
       await sql.begin(async tx => {
         await tx`INSERT INTO debro_transactions.canary_reviews
           (id, environment, user_id, session_id, wallet, idempotency_key, expires_at_ms, commitment, payload)
@@ -2211,7 +2216,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     const multi = trades.find(trade => trade.id === completed.id);
     assert.equal(multi?.blockTimeMs, now);
     assert.equal(multi?.quantity, "0.00445566");
-    assert.deepEqual(multi?.investment, { signature: completed.signature, usdc: "2", nativeCosts: "0.000005" });
+    assert.deepEqual(multi?.investment, { signature: completed.signature, usdc: "2", nativeCosts: "0.000005", outputFee: "0.00000012" });
     assert.deepEqual(multi?.funding, { signature: funding.signature, usdc: "0.25", nativeCosts: "0.000005", solReceived: "0.001" });
     assert.equal(trades.find(trade => trade.id === incompleteEvidence.id)?.funding, null);
   });
