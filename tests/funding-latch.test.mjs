@@ -12,19 +12,19 @@ function harness() {
   const hooks = [];
   const effectIndices = new Set();
   let index = 0, pending = [];
-  const fundingCalls = [], refreshCalls = [];
+  const fundingCalls = [], refreshCalls = [], stateWrites = [], timerDelays = [];
   const timers = new Map();
   let nextTimer = 1;
   let exitCallback = null;
   const modal = { isOpen: false };
-  const deferred = { manual: false, queue: [] };
+  const deferred = { manual: false, reject: false, queue: [] };
   const depsEqual = (a, b) => !!a && !!b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
   const react = {
     createContext: () => ({}),
     useContext: () => null,
     useRef: value => { const i = index++; if (!(i in hooks)) hooks[i] = { current: value }; return hooks[i]; },
     useState: initial => { const i = index++; if (!(i in hooks)) hooks[i] = typeof initial === "function" ? initial() : initial;
-      return [hooks[i], next => { hooks[i] = typeof next === "function" ? next(hooks[i]) : next; }]; },
+      return [hooks[i], next => { hooks[i] = typeof next === "function" ? next(hooks[i]) : next; stateWrites.push(hooks[i]); }]; },
     useCallback: callback => { index++; return callback; },
     useMemo: factory => { index++; return factory(); },
     useEffect: (callback, deps) => { const i = index++; const changed = !hooks[i] || !depsEqual(hooks[i].deps, deps);
@@ -50,7 +50,7 @@ function harness() {
     navigator: { clipboard: { writeText: async () => {} } },
     window: { location: { hostname: "localhost" },
       setInterval: () => 0, clearInterval: () => {},
-      setTimeout: callback => { const id = nextTimer++; timers.set(id, callback); return id; },
+      setTimeout: (callback, delay) => { const id = nextTimer++; timers.set(id, callback); timerDelays.push(delay); return id; },
       clearTimeout: id => { timers.delete(id); },
       addEventListener: () => {}, removeEventListener: () => {} },
     document: { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} },
@@ -63,7 +63,7 @@ function harness() {
           ? { data: association, isError: false, dataUpdatedAt: Date.now() }
           : { data: portfolio, isError: false, dataUpdatedAt: Date.now() },
         useQueryClient: () => ({
-          fetchQuery: () => deferred.manual ? new Promise(resolve => deferred.queue.push(() => resolve(association))) : Promise.resolve(association),
+          fetchQuery: () => deferred.manual ? new Promise((resolve, reject) => deferred.queue.push(() => deferred.reject ? reject(new Error("synthetic")) : resolve(association))) : Promise.resolve(association),
           invalidateQueries: async () => {}, resetQueries: async () => {},
         }),
       };
@@ -113,7 +113,8 @@ function harness() {
     for (const callback of callbacks) callback();
   }
   wallet = flush();
-  return { flush, unmount, runTimers, modal, fundingCalls, refreshCalls, deferred,
+  return { flush, unmount, runTimers, modal, fundingCalls, refreshCalls, stateWrites, deferred,
+    pendingTimers: () => timers.size, timerDelays: () => timerDelays,
     exit: params => exitCallback?.({ address: "owned", chain: "solana:mainnet", fundingMethod: "manual", ...params }),
     get wallet() { return wallet; } };
 }
@@ -197,4 +198,59 @@ test("unmount during association verification does not launch funding", async ()
   h.deferred.queue.splice(0).forEach(resolve => resolve());
   await pending; await tick();
   assert.equal(h.fundingCalls.length, 0);
+});
+
+test("unmount during a rejected association verification does not set an error", async () => {
+  const h = harness();
+  h.deferred.manual = true; h.deferred.reject = true;
+  const pending = h.wallet.openFunding();
+  h.unmount();
+  h.deferred.queue.splice(0).forEach(run => run());
+  await pending; await tick();
+  assert.equal(h.fundingCalls.length, 0);
+  assert.equal(h.stateWrites.includes(true), false);
+});
+
+test("a late exit after unmount cannot refresh", async () => {
+  const h = harness();
+  await h.wallet.openFunding(); await tick();
+  h.unmount();
+  h.exit();
+  assert.deepEqual(h.refreshCalls, []);
+});
+
+test("a funding exit with no selected method clears the latch without a refresh", async () => {
+  const h = harness();
+  await h.wallet.openFunding(); await tick();
+  h.exit({ fundingMethod: null });
+  assert.deepEqual(h.refreshCalls, []);
+  await h.wallet.openFunding(); await tick();
+  assert.equal(h.fundingCalls.length, 2);
+});
+
+test("the modal-close grace timer is five seconds", async () => {
+  const h = harness();
+  await h.wallet.openFunding(); await tick();
+  h.modal.isOpen = false; h.flush();
+  assert.deepEqual(h.timerDelays(), [5_000]);
+});
+
+test("reopening the modal cancels the pending release timer", async () => {
+  const h = harness();
+  await h.wallet.openFunding(); await tick();
+  h.modal.isOpen = false; h.flush();
+  assert.equal(h.pendingTimers(), 1);
+  h.modal.isOpen = true; h.flush();
+  assert.equal(h.pendingTimers(), 0);
+  await h.wallet.openFunding(); await tick();
+  assert.equal(h.fundingCalls.length, 1);
+});
+
+test("unmount clears a pending release timer", async () => {
+  const h = harness();
+  await h.wallet.openFunding(); await tick();
+  h.modal.isOpen = false; h.flush();
+  assert.equal(h.pendingTimers(), 1);
+  h.unmount();
+  assert.equal(h.pendingTimers(), 0);
 });

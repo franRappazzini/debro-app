@@ -12,7 +12,7 @@ Source inspection of the installed package establishes:
 - Omitting `defaultFundingMethod` renders the method chooser. The modal does not force a manual-only screen.
 - `Receive funds` (manual) is always rendered. `Pay with card`, `Transfer from an exchange` and `Transfer from wallet` appear only when the isolated Privy app's funding configuration enables a supported provider for the configured chain/asset.
 - `SolanaFundingConfig.asset` is optional. When omitted, Privy uses the app's configured default recommended currency. The native manual screen displays that single configured asset, not a DeBro asset picker.
-- The public `onUserExited` event fires when the flow closes from a Privy funding screen and provides the address, Solana chain, funding method and provider-reported balance. The installed SDK awaits a wallet balance read before emitting it, so a close callback can arrive after the modal has closed; some internal provider screens do not emit it at all. The app therefore keeps the launch latched for a bounded 5-second grace window, ignores callbacks whose address and chain do not match the active launch, and releases the latch after the window if no event arrives. It is not proof of deposit or settlement.
+- The public `onUserExited` event fires when the flow closes from a Privy funding screen and provides the address, Solana chain, funding method and provider-reported balance. The installed SDK awaits a wallet balance read before emitting it, and the close path can set modal visibility around the callback; some internal provider screens do not emit it at all. The app therefore keeps the launch latched for a bounded 5-second grace window, ignores callbacks whose address and chain do not match the active launch, and releases the latch after the window if no event arrives. It is not proof of deposit or settlement.
 - The implementation previously forced `defaultFundingMethod: "manual"` only for the Devnet localhost test preview. That remains for Devnet isolation; Mainnet now uses `{ chain: "solana:mainnet" }` with no forced method or asset.
 
 ## Implementation mapping
@@ -25,12 +25,12 @@ Source inspection of the installed package establishes:
 
 ## Automated verification
 
-- Focused funding, association, render and latch tests: 31 passed.
-- Full `npm test`: 469 passed, 16 skipped, 0 failed.
+- Focused funding, association, render and latch tests: 37 passed.
+- Full `npm test`: 475 passed, 16 skipped, 0 failed.
 - `npm run lint`: passed.
 - `npx tsc --noEmit`: passed.
 
-The regression tests cover native Mainnet invocation without `defaultFundingMethod`, the explicit Mainnet chain, both-entry-point sharing, server recheck failures, removed association, expired session/scope/network mismatch, stale exit completion, rapid repeated clicks, modal-close latch release, an already-open modal and one refresh per valid exit. They also cover a late exit callback for another wallet, a late exit from the active launch during the grace window, grace-window release without an exit event, and unmounting during the association recheck.
+The regression tests cover native Mainnet invocation without `defaultFundingMethod`, the explicit Mainnet chain, both-entry-point sharing, server recheck failures, removed association, expired session/scope/network mismatch, stale exit completion, rapid repeated clicks, modal-close latch release, an already-open modal and one refresh per valid exit. They also cover a late exit callback for another wallet, a late exit from the active launch during the grace window, grace-window release without an exit event, a no-method exit, the five-second timer, modal-reopen timer cancellation, unmount timer cleanup, a late exit after unmount, and unmounting during a resolved or rejected association recheck without launching or setting error state.
 
 ## Owner-only acceptance and configuration
 
