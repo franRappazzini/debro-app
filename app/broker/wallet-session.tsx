@@ -10,6 +10,7 @@ import { getI18n } from "@/lib/i18n/index.mts";
 import Button from "@/components/ui/Button";
 
 const currentTime = () => Date.now();
+const fundingExitGraceMs = 5_000;
 
 type Wallet = { address: string; solLamports?: string; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 type WalletContext = { wallets: Wallet[]; selected: Wallet | null; select: (address: string) => void; canCopy: boolean; copySelected: () => Promise<"copied" | "error">; canFund: boolean; openFunding: () => Promise<void>; state: "loading" | "disabled" | "unavailable" | "stale" | "noWallet" | "select" | "fresh" | "cached" };
@@ -81,8 +82,20 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     : balanceFreshness ?? "unavailable";
   const launching = useRef<{ address: string; walletLinkKey: string; sessionScope: string; mainnet: boolean } | null>(null);
   const openingFunding = useRef(false);
+  const releaseTimer = useRef<number | undefined>(undefined);
+  const mounted = useRef(true);
   const { isOpen: privyModalOpen } = useModalStatus();
   const fundingModalSeenOpen = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      if (releaseTimer.current !== undefined) {
+        window.clearTimeout(releaseTimer.current);
+        releaseTimer.current = undefined;
+      }
+    };
+  }, []);
   useEffect(() => {
     if (!launching.current) {
       fundingModalSeenOpen.current = false;
@@ -90,31 +103,48 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     }
     if (privyModalOpen) {
       fundingModalSeenOpen.current = true;
+      if (releaseTimer.current !== undefined) {
+        window.clearTimeout(releaseTimer.current);
+        releaseTimer.current = undefined;
+      }
       return;
     }
-    if (!fundingModalSeenOpen.current) return;
-    fundingModalSeenOpen.current = false;
-    launching.current = null;
-    openingFunding.current = false;
+    if (!fundingModalSeenOpen.current || releaseTimer.current !== undefined) return;
+    // The provider awaits a balance read before emitting its exit event, so
+    // keep the launch latched briefly after the modal closes.
+    releaseTimer.current = window.setTimeout(() => {
+      releaseTimer.current = undefined;
+      if (!launching.current) return;
+      launching.current = null;
+      openingFunding.current = false;
+      fundingModalSeenOpen.current = false;
+    }, fundingExitGraceMs);
   }, [privyModalOpen]);
   const launchState = useRef({ address, sessionValid, walletLinkKey, sessionScope });
   useEffect(() => { launchState.current = { address, sessionValid, walletLinkKey, sessionScope }; },
     [address, sessionValid, walletLinkKey, sessionScope]);
-  // Exit is not proof of deposit. Refresh once, only for the launch that is
-  // still bound to the current verified session and wallet.
+  // Exit is not proof of deposit. Ignore callbacks that do not belong to the
+  // active launch, refresh once for the launch that is still bound to the
+  // current verified session and wallet.
   const onUserExited = useCallback((params: { address: string; chain: string; fundingMethod?: string | null }) => {
+    if (!mounted.current) return;
     const launch = launching.current;
     if (!launch) return;
+    const expectedChain = launch.mainnet ? "solana:mainnet" : "solana:devnet";
+    if (params.address !== launch.address || params.chain !== expectedChain) return;
+    if (releaseTimer.current !== undefined) {
+      window.clearTimeout(releaseTimer.current);
+      releaseTimer.current = undefined;
+    }
     launching.current = null;
     openingFunding.current = false;
     fundingModalSeenOpen.current = false;
     if (params.fundingMethod === null) return;
     const current = launchState.current;
-    if (params.address !== launch.address || launch.walletLinkKey !== current.walletLinkKey ||
+    if (launch.walletLinkKey !== current.walletLinkKey ||
         launch.sessionScope !== current.sessionScope || current.address !== launch.address ||
         !current.sessionValid || !associationFreshAt(currentTime()) ||
-        !association.data?.associatedWallets.includes(launch.address) ||
-        params.chain !== (mainnet ? "solana:mainnet" : "solana:devnet")) return;
+        !association.data?.associatedWallets.includes(launch.address)) return;
     if (mainnet) {
       if (association.data?.network !== "mainnet" || !association.data.mainnetFunding) return;
     } else if (association.data?.network === "mainnet") return;
@@ -145,7 +175,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     association.data?.network === "mainnet" && association.data.mainnetFunding && selected !== null;
   const canFund = mainnet ? canFundMainnet(associationTime) : fundingRequest(now) !== null;
   const openFunding = async () => {
-    if (openingFunding.current) return;
+    if (!mounted.current || openingFunding.current) return;
     const time = currentTime();
     if (mainnet) {
       if (!selected || !canFundMainnet(time)) return;
@@ -153,6 +183,11 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
       setFundingError(false);
       try {
         const verified = await queryClient.fetchQuery({ ...associationOptions, staleTime: 0 });
+        if (!mounted.current) {
+          openingFunding.current = false;
+          launching.current = null;
+          return;
+        }
         const current = launchState.current;
         if (current.address !== selected.address || !current.sessionValid ||
             current.walletLinkKey !== walletLinkKey || current.sessionScope !== sessionScope) {
@@ -171,12 +206,12 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
         } else {
           openingFunding.current = false;
           launching.current = null;
-          setFundingError(true);
+          if (mounted.current) setFundingError(true);
         }
       } catch {
         openingFunding.current = false;
         launching.current = null;
-        setFundingError(true);
+        if (mounted.current) setFundingError(true);
       }
       return;
     }
@@ -193,7 +228,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     } catch {
       openingFunding.current = false;
       launching.current = null;
-      setFundingError(true);
+      if (mounted.current) setFundingError(true);
     }
   };
   const wallet = { wallets, selected, select, canCopy, copySelected, canFund, openFunding, state } satisfies WalletContext;

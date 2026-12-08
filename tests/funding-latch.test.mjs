@@ -10,8 +10,11 @@ const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-ses
 
 function harness() {
   const hooks = [];
+  const effectIndices = new Set();
   let index = 0, pending = [];
   const fundingCalls = [], refreshCalls = [];
+  const timers = new Map();
+  let nextTimer = 1;
   let exitCallback = null;
   const modal = { isOpen: false };
   const deferred = { manual: false, queue: [] };
@@ -25,7 +28,9 @@ function harness() {
     useCallback: callback => { index++; return callback; },
     useMemo: factory => { index++; return factory(); },
     useEffect: (callback, deps) => { const i = index++; const changed = !hooks[i] || !depsEqual(hooks[i].deps, deps);
-      if (changed) hooks[i] = { deps, callback }; pending.push({ changed, callback }); },
+      if (changed) hooks[i] = { deps, callback, cleanup: undefined };
+      effectIndices.add(i);
+      pending.push({ i, changed }); },
   };
   const now = Date.now();
   const association = {
@@ -40,10 +45,14 @@ function harness() {
   };
   const compiled = { exports: {} };
   vm.runInNewContext(source, {
-    exports: compiled.exports, module: compiled, Date,
+    exports: compiled.exports, module: compiled, Date, clearInterval: () => {},
     process: { env: { NODE_ENV: "production", NEXT_PUBLIC_DEBRO_CANARY: "true", NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: "true" } },
     navigator: { clipboard: { writeText: async () => {} } },
-    window: { location: { hostname: "localhost" }, setInterval: () => 0, addEventListener: () => {}, removeEventListener: () => {} },
+    window: { location: { hostname: "localhost" },
+      setInterval: () => 0, clearInterval: () => {},
+      setTimeout: callback => { const id = nextTimer++; timers.set(id, callback); return id; },
+      clearTimeout: id => { timers.delete(id); },
+      addEventListener: () => {}, removeEventListener: () => {} },
     document: { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} },
     require: id => {
       if (id === "next/navigation") return {};
@@ -83,31 +92,54 @@ function harness() {
       expiresAt: Math.floor(Date.now() / 1000) + 3600, sessionScope: "scope" });
     wallet = element.props.value;
     const run = pending; pending = [];
-    for (const effect of run) if (effect.changed) effect.callback();
+    for (const { i, changed } of run) {
+      if (!changed) continue;
+      const hook = hooks[i];
+      if (hook.cleanup) hook.cleanup();
+      hook.cleanup = hook.callback();
+    }
     return wallet;
   }
+  function unmount() {
+    for (const i of effectIndices) {
+      const hook = hooks[i];
+      if (hook?.cleanup) hook.cleanup();
+      if (hook) hook.cleanup = undefined;
+    }
+  }
+  function runTimers() {
+    const callbacks = [...timers.values()];
+    timers.clear();
+    for (const callback of callbacks) callback();
+  }
   wallet = flush();
-  return { flush, modal, fundingCalls, refreshCalls, deferred,
+  return { flush, unmount, runTimers, modal, fundingCalls, refreshCalls, deferred,
     exit: params => exitCallback?.({ address: "owned", chain: "solana:mainnet", fundingMethod: "manual", ...params }),
     get wallet() { return wallet; } };
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
-test("closing the funding modal without an exit event releases the launch latch", async () => {
+test("closing the funding modal without an exit event releases the latch after the grace window", async () => {
   const h = harness();
   await h.wallet.openFunding(); await tick();
   assert.equal(h.fundingCalls.length, 1);
   h.modal.isOpen = false; h.flush();
   await h.wallet.openFunding(); await tick();
+  assert.equal(h.fundingCalls.length, 1);
+  h.runTimers();
+  await h.wallet.openFunding(); await tick();
   assert.equal(h.fundingCalls.length, 2);
 });
 
-test("an already-open Privy modal that closes without an exit event releases the launch latch", async () => {
+test("an already-open Privy modal that closes without an exit event releases the latch after the grace window", async () => {
   const h = harness();
   h.modal.isOpen = true; h.flush();
   await h.wallet.openFunding(); await tick();
   assert.equal(h.fundingCalls.length, 1);
   h.modal.isOpen = false; h.flush();
+  await h.wallet.openFunding(); await tick();
+  assert.equal(h.fundingCalls.length, 1);
+  h.runTimers();
   await h.wallet.openFunding(); await tick();
   assert.equal(h.fundingCalls.length, 2);
 });
@@ -126,6 +158,27 @@ test("an unrelated modal closing during the server recheck cannot release the la
   assert.equal(h.fundingCalls.length, 1);
 });
 
+test("a late exit from another wallet cannot clear the active launch", async () => {
+  const h = harness();
+  await h.wallet.openFunding(); await tick();
+  h.exit({ address: "another" });
+  assert.deepEqual(h.refreshCalls, []);
+  await h.wallet.openFunding(); await tick();
+  assert.equal(h.fundingCalls.length, 1);
+});
+
+test("a late exit from the active launch is absorbed during the grace window", async () => {
+  const h = harness();
+  await h.wallet.openFunding(); await tick();
+  h.modal.isOpen = false; h.flush();
+  await h.wallet.openFunding(); await tick();
+  assert.equal(h.fundingCalls.length, 1);
+  h.exit();
+  assert.deepEqual(h.refreshCalls, ["owned"]);
+  await h.wallet.openFunding(); await tick();
+  assert.equal(h.fundingCalls.length, 2);
+});
+
 test("a normal exit clears the latch and refreshes only the launched wallet", async () => {
   const h = harness();
   await h.wallet.openFunding(); await tick();
@@ -134,4 +187,14 @@ test("a normal exit clears the latch and refreshes only the launched wallet", as
   assert.deepEqual(h.refreshCalls, ["owned"]);
   await h.wallet.openFunding(); await tick();
   assert.equal(h.fundingCalls.length, 2);
+});
+
+test("unmount during association verification does not launch funding", async () => {
+  const h = harness();
+  h.deferred.manual = true;
+  const pending = h.wallet.openFunding();
+  h.unmount();
+  h.deferred.queue.splice(0).forEach(resolve => resolve());
+  await pending; await tick();
+  assert.equal(h.fundingCalls.length, 0);
 });
