@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { selectedPortfolioOptions, refreshPortfolio } from "@/lib/data/portfolio.mts";
 import { compatibleMarketValuation, estimatedTotal, estimatedValue, portfolioState } from "@/lib/portfolio/view.mts";
+import { positionAccounts } from "@/lib/portfolio/explorer.mts";
 import { useWalletSession } from "./wallet-session";
 import { useReferencePrices } from "./reference-prices";
 import { useMarketData } from "./market-query";
@@ -26,13 +27,18 @@ export function usePortfolio() {
   const prices = useReferencePrices(query.data?.cluster === "mainnet" ? [] : positions.map(position => position.asset));
   const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || query.data?.cluster === "mainnet";
   const market = useMarketData(mainnet && positions.length > 0);
+  // A Mainnet snapshot reads exactly the selected wallet; a Devnet snapshot
+  // reads the verified associated set. Explorer links never cross that set.
+  const readWallets = wallet ? [wallet] : query.data?.associatedWallets ?? [];
   const rows = positions.map(position => {
     const multiplierExpired = mainnet && position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt;
     const compatible = !multiplierExpired && mainnet ? compatibleMarketValuation(position,
       market.data?.assets.find(asset => asset.assetId === position.asset.id)) : null;
     const price = mainnet ? multiplierExpired ? null : compatible?.price ?? position.indicativePriceUsd ?? null : prices.get(position.asset.id) ?? null;
-    return { asset: { ...position.asset, priceUsd: price, change: null }, quantity: position.uiAmount, network: query.data?.cluster,
-      value: mainnet ? multiplierExpired ? null : compatible?.value ?? position.indicativeValueUsd ?? null : holdingsState === "stale" ? null : estimatedValue(position, price) };
+    const network = query.data?.cluster ?? "devnet";
+    return { asset: { ...position.asset, priceUsd: price, change: null }, quantity: position.uiAmount, network,
+      value: mainnet ? multiplierExpired ? null : compatible?.value ?? position.indicativeValueUsd ?? null : holdingsState === "stale" ? null : estimatedValue(position, price),
+      tokenAccounts: positionAccounts(query.data?.tokenAccounts, readWallets, position.asset.mint) };
   });
   const state = mainnet && holdingsState === "holdings" && positions.some(position => position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt) ? "stale" : holdingsState;
   function refresh() { void refreshPortfolio(client, wallet).catch(() => undefined); }

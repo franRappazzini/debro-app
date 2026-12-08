@@ -23,6 +23,8 @@ function renderPositions(mint, rows = [], state = "holdings", mainnet = false) {
     if (name === "./activity-tabs") return { default: ({ primaryLabel, primary, history }) => jsxs("div", { children: [jsx("span", { children: primaryLabel }), primary, history] }) };
     if (name === "./asset-identity") return { default: () => null };
     if (name === "@/components/ui") return { Surface: wrapper, Skeleton: ({ label }) => jsx("span", { "aria-label": label }), FinancialTable: ({ label, rows }) => jsx("div", { "data-label": label, children: rows.map(row => jsx("span", { key: row.asset.id, children: row.asset.id })) }), Button: wrapper, StateMessage: ({ title, description }) => jsx("p", { children: [title, description] }) };
+    if (name === "./token-account-links") return { default: ({ accounts, cluster }) => (accounts ?? []).length
+      ? jsx("a", { href: `https://explorer.solana.com/account/${accounts[0].address}${cluster === "devnet" ? "?cluster=devnet" : ""}`, children: "explorer" }) : null };
     throw Error(name);
   } });
   return renderToStaticMarkup(jsx(compiled.exports.default, { assetId: "asset", mint }));
@@ -79,3 +81,12 @@ test("Mainnet asset detail distinguishes no position from missing or stale evide
   assert.match(render("empty"), /data-history-asset="asset"/u);
   assert.doesNotMatch(renderPositions(null, [], "empty", true), /data-history-asset/u);
 });
+
+test("Positions link each verified token account for the selected asset and network", () => {
+  const rows = [{ asset: { id: "asset", mint: "verified-mint", name: "Selected", ticker: "SEL" }, quantity: "1", value: 1, network: "mainnet",
+    tokenAccounts: [{ address: "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM", program: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", state: "initialized", isAta: true }] }];
+  const html = renderPositions("verified-mint", rows);
+  assert.match(html, /https:\/\/explorer\.solana\.com\/account\/9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM/u);
+  assert.doesNotMatch(renderPositions("verified-mint", [{ ...rows[0], tokenAccounts: [] }]), /explorer\.solana\.com/u);
+});
+

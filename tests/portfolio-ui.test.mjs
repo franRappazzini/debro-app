@@ -7,11 +7,12 @@ import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
 import { compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
+import * as explorer from "../lib/portfolio/explorer.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView, positionsView } from "../app/broker/home/home-view.mts";
 
-function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [] } = {}) {
+function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null } = {}) {
   const tables = [], refreshes = [];
   function load(component) {
     const path = component === "home/home-view" ? "../app/broker/home/home-view.mts" : `../app/broker/${component}.tsx`;
@@ -35,7 +36,9 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./portfolio/invested-assets-panel") return load("portfolio/invested-assets-panel");
         if (name === "./home/invested-assets-panel") return load("home/invested-assets-panel");
         if (name === "./allocation-bar") return { default: () => jsx("div", { children: "Allocation" }) };
-        if (name === "../wallet-session" || name === "./wallet-session") return { WalletFunds: () => null, useWalletSession: () => null };
+        if (name === "../wallet-session" || name === "./wallet-session") return { WalletFunds: () => null, useWalletSession: () => wallet ? { selected: { address: wallet } } : null };
+        if (name === "@/lib/portfolio/explorer.mts") return explorer;
+        if (name === "./token-account-links") return { default: ({ accounts, cluster }) => (accounts ?? []).length ? jsxs(Fragment, { children: accounts.map(account => jsx("a", { href: `https://explorer.solana.com/account/${account.address}${cluster === "devnet" ? "?cluster=devnet" : ""}`, children: "↗" }, account.address)) }) : null };
         if (name === "@/components/ui/FinancialText") return { default: ({ children }) => jsx("span", { children }) };
         if (name === "./market-query") return { useMarketData: () => ({ viewState: "loading", data: { assets: marketAssets } }) };
         if (name === "./market-presentation.mts") return {};
@@ -200,4 +203,40 @@ test("normally cached Home and Portfolio show the observation time, holdings, va
     assert.doesNotMatch(stale, /Allocation/u);
     assert.match(stale, /out of date/u);
   }
+});
+
+const explorerWallet = "11111111111111111111111111111111";
+const explorerOtherWallet = "So11111111111111111111111111111111111111112";
+const explorerMint = "XDmChzKHMWhtW6vSf4NEAFV7wiVptdMJu3BEBQZV5wc";
+const explorerAta = "9WzDXwBbmkg8ZTbNMqUxvQRAyrZzDsGYdLVL9zYtAWWM";
+const explorerNonAta = "6QN8b6mHuwL2rL1Sr4uk1akzmmb99xLqJbLd9xHozP1c";
+function explorerPortfolio() {
+  const asset = { id: "fixture", ticker: "FIX", name: "Fixture", type: "stock" };
+  const position = { asset: { ...asset, mint: explorerMint }, rawAmount: "10", baseAmount: "10", uiAmount: "10", scaled: false };
+  return { ...empty, associatedWallets: [explorerWallet], positions: [position],
+    tokenAccounts: [
+      { address: explorerNonAta, owner: explorerWallet, mint: explorerMint, program: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", decimals: 8, atoms: "4", state: "initialized" },
+      { address: explorerAta, owner: explorerWallet, mint: explorerMint, program: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", decimals: 8, atoms: "6", state: "initialized", isAta: true },
+    ] };
+}
+test("Portfolio mobile rows keep row navigation and place explorer links outside the row link", () => {
+  const html = render({ data: explorerPortfolio() }, new Map([["fixture", 10]])).html;
+  assert.match(html, /<a class="portfolio-mobile-row" href="\/assets\/fixture">/u);
+  // The row anchor closes before the explorer links, so links never nest.
+  assert.match(html, /<\/a><span class="portfolio-mobile-explorer"><a href="https:\/\/explorer\.solana\.com\/account\//u);
+  assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerAta}`, "u"));
+  // Every backing account is exposed, not only the ATA.
+  assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerNonAta}`, "u"));
+});
+test("Mainnet explorer links stay inside the selected wallet", () => {
+  const data = { ...explorerPortfolio(), cluster: "mainnet", positionsStatus: "fresh", fundsStatus: "fresh", associatedWallets: [explorerWallet, explorerOtherWallet],
+    tokenAccounts: [...explorerPortfolio().tokenAccounts,
+      { address: "7YttLkHDoNj9wyDur5Lr6Xm1nCmnxMzcZFn2rM5bY3kr", owner: explorerOtherWallet, mint: explorerMint, program: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", decimals: 8, atoms: "99", state: "initialized" }] };
+  const html = render({ data }, new Map(), "portfolio-table", { mainnet: true, wallet: explorerWallet }).html;
+  assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerAta}`, "u"));
+  assert.doesNotMatch(html, /explorer\.solana\.com\/account\/7YttLkHDoNj9wyDur5Lr6Xm1nCmnxMzcZFn2rM5bY3kr/u);
+});
+test("Devnet explorer links carry the cluster parameter", () => {
+  const html = render({ data: explorerPortfolio() }, new Map()).html;
+  assert.match(html, /explorer\.solana\.com\/account\/[^"]+\?cluster=devnet/u);
 });

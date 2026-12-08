@@ -12,6 +12,7 @@ import Skeleton from "@/components/ui/Skeleton";
 import Disclosure from "@/components/ui/Disclosure";
 import Link from "next/link";
 import AssetIdentity from "./asset-identity";
+import TokenAccountLinks from "./token-account-links";
 import ActivityTabs from "./activity-tabs";
 import InvestmentHistory from "./investment-history";
 import { sortFinancialRows, toggleSort, type SortKey, type SortState } from "./table-data.mts";
@@ -151,7 +152,7 @@ export default function PortfolioTable() {
                     </div>
                     <ul className="portfolio-mobile-list">
                       {sortedRows.map((row) => (
-                        <li key={row.asset.id}>
+                        <li key={row.asset.id} className="portfolio-mobile-item">
                           <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id, query.data?.cluster)}>
                             <span className="portfolio-mobile-main">
                               <AssetIdentity asset={row.asset} />
@@ -168,6 +169,9 @@ export default function PortfolioTable() {
                               )}
                             </span>
                           </Link>
+                          <span className="portfolio-mobile-explorer">
+                            <TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} />
+                          </span>
                         </li>
                       ))}
                     </ul>

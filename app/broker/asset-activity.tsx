@@ -5,6 +5,7 @@ import { exactQuantity } from "@/lib/portfolio/view.mts";
 import { usePortfolio } from "./portfolio-query";
 import InvestmentHistory from "./investment-history";
 import AssetIdentity from "./asset-identity";
+import TokenAccountLinks from "./token-account-links";
 import ActivityTabs from "./activity-tabs";
 
 export default function AssetActivity({ assetId, mint }: { assetId: string; mint: string | null }) {
@@ -22,7 +23,8 @@ export default function AssetActivity({ assetId, mint }: { assetId: string; mint
       { key: "asset", header: t("broker.table.asset"), rowHeader: true, render: row => <AssetIdentity asset={row.asset} /> },
       { key: "quantity", header: t("broker.table.quantity"), align: "right", render: row => exactQuantity(row.quantity) },
       { key: "value", header: t("detail.value"), align: "right", render: row => row.value === null ? <span className="detail-muted" aria-label={t("broker.unavailable")}>—</span> : currency(row.value) },
-    ]}/><div className="detail-holdings-mobile">{positions.map(row => <div key={row.asset.id}><AssetIdentity asset={row.asset} /><span><span>{exactQuantity(row.quantity)}</span><span>{row.value === null ? <span aria-label={t("broker.unavailable")}>—</span> : currency(row.value)}</span></span></div>)}</div></> : state !== "stale" && <StateMessage kind="empty" title={t(mainnet ? "detail.noMainnetPosition" : "detail.noPosition")} />}</>;
+      { key: "explorer", header: t("portfolio.explorer"), align: "right", render: row => <TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} /> },
+    ]}/><div className="detail-holdings-mobile">{positions.map(row => <div key={row.asset.id}><AssetIdentity asset={row.asset} /><span className="detail-holdings-mobile__amount"><span>{exactQuantity(row.quantity)}</span><span>{row.value === null ? <span aria-label={t("broker.unavailable")}>—</span> : currency(row.value)}</span></span><TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} /></div>)}</div></> : state !== "stale" && <StateMessage kind="empty" title={t(mainnet ? "detail.noMainnetPosition" : "detail.noPosition")} />}</>;
   };
   return <div className="detail-activity">
     <Surface padding="md"><ActivityTabs label={t("detail.activity")} primaryLabel={t("detail.positions")} primary={content()} history={mint ? <InvestmentHistory assetId={assetId} /> : undefined} /></Surface>

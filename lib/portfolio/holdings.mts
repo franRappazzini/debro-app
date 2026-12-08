@@ -1,4 +1,4 @@
-import { address, createSolanaRpc, isAddress, type Slot } from "@solana/kit";
+import { address, createSolanaRpc, getAddressEncoder, getProgramDerivedAddress, isAddress, type Slot } from "@solana/kit";
 import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../xstocks/catalog.mts";
 import { clockAddress, decimalAmount, rawAtomsToScaledUi, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
 import type { BalanceEvidence } from "../transactions/investment-preview.mts";
@@ -11,7 +11,7 @@ type WireBalanceEvidence = Omit<BalanceEvidence, "mintEvidence"> & {
   };
 };
 export type InvestmentBalances = { assetId: string; planningAvailable: boolean; confirmationAvailable?: boolean; buy: WireBalanceEvidence; sell: WireBalanceEvidence };
-export type PortfolioTokenAccount = { address: string; owner: string; mint: string; program: string; decimals: number; atoms: string; state: "initialized" | "frozen" | "unknown" };
+export type PortfolioTokenAccount = { address: string; owner: string; mint: string; program: string; decimals: number; atoms: string; state: "initialized" | "frozen" | "unknown"; isAta?: boolean };
 export type Portfolio = { scopeMint?: string; observationSlots?: { sol: string; tokenPrograms: Record<string, string> }; tokenAccounts?: PortfolioTokenAccount[]; settlementFloor?: string; appliedSettlements?: string[]; pendingSettlements?: string[]; focusedSlots?: { sol: string; mints: Record<string, string> }; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; indexedAt?: number | null; status: "fresh"; positionsStatus?: "fresh" | "stale" | "unavailable"; positionsFetchedAt?: number; fundsFetchedAt?: number; fundsIndexedAt?: number | null; fundsStatus?: "fresh" | "stale" | "unavailable" | "disabled"; associatedWallets?: string[]; associationVerifiedAt?: number; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
   return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null, minSlot?: bigint, scopeMint?: string): Promise<Portfolio> => {
@@ -28,6 +28,21 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
     const programSlots = new Map<string, bigint>();
     const slot = (value: unknown) => { if (typeof value !== "bigint" || value < BigInt(0) || (minSlot !== undefined && value < minSlot)) throw new Error("Invalid RPC context slot"); return value; };
     const minimum = minSlot === undefined ? {} : { minContextSlot: minSlot as Slot };
+    // ATA derivation is local and cached per verified owner/mint/program, so
+    // the Explorer label never triggers another RPC read or crosses a wallet.
+    const ataProgram = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+    const ataAddresses = new Map<string, string>();
+    const isAtaAccount = async (owner: string, mint: string, program: string, account: string) => {
+      const key = `${owner}:${mint}:${program}`;
+      let ata = ataAddresses.get(key);
+      if (ata === undefined) {
+        [ata] = await getProgramDerivedAddress({ programAddress: address(ataProgram), seeds: [
+          getAddressEncoder().encode(address(owner)), getAddressEncoder().encode(address(program)), getAddressEncoder().encode(address(mint)),
+        ] });
+        ataAddresses.set(key, ata);
+      }
+      return account === ata;
+    };
     const walletBalances = new Map(unique.map(address => [address, { address, solLamports: "0", usdcTotalAtoms: "0", usdcAvailableAtoms: "0" }]));
     for (const wallet of unique) {
       const balance = await rpc.getBalance(address(wallet), { commitment: "finalized", ...minimum }).send({ abortSignal: signal() });
@@ -82,7 +97,8 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
         if (info.mint === network.usdcMint) {
           if (program !== network.usdcProgram || token.decimals !== network.usdcDecimals || info.extensions !== undefined) throw new Error("Invalid USDC account");
           tokenAccounts.push({ address: entry.pubkey, owner: wallet, mint: info.mint, program, decimals: network.usdcDecimals,
-            atoms: token.amount, state: info.state as "initialized" | "frozen" });
+            atoms: token.amount, state: info.state as "initialized" | "frozen",
+            isAta: await isAtaAccount(wallet, info.mint, program, entry.pubkey) });
           const value = BigInt(token.amount), balance = walletBalances.get(wallet)!;
           usdcTotalAtoms += value; balance.usdcTotalAtoms = (BigInt(balance.usdcTotalAtoms) + value).toString();
           if (info.state === "initialized") { usdcAvailableAtoms += value; balance.usdcAvailableAtoms = (BigInt(balance.usdcAvailableAtoms) + value).toString(); }
@@ -92,7 +108,8 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
         if (!asset) continue;
         if (asset.tokenProgram !== program || asset.decimals !== token.decimals) { catalogAvailable = false; continue; }
         tokenAccounts.push({ address: entry.pubkey, owner: wallet, mint: info.mint, program, decimals: asset.decimals!,
-          atoms: token.amount, state: info.state as "initialized" | "frozen" });
+          atoms: token.amount, state: info.state as "initialized" | "frozen",
+          isAta: await isAtaAccount(wallet, info.mint, program, entry.pubkey) });
         const amount = amounts.get(info.mint) ?? { raw: BigInt(0), accounts: 0 };
         amount.raw += BigInt(token.amount); amount.accounts++;
         amounts.set(info.mint, amount);

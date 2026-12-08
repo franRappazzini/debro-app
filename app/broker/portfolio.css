@@ -335,6 +335,42 @@
   font-variant-numeric: tabular-nums;
 }
 
+.portfolio-explorer-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: var(--ds-radius-compact);
+  color: var(--ds-color-text-muted);
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.portfolio-explorer-link:hover {
+  background: var(--ds-color-hover);
+  color: var(--ds-color-action);
+}
+
+.portfolio-explorer-link:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+.portfolio-explorer-link svg {
+  width: 16px;
+  height: 16px;
+}
+
+.token-account-links {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 2px;
+  max-width: 100%;
+}
+
 /* Mobile layout ---------------------------------------------------------- */
 
 .portfolio-mobile {
@@ -376,6 +412,31 @@
 
 .portfolio-mobile-list > li + li {
   border-top: 1px solid var(--ds-color-border);
+}
+
+.portfolio-mobile-item {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  min-width: 0;
+  padding-inline-end: var(--ds-space-2);
+}
+
+.portfolio-mobile-item .portfolio-mobile-row {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.portfolio-mobile-explorer {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  max-width: 40%;
+}
+
+.portfolio-mobile-explorer .portfolio-explorer-link {
+  width: 24px;
+  height: 24px;
 }
 
 .portfolio-mobile-row {
