@@ -39,10 +39,11 @@ export async function GET(request: NextRequest) {
         : resolve;
       const wallets = await resolver(identity.userId);
       if (identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
-      return json({ associatedWallets: wallets, associationVerifiedAt: Date.now(),
-        sessionScope: sessionCacheScope(identity), expiresAt: identity.expiresAt,
-        network: config?.network ?? "devnet",
-        manualMainnetDeposit: Boolean(config && process.env.DEBRO_CANARY_AUDIT_ACCESS === "protected-owner-only"),
+      const association = { associatedWallets: wallets, associationVerifiedAt: Date.now() };
+      if (!config) return json(association, 200);
+      return json({ ...association, sessionScope: sessionCacheScope(identity), expiresAt: identity.expiresAt,
+        network: config.network,
+        manualMainnetDeposit: process.env.DEBRO_CANARY_AUDIT_ACCESS === "protected-owner-only",
       }, 200);
     } catch {
       return json({ error: "association_unavailable" }, 503);

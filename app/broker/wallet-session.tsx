@@ -53,7 +53,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
   const associatedAt = association.data?.associationVerifiedAt;
   const associationFreshAt = (time: number) => sessionValid && Number.isFinite(expiresAt) && expiresAt * 1000 > time &&
-    (!mainnet || (association.data?.sessionScope === sessionScope && association.data?.network === "mainnet" &&
+    (!mainnet || (association.data?.network === "mainnet" && association.data.sessionScope === sessionScope &&
       association.data.expiresAt * 1000 > time)) &&
     !association.isError && associatedAt !== undefined && time >= associatedAt && time - associatedAt < associationValidityMs;
   // A recheck can arrive between clock ticks. Evaluate it at least as late as
@@ -100,7 +100,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     associatedWallets: association.data?.associatedWallets, fetchedAt: query.data?.fetchedAt, failed: query.isError, now: time,
   });
   const canReceive = (time: number) => mainnet && associationFreshAt(time) &&
-    association.data?.manualMainnetDeposit === true && selected !== null;
+    association.data?.network === "mainnet" && association.data.manualMainnetDeposit && selected !== null;
   const canFund = canReceive(associationTime) || fundingRequest(now) !== null;
   const depositVisible = deposit !== null && deposit.address === address &&
     deposit.walletLinkKey === walletLinkKey && canReceive(associationTime);
@@ -112,7 +112,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
       setFundingError(false);
       try {
         const verified = await queryClient.fetchQuery({ ...associationOptions, staleTime: 0 });
-        if (verified.manualMainnetDeposit && verified.network === "mainnet" &&
+        if (verified.network === "mainnet" && verified.manualMainnetDeposit &&
             verified.sessionScope === sessionScope && verified.expiresAt * 1000 > currentTime() &&
             verified.associatedWallets.includes(selected.address)) {
           setDeposit({ address: selected.address, walletLinkKey });

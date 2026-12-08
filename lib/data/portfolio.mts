@@ -12,11 +12,12 @@ export const associationValidityMs = 120_000;
 type WalletAssociation = {
   associatedWallets: string[];
   associationVerifiedAt: number;
+} & ({
+  network: "mainnet";
   sessionScope: string;
   expiresAt: number;
-  network: "mainnet" | "devnet";
   manualMainnetDeposit: boolean;
-};
+} | { network?: undefined });
 export const associationOptions = queryOptions({
   queryKey: ["private", "wallet-association"],
   queryFn: ({ signal }): Promise<WalletAssociation> =>

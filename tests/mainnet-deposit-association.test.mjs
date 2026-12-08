@@ -58,8 +58,7 @@ test("protected Mainnet association is scoped to the verified Privy session and 
 test("association route does not advertise Mainnet deposits in Devnet or without protection attestation", async () => {
   assert.equal((await associationRequest({ protectedAccess: false })).body.manualMainnetDeposit, false);
   const devnet = await associationRequest({ mainnet: false });
-  assert.equal(devnet.body.network, "devnet");
-  assert.equal(devnet.body.manualMainnetDeposit, false);
+  assert.deepEqual(devnet.body, { associatedWallets: ["fixture-wallet"], associationVerifiedAt: 1000 });
   assert.deepEqual(devnet.lookups, [["devnet-privy", "fixture-user"]]);
 });
 
