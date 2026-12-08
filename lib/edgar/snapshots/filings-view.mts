@@ -22,3 +22,13 @@ export function filingFormKey(form: string): "filings.form.10K" | "filings.form.
     : family === "proxy" ? "filings.form.proxy"
     : null;
 }
+
+/** Server order is newest-first; filtering and paging never reorder it. */
+export function filterFilings<T extends { form: string }>(rows: readonly T[], filter: FilingFamily | "all"): T[] {
+  return filter === "all" ? rows.slice(0) : rows.filter((row) => filingFamily(row.form) === filter);
+}
+
+export function pageFilings<T>(rows: readonly T[], limit: number): T[] {
+  if (!Number.isInteger(limit) || limit < 1) throw Error("Invalid filing limit");
+  return rows.slice(0, limit);
+}

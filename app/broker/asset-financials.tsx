@@ -7,7 +7,7 @@ import { Button, Disclosure, FinancialTable, SegmentedControl, Skeleton, StateMe
 import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { fundamentalsOptions, type FundamentalsResponse } from "@/lib/data/fundamentals.mts";
-import { filingFamily, filingFormKey, isFilingAmendment, type FilingFamily } from "@/lib/edgar/snapshots/filings-view.mts";
+import { filingFormKey, filterFilings, isFilingAmendment, pageFilings, type FilingFamily } from "@/lib/edgar/snapshots/filings-view.mts";
 import { hasMode, isReported, metricUnit, periodAxis, periodAxisLabel, periodEnd, periodLabel, seriesFor, statementMetrics, type Mode, type SeriesPoint } from "@/lib/edgar/snapshots/view.mts";
 
 const FinancialChart = dynamic(() => import("./financial-chart"), { ssr: false, loading: () => <Skeleton height="280px" /> });
@@ -75,7 +75,7 @@ function dateText(i18n: I18n, value: string | null): ReactNode {
 }
 
 /** Mount the chart library only when the chart section approaches the viewport. */
-function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
+function useNearViewport(ref: RefObject<HTMLElement | null>, reset?: unknown): boolean {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
     if (visible) return;
@@ -90,7 +90,7 @@ function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
     }, { rootMargin: "200px" });
     observer.observe(element);
     return () => observer.disconnect();
-  }, [ref, visible]);
+  }, [ref, visible, reset]);
   return visible;
 }
 
@@ -159,7 +159,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
   const [filingFilter, setFilingFilter] = useState<FilingFilter>("all");
   const [filingVisible, setFilingVisible] = useState(25);
   const chartRef = useRef<HTMLDivElement>(null);
-  const chartVisible = useNearViewport(chartRef);
+  const chartVisible = useNearViewport(chartRef, tab);
   const retry = <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("financials.retry")}</Button>;
   const surface = (children: ReactNode) => <Surface padding="md" className="detail-financials">{children}</Surface>;
   const researchHeading = <h2>{t("financials.researchTitle")}</h2>;
@@ -293,22 +293,31 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
 
   function filingsContent(response: FundamentalsResponse, verifiedCik: string | null): ReactNode {
     const filings = response.filings;
-    if (!filings || filings.status === "pending") return <StateMessage kind="info" title={t("filings.pending")} action={retry} />;
-    if (filings.status === "unavailable") return <StateMessage kind="unavailable" title={t("filings.unavailable")} action={retry} />;
+    const pending = <StateMessage kind="info" title={t("filings.pending")} action={retry} />;
+    const unavailable = <StateMessage kind="unavailable" title={t("filings.unavailable")} action={retry} />;
+    if (!filings) return response.status === "pending" ? pending : unavailable;
+    if (filings.status === "pending") return pending;
+    if (filings.status === "unavailable") return unavailable;
     const rows = filings.data ?? [];
-    if (!rows.length) return <StateMessage kind="empty" title={t("filings.empty")} />;
-    const filtered = filingFilter === "all" ? rows : rows.filter((filing) => filingFamily(filing.form) === filingFilter);
-    const shown = filtered.slice(0, filingVisible);
-    const unavailable = <span className="detail-muted"><span aria-hidden="true">—</span><span className="ds-visually-hidden">{t("financials.notReported")}</span></span>;
+    const index = verifiedCik ? <a className="detail-link" href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${verifiedCik}&type=10-K&dateb=&owner=include&count=40`} target="_blank" rel="noopener noreferrer">{t("filings.secIndex")} ↗</a> : null;
+    const note = <p className="detail-muted">{t("filings.note")}</p>;
+    const freshness = filings.checkedAt ? <p className="detail-muted">{t("financials.freshness")} · {t("financials.retrieved")} {dateText(i18n, filings.checkedAt)}</p> : null;
+    const stale = filings.status === "stale" ? <StateMessage kind="stale" title={t("filings.stale")} action={retry} /> : null;
+    const heading = <h3 className="ds-visually-hidden">{t("filings.title")}</h3>;
+    if (!rows.length) return <>{heading}{stale}<StateMessage kind="empty" title={t("filings.none")} />{index}{note}{freshness}</>;
+    const filtered = filterFilings(rows, filingFilter);
+    const shown = pageFilings(filtered, filingVisible);
+    const noDate = <span className="detail-muted"><span aria-hidden="true">—</span><span className="ds-visually-hidden">{t("filings.noReportDate")}</span></span>;
     const columns: FinancialTableColumn<(typeof rows)[number]>[] = [
-      { key: "form", header: t("filings.column.filing"), rowHeader: true, render: (filing) => filingFormLabel(t, filing.form) },
+      { key: "form", header: t("filings.column.filing"), rowHeader: true, render: (filing) => <>{filing.form} <span className="detail-muted">{filingFormLabel(t, filing.form)}</span></> },
       { key: "filed", header: t("filings.column.filed"), render: (filing) => dateText(i18n, filing.filingDate) },
-      { key: "period", header: t("filings.column.reportDate"), render: (filing) => filing.reportDate ? dateText(i18n, filing.reportDate) : unavailable },
-      { key: "document", header: t("filings.column.document"), align: "right", render: (filing) => <a href={filing.documentUrl} target="_blank" rel="noopener noreferrer">{t("filings.open")} ↗</a> },
+      { key: "period", header: t("filings.column.reportDate"), render: (filing) => filing.reportDate ? dateText(i18n, filing.reportDate) : noDate },
+      { key: "document", header: t("filings.column.document"), align: "right", render: (filing) => <a href={filing.documentUrl} aria-label={`${t("filings.open")} ${filingFormLabel(t, filing.form)} ${filing.filingDate}`} target="_blank" rel="noopener noreferrer">{t("filings.open")} ↗</a> },
     ];
     return (
       <>
-        {filings.status === "stale" && <StateMessage kind="stale" title={t("filings.stale")} action={retry} />}
+        {heading}
+        {stale}
         <div className="detail-financials__controls">
           <SegmentedControl
             label={t("filings.filter")}
@@ -330,8 +339,9 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
         {filtered.length > shown.length && (
           <Button variant="secondary" size="sm" onClick={() => setFilingVisible((value) => value + 25)}>{t("filings.loadMore")}</Button>
         )}
-        {verifiedCik && <a className="detail-link" href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${verifiedCik}&type=10-K&dateb=&owner=include&count=40`} target="_blank" rel="noopener noreferrer">{t("filings.secIndex")} ↗</a>}
-        <p className="detail-muted">{t("filings.note")}</p>
+        {index}
+        {note}
+        {freshness}
       </>
     );
   }
