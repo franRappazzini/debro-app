@@ -62,6 +62,23 @@ export function normalize(facts: CompanyFacts, sub: Submissions, asOf: string) {
   for (const annual of annuals) {
     if (!annual.start) continue;
     const ends = quarterEnds.filter(end => end >= annual.start! && end < annual.end);
+    // If Q2 is missing, infer its boundaries only when Q1 and the exact Q3
+    // standalone duration independently bound a normal-length interval.
+    if (ends.length === 2) {
+      const q3starts = new Set<string>();
+      for (const def of Object.values(metrics)) if (def.kind === 'duration') for (const tag of def.tags) for (const o of concepts[tag]?.units[def.unit] ?? []) {
+        const f = o.accn ? known.get(o.accn) : undefined;
+        if (f && /^10-Q/.test(f.form) && f.report === ends[1] && o.end === f.report && o.form === f.form && o.filed === f.filed && o.fp === 'Q3' && o.start && days(o.start,o.end)>=70 && days(o.start,o.end)<=110) q3starts.add(o.start);
+      }
+      const q3start=q3starts.size===1?[...q3starts][0]:null;
+      const q2start=nextDay(ends[0]);
+      const q2end=q3start ? new Date(Date.parse(`${q3start}T00:00:00Z`)-day).toISOString().slice(0,10) : null;
+      if(q3start && q2end && days(annual.start,ends[0])>=70 && days(annual.start,ends[0])<=110 && days(q2start,q2end)>=70 && days(q2start,q2end)<=110 && days(nextDay(ends[1]),annual.end)>=70 && days(nextDay(ends[1]),annual.end)<=110) {
+        const starts=[annual.start,q2start,q3start,nextDay(ends[1])], boundaries=[ends[0],q2end,ends[1],annual.end];
+        for(let i=0;i<4;i++) quarters.push({kind:'quarter',start:starts[i],end:boundaries[i],fiscalYearEnd:annual.end,fiscalLabel:annual.fiscalLabel,quarter:i+1});
+        continue;
+      }
+    }
     let start = annual.start;
     const boundaries = ends.length === 3 ? [...ends, annual.end] : ends;
     for (let i = 0; i < Math.min(boundaries.length, 4); i++) { const end = boundaries[i]; if (days(start, end) < 70 || days(start, end) > 110) break; quarters.push({ kind: 'quarter', start, end, fiscalYearEnd: annual.end, fiscalLabel: annual.fiscalLabel, quarter: i + 1 }); start = nextDay(end); }

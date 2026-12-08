@@ -6,6 +6,7 @@ export const metrics = {
   revenue: { tags: ['RevenueFromContractWithCustomerExcludingAssessedTax', 'Revenues', 'SalesRevenueNet'], unit: 'USD', kind: 'duration', additive: true, scope: 'consolidated' },
   grossProfit: { tags: ['GrossProfit'], unit: 'USD', kind: 'duration', additive: true, scope: 'consolidated' },
   operatingIncome: { tags: ['OperatingIncomeLoss'], unit: 'USD', kind: 'duration', additive: true, scope: 'consolidated' },
+  consolidatedNetIncome: { tags: ['ProfitLoss'], unit: 'USD', kind: 'duration', additive: true, scope: 'consolidated' },
   netIncome: { tags: ['NetIncomeLoss'], unit: 'USD', kind: 'duration', additive: true, scope: 'parent' },
   dilutedEps: { tags: ['EarningsPerShareDiluted'], unit: 'USD/shares', kind: 'duration', additive: false, scope: 'per-share' },
   assets: { tags: ['Assets'], unit: 'USD', kind: 'instant', additive: false, scope: 'consolidated' },
