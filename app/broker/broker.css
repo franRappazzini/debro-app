@@ -327,6 +327,13 @@
 .detail-financials__identity p {
   margin: 0;
 }
+.detail-financials [role="tabpanel"]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 12px;
+}
 .detail-financials__controls,
 .detail-financials__chartSection {
   display: flex;
@@ -403,13 +410,6 @@
   color: var(--ds-color-text-muted);
   font-size: 12px;
   font-weight: 400;
-}
-.detail-financials__filings {
-  margin: 0;
-  padding-left: 18px;
-}
-.detail-financials__filings li {
-  margin: 4px 0;
 }
 .history-panel {
   min-width: 0;

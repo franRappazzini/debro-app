@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { Button, Disclosure, FinancialTable, SegmentedControl, Skeleton, StateMessage, Surface } from "@/components/ui";
+import { Button, Disclosure, FinancialTable, SegmentedControl, Skeleton, StateMessage, Surface, Tabs } from "@/components/ui";
 import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import { getI18n } from "@/lib/i18n/index.mts";
-import { fundamentalsOptions } from "@/lib/data/fundamentals.mts";
+import { fundamentalsOptions, type FundamentalsResponse } from "@/lib/data/fundamentals.mts";
+import { filingFormKey, filterFilings, isFilingAmendment, pageFilings, type FilingFamily } from "@/lib/edgar/snapshots/filings-view.mts";
 import { hasMode, isReported, metricUnit, periodAxis, periodAxisLabel, periodEnd, periodLabel, seriesFor, statementMetrics, type Mode, type SeriesPoint } from "@/lib/edgar/snapshots/view.mts";
 
 const FinancialChart = dynamic(() => import("./financial-chart"), { ssr: false, loading: () => <Skeleton height="280px" /> });
@@ -47,19 +48,37 @@ const CHART_CATEGORIES = {
   balance: { label: "financials.chart.balance", metrics: ["assets", "liabilities", "equity", "cash"], kind: "bar" as const },
 } as const;
 type Category = keyof typeof CHART_CATEGORIES;
+type FilingFilter = "all" | FilingFamily;
+const FILING_FILTERS: readonly FilingFilter[] = ["all", "annual", "quarterly", "current", "proxy"];
+const FILING_FILTER_LABELS = {
+  all: "filings.filter.all",
+  annual: "filings.filter.annual",
+  quarterly: "filings.filter.quarterly",
+  current: "filings.filter.current",
+  proxy: "filings.filter.proxy",
+} as const;
 
 function metricLabel(t: T, id: string): string {
   const key = (METRIC_LABELS as Record<string, Parameters<T>[0]>)[id];
   return key ? t(key) : id;
 }
 
-/** Mount the chart library only when the chart section approaches the viewport. */
-function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
+function filingFormLabel(t: T, form: string): string {
+  const key = filingFormKey(form);
+  const base = key ? t(key) : form;
+  return isFilingAmendment(form) ? `${base} (${t("filings.amendment")})` : base;
+}
+
+function dateText(i18n: I18n, value: string | null): ReactNode {
+  const date = value ? new Date(`${value.slice(0, 10)}T00:00:00Z`) : null;
+  return date && !Number.isNaN(date.getTime()) ? i18n.date(date, { dateStyle: "medium" }) : value ?? "";
+}
+
+/** Mount the chart library only when the chart node actually exists and approaches the viewport. */
+function useNearViewport(node: HTMLElement | null): boolean {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (visible) return;
-    const element = ref.current;
-    if (!element) return;
+    if (visible || !node) return;
     if (typeof IntersectionObserver === "undefined") {
       const timer = setTimeout(() => setVisible(true), 0);
       return () => clearTimeout(timer);
@@ -67,9 +86,9 @@ function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
     }, { rootMargin: "200px" });
-    observer.observe(element);
+    observer.observe(node);
     return () => observer.disconnect();
-  }, [ref, visible]);
+  }, [node, visible]);
   return visible;
 }
 
@@ -131,20 +150,24 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
   const i18n = getI18n();
   const { t } = i18n;
   const query = useQuery(fundamentalsOptions(assetId));
+  const [tab, setTab] = useState<"financials" | "filings">("financials");
   const [mode, setMode] = useState<Mode>("annual");
   const [category, setCategory] = useState<Category>("income");
   const [metric, setMetric] = useState<string>("revenue");
-  const chartRef = useRef<HTMLDivElement>(null);
-  const chartVisible = useNearViewport(chartRef);
+  const [filingFilter, setFilingFilter] = useState<FilingFilter>("all");
+  const [filingVisible, setFilingVisible] = useState(25);
+  const [chartNode, setChartNode] = useState<HTMLDivElement | null>(null);
+  const chartVisible = useNearViewport(chartNode);
   const retry = <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("financials.retry")}</Button>;
   const surface = (children: ReactNode) => <Surface padding="md" className="detail-financials">{children}</Surface>;
+  const researchHeading = <h2>{t("financials.researchTitle")}</h2>;
 
-  const heading = <h2>{t("financials.title")}</h2>;
-  if (query.isPending) return surface(<>{heading}<StateMessage kind="loading" title={t("financials.loading")} /></>);
-  if (query.isError) return surface(<>{heading}<StateMessage kind="error" title={t("financials.error")} action={retry} /></>);
+  if (query.isPending) return surface(<>{researchHeading}<StateMessage kind="loading" title={t("financials.loading")} /></>);
+  if (query.isError) return surface(<>{researchHeading}<StateMessage kind="error" title={t("financials.error")} action={retry} /></>);
 
   const data = query.data;
   const registrant = data.issuer?.registrant;
+  const cik = registrant && /^\d{10}$/.test(registrant.cik) ? registrant.cik : null;
   const identity = (
     <div className="detail-financials__identity">
       <p>{registrant?.name ?? t("financials.companyUnavailable")}{data.security?.ticker ? ` · ${data.security.ticker}` : ""}</p>
@@ -152,137 +175,188 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     </div>
   );
 
-  if (data.status === "unsupported") return surface(<>{heading}{identity}<StateMessage kind="info" title={t("financials.unsupported")} /></>);
-  if (data.status === "unavailable" || data.status === "ambiguous") return surface(<>{heading}{identity}<StateMessage kind="unavailable" title={t("financials.unavailable")} description={data.status === "ambiguous" ? t("financials.ambiguous") : undefined} action={retry} /></>);
+  function financialsContent(response: FundamentalsResponse): ReactNode {
+    if (response.status === "unsupported") return <StateMessage kind="info" title={t("financials.unsupported")} />;
+    if (response.status === "unavailable" || response.status === "ambiguous") return <StateMessage kind="unavailable" title={t("financials.unavailable")} description={response.status === "ambiguous" ? t("financials.ambiguous") : undefined} action={retry} />;
+    const compact = response.fundamentals?.data;
+    if (!compact || response.status === "pending" || response.fundamentals?.status === "pending") return <StateMessage kind="info" title={t("financials.pending")} action={retry} />;
+    const available = MODES.filter((candidate) => hasMode(compact, candidate));
+    if (available.length === 0) return <StateMessage kind="empty" title={t("financials.empty")} action={retry} />;
+    const activeMode = available.includes(mode) ? mode : available[0];
+    const series = seriesFor(compact, activeMode);
+    const axis = periodAxis(series, statementMetrics.income);
+    if (axis.length === 0) return <StateMessage kind="empty" title={t("financials.empty")} action={retry} />;
+    const unitFor = (id: string) => series[id]?.find((point) => isReported(point))?.unit ?? metricUnit(compact, id);
+    const latest = (id: string) => {
+      const points = series[id] ?? [];
+      return [...points].reverse().find(isReported) ?? points.at(-1) ?? null;
+    };
+    const latestPeriod = axis.at(-1);
+    const evidenced = (ids: readonly string[]) => ids.filter((id) => series[id]?.some(isReported));
+    const overviewIds = evidenced(["revenue", "netIncome", "netMargin", "dilutedEps"]);
+    const incomeMetrics = evidenced(statementMetrics.income);
+    const balanceMetrics = evidenced(statementMetrics.balance);
+    const cashFlowMetrics = evidenced(statementMetrics.cashFlow);
+    const ratioMetrics = evidenced(statementMetrics.ratios);
+    const chartMetrics: readonly string[] = evidenced(CHART_CATEGORIES[category].metrics);
+    const activeMetric = chartMetrics.length ? (chartMetrics.includes(metric) ? metric : chartMetrics[0]) : null;
+    const chartPoints = activeMetric ? (series[activeMetric] ?? []).map((point) => ({
+      label: periodAxisLabel(point.period, (end) => {
+        const date = end ? new Date(`${end}T00:00:00Z`) : null;
+        return date && !Number.isNaN(date.getTime()) ? i18n.date(date, { month: "short", year: "numeric" }) : end;
+      }),
+      value: isReported(point) ? point.value : null,
+    })) : [];
+    const fetched = compact.fetchedAt ? new Date(compact.fetchedAt) : null;
+    const retrieved = fetched && !Number.isNaN(fetched.getTime()) ? i18n.date(fetched, { dateStyle: "medium" }) : null;
+    const statement = (label: string, metrics: readonly string[]) => metrics.length
+      ? <StatementTable t={t} i18n={i18n} label={label} metrics={metrics} axis={axis} series={series} unitFor={unitFor} />
+      : <StateMessage kind="empty" title={t("financials.statement.empty")} />;
+    const stale = response.status === "stale" || response.fundamentals?.status === "stale";
 
-  const compact = data.fundamentals?.data;
-  if (!compact || data.status === "pending" || data.fundamentals?.status === "pending") {
-    return surface(<>{heading}{identity}<StateMessage kind="info" title={t("financials.pending")} action={retry} /></>);
+    return (
+      <>
+        {stale && <StateMessage kind="stale" title={t("financials.stale")} action={retry} />}
+        <div className="detail-financials__controls">
+          <SegmentedControl
+            label={t("financials.mode")}
+            value={activeMode}
+            onChange={setMode}
+            options={MODES.map((candidate) => ({ value: candidate, label: t(MODE_LABELS[candidate]), disabled: !available.includes(candidate) }))}
+          />
+        </div>
+        <div className="detail-financials__overview">
+          {overviewIds.map((id) => (
+            <div key={id}>
+              <span>{metricLabel(t, id)}</span>
+              <strong>{valueText(i18n, latest(id), unitFor(id))}</strong>
+            </div>
+          ))}
+        </div>
+        <p className="detail-muted">{latestPeriod ? `${t("financials.asOf")} ${periodLabel(latestPeriod.period)} · ` : ""}{t("financials.freshness")}{retrieved ? ` · ${t("financials.retrieved")} ${retrieved}` : ""}</p>
+
+        <section className="detail-financials__chartSection" aria-label={t("financials.chart.title")}>
+          <h3>{t("financials.chart.title")}</h3>
+          <SegmentedControl
+            label={t("financials.chart.category")}
+            value={category}
+            onChange={(value) => { setCategory(value); setMetric(CHART_CATEGORIES[value].metrics[0]); }}
+            options={(Object.keys(CHART_CATEGORIES) as Category[]).map((value) => ({ value, label: t(CHART_CATEGORIES[value].label) }))}
+          />
+          {activeMetric && (
+            <SegmentedControl
+              label={t("financials.chart.metric")}
+              value={activeMetric}
+              onChange={setMetric}
+              options={chartMetrics.map((id) => ({ value: id, label: metricLabel(t, id) }))}
+            />
+          )}
+          {activeMetric && chartPoints.length ? (
+            <div ref={setChartNode} className="detail-financials__chartMount">
+              {chartVisible ? <FinancialChart points={chartPoints} unit={unitFor(activeMetric)} kind={CHART_CATEGORIES[category].kind} locale={i18n.locale} label={`${metricLabel(t, activeMetric)} — ${t("financials.chart.title")}`} /> : <Skeleton height="280px" />}
+            </div>
+          ) : (
+            <StateMessage kind="empty" title={t("financials.chart.empty")} />
+          )}
+          {activeMetric && (
+            <Disclosure label={t("financials.chart.viewValues")}>
+              <StatementTable t={t} i18n={i18n} label={metricLabel(t, activeMetric)} metrics={[activeMetric]} axis={series[activeMetric] ?? []} series={series} unitFor={unitFor} />
+            </Disclosure>
+          )}
+        </section>
+
+        <Disclosure label={t("financials.statement.income")}>
+          {statement(t("financials.statement.income"), incomeMetrics)}
+        </Disclosure>
+        <Disclosure label={t("financials.statement.balance")}>
+          <p className="detail-muted">{t("financials.definition.balance")}</p>
+          {statement(t("financials.statement.balance"), balanceMetrics)}
+        </Disclosure>
+        <Disclosure label={t("financials.statement.cashFlow")}>
+          {statement(t("financials.statement.cashFlow"), cashFlowMetrics)}
+        </Disclosure>
+        <Disclosure label={t("financials.statement.ratios")}>
+          {statement(t("financials.statement.ratios"), ratioMetrics)}
+        </Disclosure>
+
+        <Disclosure label={t("financials.definitions")}>
+          <p>{t("financials.definition.fcf")}</p>
+          <p>{t("financials.definition.margins")}</p>
+          <p>{t("financials.definition.growth")}</p>
+          <p>{t("financials.definition.returns")}</p>
+        </Disclosure>
+      </>
+    );
   }
 
-  const available = MODES.filter((candidate) => hasMode(compact, candidate));
-  if (available.length === 0) return surface(<>{heading}{identity}<StateMessage kind="empty" title={t("financials.empty")} action={retry} /></>);
-  const activeMode = available.includes(mode) ? mode : available[0];
-  const series = seriesFor(compact, activeMode);
-  const axis = periodAxis(series, statementMetrics.income);
-  if (axis.length === 0) return surface(<>{heading}{identity}<StateMessage kind="empty" title={t("financials.empty")} action={retry} /></>);
-  const unitFor = (id: string) => series[id]?.find((point) => isReported(point))?.unit ?? metricUnit(compact, id);
-  const latest = (id: string) => {
-    const points = series[id] ?? [];
-    return [...points].reverse().find(isReported) ?? points.at(-1) ?? null;
-  };
-  const latestPeriod = axis.at(-1);
-  const evidenced = (ids: readonly string[]) => ids.filter((id) => series[id]?.some(isReported));
-  const overviewIds = evidenced(["revenue", "netIncome", "netMargin", "dilutedEps"]);
-  const incomeMetrics = evidenced(statementMetrics.income);
-  const balanceMetrics = evidenced(statementMetrics.balance);
-  const cashFlowMetrics = evidenced(statementMetrics.cashFlow);
-  const ratioMetrics = evidenced(statementMetrics.ratios);
-
-  const chartMetrics: readonly string[] = evidenced(CHART_CATEGORIES[category].metrics);
-  const activeMetric = chartMetrics.length ? (chartMetrics.includes(metric) ? metric : chartMetrics[0]) : null;
-  const chartPoints = activeMetric ? (series[activeMetric] ?? []).map((point) => ({
-    label: periodAxisLabel(point.period, (end) => {
-      const date = end ? new Date(`${end}T00:00:00Z`) : null;
-      return date && !Number.isNaN(date.getTime()) ? i18n.date(date, { month: "short", year: "numeric" }) : end;
-    }),
-    value: isReported(point) ? point.value : null,
-  })) : [];
-  const fetched = compact.fetchedAt ? new Date(compact.fetchedAt) : null;
-  const retrieved = fetched && !Number.isNaN(fetched.getTime()) ? i18n.date(fetched, { dateStyle: "medium" }) : null;
-  const statement = (label: string, metrics: readonly string[]) => metrics.length
-    ? <StatementTable t={t} i18n={i18n} label={label} metrics={metrics} axis={axis} series={series} unitFor={unitFor} />
-    : <StateMessage kind="empty" title={t("financials.statement.empty")} />;
-  const stale = data.status === "stale" || data.fundamentals?.status === "stale";
-  const filings = (data.filings?.data ?? []).filter((filing) => /^(?:10-K|10-Q)(?:\/A)?$/.test(filing.form)).slice(0, 3);
-  const cik = registrant && /^\d{10}$/.test(registrant.cik) ? registrant.cik : null;
+  function filingsContent(response: FundamentalsResponse, verifiedCik: string | null): ReactNode {
+    const filings = response.filings;
+    const pending = <StateMessage kind="info" title={t("filings.pending")} action={retry} />;
+    const unavailable = <StateMessage kind="unavailable" title={t("filings.unavailable")} action={retry} />;
+    if (!filings) return response.status === "pending" ? pending : unavailable;
+    if (filings.status === "pending") return pending;
+    if (filings.status === "unavailable") return unavailable;
+    const rows = filings.data ?? [];
+    const index = verifiedCik ? <a className="detail-link" href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${verifiedCik}&type=10-K&dateb=&owner=include&count=40`} target="_blank" rel="noopener noreferrer">{t("filings.secIndex")} ↗</a> : null;
+    const note = <p className="detail-muted">{t("filings.note")}</p>;
+    const freshness = filings.checkedAt ? <p className="detail-muted">{t("filings.checked")} {dateText(i18n, filings.checkedAt)}</p> : null;
+    const stale = filings.status === "stale" ? <StateMessage kind="stale" title={t("filings.stale")} action={retry} /> : null;
+    const heading = <h3 className="ds-visually-hidden">{t("filings.title")}</h3>;
+    if (!rows.length) return <>{heading}{stale}<StateMessage kind="empty" title={t("filings.none")} />{index}{note}{freshness}</>;
+    const filtered = filterFilings(rows, filingFilter);
+    const shown = pageFilings(filtered, filingVisible);
+    const noDate = <span className="detail-muted"><span aria-hidden="true">—</span><span className="ds-visually-hidden">{t("filings.noReportDate")}</span></span>;
+    const columns: FinancialTableColumn<(typeof rows)[number]>[] = [
+      { key: "form", header: t("filings.column.filing"), rowHeader: true, render: (filing) => <>{filing.form}{filingFormKey(filing.form) && <span className="detail-muted"> {filingFormLabel(t, filing.form)}</span>}</> },
+      { key: "filed", header: t("filings.column.filed"), render: (filing) => dateText(i18n, filing.filingDate) },
+      { key: "period", header: t("filings.column.reportDate"), render: (filing) => filing.reportDate ? dateText(i18n, filing.reportDate) : noDate },
+      { key: "document", header: t("filings.column.document"), align: "right", render: (filing) => <a href={filing.documentUrl} aria-label={`${t("filings.open")} ${filingFormLabel(t, filing.form)} ${filing.filingDate}`} target="_blank" rel="noopener noreferrer">{t("filings.open")} ↗</a> },
+    ];
+    return (
+      <>
+        {heading}
+        {stale}
+        <div className="detail-financials__controls">
+          <SegmentedControl
+            label={t("filings.filter")}
+            value={filingFilter}
+            onChange={(value) => { setFilingFilter(value); setFilingVisible(25); }}
+            options={FILING_FILTERS.map((value) => ({ value, label: t(FILING_FILTER_LABELS[value]) }))}
+          />
+        </div>
+        {shown.length ? (
+          <div className="detail-financials__tableWrap">
+            <FinancialTable label={t("filings.title")} columns={columns} rows={shown} rowKey={(filing) => filing.accession} className="detail-financials-table" />
+          </div>
+        ) : (
+          <>
+            <StateMessage kind="empty" title={t("filings.empty")} />
+            <Button variant="secondary" size="sm" onClick={() => setFilingFilter("all")}>{t("filings.clearFilter")}</Button>
+          </>
+        )}
+        {filtered.length > shown.length && (
+          <Button variant="secondary" size="sm" onClick={() => setFilingVisible((value) => value + 25)}>{t("filings.loadMore")}</Button>
+        )}
+        {index}
+        {note}
+        {freshness}
+      </>
+    );
+  }
 
   return surface(
     <>
-      {heading}
+      {researchHeading}
       {identity}
-      {stale && <StateMessage kind="stale" title={t("financials.stale")} action={retry} />}
-      <div className="detail-financials__controls">
-        <SegmentedControl
-          label={t("financials.mode")}
-          value={activeMode}
-          onChange={setMode}
-          options={MODES.map((candidate) => ({ value: candidate, label: t(MODE_LABELS[candidate]), disabled: !available.includes(candidate) }))}
-        />
-      </div>
-      <div className="detail-financials__overview">
-        {overviewIds.map((id) => (
-          <div key={id}>
-            <span>{metricLabel(t, id)}</span>
-            <strong>{valueText(i18n, latest(id), unitFor(id))}</strong>
-          </div>
-        ))}
-      </div>
-      <p className="detail-muted">{latestPeriod ? `${t("financials.asOf")} ${periodLabel(latestPeriod.period)} · ` : ""}{t("financials.freshness")}{retrieved ? ` · ${t("financials.retrieved")} ${retrieved}` : ""}</p>
-
-      <section className="detail-financials__chartSection" aria-label={t("financials.chart.title")}>
-        <h3>{t("financials.chart.title")}</h3>
-        <SegmentedControl
-          label={t("financials.chart.category")}
-          value={category}
-          onChange={(value) => { setCategory(value); setMetric(CHART_CATEGORIES[value].metrics[0]); }}
-          options={(Object.keys(CHART_CATEGORIES) as Category[]).map((value) => ({ value, label: t(CHART_CATEGORIES[value].label) }))}
-        />
-        {activeMetric && (
-          <SegmentedControl
-            label={t("financials.chart.metric")}
-            value={activeMetric}
-            onChange={setMetric}
-            options={chartMetrics.map((id) => ({ value: id, label: metricLabel(t, id) }))}
-          />
-        )}
-        {activeMetric && chartPoints.length ? (
-          <div ref={chartRef} className="detail-financials__chartMount">
-            {chartVisible ? <FinancialChart points={chartPoints} unit={unitFor(activeMetric)} kind={CHART_CATEGORIES[category].kind} locale={i18n.locale} label={`${metricLabel(t, activeMetric)} — ${t("financials.chart.title")}`} /> : <Skeleton height="280px" />}
-          </div>
-        ) : (
-          <StateMessage kind="empty" title={t("financials.chart.empty")} />
-        )}
-        {activeMetric && (
-          <Disclosure label={t("financials.chart.viewValues")}>
-            <StatementTable t={t} i18n={i18n} label={metricLabel(t, activeMetric)} metrics={[activeMetric]} axis={series[activeMetric] ?? []} series={series} unitFor={unitFor} />
-          </Disclosure>
-        )}
-      </section>
-
-      <Disclosure label={t("financials.statement.income")}>
-        {statement(t("financials.statement.income"), incomeMetrics)}
-      </Disclosure>
-      <Disclosure label={t("financials.statement.balance")}>
-        <p className="detail-muted">{t("financials.definition.balance")}</p>
-        {statement(t("financials.statement.balance"), balanceMetrics)}
-      </Disclosure>
-      <Disclosure label={t("financials.statement.cashFlow")}>
-        {statement(t("financials.statement.cashFlow"), cashFlowMetrics)}
-      </Disclosure>
-      <Disclosure label={t("financials.statement.ratios")}>
-        {statement(t("financials.statement.ratios"), ratioMetrics)}
-      </Disclosure>
-
-      <Disclosure label={t("financials.definitions")}>
-        <p>{t("financials.definition.fcf")}</p>
-        <p>{t("financials.definition.margins")}</p>
-        <p>{t("financials.definition.growth")}</p>
-        <p>{t("financials.definition.returns")}</p>
-      </Disclosure>
-
-      <Disclosure label={t("financials.sourceFilings")}>
-        {filings.length ? (
-          <ul className="detail-financials__filings">
-            {filings.map((filing) => (
-              <li key={filing.accession}>
-                <a href={filing.documentUrl} target="_blank" rel="noopener noreferrer">{filing.form} · {i18n.date(new Date(`${filing.filingDate}T00:00:00Z`), { dateStyle: "medium" })}</a>
-              </li>
-            ))}
-          </ul>
-        ) : <p className="detail-muted">{t("financials.filingsUnavailable")}</p>}
-        {cik && <a className="detail-link" href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${cik}&type=10-K&dateb=&owner=include&count=40`} target="_blank" rel="noopener noreferrer">{t("financials.secIndex")} ↗</a>}
-      </Disclosure>
+      <Tabs
+        label={t("financials.researchTabs")}
+        value={tab}
+        onChange={setTab}
+        options={[
+          { value: "financials", label: t("financials.tab.financials"), content: financialsContent(data) },
+          { value: "filings", label: t("financials.tab.filings"), content: filingsContent(data, cik) },
+        ]}
+      />
     </>,
   );
 }
