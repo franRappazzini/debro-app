@@ -39,7 +39,7 @@ export default function Account() {
         <button type="button" className="account-copy" disabled={!wallet?.canCopy} aria-label={t("wallet.copyAddress")} onClick={() => { if (wallet?.canCopy) void wallet.copySelected().then(setCopyState); }}><SystemIcon name={copyState === "copied" ? "check" : "copy"} size={18} /></button>
         <span className="ds-visually-hidden" role="status">{copyState === "copied" ? t("wallet.copySuccess") : copyState === "error" ? t("wallet.copyError") : ""}</span>
       </div>
-      <div className="account-menu-section"><button type="button" className="account-menu-action" disabled={!wallet?.canFund} title={!wallet?.canFund ? t("wallet.depositUnavailable") : undefined} onClick={() => { flushSync(() => setOpen(false)); void wallet?.openFunding(); }}><SystemIcon name="inbox" size={18} /><span>{t("wallet.deposit.title")}</span></button></div>
+      <div className="account-menu-section"><button type="button" className="account-menu-action" disabled={!wallet?.canFund} title={!wallet?.canFund ? t("wallet.depositUnavailable") : undefined} onClick={() => { flushSync(() => setOpen(false)); trigger.current?.focus(); void wallet?.openFunding(); }}><SystemIcon name="inbox" size={18} /><span>{t("wallet.deposit.title")}</span></button></div>
       <div className="account-menu-section"><button type="button" className="account-menu-action" disabled={account.busy} onClick={() => void account.logout()}><SystemIcon name="logout" size={18} /><span>{t("auth.logout")}</span></button></div>
     </div>}
   </div>;
