@@ -345,7 +345,9 @@
   min-height: 32px;
   padding: 2px;
   overflow-x: auto;
+  overflow-y: hidden;
   flex-wrap: nowrap;
+  scrollbar-width: thin;
 }
 .detail-financials .ds-segmented__option {
   flex: 0 0 auto;

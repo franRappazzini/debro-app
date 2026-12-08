@@ -718,6 +718,7 @@ export const en = {
   "financials.statement.balance": "Balance sheet",
   "financials.statement.cashFlow": "Cash flow",
   "financials.statement.ratios": "Profitability and growth",
+  "financials.statement.empty": "No comparable values in this period view.",
   "financials.definitions": "Definitions",
   "financials.definition.fcf": "Free cash flow uses operating cash flow minus cash payments to acquire property, plant and equipment. It is not an issuer-adjusted FCF definition.",
   "financials.definition.margins": "Margins divide the corresponding income or PP&E-basis free cash flow by positive revenue.",

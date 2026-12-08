@@ -4,14 +4,14 @@ Read-only company research for the underlying xStock security on Asset Detail. I
 
 ## Surface
 
-`AssetFinancials` (`app/broker/asset-financials.tsx`) is a separate `Surface` below the existing market chart / activity area in the main column, on the Mainnet research page (`app/broker/research-detail.tsx`). It is independent of personal positions and execution.
+`AssetFinancials` (`app/broker/asset-financials.tsx`) is a separate `Surface` below the existing market chart / activity area in the main column, on the Mainnet research page (`app/broker/research-detail.tsx`). It is independent of personal positions and execution. The surface renders only when `NEXT_PUBLIC_DEBRO_CANARY === "true"` (matching the existing activity surface); this is a UI gate, not a change to API availability or authorization.
 
 - Company identity: SEC registrant legal name, ticker, verified exchange and CIK, with SEC EDGAR identified as the source.
 - Period controls: Annual, Quarterly, TTM. Options without evidenced periods are disabled; a mode never borrows a different series.
-- Compact overview: revenue, net income, net margin and diluted EPS for the latest evidenced period, with the period label, retrieval freshness and an explicit stale state.
+- Compact overview: revenue, net income and net margin for the latest evidenced period, plus diluted EPS when evidenced, with the period label, retrieval freshness and an explicit stale state.
 - Statement tables (collapsible): income statement, balance sheet (point-in-time), cash flow, and profitability/growth ratios. Rows are fiscal periods; cells use the compact #205 nodes and render `—` for missing, conflicted or noncomparable points. Values round for display only.
-- Chart section: category selector (income statement, profitability and growth, cash flow, balance sheet) and metric selector, using only the chart-ready series. Bars use a zero baseline; line gaps are not connected; reduced motion is honored. The same values are available in a "View values" table. Chart axis labels include the exact period end (`Mar 2026`, `TTM Jun 2026`) because fiscal labels repeat within a year; table rows show the fiscal label plus the exact period-end date.
-- The overview and income statement include diluted EPS only when at least one period is evidenced; metrics that are entirely missing or noncomparable in the selected mode are omitted rather than rendered as permanently empty columns. Narrow layouts scroll the category/metric pill horizontally instead of wrapping text inside a fixed-height control.
+- Chart section: category selector (income statement, profitability and growth, cash flow, balance sheet) and metric selector, using only the chart-ready series. Bars use a zero baseline; line gaps are not connected; reduced motion is honored. The same values are available in a "View values" table. Chart axis labels use the exact period-end date (for example `Sep 26, 2026` or `TTM Sep 26, 2026`) because fiscal labels repeat within a year; table rows show the fiscal label plus the exact period-end date.
+- The overview and all four statement tables omit metrics that are entirely missing or noncomparable in the selected mode (or show a concise empty state). Per-share diluted EPS is currently not evidenced by the normalization contract because split comparability is not established, so it is omitted rather than shown as a permanent gap. Narrow layouts scroll the category/metric pill horizontally instead of wrapping text inside a fixed-height control.
 - Definitions disclose the PP&E-basis FCF method, margin bases, supported growth and annual/TTM-only returns. Balance-sheet values stay point-in-time in every mode.
 - Source filings link to validated canonical SEC archive URLs from the read contract and to the SEC registrant filing index (CIK validated before URL construction).
 
@@ -37,7 +37,7 @@ Recharts supplies responsive axes, bars/lines, tooltips and an accessibility lay
 
 ## Verification
 
-- `tests/edgar/fundamentals-view.test.mts` — compact series resolution, metric units, fiscal labels and explicit gaps.
+- `tests/edgar/fundamentals-view.test.mts` — compact series resolution, metric units, fiscal labels, explicit gaps, unique chart labels and period-axis alignment across every fixture and mode.
 - `npm run typecheck`, targeted `eslint`, `npm test` and `npm run build` pass.
 - Chart code is lazy and viewport-gated; no new global provider or remote CDN.
 

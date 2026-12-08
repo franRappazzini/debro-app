@@ -43,6 +43,7 @@ export function fundamentalsOptions(assetId: string) {
       privateJson(`/api/assets/${encodeURIComponent(assetId)}/fundamentals`, signal),
     retry: false,
     refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
     staleTime: 60_000,
     gcTime: 30 * 60_000,
   });

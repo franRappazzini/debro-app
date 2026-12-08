@@ -57,14 +57,25 @@ test("fiscal labels come from evidence and fall back to explicit dates", () => {
   assert.equal(periodLabel({ kind: "ttm", start: null, end: "2026-06-27", fiscalYearEnd: null, fiscalLabel: null, quarter: null }), "TTM Jun 2026");
 });
 
-test("chart period labels are unique for every fixture and mode", async () => {
+const productionFormat = (end: string) => {
+  const date = end ? new Date(`${end}T00:00:00Z`) : null;
+  return date && !Number.isNaN(date.getTime())
+    ? new Intl.DateTimeFormat("en-US", { month: "short", year: "numeric", day: "numeric", timeZone: "UTC" }).format(date)
+    : end;
+};
+
+test("production chart labels and row headers are unique for every series, fixture and mode", async () => {
   for (const name of fixtures) {
     const fixture = await load(name);
     for (const mode of ["annual", "quarterly", "ttm"] as const) {
-      if (!hasMode(fixture, mode)) continue;
-      const axis = periodAxis(seriesFor(fixture, mode), statementMetrics.income);
-      const labels = axis.map((point) => periodAxisLabel(point.period, (end) => end));
-      assert.equal(new Set(labels).size, labels.length, `${name} ${mode}`);
+      const series = seriesFor(fixture, mode);
+      for (const [id, points] of Object.entries(series)) {
+        const labels = points.map((point) => periodAxisLabel(point.period, productionFormat));
+        assert.equal(new Set(labels).size, labels.length, `${name} ${mode} ${id}`);
+      }
+      const axis = periodAxis(series, statementMetrics.income);
+      const rows = axis.map((point) => `${periodLabel(point.period)}|${point.period.end.slice(0, 10)}`);
+      assert.equal(new Set(rows).size, rows.length, `${name} ${mode} rows`);
     }
   }
 });
