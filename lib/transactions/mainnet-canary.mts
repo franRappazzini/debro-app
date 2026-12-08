@@ -66,6 +66,14 @@ export function readCanaryConfiguration(env: Readonly<Record<string, string | un
   if (required("NEXT_PUBLIC_PRIVY_APP_ID") !== appId) throw new Error("canary-privy-app-mismatch");
   const trading = env.DEBRO_MAINNET_TRADING_ENABLED;
   if (trading !== undefined && trading !== "true" && trading !== "false") throw new Error("invalid-mainnet-trading-setting");
+  // Enrollment alone does not establish a safe Internet-facing trading runtime.
+  // Until the dependency and full access-boundary review is complete, this
+  // proposed mode cannot be activated for Mainnet operations.
+  if (env.DEBRO_MAINNET_ACCESS_MODE !== undefined &&
+      (env.DEBRO_MAINNET_ACCESS_MODE !== "privy-enrolled" ||
+       trading === "true" || env.DEBRO_CANARY_AUDIT_ACCESS === "protected-owner-only")) {
+    throw new Error("mainnet-access-transition-incomplete");
+  }
   if (trading === "true" && env.DEBRO_CANARY_AUDIT_ACCESS !== "protected-owner-only") {
     throw new Error("private-mainnet-access-required");
   }
