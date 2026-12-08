@@ -4,7 +4,9 @@ import { getI18n } from "@/lib/i18n/index.mts";
 import { chartOptions, type ChartReference } from "./chart-data.mts";
 import { Button, Skeleton } from "@/components/ui";
 
-export default function TradingViewChart({ chart }: { chart: ChartReference }) {
+type Alternative = { chart: ChartReference; onSelect: () => void };
+
+export default function TradingViewChart({ chart, alternative }: { chart: ChartReference; alternative?: Alternative }) {
   const { t, locale } = useMemo(() => getI18n(), []);
   const host = useRef<HTMLDivElement>(null);
   const wrapper = useRef<HTMLIFrameElement>(null);
@@ -30,14 +32,17 @@ export default function TradingViewChart({ chart }: { chart: ChartReference }) {
 <style>html,body,iframe{width:100%;height:100%;margin:0;overflow:hidden}iframe{display:block;border:0}</style>
 <iframe src="${source}" title="TradingView interactive chart" sandbox="allow-scripts allow-same-origin" referrerpolicy="no-referrer"></iframe>`;
   const frameKey = `${source}&attempt=${attempt}`;
-  const [loaded, setLoaded] = useState<string>();
+  // An embed mount only proves the wrapper loaded. TradingView renders and reports
+  // symbol availability inside its own cross-origin document, so the UI never
+  // presents this signal as successful chart data.
+  const [mounted, setMounted] = useState<string>();
   const [timedOut, setTimedOut] = useState<string>();
-  const frameStatus = loaded === frameKey ? "embedded" : timedOut === frameKey ? "error" : "loading";
+  const frameStatus = mounted === frameKey ? "embedded" : timedOut === frameKey ? "error" : "loading";
   useEffect(() => {
     if (frameStatus !== "loading") return;
     const initialFrame = wrapper.current?.contentDocument;
     const ready = initialFrame?.URL === "about:srcdoc" && initialFrame.readyState === "complete";
-    const timeout = window.setTimeout(() => ready ? setLoaded(frameKey) : setTimedOut(frameKey), ready ? 0 : 20_000);
+    const timeout = window.setTimeout(() => ready ? setMounted(frameKey) : setTimedOut(frameKey), ready ? 0 : 20_000);
     return () => window.clearTimeout(timeout);
   }, [frameKey, frameStatus]);
   return <>
@@ -45,10 +50,15 @@ export default function TradingViewChart({ chart }: { chart: ChartReference }) {
       <div ref={host} className="broker-widgetHost">
         <iframe key={frameKey} ref={wrapper} srcDoc={chartDocument} sandbox="allow-scripts allow-same-origin" referrerPolicy="no-referrer"
           allow="camera 'none'; microphone 'none'; geolocation 'none'; payment 'none'; clipboard-write 'none'"
-          title={`${t("broker.chart.frame")}: ${chart.symbol}`} onLoad={() => setLoaded(frameKey)} />
+          title={`${t("broker.chart.frame")}: ${chart.symbol}`} onLoad={() => setMounted(frameKey)} />
       </div>
       {frameStatus === "loading" && <div className="broker-chartState" role="status"><Skeleton width="100%" height="100%" /><p>{t("broker.chart.loading")}</p></div>}
-      {frameStatus === "error" && <div className="broker-chartState" role="status"><p>{t("broker.chart.error")}</p><Button variant="secondary" size="sm" onClick={() => setAttempt(value => value + 1)}>{t("broker.retry")}</Button></div>}
+      {frameStatus === "error" && <div className="broker-chartState" role="status"><p>{t("broker.chart.error")}</p>
+        <div className="broker-chartActions">
+          <Button variant="secondary" size="sm" onClick={() => setAttempt(value => value + 1)}>{t("broker.retry")}</Button>
+          {alternative && <Button variant="secondary" size="sm" onClick={alternative.onSelect}>{t("broker.chart.useUnderlying")}</Button>}
+        </div>
+      </div>}
     </div>
     <a className="broker-chartLink" href={chart.url} target="_blank" rel="noopener noreferrer nofollow">{t("broker.chart.link")} <span aria-hidden="true">↗</span></a>
   </>;

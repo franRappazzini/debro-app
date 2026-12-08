@@ -1,0 +1,1832 @@
+{
+  "reviewedOn": "2026-12-08",
+  "provider": "TradingView symbol search v3",
+  "assets": [
+    {
+      "assetId": "aaplx",
+      "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+      "underlyingIsin": "US0378331005",
+      "tokenChart": {
+        "symbol": "KRAKEN:AAPLXUSD",
+        "url": "https://www.tradingview.com/symbols/AAPLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "AAPLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:AAPL",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-AAPL/",
+        "kind": "underlying",
+        "description": "Apple Inc."
+      }
+    },
+    {
+      "assetId": "abbvx",
+      "mint": "XswbinNKyPmzTa5CskMbCPvMW6G5CMnZXZEeQSSQoie",
+      "underlyingIsin": "US00287Y1091",
+      "tokenChart": {
+        "symbol": "KRAKEN:ABBVXUSD",
+        "url": "https://www.tradingview.com/symbols/ABBVXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "ABBVX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:ABBV",
+        "url": "https://www.tradingview.com/symbols/NYSE-ABBV/",
+        "kind": "underlying",
+        "description": "AbbVie Inc."
+      }
+    },
+    {
+      "assetId": "abtx",
+      "mint": "XsHtf5RpxsQ7jeJ9ivNewouZKJHbPxhPoEy6yYvULr7",
+      "underlyingIsin": "US0028241000",
+      "tokenChart": {
+        "symbol": "KRAKEN:ABTXUSD",
+        "url": "https://www.tradingview.com/symbols/ABTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "ABTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:ABT",
+        "url": "https://www.tradingview.com/symbols/NYSE-ABT/",
+        "kind": "underlying",
+        "description": "Abbott Laboratories"
+      }
+    },
+    {
+      "assetId": "acnx",
+      "mint": "Xs5UJzmCRQ8DWZjskExdSQDnbE6iLkRu2jjrRAB1JSU",
+      "underlyingIsin": "IE00B4BNMY34",
+      "tokenChart": {
+        "symbol": "KRAKEN:ACNXUSD",
+        "url": "https://www.tradingview.com/symbols/ACNXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "ACNX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:ACN",
+        "url": "https://www.tradingview.com/symbols/NYSE-ACN/",
+        "kind": "underlying",
+        "description": "Accenture plc"
+      }
+    },
+    {
+      "assetId": "adbex",
+      "mint": "XsDZMGEU8zadWFCkTtPBoPWYcUX3JHVmghnwf2Mve2q",
+      "underlyingIsin": "US00724F1012",
+      "tokenChart": {
+        "symbol": "KRAKEN:ADBEXUSD",
+        "url": "https://www.tradingview.com/symbols/ADBEXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "ADBEX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:ADBE",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-ADBE/",
+        "kind": "underlying",
+        "description": "Adobe Inc."
+      }
+    },
+    {
+      "assetId": "ambrx",
+      "mint": "XsaQTCgebC2KPbf27KUhdv5JFvHhQ4GDAPURwrEhAzb",
+      "underlyingIsin": "US45113Y2037",
+      "tokenChart": {
+        "symbol": "KRAKEN:AMBRXUSD",
+        "url": "https://www.tradingview.com/symbols/AMBRXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "AMBRX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:AMBR",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-AMBR/",
+        "kind": "underlying",
+        "description": "Amber International Holding Limited"
+      }
+    },
+    {
+      "assetId": "amdx",
+      "mint": "XsXcJ6GZ9kVnjqGsjBnktRcuwMBmvKWh8S93RefZ1rF",
+      "underlyingIsin": "US0079031078",
+      "tokenChart": {
+        "symbol": "KRAKEN:AMDXUSD",
+        "url": "https://www.tradingview.com/symbols/AMDXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "AMDX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:AMD",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-AMD/",
+        "kind": "underlying",
+        "description": "Advanced Micro Devices, Inc."
+      }
+    },
+    {
+      "assetId": "amznx",
+      "mint": "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg",
+      "underlyingIsin": "US0231351067",
+      "tokenChart": {
+        "symbol": "KRAKEN:AMZNXUSD",
+        "url": "https://www.tradingview.com/symbols/AMZNXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "AMZNX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:AMZN",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-AMZN/",
+        "kind": "underlying",
+        "description": "Amazon.com, Inc."
+      }
+    },
+    {
+      "assetId": "antx",
+      "mint": "XsYzw7XHj8K2WHeoeNQVyevMmzjzXfcJ8tQ4FmdN1DL",
+      "underlyingIsin": "US03703U1079",
+      "tokenChart": {
+        "symbol": "KRAKEN:ANTXUSD",
+        "url": "https://www.tradingview.com/symbols/ANTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "ANTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:ANT",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-ANT/",
+        "kind": "underlying",
+        "description": "Anthropic, PBC Class A"
+      }
+    },
+    {
+      "assetId": "appx",
+      "mint": "XsPdAVBi8Zc1xvv53k4JcMrQaEDTgkGqKYeh7AYgPHV",
+      "underlyingIsin": "US03831W1080",
+      "tokenChart": {
+        "symbol": "KRAKEN:APPXUSD",
+        "url": "https://www.tradingview.com/symbols/APPXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "APPX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:APP",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-APP/",
+        "kind": "underlying",
+        "description": "Applovin Corporation"
+      }
+    },
+    {
+      "assetId": "asmlx",
+      "mint": "XshuHQ6o6SVpUNawvnnTMxsZ4tacZsNgVCLorv7TkFq",
+      "underlyingIsin": "USN070592100",
+      "tokenChart": {
+        "symbol": "KRAKEN:ASMLXUSD",
+        "url": "https://www.tradingview.com/symbols/ASMLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "ASMLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:ASML",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-ASML/",
+        "kind": "underlying",
+        "description": "ASML Holding N.V. - New York Registry Shares"
+      }
+    },
+    {
+      "assetId": "astsx",
+      "mint": "XsR4LAtaBgTKTRUhiijY1ba13nx4bepeEcag2Pr4dZ1",
+      "underlyingIsin": "US00217D1000",
+      "tokenChart": {
+        "symbol": "KRAKEN:ASTSXUSD",
+        "url": "https://www.tradingview.com/symbols/ASTSXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "ASTSX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:ASTS",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-ASTS/",
+        "kind": "underlying",
+        "description": "AST SpaceMobile, Inc."
+      }
+    },
+    {
+      "assetId": "avgox",
+      "mint": "XsgSaSvNSqLTtFuyWPBhK9196Xb9Bbdyjj4fH3cPJGo",
+      "underlyingIsin": "US11135F1012",
+      "tokenChart": {
+        "symbol": "KRAKEN:AVGOXUSD",
+        "url": "https://www.tradingview.com/symbols/AVGOXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "AVGOX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:AVGO",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-AVGO/",
+        "kind": "underlying",
+        "description": "Broadcom Inc."
+      }
+    },
+    {
+      "assetId": "aznx",
+      "mint": "Xs3ZFkPYT2BN7qBMqf1j1bfTeTm1rFzEFSsQ1z3wAKU",
+      "underlyingIsin": "US0463531089",
+      "tokenChart": {
+        "symbol": "KRAKEN:AZNXUSD",
+        "url": "https://www.tradingview.com/symbols/AZNXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "AZNX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:AZN",
+        "url": "https://www.tradingview.com/symbols/NYSE-AZN/",
+        "kind": "underlying",
+        "description": "AstraZeneca PLC"
+      }
+    },
+    {
+      "assetId": "bacx",
+      "mint": "XswsQk4duEQmCbGzfqUUWYmi7pV7xpJ9eEmLHXCaEQP",
+      "underlyingIsin": "US0605051046",
+      "tokenChart": {
+        "symbol": "KRAKEN:BACXUSD",
+        "url": "https://www.tradingview.com/symbols/BACXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "BACX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:BAC",
+        "url": "https://www.tradingview.com/symbols/NYSE-BAC/",
+        "kind": "underlying",
+        "description": "Bank of America Corporation"
+      }
+    },
+    {
+      "assetId": "bmnrx",
+      "mint": "XsrBCwaH8c46xiqXBChzobgufRKxQxAWUWbndgBNzFn",
+      "underlyingIsin": "US09175A2069",
+      "tokenChart": {
+        "symbol": "KRAKEN:BMNRXUSD",
+        "url": "https://www.tradingview.com/symbols/BMNRXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "BMNRX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:BMNR",
+        "url": "https://www.tradingview.com/symbols/NYSE-BMNR/",
+        "kind": "underlying",
+        "description": "BitMine Immersion Technologies, Inc."
+      }
+    },
+    {
+      "assetId": "brk.bx",
+      "mint": "Xs6B6zawENwAbWVi7w92rjazLuAr5Az59qgWKcNb45x",
+      "underlyingIsin": "US0846707026",
+      "tokenChart": {
+        "symbol": "KRAKEN:BRKBXUSD",
+        "url": "https://www.tradingview.com/symbols/BRKBXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "BRK.BX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:BRK.B",
+        "url": "https://www.tradingview.com/symbols/NYSE-BRK.B/",
+        "kind": "underlying",
+        "description": "Berkshire Hathaway Inc. New"
+      }
+    },
+    {
+      "assetId": "bspx",
+      "mint": "XsYMHtwJcWon5GkPHzdDbCCztKtKzEurJnbydxgjsqS",
+      "underlyingIsin": "IT0005717696",
+      "tokenChart": {
+        "symbol": "KRAKEN:BSPXUSD",
+        "url": "https://www.tradingview.com/symbols/BSPXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "BSPX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:BSP",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-BSP/",
+        "kind": "underlying",
+        "description": "Bending Spoons S.p.A."
+      }
+    },
+    {
+      "assetId": "btbtx",
+      "mint": "XsPLBFy59Q3hY59KLAJur8QyvziMF4xUxGTxXqXE7cT",
+      "underlyingIsin": "KYG1144A1058",
+      "tokenChart": {
+        "symbol": "KRAKEN:BTBTXUSD",
+        "url": "https://www.tradingview.com/symbols/BTBTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "BTBTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:BTBT",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-BTBT/",
+        "kind": "underlying",
+        "description": "Bit Digital, Inc."
+      }
+    },
+    {
+      "assetId": "btgox",
+      "mint": "XsvHMmbDcd14DHHW16PkxPGW7ks77ehxUv1E9Zmxgj4",
+      "underlyingIsin": "US0919471013",
+      "tokenChart": {
+        "symbol": "KRAKEN:BTGOXUSD",
+        "url": "https://www.tradingview.com/symbols/BTGOXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "BTGOX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:BTGO",
+        "url": "https://www.tradingview.com/symbols/NYSE-BTGO/",
+        "kind": "underlying",
+        "description": "BitGo Holdings, Inc."
+      }
+    },
+    {
+      "assetId": "cegx",
+      "mint": "Xssu2cDLdZXZYrq17frTVrb3meumRCAzEf7pXyxoWVN",
+      "underlyingIsin": "US21037T1097",
+      "tokenChart": {
+        "symbol": "KRAKEN:CEGXUSD",
+        "url": "https://www.tradingview.com/symbols/CEGXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "CEGX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:CEG",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-CEG/",
+        "kind": "underlying",
+        "description": "Constellation Energy Corporation"
+      }
+    },
+    {
+      "assetId": "clskx",
+      "mint": "Xsn3H7ACEpSF2ULxeiD6kW4jRZXpurh8ZPttyfoS56W",
+      "underlyingIsin": "US18452B2097",
+      "tokenChart": {
+        "symbol": "KRAKEN:CLSKXUSD",
+        "url": "https://www.tradingview.com/symbols/CLSKXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "CLSKX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:CLSK",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-CLSK/",
+        "kind": "underlying",
+        "description": "CleanSpark, Inc."
+      }
+    },
+    {
+      "assetId": "cmcsax",
+      "mint": "XsvKCaNsxg2GN8jjUmq71qukMJr7Q1c5R2Mk9P8kcS8",
+      "underlyingIsin": "US20030N1019",
+      "tokenChart": {
+        "symbol": "KRAKEN:CMCSAXUSD",
+        "url": "https://www.tradingview.com/symbols/CMCSAXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "CMCSAX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:CMCSA",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-CMCSA/",
+        "kind": "underlying",
+        "description": "Comcast Corporation"
+      }
+    },
+    {
+      "assetId": "coinx",
+      "mint": "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu",
+      "underlyingIsin": "US19260Q1076",
+      "tokenChart": {
+        "symbol": "KRAKEN:COINXUSD",
+        "url": "https://www.tradingview.com/symbols/COINXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "COINX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:COIN",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-COIN/",
+        "kind": "underlying",
+        "description": "Coinbase Global, Inc."
+      }
+    },
+    {
+      "assetId": "copxx",
+      "mint": "XsybfiKkD4UmjkAGT2uR8X2sq9AWFtvGJM2KTffoALZ",
+      "underlyingIsin": "US37954Y8306",
+      "tokenChart": {
+        "symbol": "KRAKEN:COPXXUSD",
+        "url": "https://www.tradingview.com/symbols/COPXXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "COPXX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:COPX",
+        "url": "https://www.tradingview.com/symbols/AMEX-COPX/",
+        "kind": "underlying",
+        "description": "Global X Copper Miners ETF"
+      }
+    },
+    {
+      "assetId": "crclx",
+      "mint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+      "underlyingIsin": "US1725731079",
+      "tokenChart": {
+        "symbol": "KRAKEN:CRCLXUSD",
+        "url": "https://www.tradingview.com/symbols/CRCLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "CRCLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:CRCL",
+        "url": "https://www.tradingview.com/symbols/NYSE-CRCL/",
+        "kind": "underlying",
+        "description": "Circle Internet Group, Inc."
+      }
+    },
+    {
+      "assetId": "crmx",
+      "mint": "XsczbcQ3zfcgAEt9qHQES8pxKAVG5rujPSHQEXi4kaN",
+      "underlyingIsin": "US79466L3024",
+      "tokenChart": {
+        "symbol": "KRAKEN:CRMXUSD",
+        "url": "https://www.tradingview.com/symbols/CRMXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "CRMX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:CRM",
+        "url": "https://www.tradingview.com/symbols/NYSE-CRM/",
+        "kind": "underlying",
+        "description": "Salesforce, Inc."
+      }
+    },
+    {
+      "assetId": "crwdx",
+      "mint": "Xs7xXqkcK7K8urEqGg52SECi79dRp2cEKKuYjUePYDw",
+      "underlyingIsin": "US22788C1053",
+      "tokenChart": {
+        "symbol": "KRAKEN:CRWDXUSD",
+        "url": "https://www.tradingview.com/symbols/CRWDXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "CRWDX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:CRWD",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-CRWD/",
+        "kind": "underlying",
+        "description": "CrowdStrike Holdings, Inc."
+      }
+    },
+    {
+      "assetId": "cscox",
+      "mint": "Xsr3pdLQyXvDJBFgpR5nexCEZwXvigb8wbPYp4YoNFf",
+      "underlyingIsin": "US17275R1023",
+      "tokenChart": {
+        "symbol": "KRAKEN:CSCOXUSD",
+        "url": "https://www.tradingview.com/symbols/CSCOXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "CSCOX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:CSCO",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-CSCO/",
+        "kind": "underlying",
+        "description": "Cisco Systems, Inc."
+      }
+    },
+    {
+      "assetId": "cvxx",
+      "mint": "XsNNMt7WTNA2sV3jrb1NNfNgapxRF5i4i6GcnTRRHts",
+      "underlyingIsin": "US1667641005",
+      "tokenChart": {
+        "symbol": "KRAKEN:CVXXUSD",
+        "url": "https://www.tradingview.com/symbols/CVXXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "CVXX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:CVX",
+        "url": "https://www.tradingview.com/symbols/NYSE-CVX/",
+        "kind": "underlying",
+        "description": "Chevron Corporation"
+      }
+    },
+    {
+      "assetId": "dfdvx",
+      "mint": "Xs2yquAgsHByNzx68WJC55WHjHBvG9JsMB7CWjTLyPy",
+      "underlyingIsin": "US47100L3015",
+      "tokenChart": {
+        "symbol": "KRAKEN:DFDVXUSD",
+        "url": "https://www.tradingview.com/symbols/DFDVXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "DFDVX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:DFDV",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-DFDV/",
+        "kind": "underlying",
+        "description": "DeFi Development Corp."
+      }
+    },
+    {
+      "assetId": "dhrx",
+      "mint": "Xseo8tgCZfkHxWS9xbFYeKFyMSbWEvZGFV1Gh53GtCV",
+      "underlyingIsin": "US2358511028",
+      "tokenChart": {
+        "symbol": "KRAKEN:DHRXUSD",
+        "url": "https://www.tradingview.com/symbols/DHRXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "DHRX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:DHR",
+        "url": "https://www.tradingview.com/symbols/NYSE-DHR/",
+        "kind": "underlying",
+        "description": "Danaher Corporation"
+      }
+    },
+    {
+      "assetId": "gldx",
+      "mint": "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re",
+      "underlyingIsin": "US78463V1070",
+      "tokenChart": {
+        "symbol": "KRAKEN:GLDXUSD",
+        "url": "https://www.tradingview.com/symbols/GLDXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "GLDX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:GLD",
+        "url": "https://www.tradingview.com/symbols/AMEX-GLD/",
+        "kind": "underlying",
+        "description": "SPDR Gold Shares"
+      }
+    },
+    {
+      "assetId": "glxyx",
+      "mint": "Xs3c2aZenyRQwXjki5MDxJEJ2km27ef2rWQMFWx7QKJ",
+      "underlyingIsin": "US36317J2096",
+      "tokenChart": {
+        "symbol": "KRAKEN:GLXYXUSD",
+        "url": "https://www.tradingview.com/symbols/GLXYXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "GLXYX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:GLXY",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-GLXY/",
+        "kind": "underlying",
+        "description": "Galaxy Digital Inc."
+      }
+    },
+    {
+      "assetId": "gmex",
+      "mint": "Xsf9mBktVB9BSU5kf4nHxPq5hCBJ2j2ui3ecFGxPRGc",
+      "underlyingIsin": "US36467W1099",
+      "tokenChart": {
+        "symbol": "KRAKEN:GMEXUSD",
+        "url": "https://www.tradingview.com/symbols/GMEXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "GMEX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:GME",
+        "url": "https://www.tradingview.com/symbols/NYSE-GME/",
+        "kind": "underlying",
+        "description": "GameStop Corporation"
+      }
+    },
+    {
+      "assetId": "googlx",
+      "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+      "underlyingIsin": "US02079K3059",
+      "tokenChart": {
+        "symbol": "KRAKEN:GOOGLXUSD",
+        "url": "https://www.tradingview.com/symbols/GOOGLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "GOOGLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:GOOGL",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-GOOGL/",
+        "kind": "underlying",
+        "description": "Alphabet Inc."
+      }
+    },
+    {
+      "assetId": "gsx",
+      "mint": "XsgaUyp4jd1fNBCxgtTKkW64xnnhQcvgaxzsbAq5ZD1",
+      "underlyingIsin": "US38141G1040",
+      "tokenChart": {
+        "symbol": "KRAKEN:GSXUSD",
+        "url": "https://www.tradingview.com/symbols/GSXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "GSX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:GS",
+        "url": "https://www.tradingview.com/symbols/NYSE-GS/",
+        "kind": "underlying",
+        "description": "Goldman Sachs Group, Inc. (The)"
+      }
+    },
+    {
+      "assetId": "hdx",
+      "mint": "XszjVtyhowGjSC5odCqBpW1CtXXwXjYokymrk7fGKD3",
+      "underlyingIsin": "US4370761029",
+      "tokenChart": {
+        "symbol": "KRAKEN:HDXUSD",
+        "url": "https://www.tradingview.com/symbols/HDXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "HDX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:HD",
+        "url": "https://www.tradingview.com/symbols/NYSE-HD/",
+        "kind": "underlying",
+        "description": "Home Depot, Inc. (The)"
+      }
+    },
+    {
+      "assetId": "honx",
+      "mint": "XsRbLZthfABAPAfumWNEJhPyiKDW6TvDVeAeW7oKqA2",
+      "underlyingIsin": "US4385161066",
+      "tokenChart": {
+        "symbol": "KRAKEN:HONXUSD",
+        "url": "https://www.tradingview.com/symbols/HONXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "HONX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:HON",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-HON/",
+        "kind": "underlying",
+        "description": "Honeywell International Inc."
+      }
+    },
+    {
+      "assetId": "hoodx",
+      "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+      "underlyingIsin": "US7707001027",
+      "tokenChart": {
+        "symbol": "KRAKEN:HOODXUSD",
+        "url": "https://www.tradingview.com/symbols/HOODXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "HOODX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:HOOD",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-HOOD/",
+        "kind": "underlying",
+        "description": "Robinhood Markets, Inc."
+      }
+    },
+    {
+      "assetId": "ibmx",
+      "mint": "XspwhyYPdWVM8XBHZnpS9hgyag9MKjLRyE3tVfmCbSr",
+      "underlyingIsin": "US4592001014",
+      "tokenChart": {
+        "symbol": "KRAKEN:IBMXUSD",
+        "url": "https://www.tradingview.com/symbols/IBMXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "IBMX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:IBM",
+        "url": "https://www.tradingview.com/symbols/NYSE-IBM/",
+        "kind": "underlying",
+        "description": "International Business Machines Corporation"
+      }
+    },
+    {
+      "assetId": "iemgx",
+      "mint": "XsFnZawJdLdXfBSEt5Vw29K5vdBiHotdPLjUPafpfHs",
+      "underlyingIsin": "US46434G1031",
+      "tokenChart": {
+        "symbol": "KRAKEN:IEMGXUSD",
+        "url": "https://www.tradingview.com/symbols/IEMGXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "IEMGX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:IEMG",
+        "url": "https://www.tradingview.com/symbols/AMEX-IEMG/",
+        "kind": "underlying",
+        "description": "iShares Core MSCI Emerging Markets ETF"
+      }
+    },
+    {
+      "assetId": "intcx",
+      "mint": "XshPgPdXFRWB8tP1j82rebb2Q9rPgGX37RuqzohmArM",
+      "underlyingIsin": "US4581401001",
+      "tokenChart": {
+        "symbol": "KRAKEN:INTCXUSD",
+        "url": "https://www.tradingview.com/symbols/INTCXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "INTCX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:INTC",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-INTC/",
+        "kind": "underlying",
+        "description": "Intel Corporation"
+      }
+    },
+    {
+      "assetId": "iwmx",
+      "mint": "XsbELVbLGBkn7xfMfyYuUipKGt1iRUc2B7pYRvFTFu3",
+      "underlyingIsin": "US4642876555",
+      "tokenChart": {
+        "symbol": "KRAKEN:IWMXUSD",
+        "url": "https://www.tradingview.com/symbols/IWMXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "IWMX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:IWM",
+        "url": "https://www.tradingview.com/symbols/AMEX-IWM/",
+        "kind": "underlying",
+        "description": "iShares Russell 2000 Index Fund"
+      }
+    },
+    {
+      "assetId": "jmkex",
+      "mint": "XsBeB5z2oA2fvaVim3rRbqHV4Cxxz9nNCjqoUtFooXY",
+      "underlyingIsin": "US47668J1025",
+      "tokenChart": {
+        "symbol": "KRAKEN:JMKEXUSD",
+        "url": "https://www.tradingview.com/symbols/JMKEXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "JMKEX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:JMKE",
+        "url": "https://www.tradingview.com/symbols/NYSE-JMKE/",
+        "kind": "underlying",
+        "description": "Jersey Mike's Subs Inc."
+      }
+    },
+    {
+      "assetId": "jnjx",
+      "mint": "XsGVi5eo1Dh2zUpic4qACcjuWGjNv8GCt3dm5XcX6Dn",
+      "underlyingIsin": "US4781601046",
+      "tokenChart": {
+        "symbol": "KRAKEN:JNJXUSD",
+        "url": "https://www.tradingview.com/symbols/JNJXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "JNJX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:JNJ",
+        "url": "https://www.tradingview.com/symbols/NYSE-JNJ/",
+        "kind": "underlying",
+        "description": "Johnson & Johnson"
+      }
+    },
+    {
+      "assetId": "jpmx",
+      "mint": "XsMAqkcKsUewDrzVkait4e5u4y8REgtyS7jWgCpLV2C",
+      "underlyingIsin": "US46625H1005",
+      "tokenChart": {
+        "symbol": "KRAKEN:JPMXUSD",
+        "url": "https://www.tradingview.com/symbols/JPMXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "JPMX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:JPM",
+        "url": "https://www.tradingview.com/symbols/NYSE-JPM/",
+        "kind": "underlying",
+        "description": "JP Morgan Chase & Co."
+      }
+    },
+    {
+      "assetId": "kox",
+      "mint": "XsaBXg8dU5cPM6ehmVctMkVqoiRG2ZjMo1cyBJ3AykQ",
+      "underlyingIsin": "US1912161007",
+      "tokenChart": {
+        "symbol": "KRAKEN:KOXUSD",
+        "url": "https://www.tradingview.com/symbols/KOXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "KOX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:KO",
+        "url": "https://www.tradingview.com/symbols/NYSE-KO/",
+        "kind": "underlying",
+        "description": "Coca-Cola Company (The)"
+      }
+    },
+    {
+      "assetId": "linx",
+      "mint": "XsSr8anD1hkvNMu8XQiVcmiaTP7XGvYu7Q58LdmtE8Z",
+      "underlyingIsin": "IE00BZ12WP82",
+      "tokenChart": {
+        "symbol": "KRAKEN:LINXUSD",
+        "url": "https://www.tradingview.com/symbols/LINXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "LINX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:LIN",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-LIN/",
+        "kind": "underlying",
+        "description": "Linde plc"
+      }
+    },
+    {
+      "assetId": "llyx",
+      "mint": "Xsnuv4omNoHozR6EEW5mXkw8Nrny5rB3jVfLqi6gKMH",
+      "underlyingIsin": "US5324571083",
+      "tokenChart": {
+        "symbol": "KRAKEN:LLYXUSD",
+        "url": "https://www.tradingview.com/symbols/LLYXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "LLYX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:LLY",
+        "url": "https://www.tradingview.com/symbols/NYSE-LLY/",
+        "kind": "underlying",
+        "description": "Eli Lilly and Company"
+      }
+    },
+    {
+      "assetId": "marax",
+      "mint": "XsguBZPkM9BDmxspmWe29EmrYZBv21ENcC27Pqh7grB",
+      "underlyingIsin": "US5657881067",
+      "tokenChart": {
+        "symbol": "KRAKEN:MARAXUSD",
+        "url": "https://www.tradingview.com/symbols/MARAXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MARAX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:MARA",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-MARA/",
+        "kind": "underlying",
+        "description": "MARA Holdings, Inc."
+      }
+    },
+    {
+      "assetId": "max",
+      "mint": "XsApJFV9MAktqnAc6jqzsHVujxkGm9xcSUffaBoYLKC",
+      "underlyingIsin": "US57636Q1040",
+      "tokenChart": null,
+      "underlyingChart": {
+        "symbol": "NYSE:MA",
+        "url": "https://www.tradingview.com/symbols/NYSE-MA/",
+        "kind": "underlying",
+        "description": "Mastercard Incorporated"
+      }
+    },
+    {
+      "assetId": "mcdx",
+      "mint": "XsqE9cRRpzxcGKDXj1BJ7Xmg4GRhZoyY1KpmGSxAWT2",
+      "underlyingIsin": "US5801351017",
+      "tokenChart": {
+        "symbol": "KRAKEN:MCDXUSD",
+        "url": "https://www.tradingview.com/symbols/MCDXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MCDX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:MCD",
+        "url": "https://www.tradingview.com/symbols/NYSE-MCD/",
+        "kind": "underlying",
+        "description": "McDonald's Corporation"
+      }
+    },
+    {
+      "assetId": "mdtx",
+      "mint": "XsDgw22qRLTv5Uwuzn6T63cW69exG41T6gwQhEK22u2",
+      "underlyingIsin": "IE00BTN1Y115",
+      "tokenChart": {
+        "symbol": "KRAKEN:MDTXUSD",
+        "url": "https://www.tradingview.com/symbols/MDTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MDTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:MDT",
+        "url": "https://www.tradingview.com/symbols/NYSE-MDT/",
+        "kind": "underlying",
+        "description": "Medtronic plc."
+      }
+    },
+    {
+      "assetId": "metax",
+      "mint": "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",
+      "underlyingIsin": "US30303M1027",
+      "tokenChart": {
+        "symbol": "KRAKEN:METAXUSD",
+        "url": "https://www.tradingview.com/symbols/METAXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "METAX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:META",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-META/",
+        "kind": "underlying",
+        "description": "Meta Platforms, Inc."
+      }
+    },
+    {
+      "assetId": "moox",
+      "mint": "Xs72K1Ta1D5ccNy3RzSyQWGgZywWvphX78pL8WBk1Bo",
+      "underlyingIsin": "US92189F7006",
+      "tokenChart": {
+        "symbol": "KRAKEN:MOOXUSD",
+        "url": "https://www.tradingview.com/symbols/MOOXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MOOX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:MOO",
+        "url": "https://www.tradingview.com/symbols/AMEX-MOO/",
+        "kind": "underlying",
+        "description": "VanEck Agribusiness ETF"
+      }
+    },
+    {
+      "assetId": "mrkx",
+      "mint": "XsnQnU7AdbRZYe2akqqpibDdXjkieGFfSkbkjX1Sd1X",
+      "underlyingIsin": "US58933Y1055",
+      "tokenChart": {
+        "symbol": "KRAKEN:MRKXUSD",
+        "url": "https://www.tradingview.com/symbols/MRKXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MRKX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:MRK",
+        "url": "https://www.tradingview.com/symbols/NYSE-MRK/",
+        "kind": "underlying",
+        "description": "Merck & Company, Inc."
+      }
+    },
+    {
+      "assetId": "mrnax",
+      "mint": "XsViHjyRbiSBskjizb1gszGTmZqtAH8TuqwJ7sB5AcP",
+      "underlyingIsin": "US60770K1079",
+      "tokenChart": {
+        "symbol": "KRAKEN:MRNAXUSD",
+        "url": "https://www.tradingview.com/symbols/MRNAXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MRNAX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:MRNA",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-MRNA/",
+        "kind": "underlying",
+        "description": "Moderna, Inc."
+      }
+    },
+    {
+      "assetId": "mrvlx",
+      "mint": "XsuxRGDzbLjnJ72v74b7p9VY6N66uYgTCyfwwRjVCJA",
+      "underlyingIsin": "US5738741041",
+      "tokenChart": {
+        "symbol": "KRAKEN:MRVLXUSD",
+        "url": "https://www.tradingview.com/symbols/MRVLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MRVLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:MRVL",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-MRVL/",
+        "kind": "underlying",
+        "description": "Marvell Technology, Inc."
+      }
+    },
+    {
+      "assetId": "msftx",
+      "mint": "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX",
+      "underlyingIsin": "US5949181045",
+      "tokenChart": {
+        "symbol": "KRAKEN:MSFTXUSD",
+        "url": "https://www.tradingview.com/symbols/MSFTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MSFTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:MSFT",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-MSFT/",
+        "kind": "underlying",
+        "description": "Microsoft Corporation"
+      }
+    },
+    {
+      "assetId": "mstrx",
+      "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+      "underlyingIsin": "US5949724083",
+      "tokenChart": {
+        "symbol": "KRAKEN:MSTRXUSD",
+        "url": "https://www.tradingview.com/symbols/MSTRXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MSTRX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:MSTR",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-MSTR/",
+        "kind": "underlying",
+        "description": "Strategy Inc"
+      }
+    },
+    {
+      "assetId": "mux",
+      "mint": "XsQLZycSZ7QnBBdBXQaTbQdiUcbRqjNJgyBGAMzhHav",
+      "underlyingIsin": "US5951121038",
+      "tokenChart": {
+        "symbol": "KRAKEN:MUXUSD",
+        "url": "https://www.tradingview.com/symbols/MUXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "MUX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:MU",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-MU/",
+        "kind": "underlying",
+        "description": "Micron Technology, Inc."
+      }
+    },
+    {
+      "assetId": "nflxx",
+      "mint": "XsEH7wWfJJu2ZT3UCFeVfALnVA6CP5ur7Ee11KmzVpL",
+      "underlyingIsin": "US64110L1061",
+      "tokenChart": {
+        "symbol": "KRAKEN:NFLXXUSD",
+        "url": "https://www.tradingview.com/symbols/NFLXXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "NFLXX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:NFLX",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-NFLX/",
+        "kind": "underlying",
+        "description": "Netflix, Inc."
+      }
+    },
+    {
+      "assetId": "nvdax",
+      "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "underlyingIsin": "US67066G1040",
+      "tokenChart": {
+        "symbol": "KRAKEN:NVDAXUSD",
+        "url": "https://www.tradingview.com/symbols/NVDAXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "NVDAX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:NVDA",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-NVDA/",
+        "kind": "underlying",
+        "description": "NVIDIA Corporation"
+      }
+    },
+    {
+      "assetId": "nvox",
+      "mint": "XsfAzPzYrYjd4Dpa9BU3cusBsvWfVB9gBcyGC87S57n",
+      "underlyingIsin": "US6701002056",
+      "tokenChart": {
+        "symbol": "KRAKEN:NVOXUSD",
+        "url": "https://www.tradingview.com/symbols/NVOXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "NVOX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:NVO",
+        "url": "https://www.tradingview.com/symbols/NYSE-NVO/",
+        "kind": "underlying",
+        "description": "Novo Nordisk A/S"
+      }
+    },
+    {
+      "assetId": "oklox",
+      "mint": "XsJb1p4Ks6VFggq68JyMz7S3kdRfkqh4wA6EMyxi4DD",
+      "underlyingIsin": "US02156V1098",
+      "tokenChart": {
+        "symbol": "KRAKEN:OKLOXUSD",
+        "url": "https://www.tradingview.com/symbols/OKLOXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "OKLOX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:OKLO",
+        "url": "https://www.tradingview.com/symbols/NYSE-OKLO/",
+        "kind": "underlying",
+        "description": "Oklo Inc."
+      }
+    },
+    {
+      "assetId": "openx",
+      "mint": "XsGtpmjhmC8kyjVSWL4VicGu36ceq9u55PTgF8bhGv6",
+      "underlyingIsin": "US6837121036",
+      "tokenChart": {
+        "symbol": "KRAKEN:OPENXUSD",
+        "url": "https://www.tradingview.com/symbols/OPENXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "OPENX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:OPEN",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-OPEN/",
+        "kind": "underlying",
+        "description": "Opendoor Technologies Inc"
+      }
+    },
+    {
+      "assetId": "orclx",
+      "mint": "XsjFwUPiLofddX5cWFHW35GCbXcSu1BCUGfxoQAQjeL",
+      "underlyingIsin": "US68389X1054",
+      "tokenChart": {
+        "symbol": "KRAKEN:ORCLXUSD",
+        "url": "https://www.tradingview.com/symbols/ORCLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "ORCLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:ORCL",
+        "url": "https://www.tradingview.com/symbols/NYSE-ORCL/",
+        "kind": "underlying",
+        "description": "Oracle Corporation"
+      }
+    },
+    {
+      "assetId": "pallx",
+      "mint": "XsTTtPA5V19YwHKDv4xeVXNM6kdsQNJvg3MyWkRUckt",
+      "underlyingIsin": "US0032621023",
+      "tokenChart": {
+        "symbol": "KRAKEN:PALLXUSD",
+        "url": "https://www.tradingview.com/symbols/PALLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PALLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:PALL",
+        "url": "https://www.tradingview.com/symbols/AMEX-PALL/",
+        "kind": "underlying",
+        "description": "abrdn Physical Palladium Shares ETF"
+      }
+    },
+    {
+      "assetId": "panwx",
+      "mint": "XsQ6NfzzLH8nspjrB9X8R2K64Zz7Tnxqu12juDiMPMW",
+      "underlyingIsin": "US6974351057",
+      "tokenChart": {
+        "symbol": "KRAKEN:PANWXUSD",
+        "url": "https://www.tradingview.com/symbols/PANWXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PANWX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:PANW",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-PANW/",
+        "kind": "underlying",
+        "description": "Palo Alto Networks, Inc."
+      }
+    },
+    {
+      "assetId": "pepx",
+      "mint": "Xsv99frTRUeornyvCfvhnDesQDWuvns1M852Pez91vF",
+      "underlyingIsin": "US7134481081",
+      "tokenChart": {
+        "symbol": "KRAKEN:PEPXUSD",
+        "url": "https://www.tradingview.com/symbols/PEPXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PEPX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:PEP",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-PEP/",
+        "kind": "underlying",
+        "description": "PepsiCo, Inc."
+      }
+    },
+    {
+      "assetId": "pfex",
+      "mint": "XsAtbqkAP1HJxy7hFDeq7ok6yM43DQ9mQ1Rh861X8rw",
+      "underlyingIsin": "US7170811035",
+      "tokenChart": {
+        "symbol": "KRAKEN:PFEXUSD",
+        "url": "https://www.tradingview.com/symbols/PFEXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PFEX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:PFE",
+        "url": "https://www.tradingview.com/symbols/NYSE-PFE/",
+        "kind": "underlying",
+        "description": "Pfizer, Inc."
+      }
+    },
+    {
+      "assetId": "pgx",
+      "mint": "XsYdjDjNUygZ7yGKfQaB6TxLh2gC6RRjzLtLAGJrhzV",
+      "underlyingIsin": "US7427181091",
+      "tokenChart": {
+        "symbol": "KRAKEN:PGXUSD",
+        "url": "https://www.tradingview.com/symbols/PGXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PGX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:PG",
+        "url": "https://www.tradingview.com/symbols/NYSE-PG/",
+        "kind": "underlying",
+        "description": "Procter & Gamble Company (The)"
+      }
+    },
+    {
+      "assetId": "pltrx",
+      "mint": "XsoBhf2ufR8fTyNSjqfU71DYGaE6Z3SUGAidpzriAA4",
+      "underlyingIsin": "US69608A1088",
+      "tokenChart": {
+        "symbol": "KRAKEN:PLTRXUSD",
+        "url": "https://www.tradingview.com/symbols/PLTRXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PLTRX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:PLTR",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-PLTR/",
+        "kind": "underlying",
+        "description": "Palantir Technologies Inc."
+      }
+    },
+    {
+      "assetId": "pmx",
+      "mint": "Xsba6tUnSjDae2VcopDB6FGGDaxRrewFCDa5hKn5vT3",
+      "underlyingIsin": "US7181721090",
+      "tokenChart": {
+        "symbol": "KRAKEN:PMXUSD",
+        "url": "https://www.tradingview.com/symbols/PMXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PMX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:PM",
+        "url": "https://www.tradingview.com/symbols/NYSE-PM/",
+        "kind": "underlying",
+        "description": "Philip Morris International Inc"
+      }
+    },
+    {
+      "assetId": "ppltx",
+      "mint": "Xst6eFD4YT6sz9RLMysN9SyvaZWtraSdVJQGu5ZkAme",
+      "underlyingIsin": "US0032601066",
+      "tokenChart": {
+        "symbol": "KRAKEN:PPLTXUSD",
+        "url": "https://www.tradingview.com/symbols/PPLTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PPLTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:PPLT",
+        "url": "https://www.tradingview.com/symbols/AMEX-PPLT/",
+        "kind": "underlying",
+        "description": "abrdn Physical Platinum Shares ETF"
+      }
+    },
+    {
+      "assetId": "pyplx",
+      "mint": "XshWQWYVp5ff8CrAEsGmLVKD47nBWi3Ygn5v8wXK27G",
+      "underlyingIsin": "US70450Y1038",
+      "tokenChart": {
+        "symbol": "KRAKEN:PYPLXUSD",
+        "url": "https://www.tradingview.com/symbols/PYPLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "PYPLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:PYPL",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-PYPL/",
+        "kind": "underlying",
+        "description": "PayPal Holdings, Inc."
+      }
+    },
+    {
+      "assetId": "qqqx",
+      "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+      "underlyingIsin": "US46090E1038",
+      "tokenChart": {
+        "symbol": "KRAKEN:QQQXUSD",
+        "url": "https://www.tradingview.com/symbols/QQQXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "QQQX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:QQQ",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-QQQ/",
+        "kind": "underlying",
+        "description": "Invesco QQQ Trust, Series 1"
+      }
+    },
+    {
+      "assetId": "rblxx",
+      "mint": "Xss5RAku5EH6UViFdvW7ss9xQjwQLsrs2opPMhb3k43",
+      "underlyingIsin": "US7710491033",
+      "tokenChart": {
+        "symbol": "KRAKEN:RBLXXUSD",
+        "url": "https://www.tradingview.com/symbols/RBLXXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "RBLXX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:RBLX",
+        "url": "https://www.tradingview.com/symbols/NYSE-RBLX/",
+        "kind": "underlying",
+        "description": "Roblox Corporation"
+      }
+    },
+    {
+      "assetId": "riotx",
+      "mint": "Xs31mE5EiqjSHEaiX9QDKCN6NvSGCqpJ6f1FNq2wri5",
+      "underlyingIsin": "US7672921050",
+      "tokenChart": {
+        "symbol": "KRAKEN:RIOTXUSD",
+        "url": "https://www.tradingview.com/symbols/RIOTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "RIOTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:RIOT",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-RIOT/",
+        "kind": "underlying",
+        "description": "Riot Platforms, Inc."
+      }
+    },
+    {
+      "assetId": "sbetx",
+      "mint": "XsEoih2x6nZuUjFwzGoba6MFmtzCkzW2c4YAm6baQbq",
+      "underlyingIsin": "US8200144058",
+      "tokenChart": {
+        "symbol": "KRAKEN:SBETXUSD",
+        "url": "https://www.tradingview.com/symbols/SBETXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "SBETX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:SBET",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-SBET/",
+        "kind": "underlying",
+        "description": "Sharplink, Inc."
+      }
+    },
+    {
+      "assetId": "schfx",
+      "mint": "XsWAnFM77x6YvpdaZoos79R12o4Yj4r7EVkaTWddzhU",
+      "underlyingIsin": "US8085248057",
+      "tokenChart": {
+        "symbol": "KRAKEN:SCHFXUSD",
+        "url": "https://www.tradingview.com/symbols/SCHFXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "SCHFX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:SCHF",
+        "url": "https://www.tradingview.com/symbols/AMEX-SCHF/",
+        "kind": "underlying",
+        "description": "Schwab International Equity ETF"
+      }
+    },
+    {
+      "assetId": "sheinx",
+      "mint": "Xs8w8HvDjT1DxYeHzhSkRT8wYUahJB9kRC7Fuiic2Hf",
+      "underlyingIsin": "KYG237451052",
+      "tokenChart": null,
+      "underlyingChart": {
+        "symbol": "HKEX:625",
+        "url": "https://www.tradingview.com/symbols/HKEX-625/",
+        "kind": "underlying",
+        "description": "SHEIN Global Holdings Limited Class B"
+      }
+    },
+    {
+      "assetId": "skhyx",
+      "mint": "XsnhgGRQwhExfS2bmWzR6EYddKGPRGDEjeJsatkmKqU",
+      "underlyingIsin": "US78392B2060",
+      "tokenChart": {
+        "symbol": "KRAKEN:SKHYXUSD",
+        "url": "https://www.tradingview.com/symbols/SKHYXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "SKHYX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:SKHY",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-SKHY/",
+        "kind": "underlying",
+        "description": "SK hynix Inc."
+      }
+    },
+    {
+      "assetId": "slvx",
+      "mint": "XsxAd6okt8y1RRK6gNg7iJaqiWNiq5Md5EDf3ZrF2dm",
+      "underlyingIsin": "US46428Q1094",
+      "tokenChart": {
+        "symbol": "KRAKEN:SLVXUSD",
+        "url": "https://www.tradingview.com/symbols/SLVXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "SLVX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:SLV",
+        "url": "https://www.tradingview.com/symbols/AMEX-SLV/",
+        "kind": "underlying",
+        "description": "iShares Silver Trust"
+      }
+    },
+    {
+      "assetId": "sndkx",
+      "mint": "Xswbpc8UqU6e1j9QZEWCjBMjyvz4twqD7PCy6j2e7jj",
+      "underlyingIsin": "US80004C2008",
+      "tokenChart": {
+        "symbol": "KRAKEN:SNDKXUSD",
+        "url": "https://www.tradingview.com/symbols/SNDKXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "SNDKX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:SNDK",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-SNDK/",
+        "kind": "underlying",
+        "description": "Sandisk Corporation"
+      }
+    },
+    {
+      "assetId": "spcex",
+      "mint": "Xsgrm4D6VBTfDx5bs7GNdjtmWDgZ8V79r3YpsYwf5py",
+      "underlyingIsin": "US92766K4031",
+      "tokenChart": {
+        "symbol": "KRAKEN:SPCEXUSD",
+        "url": "https://www.tradingview.com/symbols/SPCEXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "SPCEX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:SPCE",
+        "url": "https://www.tradingview.com/symbols/NYSE-SPCE/",
+        "kind": "underlying",
+        "description": "Virgin Galactic Holdings, Inc."
+      }
+    },
+    {
+      "assetId": "spcxx",
+      "mint": "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+      "underlyingIsin": "US84615Q1031",
+      "tokenChart": {
+        "symbol": "KRAKEN:SPCXXUSD",
+        "url": "https://www.tradingview.com/symbols/SPCXXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "SPCXX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:SPCX",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-SPCX/",
+        "kind": "underlying",
+        "description": "Space Exploration Technologies Corp"
+      }
+    },
+    {
+      "assetId": "spyx",
+      "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+      "underlyingIsin": "US78462F1030",
+      "tokenChart": {
+        "symbol": "KRAKEN:SPYXUSD",
+        "url": "https://www.tradingview.com/symbols/SPYXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "SPYX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:SPY",
+        "url": "https://www.tradingview.com/symbols/AMEX-SPY/",
+        "kind": "underlying",
+        "description": "SPDR S&P 500 ETF TRUST"
+      }
+    },
+    {
+      "assetId": "strcx",
+      "mint": "Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH",
+      "underlyingIsin": "US5949728530",
+      "tokenChart": {
+        "symbol": "KRAKEN:STRCXUSD",
+        "url": "https://www.tradingview.com/symbols/STRCXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "STRCX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:STRC",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-STRC/",
+        "kind": "underlying",
+        "description": "Strategy Inc - Variable Rate Series A Perpetual Stretch Preferred Stock"
+      }
+    },
+    {
+      "assetId": "tbllx",
+      "mint": "XsqBC5tcVQLYt8wqGCHRnAUUecbRYXoJCReD6w7QEKp",
+      "underlyingIsin": "US46138G8886",
+      "tokenChart": {
+        "symbol": "KRAKEN:TBLLXUSD",
+        "url": "https://www.tradingview.com/symbols/TBLLXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "TBLLX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:TBLL",
+        "url": "https://www.tradingview.com/symbols/AMEX-TBLL/",
+        "kind": "underlying",
+        "description": "Invesco Short Term Treasury ETF"
+      }
+    },
+    {
+      "assetId": "tmox",
+      "mint": "Xs8drBWy3Sd5QY3aifG9kt9KFs2K3PGZmx7jWrsrk57",
+      "underlyingIsin": "US8835561023",
+      "tokenChart": {
+        "symbol": "KRAKEN:TMOXUSD",
+        "url": "https://www.tradingview.com/symbols/TMOXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "TMOX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:TMO",
+        "url": "https://www.tradingview.com/symbols/NYSE-TMO/",
+        "kind": "underlying",
+        "description": "Thermo Fisher Scientific Inc"
+      }
+    },
+    {
+      "assetId": "tonxx",
+      "mint": "XscE4GUcsYhcyZu5ATiGUMmhxYa1D5fwbpJw4K6K4dp",
+      "underlyingIsin": "US92337U3023",
+      "tokenChart": {
+        "symbol": "KRAKEN:TONXXUSD",
+        "url": "https://www.tradingview.com/symbols/TONXXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "TONXX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:TONX",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-TONX/",
+        "kind": "underlying",
+        "description": "TON Strategy Company"
+      }
+    },
+    {
+      "assetId": "tqqqx",
+      "mint": "XsjQP3iMAaQ3kQScQKthQpx9ALRbjKAjQtHg6TFomoc",
+      "underlyingIsin": "US74347X8314",
+      "tokenChart": {
+        "symbol": "KRAKEN:TQQQXUSD",
+        "url": "https://www.tradingview.com/symbols/TQQQXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "TQQQX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:TQQQ",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-TQQQ/",
+        "kind": "underlying",
+        "description": "ProShares UltraPro QQQ"
+      }
+    },
+    {
+      "assetId": "tslax",
+      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "underlyingIsin": "US88160R1014",
+      "tokenChart": {
+        "symbol": "KRAKEN:TSLAXUSD",
+        "url": "https://www.tradingview.com/symbols/TSLAXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "TSLAX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:TSLA",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-TSLA/",
+        "kind": "underlying",
+        "description": "Tesla, Inc."
+      }
+    },
+    {
+      "assetId": "tsmx",
+      "mint": "XsafvsGtzFqqHgTnA3aPC83EAMkacU5mcGtcSayhpVV",
+      "underlyingIsin": "US8740391003",
+      "tokenChart": {
+        "symbol": "KRAKEN:TSMXUSD",
+        "url": "https://www.tradingview.com/symbols/TSMXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "TSMX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:TSM",
+        "url": "https://www.tradingview.com/symbols/NYSE-TSM/",
+        "kind": "underlying",
+        "description": "Taiwan Semiconductor Manufacturing Company Ltd."
+      }
+    },
+    {
+      "assetId": "uberx",
+      "mint": "XsAsZLF4MmsvS1sDxRMrUz7REjHfwbC9UAMXSRBqgEB",
+      "underlyingIsin": "US90353T1007",
+      "tokenChart": {
+        "symbol": "KRAKEN:UBERXUSD",
+        "url": "https://www.tradingview.com/symbols/UBERXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "UBERX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:UBER",
+        "url": "https://www.tradingview.com/symbols/NYSE-UBER/",
+        "kind": "underlying",
+        "description": "Uber Technologies, Inc."
+      }
+    },
+    {
+      "assetId": "unhx",
+      "mint": "XszvaiXGPwvk2nwb3o9C1CX4K6zH8sez11E6uyup6fe",
+      "underlyingIsin": "US91324P1021",
+      "tokenChart": {
+        "symbol": "KRAKEN:UNHXUSD",
+        "url": "https://www.tradingview.com/symbols/UNHXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "UNHX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:UNH",
+        "url": "https://www.tradingview.com/symbols/NYSE-UNH/",
+        "kind": "underlying",
+        "description": "UnitedHealth Group Incorporated"
+      }
+    },
+    {
+      "assetId": "urax",
+      "mint": "Xsq9sEQjYiUTSZ55RrbHAzVfz8HotwFGrqgxkgiv4LB",
+      "underlyingIsin": "US37954Y8710",
+      "tokenChart": {
+        "symbol": "KRAKEN:URAXUSD",
+        "url": "https://www.tradingview.com/symbols/URAXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "URAX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:URA",
+        "url": "https://www.tradingview.com/symbols/AMEX-URA/",
+        "kind": "underlying",
+        "description": "Global X Uranium ETF"
+      }
+    },
+    {
+      "assetId": "vcxx",
+      "mint": "Xs7UsqobM3EJgMeHwdAbmDBCZH1G5WTCjatpeYcCr8x",
+      "underlyingIsin": "US3608521072",
+      "tokenChart": {
+        "symbol": "KRAKEN:VCXXUSD",
+        "url": "https://www.tradingview.com/symbols/VCXXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "VCXX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:VCX",
+        "url": "https://www.tradingview.com/symbols/NYSE-VCX/",
+        "kind": "underlying",
+        "description": "Fundrise Innovation Fund, LLC"
+      }
+    },
+    {
+      "assetId": "vidax",
+      "mint": "XsfCC9VL4DamVGNgdJpfLXB3sBVa158Gbx8sh7NzmTk",
+      "underlyingIsin": "US92649G1085",
+      "tokenChart": {
+        "symbol": "KRAKEN:VIDAXUSD",
+        "url": "https://www.tradingview.com/symbols/VIDAXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "VIDAX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:VIDA",
+        "url": "https://www.tradingview.com/symbols/AMEX-VIDA/",
+        "kind": "underlying",
+        "description": "VIDA Global Inc."
+      }
+    },
+    {
+      "assetId": "vtix",
+      "mint": "XsssYEQjzxBCFgvYFFNuhJFBeHNdLWYeUSP8F45cDr9",
+      "underlyingIsin": "US9229087690",
+      "tokenChart": {
+        "symbol": "KRAKEN:VTIXUSD",
+        "url": "https://www.tradingview.com/symbols/VTIXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "VTIX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:VTI",
+        "url": "https://www.tradingview.com/symbols/AMEX-VTI/",
+        "kind": "underlying",
+        "description": "Vanguard Morningstar Total Stock Market ETF"
+      }
+    },
+    {
+      "assetId": "vtx",
+      "mint": "XsEdDDTcVGJU6nvdRdVnj53eKTrsCkvtrVfXGmUK68V",
+      "underlyingIsin": "US9220427424",
+      "tokenChart": {
+        "symbol": "KRAKEN:VTXUSD",
+        "url": "https://www.tradingview.com/symbols/VTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "VTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:VT",
+        "url": "https://www.tradingview.com/symbols/AMEX-VT/",
+        "kind": "underlying",
+        "description": "Vanguard Total World Stock Index ETF"
+      }
+    },
+    {
+      "assetId": "vx",
+      "mint": "XsqgsbXwWogGJsNcVZ3TyVouy2MbTkfCFhCGGGcQZ2p",
+      "underlyingIsin": "US92826C8394",
+      "tokenChart": {
+        "symbol": "KRAKEN:VXUSD",
+        "url": "https://www.tradingview.com/symbols/VXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "VX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:V",
+        "url": "https://www.tradingview.com/symbols/NYSE-V/",
+        "kind": "underlying",
+        "description": "Visa Inc."
+      }
+    },
+    {
+      "assetId": "wmtx",
+      "mint": "Xs151QeqTCiuKtinzfRATnUESM2xTU6V9Wy8Vy538ci",
+      "underlyingIsin": "US9311421039",
+      "tokenChart": {
+        "symbol": "KRAKEN:WMTXUSD",
+        "url": "https://www.tradingview.com/symbols/WMTXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "WMTX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:WMT",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-WMT/",
+        "kind": "underlying",
+        "description": "Walmart Inc."
+      }
+    },
+    {
+      "assetId": "wulfx",
+      "mint": "XsuwUbQSzCJN2wZabD1Gxf1MER2Ypa7hMzVMYB2WawJ",
+      "underlyingIsin": "US88080T1043",
+      "tokenChart": {
+        "symbol": "KRAKEN:WULFXUSD",
+        "url": "https://www.tradingview.com/symbols/WULFXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "WULFX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NASDAQ:WULF",
+        "url": "https://www.tradingview.com/symbols/NASDAQ-WULF/",
+        "kind": "underlying",
+        "description": "TeraWulf Inc."
+      }
+    },
+    {
+      "assetId": "xlex",
+      "mint": "Xs54CrhmpVp6uxZXwgSTegrRH2kShh88XFPzgf4BExu",
+      "underlyingIsin": "US81369Y5069",
+      "tokenChart": {
+        "symbol": "KRAKEN:XLEXUSD",
+        "url": "https://www.tradingview.com/symbols/XLEXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "LEX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "AMEX:XLE",
+        "url": "https://www.tradingview.com/symbols/AMEX-XLE/",
+        "kind": "underlying",
+        "description": "State Street Energy Select Sector SPDR ETF"
+      }
+    },
+    {
+      "assetId": "xomx",
+      "mint": "XsaHND8sHyfMfsWPj6kSdd5VwvCayZvjYgKmmcNL5qh",
+      "underlyingIsin": "US30231G1022",
+      "tokenChart": {
+        "symbol": "KRAKEN:XOMXUSD",
+        "url": "https://www.tradingview.com/symbols/XOMXUSD/?exchange=KRAKEN",
+        "kind": "token",
+        "description": "OMX / U. S. Dollar"
+      },
+      "underlyingChart": {
+        "symbol": "NYSE:XOM",
+        "url": "https://www.tradingview.com/symbols/NYSE-XOM/",
+        "kind": "underlying",
+        "description": "ExxonMobil Holdings Corporation"
+      }
+    }
+  ]
+}

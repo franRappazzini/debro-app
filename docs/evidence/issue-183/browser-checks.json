@@ -1,0 +1,60 @@
+{
+  "results": [
+    {
+      "asset": "amdx",
+      "width": 1440,
+      "chart": "KRAKEN:AMDXUSD",
+      "underlying": "NASDAQ:AMD",
+      "sandbox": "preserved"
+    },
+    {
+      "asset": "amznx",
+      "width": 1440,
+      "chart": "KRAKEN:AMZNXUSD",
+      "underlying": "NASDAQ:AMZN",
+      "sandbox": "preserved"
+    },
+    {
+      "asset": "brk.bx",
+      "width": 1440,
+      "chart": "KRAKEN:BRKBXUSD",
+      "underlying": "NYSE:BRK.B",
+      "sandbox": "preserved"
+    },
+    {
+      "asset": "kox",
+      "width": 1440,
+      "chart": "KRAKEN:KOXUSD",
+      "underlying": "NYSE:KO",
+      "sandbox": "preserved"
+    },
+    {
+      "asset": "amdx",
+      "width": 390,
+      "chart": "KRAKEN:AMDXUSD",
+      "noOverflow": true,
+      "sandbox": "preserved"
+    },
+    {
+      "asset": "max",
+      "width": 1440,
+      "chart": "NYSE:MA",
+      "token": "documented-provider-absence",
+      "sourceSwitch": "hidden"
+    },
+    {
+      "asset": "sheinx",
+      "width": 390,
+      "chart": "HKEX:625",
+      "token": "documented-provider-absence",
+      "noOverflow": true
+    },
+    {
+      "asset": "aaplx",
+      "width": 1440,
+      "chart": "NASDAQ:AAPL",
+      "sourceSwitch": "token-to-underlying"
+    }
+  ],
+  "reviewedOn": "2026-12-08"
+}
