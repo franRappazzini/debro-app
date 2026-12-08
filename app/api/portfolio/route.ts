@@ -43,7 +43,7 @@ export async function GET(request: NextRequest) {
       if (!config) return json(association, 200);
       return json({ ...association, sessionScope: sessionCacheScope(identity), expiresAt: identity.expiresAt,
         network: config.network,
-        manualMainnetDeposit: process.env.DEBRO_CANARY_AUDIT_ACCESS === "protected-owner-only",
+        mainnetFunding: process.env.DEBRO_CANARY_AUDIT_ACCESS === "protected-owner-only",
       }, 200);
     } catch {
       return json({ error: "association_unavailable" }, 503);

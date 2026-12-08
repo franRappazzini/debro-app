@@ -16,7 +16,7 @@ type WalletAssociation = {
   network: "mainnet";
   sessionScope: string;
   expiresAt: number;
-  manualMainnetDeposit: boolean;
+  mainnetFunding: boolean;
 } | { network?: undefined });
 export const associationOptions = queryOptions({
   queryKey: ["private", "wallet-association"],

@@ -12,7 +12,7 @@
 | --- | --- | --- | --- |
 | development | Devnet | xStocks Development/Stage Devnet as appropriate; Jupiter deterministic fixtures/mocks only | No transactions to Mainnet |
 | gecko | Devnet wallet / Mainnet public market data | Indicative data and authorized read-only diagnostics | No financial execution |
-| gecko-mainnet | Mainnet isolated private Preview | Persistent supported buy/sell for authenticated testers and verified selected wallets | Automatic branch deployments after integration; tester explicitly authorizes every transaction |
+| gecko-mainnet | Mainnet isolated private Preview | Persistent supported buy/sell and provider-native funding for authenticated testers and verified selected wallets | Automatic branch deployments after integration; tester explicitly authorizes every transaction and funding flow |
 | staging | Mainnet | xStocks Mainnet data, real Jupiter; separate staging DB/Privy/wallets/secrets | Financial execution **off by default**, per-campaign manual canary approval |
 | main | Mainnet | Production systems and keys, strictly isolated from staging | Human Owner production release and trading activation |
 
@@ -24,7 +24,7 @@ Development may test Solana-native modules and deterministic Jupiter response/tr
 
 ## Private Mainnet testing
 
-`gecko-mainnet` is an isolated private Mainnet testing Preview. The Owner approved replacing D4-A with persistent buy/sell testing: no campaign window, notional/operation-count cap, prior acquisition requirement, fixed DID or fixed wallet. Use the isolated Privy app's authenticated session and its currently selected, server-verified associated Solana wallet. Keep user/wallet data isolation, available-funds checks, fresh transaction evidence, exact consent and finalized settlement. Deployment protection must continue to cover the custom branch alias and generated URLs. The runtime requires matching app identity, verified RPC genesis and database enrollment. See the [private testing runbook](../security/GECKO_MAINNET_RUNBOOK.md) for current configuration. Staging and production retain separate manual activation.
+`gecko-mainnet` is an isolated private Mainnet testing Preview. The Owner approved replacing D4-A with persistent buy/sell testing: no campaign window, notional/operation-count cap, prior acquisition requirement, fixed DID or fixed wallet. The protected Preview also uses Privy's provider-native funding modal for the selected wallet; method and asset availability follow the isolated Privy app configuration. Use the isolated Privy app's authenticated session and its currently selected, server-verified associated Solana wallet. Keep user/wallet data isolation, available-funds checks, fresh transaction evidence, exact consent and finalized settlement. Deployment protection must continue to cover the custom branch alias and generated URLs. The runtime requires matching app identity, verified RPC genesis and database enrollment. See the [private testing runbook](../security/GECKO_MAINNET_RUNBOOK.md) for current configuration. Staging and production retain separate manual activation.
 
 ## Investment lifecycle
 

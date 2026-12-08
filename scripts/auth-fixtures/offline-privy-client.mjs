@@ -12,6 +12,7 @@ export function usePrivy() {
   } : user };
 }
 export function useLogin() { return { login: noop }; }
+export function useModalStatus() { return { isOpen: false }; }
 export function useFundWallet() { return { fundWallet: noop }; }
 
 export function useWallets() {

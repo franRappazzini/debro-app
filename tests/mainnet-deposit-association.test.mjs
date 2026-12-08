@@ -52,11 +52,11 @@ test("protected Mainnet association is scoped to the verified Privy session and 
   assert.match(response.headers.get("cache-control"), /private, no-store/u);
   assert.deepEqual(lookups, [["mainnet-privy", identity.userId]]);
   assert.deepEqual(body, { associatedWallets: ["fixture-wallet"], associationVerifiedAt: 1000,
-    sessionScope: sessionCacheScope(identity), expiresAt: 2, network: "mainnet", manualMainnetDeposit: true });
+    sessionScope: sessionCacheScope(identity), expiresAt: 2, network: "mainnet", mainnetFunding: true });
 });
 
-test("association route does not advertise Mainnet deposits in Devnet or without protection attestation", async () => {
-  assert.equal((await associationRequest({ protectedAccess: false })).body.manualMainnetDeposit, false);
+test("association route does not advertise Mainnet funding in Devnet or without protection attestation", async () => {
+  assert.equal((await associationRequest({ protectedAccess: false })).body.mainnetFunding, false);
   const devnet = await associationRequest({ mainnet: false });
   assert.deepEqual(devnet.body, { associatedWallets: ["fixture-wallet"], associationVerifiedAt: 1000 });
   assert.deepEqual(devnet.lookups, [["devnet-privy", "fixture-user"]]);

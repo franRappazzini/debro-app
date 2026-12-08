@@ -14,6 +14,10 @@ Use configured provider MCP tools, official documentation and existing SDKs. Ver
 
 DeBro owns the investment experience, exact economic authorization, packet integrity, idempotency and independent reconciliation. Keep the monolith and prefer provider capabilities over recreating their engines.
 
+## Privy — identity, wallets and funding
+
+Privy is the exclusive identity, wallet association and signing provider. In the protected Mainnet Preview, both Deposit entry points use Privy's supported Solana `useFundWallet` modal for the exact selected, server-verified associated wallet. Let Privy render the method chooser and configured user experience. Do not add a DeBro receive dialog, force `defaultFundingMethod: manual`, or promise methods or assets the isolated Privy app does not enable. Funding is user-initiated and provider-owned: DeBro does not sign funding transfers, initiate outgoing transfers, sponsor funding, implement fiat or bridge logic, or change account-wide provider settings. Modal exit, cancellation or error is not deposit or settlement evidence. Refresh only through the existing verified, wallet-scoped portfolio path, bounded to one request per exit and without completion polling.
+
 ## Jupiter — provider-first trading
 
 Use /order and /execute. Keep taker-free indicative pricing separate from wallet-specific executable review. Jupiter selects routing, liquidity and provider cost structure; do not reproduce downstream DEX mechanics or restrict routing to an observed fixture. Use documented program semantics and verified transaction evidence to establish wallet-facing protections.

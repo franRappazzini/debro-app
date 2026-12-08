@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { fundingPreviewRequest, isLoopback } from "../lib/portfolio/funding-preview.mts";
+import { fundingPreviewRequest, isLoopback, mainnetFundingOptions } from "../lib/portfolio/funding-preview.mts";
 const valid = { mode: "development", flag: "true", hostname: "localhost", sessionValid: true, expiresAt: 300, selected: "owned", associatedWallets: ["owned"], fetchedAt: 100_000, failed: false, now: 110_000 };
 test("preview requires development, explicit flag, loopback, valid session and fresh owned wallet", () => {
   assert.ok(fundingPreviewRequest(valid));
@@ -15,4 +15,9 @@ test("funding request always uses manual Solana Devnet and explicit test warning
   assert.equal(request.address, "owned"); assert.equal(request.options.chain, "solana:devnet");
   assert.equal(request.options.defaultFundingMethod, "manual");
   assert.match(request.options.uiConfig.receiveFundsSubtitle, /Devnet.*Do not send real funds/u);
+});
+test("Mainnet native funding selects the explicit Mainnet chain and lets Privy choose the method", () => {
+  assert.equal(mainnetFundingOptions.chain, "solana:mainnet");
+  assert.equal("defaultFundingMethod" in mainnetFundingOptions, false);
+  assert.equal("asset" in mainnetFundingOptions, false);
 });
