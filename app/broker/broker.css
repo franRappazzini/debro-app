@@ -350,7 +350,7 @@
 .history-detail-row[hidden] { display: none; }
 .history-detail-row > td { height: auto !important; padding: 12px !important; }
 .history-detail-row a { text-decoration: underline; overflow-wrap: anywhere; }
-@container (max-width: 679px) {
+@container (max-width: 550px) {
   .activity-tabs > .ds-tabs { margin-inline: 16px; }
   .history-panel { padding-inline: 16px; }
   .detail-activity .history-panel { padding: 0; }
