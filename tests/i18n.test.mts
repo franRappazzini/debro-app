@@ -64,6 +64,10 @@ test("new language catalogs work through the same API, including plural categori
     one: "{count} актив", few: "{count} актива", many: "{count} активов", other: "{count} актива",
   }, "broker.table.results": {
     one: "{count} актив", few: "{count} актива", many: "{count} активов", other: "{count} актива",
+  }, "history.page": {
+    one: "Страница {count}", few: "Страница {count}", many: "Страница {count}", other: "Страница {count}",
+  }, "history.trades": {
+    one: "{count} сделка", few: "{count} сделки", many: "{count} сделок", other: "{count} сделки",
   }, "investment.validFor": {
     one: "Цена действительна {count} секунду", few: "Цена действительна {count} секунды",
     many: "Цена действительна {count} секунд", other: "Цена действительна {count} секунды",

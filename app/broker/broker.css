@@ -301,3 +301,71 @@
 .investment-completion header { display: grid; justify-items: center; gap: var(--ds-space-2); text-align: center; }
 .investment-completion header svg { color: var(--ds-color-positive); }
 .investment-completion h2 { font-size: var(--type-heading-2); font-weight: 600; }
+
+.detail-activity {
+  display: grid;
+  gap: var(--ds-space-3);
+}
+.history-panel {
+  min-width: 0;
+}
+.history-panel h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 600;
+}
+.history-muted,
+.history-row__heading time,
+.history-row__heading > span {
+  color: var(--ds-color-text-muted);
+  font-size: 13px;
+}
+.history-list {
+  list-style: none;
+  margin: 12px 0 0;
+  padding: 0;
+}
+.history-row {
+  padding: 14px 0;
+  border-top: 1px solid var(--ds-color-border);
+}
+.history-row__heading {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+}
+.history-row h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+.history-asset {
+  overflow-wrap: anywhere;
+}
+.history-values {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 160px), 1fr));
+  gap: 8px 12px;
+  margin: 10px 0 8px;
+}
+.history-values dt {
+  font-size: 13px;
+  color: var(--ds-color-text-muted);
+}
+.history-values dd {
+  margin: 2px 0 0;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.history-row a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.history-funding {
+  border-inline-start: 1px solid var(--ds-color-border);
+  margin-top: 12px;
+  padding-inline-start: 12px;
+}

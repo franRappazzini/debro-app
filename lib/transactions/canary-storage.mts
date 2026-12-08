@@ -1,3 +1,4 @@
+import { readInvestmentHistory } from "./investment-history.mts";
 import { randomUUID } from "node:crypto";
 import type { Slot } from "@solana/kit";
 import type { Sql, TransactionSql } from "postgres";
@@ -371,6 +372,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       `;
       return slot === null ? null : u64(slot) as Slot;
     },
+    investmentHistory: (owner: Pick<Owner, "userId" | "wallet">, mint: string | null, before: Parameters<typeof readInvestmentHistory>[3]) =>
+      readInvestmentHistory(sql, owner, mint, before),
     async heldAtoms(scope: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) {
       if (scope.environment !== environment || scope.network !== "mainnet") throw new Error("wrong-reservation-environment");
       const at = now();
