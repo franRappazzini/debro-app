@@ -1,6 +1,10 @@
 import type { SolanaFundingConfig } from "@privy-io/react-auth/solana";
 import { fundsFresh } from "./funds-view.mts";
 
+export const mainnetFundingOptions = {
+  chain: "solana:mainnet",
+} satisfies SolanaFundingConfig;
+
 export const devnetFundingOptions = {
   chain: "solana:devnet",
   defaultFundingMethod: "manual",

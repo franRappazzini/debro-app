@@ -301,8 +301,3 @@
 .investment-completion header { display: grid; justify-items: center; gap: var(--ds-space-2); text-align: center; }
 .investment-completion header svg { color: var(--ds-color-positive); }
 .investment-completion h2 { font-size: var(--type-heading-2); font-weight: 600; }
-
-.deposit-dialog { width: min(440px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
-.deposit-dialog__body { display: grid; gap: var(--ds-space-3); padding: var(--ds-space-5); }
-.deposit-dialog h2 { font-size: var(--type-heading-2); font-weight: 600; }
-.deposit-dialog code { overflow-wrap: anywhere; user-select: all; }

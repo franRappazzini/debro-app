@@ -4,9 +4,9 @@ Routine implementation, tool selection, provider discovery, testing and PR actio
 
 - Staging/production release providers, operational alerts, monitoring and incident ownership; separately approved risk/exposure limits, execution policies and canary scope.
 - Legal and regional eligibility, production access controls and public launch.
-- Future monetization, DeBro-funded sponsorship, additional execution providers and new financial capabilities (including deposits/withdrawals where applicable).
+- Future monetization, DeBro-funded sponsorship, additional execution providers and new financial capabilities beyond the approved protected-Preview provider-native funding and persistent buy/sell testing (including withdrawals and staging/production deposits).
 - Any proposed weakening of the security baseline, access isolation, CI gates or historical financial-record integrity.
 
-Resolved baseline: Privy authentication, xStocks asset identity, CoinGecko market/portfolio data, TradingView charts, Jupiter /order + /execute, durable reconciliation and private persistent gecko-mainnet testing. These are not new approval requests. Exact executable route availability and implementation defects must be verified and solved within approved boundaries; they are not separate Owner decisions by default.
+Resolved baseline: Privy authentication, xStocks asset identity, CoinGecko market/portfolio data, TradingView charts, Jupiter /order + /execute, durable reconciliation, private persistent gecko-mainnet testing and provider-native funding of the selected verified wallet in that protected Preview. These are not new approval requests. Exact executable route availability and implementation defects must be verified and solved within approved boundaries; they are not separate Owner decisions by default.
 
 Do not invent permissions or fill an unresolved financial decision with a tool default. Dependency exceptions are governed by their [specific approved policy](../security/PRIVY_DEVELOPMENT_EXCEPTION.md), not by this file.
