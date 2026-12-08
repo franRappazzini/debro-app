@@ -1,6 +1,7 @@
 "use client";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useModalStatus } from "@privy-io/react-auth";
 import { useFundWallet } from "@privy-io/react-auth/solana";
 import { fundingPreviewRequest, mainnetFundingOptions } from "@/lib/portfolio/funding-preview.mts";
 import { associationOptions, associationValidityMs, portfolioOptions, refreshPortfolio, selectedPortfolioOptions } from "@/lib/data/portfolio.mts";
@@ -80,6 +81,18 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     : balanceFreshness ?? "unavailable";
   const launching = useRef<{ address: string; walletLinkKey: string; sessionScope: string; mainnet: boolean } | null>(null);
   const openingFunding = useRef(false);
+  const { isOpen: privyModalOpen } = useModalStatus();
+  const fundingModalSeenOpen = useRef(false);
+  useEffect(() => {
+    if (privyModalOpen) {
+      if (openingFunding.current) fundingModalSeenOpen.current = true;
+      return;
+    }
+    if (!fundingModalSeenOpen.current) return;
+    fundingModalSeenOpen.current = false;
+    openingFunding.current = false;
+    launching.current = null;
+  }, [privyModalOpen]);
   const launchState = useRef({ address, sessionValid, walletLinkKey, sessionScope });
   useEffect(() => { launchState.current = { address, sessionValid, walletLinkKey, sessionScope }; },
     [address, sessionValid, walletLinkKey, sessionScope]);

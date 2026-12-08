@@ -19,6 +19,7 @@ function load(path, overrides) {
     if (id === "next/navigation") return {};
   if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (id in overrides) return overrides[id];
+    if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }) };
     if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
     if (id.includes("Button") || id.includes("Icon") || id === "./icons") return { default: "button" };
     throw Error(id);

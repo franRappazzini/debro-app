@@ -15,6 +15,7 @@ vm.runInNewContext(source, { process: { env: {} }, exports: compiled.exports, mo
   if (id === "react") return React;
   if (id === "next/navigation") return {};
   if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+  if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }) };
   if (id === "@privy-io/react-auth/solana") return {};
   if (id.includes("funding-preview")) return {};
   if (id === "@tanstack/react-query") return { useQuery: () => { throw Error("not mounted"); } };

@@ -19,6 +19,7 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
     if (id === "react") return react;
     if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
     if (id === "@tanstack/react-query") return { useQuery: options => { queries.push(options); return mainnet && options.refetchInterval ? associationQuery : query; }, useQueryClient: () => ({ fetchQuery: async options => { calls.push({ recheck: options.staleTime }); return rechecked ?? associationQuery.data; }, invalidateQueries: value => { invalidations.push(value); return Promise.resolve(); } }) };
+    if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }) };
     if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => { callback = options?.onUserExited; return { fundWallet: async request => { calls.push(request); if (rejectFunding) throw Error("synthetic SDK error"); } }; } };
     if (id.includes("funding-preview")) return funding;
     if (id.includes("funds-view")) return helpers;
