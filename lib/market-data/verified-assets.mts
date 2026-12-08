@@ -13,7 +13,7 @@ const classifications: Readonly<Record<string, { classification: "stock"|"etf"; 
 };
 export type VerifiedAsset = {
  assetId:string;symbol:string;name:string;classification:AssetClass;mint:string;coinGeckoId:string;
- underlyingIsin:string;identitySource:string;classificationSource:string|null;decimals:number;tokenProgram:string;rwaId:string|null;
+ underlyingSymbol:string;underlyingIsin:string;identitySource:string;classificationSource:string|null;decimals:number;tokenProgram:string;rwaId:string|null;
 };
 export const verifiedAssets: readonly VerifiedAsset[] = snapshot.map(asset => {
  const reviewed=classifications[asset.underlyingIsin];

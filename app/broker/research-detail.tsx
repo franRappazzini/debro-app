@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { Disclosure, IconButton, KeyValueList, StateMessage, Surface, Tabs } from "@/components/ui";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { verifiedAssets } from "@/lib/market-data/verified-assets.mts";
-import { instrumentDetails } from "./chart-data.mts";
+import { verifiedCharts } from "./chart-data.mts";
 import { marketCompact, marketPrice } from "./market-presentation.mts";
 import FinancialChange from "./financial-change";
 import { useMarketAsset } from "./market-query";
@@ -21,8 +21,7 @@ export default function ResearchDetail({id}:{id:string}) {
  useEffect(()=>{if(verified)document.title=`${verified.name} | ${getI18n().t("brand.name")}`},[verified]);
  if(!verified)notFound();
  const asset=query.data?.assets.find(a=>a.assetId===id && a.mint===verified.mint && a.network==="solana-mainnet");
- const chart=instrumentDetails.find(d=>d.underlyingIsin===verified.underlyingIsin && d.solanaMintMainnet===verified.mint);
- const details={tokenChart:chart?.tokenChart??null,underlyingChart:chart?.underlyingChart??null};
+ const details=verifiedCharts(verified);
  const unavailable=!asset || asset.availability==="unavailable";
  const label=(v:string)=> <span className={v==="—"?"detail-muted":undefined}>{v}</span>;
  return <main id="main-content" tabIndex={-1} className="broker-main detail-container"><div className="detail-layout">
