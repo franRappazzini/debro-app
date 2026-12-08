@@ -375,9 +375,9 @@
   vertical-align: middle;
 }
 .ds-financial-table th:first-child,
-.ds-financial-table td:first-child { padding-left: 0; }
+.ds-financial-table td:first-child { padding-left: var(--ds-space-2); }
 .ds-financial-table th:last-child,
-.ds-financial-table td:last-child { padding-right: 0; }
+.ds-financial-table td:last-child { padding-right: var(--ds-space-2); }
 .ds-financial-table thead th {
   height: 40px;
   color: var(--ds-color-text-muted);

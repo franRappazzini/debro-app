@@ -30,12 +30,12 @@
  *   full-width chips use neutral pill surfaces; dark focus #8AB4F8 is a derived shade
  */
 :root {
-  --ds-color-bg: #F0F0F2;
+  --ds-color-bg: #EBEBEE;
   --ds-color-surface: #FAFAFA;
   --ds-color-surface-secondary: #E6E7EB;
   --ds-color-brand: #141B3D;
   --ds-color-text: #202124;
-  --ds-color-text-muted: #65676F;
+  --ds-color-text-muted: #5D5F67;
   --ds-color-action-bg: #141B3D;
   --ds-color-action-fg: #FFFFFF;
   --ds-color-action-bg-hover: #1E274F;
@@ -46,11 +46,11 @@
   --ds-color-sell-fg: #9E454F;
   --ds-color-category-stock: #64739A;
   --ds-color-category-etf: #B8C5D6;
-  --ds-color-border: #DDDFE4;
+  --ds-color-border: #D3D5DB;
   --ds-color-border-strong: #767981;
   --ds-color-focus: #315FBD;
 
-  --ds-color-hover: #ECECEF;
+  --ds-color-hover: #E5E6EA;
   --ds-color-active: #E2E3E7;
   --ds-color-control-hover: #DBDDE2;
   --ds-color-disabled-bg: #E6E7EB;
