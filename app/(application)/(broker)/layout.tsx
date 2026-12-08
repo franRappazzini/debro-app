@@ -9,6 +9,8 @@ import { sessionCacheScope } from "@/lib/auth/identity.mts";
 import AuthStatus from "@/app/auth/status";
 
 export default function BrokerLayout({ children }: { children: React.ReactNode }) {
+  // Keep the neutral initial-load fallback here. Page-level auth fallbacks
+  // replace already visible content on every request-time navigation.
   return <Suspense fallback={<AuthStatus />}>
     <BrokerEntry>{children}</BrokerEntry>
   </Suspense>;
