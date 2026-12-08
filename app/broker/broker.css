@@ -251,11 +251,10 @@
 .detail-chart .broker-chartFrame { height:360px; }
 .detail-chart .broker-chartLink { display:inline-block; }
 .detail-about { padding-top:12px; }
-.detail-about h2, .detail-market h2 { margin:0 0 12px; font-size:18px; font-weight:600; }
+.detail-about h2, .detail-market h2, .detail-activity h2 { margin:0 0 12px; font-size:18px; font-weight:600; }
 .detail-market:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; }
 .detail-about p { white-space:pre-wrap; overflow-wrap:anywhere; }
 .detail-about a, .detail-link { font-size:13px; }
-.detail-activity .ds-tabs { margin-bottom:12px; }
 .detail-holdings-mobile { display:none; }
 @container detail (min-width:960px) {
   .detail-layout { grid-template-columns:minmax(0,1fr) 340px; }
