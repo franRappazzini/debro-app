@@ -3,7 +3,7 @@ import {verifiedAssets} from '../../market-data/verified-assets.mts';
 import {resolve,type Mapping,type Security} from '../identity.mts';
 import type {CompanyFacts,Submissions} from '../schema.mts';
 import type {createEdgarClient} from '../client.mts';
-import {buildFundamentals} from '../fundamentals/engine.mts';
+import {buildFundamentals,fundamentalsVersion} from '../fundamentals/engine.mts';
 import {compactFundamentals} from './compact.mts';
 import {filingList} from './filings.mts';
 import {writeMapping,writeFilings,writeFundamentals,markFailure,writeProgress} from './write.mts';
@@ -20,9 +20,12 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
     const candidate=resolve(security,registry.data);
     if(candidate.candidateCik && security.exchange) {
       const group=groups.get(candidate.candidateCik)??[];group.push(security);groups.set(candidate.candidateCik,group);
-      const existing=await tx<{cik:string|null}[]>`SELECT cik FROM debro_edgar.security_mapping WHERE asset_id=${asset.assetId}`;
-      if(existing[0]?.cik && existing[0].cik!==candidate.candidateCik)await writeMapping(tx,asset,candidate,at);
-    } else if(candidate.status==='unsupported'||candidate.status==='unmapped'||candidate.status==='ambiguous')await writeMapping(tx,asset,candidate,at);
+    } else if(candidate.status==='unsupported'||candidate.status==='unmapped'||candidate.status==='ambiguous') {
+      // A transient registry gap must not erase a verified mapping for an unchanged security.
+      const [previous]=await tx<{status:string;security:{mint?:string;underlyingSymbol?:string;underlyingIsin?:string;classification?:string}}[]>`SELECT status,security FROM debro_edgar.security_mapping WHERE asset_id=${asset.assetId}`;
+      const sameIdentity=!!previous && previous.status==='verified' && previous.security.mint===asset.mint && previous.security.underlyingSymbol===asset.underlyingSymbol && previous.security.underlyingIsin===asset.underlyingIsin && previous.security.classification===asset.classification;
+      if(!(sameIdentity && candidate.status==='unmapped')) await writeMapping(tx,asset,candidate,at);
+    }
   }
   for(const id of groups.keys())await tx`INSERT INTO debro_edgar.ingestion_progress (cik,state) VALUES (${id},'pending') ON CONFLICT DO NOTHING`;
   const progress=await tx<{cik:string;state:string;retry_after:Date|null}[]>`SELECT cik,state,retry_after FROM debro_edgar.ingestion_progress`;
@@ -35,13 +38,13 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
     if(previous?.cik===id && previous.security.mint===asset.mint && previous.security.underlyingSymbol===asset.underlyingSymbol && previous.security.underlyingIsin===asset.underlyingIsin && previous.security.classification===asset.classification) return {...mapping,eligible:previous.eligible,profile:previous.evidence.profile,reason:'Verified identity; retained prior taxonomy evidence'};
     // A separately verified security may share an already evidenced registrant;
     // this shares issuer-level data only, not share-class comparability.
-    const [peer]=await tx<{eligible:boolean}[]>`SELECT eligible FROM debro_edgar.security_mapping WHERE cik=${id} AND status='verified' AND eligible=true AND evidence->>'profile'='operating' LIMIT 1`;
+    const [peer]=await tx<{eligible:boolean}[]>`SELECT eligible FROM debro_edgar.security_mapping WHERE cik=${id} AND asset_id<>${asset.assetId} AND status='verified' AND eligible=true AND evidence->>'profile'='operating' LIMIT 1`;
     return peer && asset.classification==='stock'?{...mapping,eligible:true,profile:'operating',reason:'Verified security; retained shared registrant taxonomy evidence'}:mapping;
   }
   for(const id of eligible.slice(0,options.limit)) {
     processed.push(id);const group=groups.get(id)!;const result=await client.submissions(id);
     if(!result.ok){
-      await tx`UPDATE debro_edgar.issuer_snapshots SET filings_attempted_at=${at}::timestamptz,filings_error=${result.error} WHERE cik=${id}`;
+      await tx`UPDATE debro_edgar.issuer_snapshots SET filings_attempted_at=${at}::timestamptz,filings_error=${result.error} WHERE cik=${id} AND methodology_version=${fundamentalsVersion}`;
       await writeProgress(tx,id,'failed',result.error,at,new Date(options.now.getTime()+600000).toISOString());continue;
     }
     const initial=group.map(s=>resolve(s,registry.data,result.data));
@@ -49,7 +52,7 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
     const verified=initial.find(m=>m.status==='verified');
     if(!verified){await writeProgress(tx,id,'failed','identity_mismatch',at,new Date(options.now.getTime()+86400000).toISOString());continue;}
     const filings=filingList(result.data);
-    const [old]=await tx<{filings:unknown;fundamentals:unknown;fundamentals_checked_at:Date|null}[]>`SELECT filings,fundamentals,fundamentals_checked_at FROM debro_edgar.issuer_snapshots WHERE cik=${id} AND methodology_version='1.0.0'`;
+    const [old]=await tx<{filings:unknown;fundamentals:unknown;fundamentals_checked_at:Date|null}[]>`SELECT filings,fundamentals,fundamentals_checked_at FROM debro_edgar.issuer_snapshots WHERE cik=${id} AND methodology_version=${fundamentalsVersion}`;
     const changed=relevant(old?.filings)!==relevant(filings);
     await writeFilings(tx,verified,filings,at);
     const specialized=initial.every(m=>m.status!=='verified'||m.profile==='foreign'||m.profile==='specialized');
@@ -79,7 +82,7 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
     if(invalidSnapshot){await markFailure(tx,verified,'fundamentals','invalid_response',at);await writeProgress(tx,id,'partial','invalid_response',at,new Date(options.now.getTime()+600000).toISOString());continue;}
     await writeProgress(tx,id,specialized?'complete':factsResult?.ok&&!wrote?'partial':'complete',factsResult?.ok&&!wrote?'unsupported_profile':null,at,new Date(options.now.getTime()+limits.filingsMs).toISOString());
   }
-  const rows=await tx<{asset_id:string;security:{mint?:string;underlyingSymbol?:string;underlyingIsin?:string;classification?:string};status:string;eligible:boolean;cik:string|null;evidence:{profile?:string;reason?:string};populated:boolean;state:string|null;reason:string|null;retry_after:Date|null}[]>`SELECT m.asset_id,m.security,m.status,m.eligible,m.cik,m.evidence,(s.fundamentals IS NOT NULL) AS populated,p.state,p.reason,p.retry_after FROM debro_edgar.security_mapping m LEFT JOIN debro_edgar.issuer_snapshots s ON s.cik=m.cik AND s.methodology_version='1.0.0' LEFT JOIN debro_edgar.ingestion_progress p ON p.cik=m.cik`;
+  const rows=await tx<{asset_id:string;security:{mint?:string;underlyingSymbol?:string;underlyingIsin?:string;classification?:string};status:string;eligible:boolean;cik:string|null;evidence:{profile?:string;reason?:string};populated:boolean;state:string|null;reason:string|null;retry_after:Date|null}[]>`SELECT m.asset_id,m.security,m.status,m.eligible,m.cik,m.evidence,(s.fundamentals IS NOT NULL) AS populated,p.state,p.reason,p.retry_after FROM debro_edgar.security_mapping m LEFT JOIN debro_edgar.issuer_snapshots s ON s.cik=m.cik AND s.methodology_version=${fundamentalsVersion} LEFT JOIN debro_edgar.ingestion_progress p ON p.cik=m.cik`;
   const byAsset=new Map(rows.map(row=>[row.asset_id,row]));
   const coverage=securities.map(security=>{
     const row=byAsset.get(security.assetId),asset=verifiedAssets.find(a=>a.assetId===security.assetId)!;

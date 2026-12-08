@@ -13,6 +13,5 @@ try {
   console.log(JSON.stringify({...result,nextSafeRun:control?.indefinite?'indefinite':control?.retry_at?.toISOString()??null},null,2));
 } catch(error) {
   if(error instanceof Error && error.message==='edgar_cooldown') {const [control]=await sql<{retry_at:Date|null;indefinite:boolean}[]>`SELECT CASE WHEN isfinite(GREATEST(next_allowed_at,cooldown_until)) THEN GREATEST(next_allowed_at,cooldown_until) ELSE NULL END AS retry_at,NOT isfinite(GREATEST(next_allowed_at,cooldown_until)) AS indefinite FROM debro_edgar.provider_control WHERE id=true`;console.log(JSON.stringify({status:'deferred',nextSafeRun:control?.indefinite?'indefinite':control?.retry_at?.toISOString()??null}));}
-  else console.error(error instanceof Error && error.message==='edgar_ingestion_busy'?'EDGAR ingestion is already running':'EDGAR ingestion unavailable');
-  process.exitCode=1;
+  else {console.error(error instanceof Error && error.message==='edgar_ingestion_busy'?'EDGAR ingestion is already running':'EDGAR ingestion unavailable');process.exitCode=1;}
 } finally {await sql.end();}

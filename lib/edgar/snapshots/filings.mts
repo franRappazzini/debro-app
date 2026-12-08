@@ -16,5 +16,11 @@ export function filingList(sub: Submissions, limit=150): Filing[] {
     result.push({form,filingDate:filed,reportDate:report||null,accession,documentUrl:url});
   }
   result.sort((a,b)=>b.filingDate.localeCompare(a.filingDate)||b.accession.localeCompare(a.accession)||a.documentUrl.localeCompare(b.documentUrl));
-  return result.filter(f=>{if(seen.has(f.accession))return false;seen.add(f.accession);return true;}).slice(0,limit);
+  const unique=result.filter(f=>{if(seen.has(f.accession))return false;seen.add(f.accession);return true;});
+  // Annual and quarterly reports must never be evicted by a high volume of 8-Ks;
+  // this also keeps the change signature stable across refreshes.
+  const primary=unique.filter(f=>/^(?:10-K|10-Q)(?:\/A)?$/.test(f.form));
+  const secondary=unique.filter(f=>!/^(?:10-K|10-Q)(?:\/A)?$/.test(f.form));
+  const kept=primary.length>=limit?primary.slice(0,limit):primary.concat(secondary.slice(0,limit-primary.length));
+  return kept.sort((a,b)=>b.filingDate.localeCompare(a.filingDate)||b.accession.localeCompare(a.accession)||a.documentUrl.localeCompare(b.documentUrl));
 }

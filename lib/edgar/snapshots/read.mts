@@ -17,10 +17,10 @@ function state(data:unknown, checked:Date|string|null, attempted:Date|string|nul
   return {status:failed||now-observed>ttl?'stale' as const:'available' as const,checkedAt:new Date(observed).toISOString(),attemptedAt:safeAttempt,reason:failed?'refresh_failed':null};
 }
 function safeFilings(value:unknown,id:string):Filing[] {
-  if(!Array.isArray(value)||value.length>150)return [];
+  if(!Array.isArray(value))return [];
   const validDate=(v:unknown)=>typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0,10)===v;
   const rows=value.filter((f):f is Filing=>{if(!f||typeof f!=='object'||typeof f.documentUrl!=='string'||typeof f.accession!=='string'||typeof f.form!=='string'||!validDate(f.filingDate)||!(f.reportDate===null||validDate(f.reportDate)))return false;try{const u=new URL(f.documentUrl),doc=u.pathname.split('/').at(-1)??'';return archiveUrl(id,f.accession,doc)===u.href && /^(?:10-K|10-Q|8-K|DEF 14A)(?:\/A)?$/.test(f.form);}catch{return false;}});
-  rows.sort((a,b)=>b.filingDate.localeCompare(a.filingDate)||b.accession.localeCompare(a.accession));const seen=new Set<string>();return rows.filter(f=>{if(seen.has(f.accession))return false;seen.add(f.accession);return true;});
+  rows.sort((a,b)=>b.filingDate.localeCompare(a.filingDate)||b.accession.localeCompare(a.accession));const seen=new Set<string>();return rows.filter(f=>{if(seen.has(f.accession))return false;seen.add(f.accession);return true;}).slice(0,150);
 }
 export function readSnapshot(asset:VerifiedAsset,row:SnapshotRow|null,now=Date.now(),limits=defaultFreshness) {
   if(!row)return {assetId:asset.assetId,status:'pending' as const,reason:'mapping_pending'};
@@ -29,7 +29,9 @@ export function readSnapshot(asset:VerifiedAsset,row:SnapshotRow|null,now=Date.n
   if(row.status!=='verified'||!row.cik) return {assetId:asset.assetId,status:row.status==='unsupported'?'unsupported' as const:row.status==='ambiguous'?'ambiguous' as const:row.status==='unavailable'||row.status==='unmapped'?'unavailable' as const:'pending' as const,reason:row.status==='unmapped'?'issuer_unmapped':'issuer_unverified'};
   const registrant=row.evidence.registrant;
   if(!registrant||typeof registrant!=='object'||!('cik' in registrant)||registrant.cik!==row.cik)return {assetId:asset.assetId,status:'unavailable' as const,reason:'issuer_identity_mismatch'};
-  if(stamp===null||!Number.isFinite(stamp)||stamp>now+60000||now-stamp>limits.mappingMs)return {assetId:asset.assetId,status:'unavailable' as const,reason:'mapping_stale'};
+  if(stamp===null||!Number.isFinite(stamp)||stamp>now+60000)return {assetId:asset.assetId,status:'unavailable' as const,reason:'mapping_stale'};
+  // An expired mapping must not blank independently fresh fundamentals/filings.
+  const mappingStale=now-stamp>limits.mappingMs;
   const payload=row.fundamentals;
   const mismatch=payload!=null && (typeof payload!=='object'||!('issuer' in payload)||!payload.issuer||typeof payload.issuer!=='object'||!('cik' in payload.issuer)||payload.issuer.cik!==row.cik);
   const oldVersion=row.fundamentals!=null && row.fundamentals_methodology_version!==fundamentalsVersion;
@@ -38,7 +40,9 @@ export function readSnapshot(asset:VerifiedAsset,row:SnapshotRow|null,now=Date.n
   if(oldVersion && fundamentals.status!=='pending' && fundamentals.status!=='unavailable') {fundamentals.status='stale';fundamentals.reason='methodology_version_changed';}
   const eligible=row.eligible && asset.classification==='stock';
   const ineligibleStatus=asset.classification!=='stock'||['foreign','specialized','fund'].includes(String(row.evidence.profile))?'unsupported' as const:'pending' as const;
-  return {assetId:asset.assetId,status:eligible?fundamentals.status:ineligibleStatus,source:'SEC EDGAR',issuer:row.evidence,security:{ticker:asset.underlyingSymbol,isin:asset.underlyingIsin,exchange:s.exchange??null},
+  let status: 'available'|'stale'|'pending'|'unsupported'|'unavailable'|'ambiguous' = eligible?fundamentals.status:ineligibleStatus;
+  if(mappingStale && status==='available') status='stale';
+  return {assetId:asset.assetId,status,reason:mappingStale?'mapping_stale':null,source:'SEC EDGAR',issuer:row.evidence,security:{ticker:asset.underlyingSymbol,isin:asset.underlyingIsin,exchange:s.exchange??null},
     fundamentals:eligible?{...fundamentals,builtAt:row.fundamentals_built_at,data:fundamentals.status==='pending'||fundamentals.status==='unavailable'?null:row.fundamentals}:null,
     filings:{...filings,builtAt:row.filings_built_at,data:filings.status==='pending'?[]:safeFilings(row.filings,row.cik)}};
 }

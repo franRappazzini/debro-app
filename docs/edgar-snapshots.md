@@ -19,7 +19,7 @@ The schema is validated against disposable PostgreSQL:
 bash scripts/check-edgar-postgres.sh
 ```
 
-**Owner-only live action:** apply `0009_edgar_snapshots.sql` to the gecko-mainnet database (`DEBRO_CANARY_DATABASE_URL`) once, before the first ingestion and read. It is additive: no existing schema, table or row is altered. Rollback, if ever required, is `DROP SCHEMA debro_edgar CASCADE` after confirming no ingestion is running; no other environment depends on it. Until the migration is applied, `GET /api/assets/{assetId}/fundamentals` returns `storage_unavailable` and ingestion fails closed.
+**Owner-only live action:** apply `0009_edgar_snapshots.sql` to the gecko-mainnet database (`DEBRO_CANARY_DATABASE_URL`) once, before the first ingestion and read. It is additive: no existing schema, table or row is altered. Rollback, if ever required, is `DROP SCHEMA debro_edgar CASCADE` after confirming no ingestion is running; no other environment depends on it. Until the migration is applied, `GET /api/assets/{assetId}/fundamentals` returns `storage_unavailable` (a sanitized `503` is returned if the database is unreachable) and ingestion fails closed.
 
 ## Controlled refresh
 
@@ -52,7 +52,7 @@ Vercel Cron runs only on production deployments; it does not run for Preview dep
 | Company Facts / fundamentals | 24 hours | `SEC_EDGAR_FACTS_FRESH_MS` |
 | Security → issuer mapping | 30 days | `SEC_EDGAR_MAPPING_FRESH_MS` |
 
-Overrides must be whole milliseconds between 1 hour and 90 days. `readSnapshot` also compares the stored `methodology_version`; a version change marks existing fundamentals `stale` (`methodology_version_changed`) without erasing them, and they refresh on the next due ingestion.
+Overrides must be whole milliseconds between 1 hour and 90 days. `readSnapshot` also compares the stored `methodology_version`; a version change marks existing fundamentals `stale` (`methodology_version_changed`) without erasing them, and they refresh on the next due ingestion. An expired security→issuer mapping marks the response `stale` with `mapping_stale` but still returns independently fresh fundamentals and filings; it does not blank them.
 
 ## Read API
 
@@ -62,8 +62,9 @@ Overrides must be whole milliseconds between 1 hour and 90 days. `readSnapshot` 
 - The asset is resolved from the verified catalog on the server; arbitrary CIK, URL and client mappings are rejected. Unknown asset → `404`, any query string → `400`.
 - No SEC fetch and no retry loop occur on read; the route only reads the shared snapshot.
 - Headers are private (`lib/portfolio/api.mts` `privateHeaders`). No raw SEC payload, secret, wallet or session data is returned.
+- A bounded per-instance abuse guard keyed on the verified identity returns `429` with `Retry-After`; the database pool uses bounded connections and connection lifetime.
 
-Response status is one of `available`, `stale`, `pending`, `unsupported`, `unavailable` or `ambiguous`, with `reason` where relevant. `fundamentals` and `filings` carry independent `status` (`available`/`stale`/`pending`/`unavailable`) and `reason`, so a filings failure does not erase fundamentals or vice versa. `fundamentals.data` is the deduplicated, chart-ready #205 payload: versioned issuer, currency, as-of/built-at, annual/quarterly/TTM series, current/prior TTM, and deduplicated `sources`/`formulas`/`nodes` with exact period, unit, status and provenance. `filings.data` is a bounded, newest-first, deduplicated list with validated canonical SEC archive URLs. Clients render these values; they do not reconstruct quarters, TTM, growth or ratios.
+Response status is one of `available`, `stale`, `pending`, `unsupported`, `unavailable` or `ambiguous`, with `reason` where relevant (including `mapping_stale`). `fundamentals` and `filings` carry independent `status` (`available`/`stale`/`pending`/`unavailable`) and `reason`, so a filings failure does not erase fundamentals or vice versa. `fundamentals.data` is the deduplicated, chart-ready #205 payload: versioned issuer, currency, as-of/built-at, annual/quarterly/TTM series, current/prior TTM, and deduplicated `sources`/`formulas`/`nodes` with exact period, unit, status and provenance. `filings.data` is a bounded, newest-first, deduplicated list with validated canonical SEC archive URLs. Clients render these values; they do not reconstruct quarters, TTM, growth or ratios.
 
 ## Recovery and evidence
 
