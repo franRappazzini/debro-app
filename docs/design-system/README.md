@@ -40,6 +40,10 @@ Responsive contract: expanded at ≥1280px, compact at 901–1279px, mobile shel
 
 Layout is content-aware through a container query on the Home content width (`@container home (min-width: 880px)`): two columns ≈65/35 with a 12px gap and natural heights, otherwise one column in the order heading → invested → positions → market. The allocation bar uses dedicated desaturated categorical tokens (`--ds-color-category-stock`, `--ds-color-category-etf`) and always pairs colour with a labelled legend.
 
+## Portfolio allocation
+
+`app/broker/portfolio/allocation-pie.tsx` renders the same gated allocation segments as a compact responsive SVG pie with a labelled legend and percentage text. It reuses the categorical tokens, normalizes geometry to the summed positive segments, and exposes the allocation as an accessible `role="img"` text alternative. The Home `allocation-bar` is unchanged.
+
 ## Component API
 
 | Component | Key props | Notes |

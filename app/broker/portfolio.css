@@ -162,6 +162,80 @@
   gap: var(--ds-space-3);
 }
 
+.portfolio-allocation__chart {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-3);
+  min-width: 0;
+}
+
+.portfolio-allocation__pie {
+  width: 112px;
+  height: 112px;
+  max-width: 100%;
+  flex: 0 0 auto;
+}
+
+.portfolio-allocation__pie--segmented .portfolio-allocation__slice {
+  stroke: var(--ds-color-surface);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+}
+
+.portfolio-allocation__slice[data-category="stock"] {
+  fill: var(--ds-color-category-stock);
+}
+
+.portfolio-allocation__slice[data-category="etf"] {
+  fill: var(--ds-color-category-etf);
+}
+
+.portfolio-allocation__legend {
+  display: grid;
+  flex: 1 1 120px;
+  gap: var(--ds-space-2);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.portfolio-allocation__legend li {
+  display: grid;
+  grid-template-columns: 10px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--ds-space-2);
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-font-size-auxiliary);
+  line-height: 1.4;
+}
+
+.portfolio-allocation__swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: var(--ds-radius-pill);
+}
+
+.portfolio-allocation__swatch[data-category="stock"] {
+  background: var(--ds-color-category-stock);
+}
+
+.portfolio-allocation__swatch[data-category="etf"] {
+  background: var(--ds-color-category-etf);
+}
+
+.portfolio-allocation__label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.portfolio-allocation__percent {
+  color: var(--ds-color-text);
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+
 /* Stale warning ---------------------------------------------------------- */
 
 .portfolio-stale {
