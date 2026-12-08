@@ -1,6 +1,6 @@
 # DeBro Brain — current context
 
-Read only what the task needs. AGENTS.md is the entry point; current code and environment determine implementation status. These files record durable decisions, not a mandatory process or exhaustive implementation plan.
+Read only what the task needs. AGENTS.md is the entry point; current code and environment determine implementation status. These files record durable decisions, not a backlog or exhaustive implementation plan. GitHub issues own task scope, acceptance and work status; the [factory](../../.factory/README.md) owns the delivery process. Notion records approved product decisions, not duplicate engineering tasks.
 
 | File | Use |
 | --- | --- |
