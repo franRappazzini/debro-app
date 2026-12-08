@@ -84,14 +84,18 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const { isOpen: privyModalOpen } = useModalStatus();
   const fundingModalSeenOpen = useRef(false);
   useEffect(() => {
+    if (!launching.current) {
+      fundingModalSeenOpen.current = false;
+      return;
+    }
     if (privyModalOpen) {
-      if (openingFunding.current) fundingModalSeenOpen.current = true;
+      fundingModalSeenOpen.current = true;
       return;
     }
     if (!fundingModalSeenOpen.current) return;
     fundingModalSeenOpen.current = false;
-    openingFunding.current = false;
     launching.current = null;
+    openingFunding.current = false;
   }, [privyModalOpen]);
   const launchState = useRef({ address, sessionValid, walletLinkKey, sessionScope });
   useEffect(() => { launchState.current = { address, sessionValid, walletLinkKey, sessionScope }; },
@@ -103,6 +107,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     if (!launch) return;
     launching.current = null;
     openingFunding.current = false;
+    fundingModalSeenOpen.current = false;
     if (params.fundingMethod === null) return;
     const current = launchState.current;
     if (params.address !== launch.address || launch.walletLinkKey !== current.walletLinkKey ||
@@ -161,6 +166,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
             Number.isFinite(verifiedAt) && refreshedAt >= verifiedAt && refreshedAt - verifiedAt < associationValidityMs &&
             verified.associatedWallets.includes(selected.address)) {
           launching.current = { address: selected.address, walletLinkKey, sessionScope, mainnet: true };
+          if (privyModalOpen) fundingModalSeenOpen.current = true;
           await fundWallet({ address: selected.address, options: mainnetFundingOptions });
         } else {
           openingFunding.current = false;
@@ -181,6 +187,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     openingFunding.current = true;
     setFundingError(false);
     launching.current = { address: selected.address, walletLinkKey, sessionScope, mainnet: false };
+    if (privyModalOpen) fundingModalSeenOpen.current = true;
     try {
       await fundWallet(request);
     } catch {

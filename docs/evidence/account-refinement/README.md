@@ -1,6 +1,6 @@
 # Account menu and funding compatibility
 
-> Funding status note: this account-refinement evidence predates the later protected-Preview funding scope. [Issue #195 / native-funding evidence](../native-funding/README.md) supersedes its statement that deployed deposit entry points remain disabled. The account-menu, wallet-selection, copy and layout findings remain historical evidence for those components.
+> Funding status note: this account-refinement evidence predates the later protected-Preview funding scope. [Issue #195 / native-funding evidence](../native-funding/README.md) supersedes its statement that deployed deposit entry points remain disabled and its instruction to keep the flow inactive pending manual-only checks. The account-menu, wallet-selection, copy and layout findings remain historical evidence for those components.
 
 The screenshots show the actual account menu at 1440 and 390 CSS pixels in Orca's embedded browser using isolated synthetic authentication and RPC fixtures. `account-1440.png` and `account-multi-390.png` show the multiple-wallet selector and a selected synthetic address; `account-rpc-failure-390.png` shows that the verified single-wallet association remains copyable while balances are unavailable. The full synthetic address and copy-success announcement were checked in the browser, including while the balance RPC was unavailable. Escape and an outside pointer click closed the menu and restored focus to the account trigger. A synthetic account is not a live Privy session.
 
