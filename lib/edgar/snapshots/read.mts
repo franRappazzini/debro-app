@@ -42,7 +42,7 @@ export function readSnapshot(asset:VerifiedAsset,row:SnapshotRow|null,now=Date.n
   const ineligibleStatus=asset.classification!=='stock'||['foreign','specialized','fund'].includes(String(row.evidence.profile))?'unsupported' as const:'pending' as const;
   let status: 'available'|'stale'|'pending'|'unsupported'|'unavailable'|'ambiguous' = eligible?fundamentals.status:ineligibleStatus;
   if(mappingStale && status==='available') status='stale';
-  return {assetId:asset.assetId,status,reason:mappingStale?'mapping_stale':null,source:'SEC EDGAR',issuer:row.evidence,security:{ticker:asset.underlyingSymbol,isin:asset.underlyingIsin,exchange:s.exchange??null},
+  return {assetId:asset.assetId,status,reason:mappingStale && status==='stale' ? 'mapping_stale' : null,source:'SEC EDGAR',issuer:row.evidence,security:{ticker:asset.underlyingSymbol,isin:asset.underlyingIsin,exchange:s.exchange??null},
     fundamentals:eligible?{...fundamentals,builtAt:row.fundamentals_built_at,data:fundamentals.status==='pending'||fundamentals.status==='unavailable'?null:row.fundamentals}:null,
     filings:{...filings,builtAt:row.filings_built_at,data:filings.status==='pending'?[]:safeFilings(row.filings,row.cik)}};
 }

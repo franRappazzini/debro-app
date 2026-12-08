@@ -11,8 +11,8 @@ export function createSnapshotHandler(deps:Dependencies) {
       identity=await deps.verify(input.token);
     } catch {return json({error:'authentication_unavailable'},503);}
     if(!identity)return json({error:'unauthorized'},401);
-    if(!allow(identity.userId))return Response.json({error:'rate_limited'},{status:429,headers:{...privateHeaders,'Retry-After':'60'}});
     if(input.hasQuery||!/^[a-z0-9][a-z0-9._-]{0,63}$/.test(input.assetId))return json({error:'invalid_request'},400);
+    if(!allow(identity.userId))return Response.json({error:'rate_limited'},{status:429,headers:{...privateHeaders,'Retry-After':'60'}});
     try {const value=await deps.load(input.assetId);return value?json(value):json({error:'not_found'},404);} catch {return json({error:'fundamentals_unavailable'},503);}
   };
 }

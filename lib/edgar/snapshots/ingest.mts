@@ -14,15 +14,18 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
   if(!Number.isInteger(options.limit)||options.limit<1||options.limit>3)throw Error('Invalid batch size');
   const at=options.now.toISOString(),asOf=at.slice(0,10),limits=freshnessConfig(options.env);
   const registry=await client.registry();if(!registry.ok)return {status:'registry_unavailable',reason:registry.error};
+  const stored=new Map((await tx<{asset_id:string;status:string;cik:string|null;security:{mint?:string;underlyingSymbol?:string;underlyingIsin?:string;classification?:string}}[]>`SELECT asset_id,status,cik,security FROM debro_edgar.security_mapping`).map(row=>[row.asset_id,row]));
   const groups=new Map<string,Security[]>();
   for(const security of securities) {
     const asset=verifiedAssets.find(a=>a.assetId===security.assetId);if(!asset)continue;
-    const candidate=resolve(security,registry.data);
+    const candidate=resolve(security,registry.data),previous=stored.get(asset.assetId);
     if(candidate.candidateCik && security.exchange) {
       const group=groups.get(candidate.candidateCik)??[];group.push(security);groups.set(candidate.candidateCik,group);
+      // A changed registrant must not keep serving the previous issuer's data.
+      if(previous?.cik && previous.cik!==candidate.candidateCik) await writeMapping(tx,asset,candidate,at);
     } else if(candidate.status==='unsupported'||candidate.status==='unmapped'||candidate.status==='ambiguous') {
-      // A transient registry gap must not erase a verified mapping for an unchanged security.
-      const [previous]=await tx<{status:string;security:{mint?:string;underlyingSymbol?:string;underlyingIsin?:string;classification?:string}}[]>`SELECT status,security FROM debro_edgar.security_mapping WHERE asset_id=${asset.assetId}`;
+      // A transient registry gap (no match) must not erase a verified mapping for an
+      // unchanged security. Genuine ambiguity stays fail-closed (multiple registrants).
       const sameIdentity=!!previous && previous.status==='verified' && previous.security.mint===asset.mint && previous.security.underlyingSymbol===asset.underlyingSymbol && previous.security.underlyingIsin===asset.underlyingIsin && previous.security.classification===asset.classification;
       if(!(sameIdentity && candidate.status==='unmapped')) await writeMapping(tx,asset,candidate,at);
     }
@@ -44,6 +47,7 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
   for(const id of eligible.slice(0,options.limit)) {
     processed.push(id);const group=groups.get(id)!;const result=await client.submissions(id);
     if(!result.ok){
+      await tx`INSERT INTO debro_edgar.issuer_snapshots (cik,methodology_version,issuer) VALUES (${id},${fundamentalsVersion},${tx.json({cik:id})}) ON CONFLICT DO NOTHING`;
       await tx`UPDATE debro_edgar.issuer_snapshots SET filings_attempted_at=${at}::timestamptz,filings_error=${result.error} WHERE cik=${id} AND methodology_version=${fundamentalsVersion}`;
       await writeProgress(tx,id,'failed',result.error,at,new Date(options.now.getTime()+600000).toISOString());continue;
     }

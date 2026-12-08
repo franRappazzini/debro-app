@@ -58,5 +58,12 @@ test('disposable Postgres: bounded resume, independent last-good data and cross-
   await withEdgarCoordinator(sql,'Example contact@example.org',async(_tx,client)=>client.registry(),{...options,now:Date.now,fetcher:async()=>new Response('',{status:429,headers:{'retry-after':'999999999999999999999999999999999999999999999999'}})});
   const [guard]=await sql<{finite:boolean}[]>`SELECT isfinite(cooldown_until) AS finite FROM debro_edgar.provider_control WHERE id=true`;assert.equal(guard.finite,false);
 
+  // A registry that re-maps a security to a different CIK must stop serving the old issuer.
+  await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
+  const remapFetcher:typeof fetch=async input=>String(input).includes('company_tickers_exchange')?Response.json({fields:['cik','name','ticker','exchange'],data:[[9,'Other','AAPL','Nasdaq']]}):new Response('',{status:503});
+  const remapped=await withEdgarCoordinator(sql,'Example contact@example.org',(tx,client)=>ingestBatch(tx,client,[securities[0]],{limit:1,now:new Date(),env:{}}),{...options,fetcher:remapFetcher,now:Date.now});
+  assert.equal(remapped.status,'ok');
+  const remapRow=await loadSnapshot(sql,'aaplx');assert.ok(remapRow);assert.notEqual(remapRow.cik,'0000320193');assert.notEqual(readSnapshot(assets[0],remapRow).status,'available');
+
  }finally{await sql.end();await other.end();}
 });
