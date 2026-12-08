@@ -327,6 +327,13 @@
 .detail-financials__identity p {
   margin: 0;
 }
+.detail-financials [role="tabpanel"] {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 12px;
+}
 .detail-financials__controls,
 .detail-financials__chartSection {
   display: flex;

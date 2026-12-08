@@ -1,8 +1,10 @@
-# Asset Detail financials UI
+# Asset Detail research UI
 
 Read-only company research for the underlying xStock security on Asset Detail. It never changes the market chart, Positions/History, trading, wallet, portfolio or authentication behavior, and it makes no SEC request: it reads the authenticated `GET /api/assets/{assetId}/fundamentals` contract from #206.
 
-## Surface
+The research Surface has two tabs: **Financials** (default) and **Filings**. It does not replace Positions/History, change the page navigation, alter chart/price data or add competing order controls.
+
+## Financials tab
 
 `AssetFinancials` (`app/broker/asset-financials.tsx`) is a separate `Surface` below the existing market chart / activity area in the main column, on the Mainnet research page (`app/broker/research-detail.tsx`). It is independent of personal positions and execution. The surface renders only when `NEXT_PUBLIC_DEBRO_CANARY === "true"` (matching the existing activity surface); this is a UI gate, not a change to API availability or authorization.
 
@@ -18,6 +20,16 @@ Read-only company research for the underlying xStock security on Asset Detail. I
 States are independent: pending, stale, unavailable, unsupported (ETF/fund/unknown or non-operating profile), ambiguous registrant, empty history, and request error each render an honest message without fabricating values. A failed or unavailable EDGAR response does not affect the market chart, Positions/History, portfolio or trading.
 
 The UI renders only the compact contract (`metadata`, `annual`, `quarterly`, `ttm`, `currentTtm`, deduplicated `nodes`); it does not reconstruct quarters, TTM, growth or ratios.
+
+## Filings tab
+
+The Filings tab reads the validated filing metadata already present in the same authenticated response; it makes no additional request.
+
+- Shows 10-K (Annual report), 10-Q (Quarterly report), 8-K (Current report) and DEF 14A (Proxy statement), with the SEC `/A` forms labelled as amendments. Filing date and report date are separate columns; a current report is never labelled as earnings and no fiscal quarter is inferred.
+- Newest-first by the server contract, deduplicated by accession, and bounded. The default view shows 25 rows with an explicit "Load more" control; the response itself is capped at 150.
+- Form-family filters (All, Annual, Quarterly, Current, Proxy). Empty filtered states are explicit and offer "Show all"; unavailable/pending/stale states are distinct.
+- Every row links to the validated canonical SEC archive URL; the registrant filing index link is built only from the verified 10-digit CIK. Links use `target="_blank" rel="noopener noreferrer"`. No arbitrary URLs, direct `data.sec.gov` calls, scraping, downloads or embedded third-party HTML.
+- Filing-only eligibility is preserved: the tab can show filings for a verified registrant even when standard fundamentals are unsupported.
 
 ## Chart dependency decision
 
@@ -38,9 +50,10 @@ Recharts supplies responsive axes, bars/lines, tooltips and an accessibility lay
 ## Verification
 
 - `tests/edgar/fundamentals-view.test.mts` — compact series resolution, metric units, fiscal labels, explicit gaps, unique chart labels and period-axis alignment across every fixture and mode.
+- `tests/edgar/filings-view.test.mts` — form families, amendments and unknown forms.
 - `npm run typecheck`, targeted `eslint`, `npm test` and `npm run build` pass.
 - Chart code is lazy and viewport-gated; no new global provider or remote CDN.
 
 ## Remaining acceptance
 
-Protected-Preview acceptance on AAPLx, a contrasting issuer (CRWDx negative earnings / NVDAx fiscal offset) plus an ETF and stale/error cases, with desktop/mobile (320 px) screenshots and the built implementation, depends on the #206 Owner-only migration (`0009_edgar_snapshots.sql`) and populated snapshots. Until then the surface honestly reports `storage_unavailable` / pending in environments without that data. No live-funds action is involved.
+Protected-Preview acceptance on AAPLx and contrasting issuers (CRWDx negative earnings, NVDAx fiscal offset/FCF gap) plus an ETF and stale/error cases, with desktop/mobile (320 px) screenshots of the built implementation, depends on the #206 Owner-only migration `0009_edgar_snapshots.sql` and populated snapshots. The same gate covers the Filings tab (form labels/amendments, filters, load more, canonical links and unavailable states). Until that data exists, the surface honestly reports `storage_unavailable`/pending. No live-funds action is involved.
