@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createSolanaRpc, getBase58Decoder } from "@solana/kit";
+import { createSolanaRpc, getBase58Decoder, address, getAddressEncoder, getProgramDerivedAddress } from "@solana/kit";
 import { associatedWallets } from "../lib/portfolio/wallets.mts";
 import { createPortfolioReader, type Portfolio } from "../lib/portfolio/holdings.mts";
 import { createPortfolioHandler, createRequestLimit, createAssociatedPortfolioLoader } from "../lib/portfolio/api.mts";
@@ -142,6 +142,23 @@ test("USDC aggregates exact total and unfrozen balances separately per owned wal
     { address: mint, atoms: "9007199254740993", state: "initialized" },
     { address: other, atoms: "10", state: "frozen" },
     { address: wallet, atoms: "2", state: "initialized" },
+  ]);
+});
+test("token accounts are labelled ATA only when the derived address matches, per wallet and program", async () => {
+  const ataProgram = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
+  const derive = (owner: string, program: string) => getProgramDerivedAddress({ programAddress: address(ataProgram), seeds: [
+    getAddressEncoder().encode(address(owner)), getAddressEncoder().encode(address(program)), getAddressEncoder().encode(address(mint)),
+  ] }).then(([derived]) => derived);
+  const walletAta = await derive(wallet, tokenPrograms[1]), otherAta = await derive(other, tokenPrograms[1]);
+  // The ATA seed includes the token program: the same wallet/mint under the other program is a different address.
+  assert.notEqual(walletAta, await derive(wallet, tokenPrograms[0]));
+  const { read } = fixture({ accounts: (w, p) => p === tokenPrograms[1]
+    ? w === wallet ? [account(w, "5", p, walletAta), account(w, "7", p, mint)] : [account(w, "3", p, otherAta)] : [] });
+  const result = await read([wallet, other], catalog);
+  assert.deepEqual(result.tokenAccounts?.map(({ address, owner, isAta }) => ({ address, owner, isAta })), [
+    { address: walletAta, owner: wallet, isAta: true },
+    { address: mint, owner: wallet, isAta: false },
+    { address: otherAta, owner: other, isAta: true },
   ]);
 });
 test("USDC mint must be initialized legacy token with six decimals", async () => {

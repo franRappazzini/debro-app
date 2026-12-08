@@ -71,7 +71,9 @@ export function applyPortfolioSettlement(snapshot: Portfolio, effect: PortfolioS
         // The transaction metadata does not record the token account's frozen state.
         // A newly created USDC account needs an RPC read before its spendable total can be shown.
         if (!previous && identity.mint === walletNetworks.mainnet.usdcMint) return null;
-        const updated: PortfolioTokenAccount = { address: change.address, ...after, atoms: parse(after.atoms).toString(), state: previous?.state ?? "unknown" };
+        const updated: PortfolioTokenAccount = { address: change.address, ...after, atoms: parse(after.atoms).toString(), state: previous?.state ?? "unknown",
+          // The address is unchanged, so a previously derived ATA identity still applies; a new account stays unknown.
+          ...(previous?.isAta === undefined ? {} : { isAta: previous.isAta }) };
         if (index < 0) accounts.push(updated); else accounts[index] = updated;
       } else if (index >= 0) accounts.splice(index, 1);
       changedMints.add(identity.mint);

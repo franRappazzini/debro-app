@@ -5,16 +5,19 @@ import type { SortDirection } from "@/components/ui/SortableColumnHeader";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetIdentity from "./asset-identity";
 import { exactQuantity } from "@/lib/portfolio/view.mts";
+import type { ExplorerAccount } from "@/lib/portfolio/explorer.mts";
 import type { Asset } from "@/lib/xstocks/catalog.mts";
 import type { SortKey, SortState } from "./table-data.mts";
+import TokenAccountLinks from "./token-account-links";
 
-export type PortfolioRow = { asset: Asset; quantity: string; value: number | null };
+export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[] };
 
 export const portfolioColumnSpecs = [
-  { key: "asset", width: "40%", align: "left", sortable: true },
-  { key: "quantity", width: "18%", align: "right", sortable: true },
-  { key: "price", width: "20%", align: "right", sortable: true },
-  { key: "value", width: "22%", align: "right", sortable: true },
+  { key: "asset", width: "35%", align: "left", sortable: true },
+  { key: "quantity", width: "16%", align: "right", sortable: true },
+  { key: "price", width: "18%", align: "right", sortable: true },
+  { key: "value", width: "20%", align: "right", sortable: true },
+  { key: "explorer", width: "11%", align: "right", sortable: false },
 ] as const;
 
 export const portfolioSortOptions = [
@@ -100,6 +103,10 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
         ) : (
           <span className="portfolio-value">{currency(row.value)}</span>
         ),
+    },
+    explorer: {
+      header: t("portfolio.explorer"),
+      render: (row) => <TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} />,
     },
   };
   return portfolioColumnSpecs.map((spec) => ({
