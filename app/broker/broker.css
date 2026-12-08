@@ -341,11 +341,15 @@
 .detail-financials .ds-segmented {
   width: max-content;
   max-width: 100%;
-  height: 32px;
+  height: auto;
   min-height: 32px;
   padding: 2px;
+  overflow-x: auto;
+  flex-wrap: nowrap;
 }
 .detail-financials .ds-segmented__option {
+  flex: 0 0 auto;
+  white-space: nowrap;
   min-height: 28px;
   padding: 0 8px;
   font-size: 13px;

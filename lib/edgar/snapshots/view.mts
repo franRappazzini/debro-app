@@ -86,6 +86,12 @@ export function periodEnd(period: Period): string {
   return period.end.slice(0, 10);
 }
 
+/** Chart axis labels must identify the exact window; fiscal labels repeat within a year. */
+export function periodAxisLabel(period: Period, formatEnd: (end: string) => string): string {
+  const end = formatEnd(period.end.slice(0, 10));
+  return period.kind === "ttm" ? `TTM ${end}` : end;
+}
+
 export function isReported(point: SeriesPoint | null): point is SeriesPoint & { value: number } {
   return point !== null && point.value !== null && (point.status === "reported" || point.status === "derived");
 }

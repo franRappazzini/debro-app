@@ -688,7 +688,7 @@ export const en = {
   "financials.source": "Source: SEC EDGAR",
   "financials.companyUnavailable": "Company",
   "financials.loading": "Loading financials…",
-  "financials.error": "Financials are unavailable.",
+  "financials.error": "Financials could not be loaded.",
   "financials.pending": "Financials are being prepared for this company.",
   "financials.unsupported": "Financial statements are only available for operating companies with US GAAP filings.",
   "financials.unavailable": "Financials are unavailable.",

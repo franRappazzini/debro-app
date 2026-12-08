@@ -42,6 +42,7 @@ export function fundamentalsOptions(assetId: string) {
     queryFn: async ({ signal }): Promise<FundamentalsResponse> =>
       privateJson(`/api/assets/${encodeURIComponent(assetId)}/fundamentals`, signal),
     retry: false,
+    refetchOnWindowFocus: false,
     staleTime: 60_000,
     gcTime: 30 * 60_000,
   });

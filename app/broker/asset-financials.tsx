@@ -7,7 +7,7 @@ import { Button, Disclosure, FinancialTable, SegmentedControl, Skeleton, StateMe
 import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { fundamentalsOptions } from "@/lib/data/fundamentals.mts";
-import { hasMode, isReported, metricUnit, periodAxis, periodEnd, periodLabel, seriesFor, statementMetrics, type Mode, type SeriesPoint } from "@/lib/edgar/snapshots/view.mts";
+import { hasMode, isReported, metricUnit, periodAxis, periodAxisLabel, periodEnd, periodLabel, seriesFor, statementMetrics, type Mode, type SeriesPoint } from "@/lib/edgar/snapshots/view.mts";
 
 const FinancialChart = dynamic(() => import("./financial-chart"), { ssr: false, loading: () => <Skeleton height="280px" /> });
 
@@ -75,10 +75,10 @@ function useNearViewport(ref: RefObject<HTMLElement | null>): boolean {
 
 function valueText(i18n: I18n, point: SeriesPoint | null, unit?: string): ReactNode {
   if (!point || !isReported(point)) {
-    return <span className="detail-muted" aria-label={i18n.t("financials.notReported")}>—</span>;
+    return <span className="detail-muted" role="img" aria-label={i18n.t("financials.notReported")}>—</span>;
   }
   const value = point.value;
-  const resolved = unit ?? point.unit;
+  const resolved = point.unit ?? unit ?? "USD";
   if (resolved === "percent") return `${i18n.number(value, { maximumFractionDigits: 1 })}%`;
   if (resolved === "ratio") return i18n.number(value, { maximumFractionDigits: 2 });
   if (resolved === "USD/shares") return i18n.number(value, { style: "currency", currency: "USD", minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -101,18 +101,24 @@ function StatementTable({ t, i18n, label, metrics, axis, series, unitFor }: {
       key: "period",
       header: t("financials.period"),
       rowHeader: true,
-      render: (index) => (
-        <span className="detail-financials-period">
-          {periodLabel(axis[index].period)}
-          <span className="detail-financials-period__end">{periodEnd(axis[index].period)}</span>
-        </span>
-      ),
+      render: (index) => {
+        const period = axis[index].period;
+        return (
+          <span className="detail-financials-period">
+            {periodLabel(period)}
+            <span className="detail-financials-period__end">{i18n.date(new Date(`${periodEnd(period)}T00:00:00Z`), { dateStyle: "medium" })}</span>
+          </span>
+        );
+      },
     },
     ...metrics.map((id) => ({
       key: id,
       header: metricLabel(t, id),
       align: "right" as const,
-      render: (index: number) => valueText(i18n, series[id]?.[index] ?? null, unitFor(id)),
+      render: (index: number) => {
+        const point = series[id]?.find((candidate) => candidate.period.end === axis[index].period.end) ?? null;
+        return valueText(i18n, point, unitFor(id));
+      },
     })),
   ];
   return <div className="detail-financials__tableWrap"><FinancialTable label={label} columns={columns} rows={rows} rowKey={(index) => String(index)} className="detail-financials-table" /></div>;
@@ -157,13 +163,19 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
   const series = seriesFor(compact, activeMode);
   const axis = periodAxis(series, statementMetrics.income);
   if (axis.length === 0) return surface(<>{heading}{identity}<StateMessage kind="empty" title={t("financials.empty")} action={retry} /></>);
-  const unitFor = (id: string) => metricUnit(compact, id);
+  const unitFor = (id: string) => series[id]?.find((point) => isReported(point))?.unit ?? metricUnit(compact, id);
   const latest = (id: string) => series[id]?.at(-1) ?? null;
   const latestPeriod = axis.at(-1);
+  const overviewIds = ["revenue", "netIncome", "netMargin", "dilutedEps"].filter((id) => series[id]?.some(isReported));
+  const incomeMetrics = statementMetrics.income.filter((id) => series[id]?.some(isReported));
 
   const chartMetrics: readonly string[] = CHART_CATEGORIES[category].metrics;
   const activeMetric = chartMetrics.includes(metric) ? metric : chartMetrics[0];
-  const chartPoints = (series[activeMetric] ?? []).map((point) => ({ label: periodLabel(point.period), value: isReported(point) ? point.value : null }));
+  const chartPoints = (series[activeMetric] ?? []).map((point) => ({
+    label: periodAxisLabel(point.period, (end) => i18n.date(new Date(`${end}T00:00:00Z`), { month: "short", year: "numeric" })),
+    value: isReported(point) ? point.value : null,
+  }));
+  const retrieved = compact.fetchedAt && Number.isFinite(Date.parse(compact.fetchedAt)) ? i18n.date(new Date(compact.fetchedAt), { dateStyle: "medium" }) : null;
   const stale = data.status === "stale" || data.fundamentals?.status === "stale";
   const filings = (data.filings?.data ?? []).filter((filing) => /^(?:10-K|10-Q)(?:\/A)?$/.test(filing.form)).slice(0, 3);
   const cik = registrant && /^\d{10}$/.test(registrant.cik) ? registrant.cik : null;
@@ -182,14 +194,14 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
         />
       </div>
       <div className="detail-financials__overview">
-        {["revenue", "netIncome", "netMargin", "dilutedEps"].map((id) => (
+        {overviewIds.map((id) => (
           <div key={id}>
             <span>{metricLabel(t, id)}</span>
             <strong>{valueText(i18n, latest(id), unitFor(id))}</strong>
           </div>
         ))}
       </div>
-      <p className="detail-muted">{latestPeriod ? `${t("financials.asOf")} ${periodLabel(latestPeriod.period)} · ` : ""}{t("financials.freshness")}{data.fundamentals?.checkedAt ? ` · ${t("financials.retrieved")} ${i18n.date(new Date(data.fundamentals.checkedAt), { dateStyle: "medium" })}` : ""}</p>
+      <p className="detail-muted">{latestPeriod ? `${t("financials.asOf")} ${periodLabel(latestPeriod.period)} · ` : ""}{t("financials.freshness")}{retrieved ? ` · ${t("financials.retrieved")} ${retrieved}` : ""}</p>
 
       <section className="detail-financials__chartSection" aria-label={t("financials.chart.title")}>
         <h3>{t("financials.chart.title")}</h3>
@@ -207,7 +219,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
         />
         {chartPoints.length ? (
           <div ref={chartRef} className="detail-financials__chartMount">
-            {chartVisible ? <FinancialChart points={chartPoints} unit={unitFor(activeMetric)} kind={CHART_CATEGORIES[category].kind} label={`${metricLabel(t, activeMetric)} — ${t("financials.chart.title")}`} /> : <Skeleton height="280px" />}
+            {chartVisible ? <FinancialChart points={chartPoints} unit={unitFor(activeMetric)} kind={CHART_CATEGORIES[category].kind} locale={i18n.locale} label={`${metricLabel(t, activeMetric)} — ${t("financials.chart.title")}`} /> : <Skeleton height="280px" />}
           </div>
         ) : (
           <StateMessage kind="empty" title={t("financials.chart.empty")} />
@@ -218,7 +230,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
       </section>
 
       <Disclosure label={t("financials.statement.income")}>
-        <StatementTable t={t} i18n={i18n} label={t("financials.statement.income")} metrics={statementMetrics.income} axis={axis} series={series} unitFor={unitFor} />
+        <StatementTable t={t} i18n={i18n} label={t("financials.statement.income")} metrics={incomeMetrics} axis={axis} series={series} unitFor={unitFor} />
       </Disclosure>
       <Disclosure label={t("financials.statement.balance")}>
         <p className="detail-muted">{t("financials.definition.balance")}</p>

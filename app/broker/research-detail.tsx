@@ -36,6 +36,6 @@ export default function ResearchDetail({id}:{id:string}) {
    <Surface padding="md" className="detail-market"><h2>{t("detail.marketInfo")}</h2><p className="detail-muted">{t("market.statsNote")}</p><KeyValueList items={[{label:t("market.volume"),value:label(marketCompact(asset?.volume24hUsd??null))},{label:t("market.cap"),value:label(marketCompact(asset?.marketCapUsd??null))},{label:t("market.liquidity"),value:label(marketCompact(asset?.liquidityUsd??null))},{label:t("market.fdv"),value:label(marketCompact(asset?.fullyDilutedValuationUsd??null))}]}/></Surface></div>
  {process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? <AssetActivity assetId={verified.assetId} mint={verified.mint} />
   : <Surface padding="md" className="detail-activity"><h2>{t("detail.activity")}</h2><p className="detail-muted">{t("market.holdingsNote")}</p><Link className="detail-link" href="/portfolio">{t("detail.viewPortfolio")}</Link></Surface>}
- <AssetFinancials assetId={verified.assetId} />
+ {process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? <AssetFinancials assetId={verified.assetId} /> : null}
  </div></main>;
 }
