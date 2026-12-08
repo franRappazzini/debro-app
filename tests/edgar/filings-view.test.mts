@@ -21,6 +21,7 @@ test("filings filter by family and page without reordering", () => {
   assert.deepEqual(filterFilings(rows, "annual").map((row) => row.accession), ["a", "c"]);
   assert.deepEqual(filterFilings(rows, "all").map((row) => row.accession), ["a", "b", "c", "d"]);
   assert.deepEqual(pageFilings(rows, 2).map((row) => row.accession), ["a", "b"]);
-  assert.throws(() => pageFilings(rows, 0));
-  assert.throws(() => pageFilings(rows, 1.5));
+  assert.deepEqual(pageFilings(rows, 0).map((row) => row.accession), ["a"]);
+  assert.deepEqual(pageFilings(rows, 1.5).map((row) => row.accession), ["a"]);
+  assert.deepEqual(pageFilings(rows, Number.NaN).map((row) => row.accession), ["a"]);
 });

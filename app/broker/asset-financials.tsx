@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { Button, Disclosure, FinancialTable, SegmentedControl, Skeleton, StateMessage, Surface, Tabs } from "@/components/ui";
@@ -74,13 +74,11 @@ function dateText(i18n: I18n, value: string | null): ReactNode {
   return date && !Number.isNaN(date.getTime()) ? i18n.date(date, { dateStyle: "medium" }) : value ?? "";
 }
 
-/** Mount the chart library only when the chart section approaches the viewport. */
-function useNearViewport(ref: RefObject<HTMLElement | null>, reset?: unknown): boolean {
+/** Mount the chart library only when the chart node actually exists and approaches the viewport. */
+function useNearViewport(node: HTMLElement | null): boolean {
   const [visible, setVisible] = useState(false);
   useEffect(() => {
-    if (visible) return;
-    const element = ref.current;
-    if (!element) return;
+    if (visible || !node) return;
     if (typeof IntersectionObserver === "undefined") {
       const timer = setTimeout(() => setVisible(true), 0);
       return () => clearTimeout(timer);
@@ -88,9 +86,9 @@ function useNearViewport(ref: RefObject<HTMLElement | null>, reset?: unknown): b
     const observer = new IntersectionObserver((entries) => {
       if (entries.some((entry) => entry.isIntersecting)) { setVisible(true); observer.disconnect(); }
     }, { rootMargin: "200px" });
-    observer.observe(element);
+    observer.observe(node);
     return () => observer.disconnect();
-  }, [ref, visible, reset]);
+  }, [node, visible]);
   return visible;
 }
 
@@ -158,8 +156,8 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
   const [metric, setMetric] = useState<string>("revenue");
   const [filingFilter, setFilingFilter] = useState<FilingFilter>("all");
   const [filingVisible, setFilingVisible] = useState(25);
-  const chartRef = useRef<HTMLDivElement>(null);
-  const chartVisible = useNearViewport(chartRef, tab);
+  const [chartNode, setChartNode] = useState<HTMLDivElement | null>(null);
+  const chartVisible = useNearViewport(chartNode);
   const retry = <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("financials.retry")}</Button>;
   const surface = (children: ReactNode) => <Surface padding="md" className="detail-financials">{children}</Surface>;
   const researchHeading = <h2>{t("financials.researchTitle")}</h2>;
@@ -254,7 +252,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
             />
           )}
           {activeMetric && chartPoints.length ? (
-            <div ref={chartRef} className="detail-financials__chartMount">
+            <div ref={setChartNode} className="detail-financials__chartMount">
               {chartVisible ? <FinancialChart points={chartPoints} unit={unitFor(activeMetric)} kind={CHART_CATEGORIES[category].kind} locale={i18n.locale} label={`${metricLabel(t, activeMetric)} — ${t("financials.chart.title")}`} /> : <Skeleton height="280px" />}
             </div>
           ) : (
@@ -301,7 +299,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     const rows = filings.data ?? [];
     const index = verifiedCik ? <a className="detail-link" href={`https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=${verifiedCik}&type=10-K&dateb=&owner=include&count=40`} target="_blank" rel="noopener noreferrer">{t("filings.secIndex")} ↗</a> : null;
     const note = <p className="detail-muted">{t("filings.note")}</p>;
-    const freshness = filings.checkedAt ? <p className="detail-muted">{t("financials.freshness")} · {t("financials.retrieved")} {dateText(i18n, filings.checkedAt)}</p> : null;
+    const freshness = filings.checkedAt ? <p className="detail-muted">{t("filings.checked")} {dateText(i18n, filings.checkedAt)}</p> : null;
     const stale = filings.status === "stale" ? <StateMessage kind="stale" title={t("filings.stale")} action={retry} /> : null;
     const heading = <h3 className="ds-visually-hidden">{t("filings.title")}</h3>;
     if (!rows.length) return <>{heading}{stale}<StateMessage kind="empty" title={t("filings.none")} />{index}{note}{freshness}</>;
@@ -309,7 +307,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     const shown = pageFilings(filtered, filingVisible);
     const noDate = <span className="detail-muted"><span aria-hidden="true">—</span><span className="ds-visually-hidden">{t("filings.noReportDate")}</span></span>;
     const columns: FinancialTableColumn<(typeof rows)[number]>[] = [
-      { key: "form", header: t("filings.column.filing"), rowHeader: true, render: (filing) => <>{filing.form} <span className="detail-muted">{filingFormLabel(t, filing.form)}</span></> },
+      { key: "form", header: t("filings.column.filing"), rowHeader: true, render: (filing) => <>{filing.form}{filingFormKey(filing.form) && <span className="detail-muted"> {filingFormLabel(t, filing.form)}</span>}</> },
       { key: "filed", header: t("filings.column.filed"), render: (filing) => dateText(i18n, filing.filingDate) },
       { key: "period", header: t("filings.column.reportDate"), render: (filing) => filing.reportDate ? dateText(i18n, filing.reportDate) : noDate },
       { key: "document", header: t("filings.column.document"), align: "right", render: (filing) => <a href={filing.documentUrl} aria-label={`${t("filings.open")} ${filingFormLabel(t, filing.form)} ${filing.filingDate}`} target="_blank" rel="noopener noreferrer">{t("filings.open")} ↗</a> },
@@ -322,7 +320,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
           <SegmentedControl
             label={t("filings.filter")}
             value={filingFilter}
-            onChange={setFilingFilter}
+            onChange={(value) => { setFilingFilter(value); setFilingVisible(25); }}
             options={FILING_FILTERS.map((value) => ({ value, label: t(FILING_FILTER_LABELS[value]) }))}
           />
         </div>

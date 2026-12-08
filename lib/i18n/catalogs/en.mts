@@ -775,6 +775,7 @@ export const en = {
   "filings.clearFilter": "Show all",
   "filings.loadMore": "Load more",
   "filings.secIndex": "SEC filing index",
+  "filings.checked": "Last checked",
   "filings.note": "Links open the original document on SEC EDGAR.",
   "filings.stale": "These filings may be outdated.",
 } as const;

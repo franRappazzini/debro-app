@@ -29,6 +29,6 @@ export function filterFilings<T extends { form: string }>(rows: readonly T[], fi
 }
 
 export function pageFilings<T>(rows: readonly T[], limit: number): T[] {
-  if (!Number.isInteger(limit) || limit < 1) throw Error("Invalid filing limit");
-  return rows.slice(0, limit);
+  const safe = Number.isFinite(limit) ? Math.max(1, Math.trunc(limit)) : 1;
+  return rows.slice(0, safe);
 }
