@@ -1,0 +1,46 @@
+name: "Feature"
+description: "Specify a coherent product outcome"
+title: ""
+body:
+  - type: textarea
+    id: objective
+    attributes:
+      label: "Objective"
+      description: "What should the user be able to do and why?"
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: "Context and requirements"
+      description: "Current behavior, related decisions and constraints."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "Acceptance criteria"
+      description: "Observable outcomes and relevant failure cases; use a checklist."
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: "Out of scope"
+      description: "Unrelated or prohibited changes."
+    validations:
+      required: false
+  - type: textarea
+    id: verification
+    attributes:
+      label: "Verification"
+      description: "Expected functional evidence and Owner-only acceptance, if applicable."
+    validations:
+      required: true
+  - type: textarea
+    id: delivery
+    attributes:
+      label: "Dependencies and delivery"
+      description: "Target branch, blocking issues (or none), risk low/medium/high, priority if known."
+    validations:
+      required: true

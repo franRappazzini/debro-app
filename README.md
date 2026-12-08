@@ -4,7 +4,7 @@ DeBro is a decentralized brokerage experience for tokenized assets on Solana. Th
 
 ## Engineering
 
-Start with [AGENTS.md](AGENTS.md), then read the relevant [Brain topic](docs/brain/README.md). Follow the [GitHub workflow](docs/GITHUB_WORKFLOW.md) and [security baseline](docs/security/SECURITY_RULES.md). Work autonomously using the available development environment; no specific IDE, model or agent runtime is required. Use configured provider MCP tools and official SDKs where relevant.
+Start with [AGENTS.md](AGENTS.md), then read the relevant [Brain topic](docs/brain/README.md). Follow the [agent factory](.factory/README.md), [GitHub workflow](docs/GITHUB_WORKFLOW.md) and [security baseline](docs/security/SECURITY_RULES.md). For implementation, use a GitHub issue and a short instruction such as `Implement issue #N`. Work autonomously using the available development environment; no specific IDE, model or agent runtime is required. Use configured provider MCP tools and official SDKs where relevant.
 
 | Branch | Purpose |
 | --- | --- |
