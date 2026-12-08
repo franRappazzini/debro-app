@@ -19,6 +19,7 @@ function renderPositions(mint, rows = [], state = "holdings", mainnet = false) {
     if (name === "@/lib/i18n/index.mts") return { getI18n };
     if (name === "@/lib/portfolio/view.mts") return { exactQuantity };
     if (name === "./portfolio-query") return { usePortfolio: () => ({ query: { data: { walletCount: 1 }, refetch() {} }, state, mainnet, rows }) };
+    if (name === "./investment-history") return { default: ({ assetId }) => mainnet ? jsx("div", { "data-history-asset": assetId }) : null };
     if (name === "./asset-identity") return { default: () => null };
     if (name === "@/components/ui") return { Surface: wrapper, Skeleton: ({ label }) => jsx("span", { "aria-label": label }), FinancialTable: ({ label, rows }) => jsx("div", { "data-label": label, children: rows.map(row => jsx("span", { key: row.asset.id, children: row.asset.id })) }), Button: wrapper, StateMessage: ({ title, description }) => jsx("p", { children: [title, description] }) };
     throw Error(name);
@@ -74,4 +75,6 @@ test("Mainnet asset detail distinguishes no position from missing or stale evide
   assert.match(render("stale"), /Showing older holdings/u);
   assert.doesNotMatch(render("stale"), /Mainnet checked/u);
   assert.match(render("empty"), /No position in the latest CoinGecko wallet data/u);
+  assert.match(render("empty"), /data-history-asset="asset"/u);
+  assert.doesNotMatch(renderPositions(null, [], "empty", true), /data-history-asset/u);
 });
