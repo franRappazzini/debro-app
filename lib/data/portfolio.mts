@@ -9,7 +9,7 @@ import { portfolioRefreshMs } from "../portfolio/funds-view.mts";
 
 export { portfolioRefreshMs };
 export const associationValidityMs = 120_000;
-type WalletAssociation = {
+export type WalletAssociation = {
   associatedWallets: string[];
   associationVerifiedAt: number;
 } & ({
@@ -17,11 +17,15 @@ type WalletAssociation = {
   sessionScope: string;
   expiresAt: number;
   mainnetFunding: boolean;
+  requestedAt: number;
 } | { network?: undefined });
 export const associationOptions = queryOptions({
   queryKey: ["private", "wallet-association"],
-  queryFn: ({ signal }): Promise<WalletAssociation> =>
-    privateJson("/api/portfolio?view=association", signal),
+  queryFn: async ({ signal }): Promise<WalletAssociation> => {
+    const requestedAt = Date.now();
+    const association = await privateJson("/api/portfolio?view=association", signal);
+    return { ...association, requestedAt };
+  },
   staleTime: 110_000, gcTime: Infinity, retry: false,
   refetchOnWindowFocus: false, refetchOnReconnect: false,
 });
