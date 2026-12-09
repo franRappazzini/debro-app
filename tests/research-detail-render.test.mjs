@@ -68,6 +68,7 @@ test('overview and matrix use the latest shared period and expose payload values
   assert.match(html, /sec\.gov\/Archives/);
   assert.match(html, /popover="auto"/);
   assert.match(html, /popovertarget="evidence-/i);
+  assert.match(html, /class="detail-financials-metric"/);
   assert.match(html, /role="dialog"/);
   assert.match(html, /View evidence/);
   assert.match(html, /Payload value/);
@@ -90,4 +91,17 @@ test('research explains unavailable evidence and hides quarantined filings', () 
   const quarantined={status:'unavailable',reason:'security_identity_unverified'};
   assert.match(render(quarantined,'filings'), /unavailable/i);
   assert.doesNotMatch(render(quarantined,'filings'), /sec\.gov/);
+});
+test('research tables keep page width stable and the pinned metric column compact', () => {
+  const css = readFileSync(new URL('../app/broker/broker.css', import.meta.url), 'utf8');
+  const rule = name => css.match(new RegExp(`\\.${name} \\{[^}]*\\}`))[0];
+  // A wrapping column flex container sizes its children to max-content; the
+  // chart-values disclosure then widened the mobile layout viewport instead of
+  // scrolling locally.
+  assert.match(rule('detail-financials__chartSection'), /flex-wrap:\s*nowrap/);
+  assert.match(rule('detail-financials__controls'), /flex-wrap:\s*wrap/);
+  assert.match(rule('detail-financials-metric'), /display:\s*inline-block/);
+  const compact = css.slice(css.indexOf('Compact Research tables'));
+  assert.match(compact, /max-width:\s*min\(38vw, 144px\)/);
+  assert.match(compact, /white-space:\s*normal/);
 });
