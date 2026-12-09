@@ -2,8 +2,9 @@ import {test} from 'node:test';import assert from 'node:assert/strict';import {r
 import {compactFundamentals} from '../../lib/edgar/snapshots/compact.mts';import {buildFundamentals} from '../../lib/edgar/fundamentals/engine.mts';
 import {withEdgarCoordinator} from '../../lib/edgar/snapshots/coordinator.mts';import {ingestBatch} from '../../lib/edgar/snapshots/ingest.mts';import {loadSnapshot} from '../../lib/edgar/snapshots/store.mts';import {readSnapshot} from '../../lib/edgar/snapshots/read.mts';import {verifiedAssets} from '../../lib/market-data/verified-assets.mts';
 const socket=process.env.DEBRO_TEST_POSTGRES_SOCKET;
+const database=process.env.DEBRO_TEST_POSTGRES_DATABASE??'debro_edgar_fixture';
 test('disposable Postgres: bounded resume, independent last-good data and cross-worker coordination',{skip:!socket},async()=>{
- const sql=postgres({host:socket!,port:5432,database:'debro_edgar_fixture',username:'debro_fixture',max:2,prepare:false}),other=postgres({host:socket!,port:5432,database:'debro_edgar_fixture',username:'debro_fixture',max:2,prepare:false});
+ const sql=postgres({host:socket!,port:5432,database,username:'debro_fixture',max:2,prepare:false}),other=postgres({host:socket!,port:5432,database,username:'debro_fixture',max:2,prepare:false});
  try{
   const fixtures=Object.fromEntries(await Promise.all(['aapl','nvda'].map(async t=>[t,JSON.parse(await readFile(new URL(`../fixtures/edgar/normalization/${t}.json`,import.meta.url),'utf8'))])));
   const ref=JSON.parse(await readFile(new URL('../fixtures/edgar/reference-2026-12-08.json',import.meta.url),'utf8'));
@@ -34,7 +35,7 @@ test('disposable Postgres: bounded resume, independent last-good data and cross-
 
   await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
   await sql`UPDATE debro_edgar.ingestion_progress SET retry_after=NULL WHERE cik='0000320193'`;
-  await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals_checked_at=now()-interval '25 hours' WHERE cik='0000320193'`;
+  await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals_checked_at=now()-interval '25 hours',fundamentals_attempted_at=now(),fundamentals_error='timeout' WHERE cik='0000320193'`;
   factsFail=true;clock=Date.now();calls=[];const failed=await run();assert.equal(failed.status,'ok');assert.deepEqual(failed.processed,['0000320193']);assert.ok(calls.some(c=>c.includes('companyfacts')));
   const after=await loadSnapshot(sql,'aaplx');assert.ok(after);assert.deepEqual(after.fundamentals,firstRow.fundamentals);const result=readSnapshot(assets[0],after);assert.equal(result.status,'stale');assert.ok('filings' in result && result.filings.status==='available');
   await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
@@ -43,7 +44,7 @@ test('disposable Postgres: bounded resume, independent last-good data and cross-
   factsFail=false;subFail=true;clock=Date.now();await run();const subFailure=await loadSnapshot(sql,'aaplx');assert.ok(subFailure);const subRead=readSnapshot(assets[0],subFailure);assert.equal(subRead.status,'available');assert.ok('filings' in subRead && subRead.filings.status==='stale');
   await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
   await sql`UPDATE debro_edgar.ingestion_progress SET retry_after=NULL WHERE cik IN ('0000320193','0001045810')`;
-  await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals_checked_at=now()-interval '25 hours' WHERE cik IN ('0000320193','0001045810')`;
+  await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals_checked_at=now()-interval '25 hours',fundamentals_attempted_at=now(),fundamentals_error='timeout' WHERE cik IN ('0000320193','0001045810')`;
   subFail=false;factsFail=false;clock=Date.now();
   const partial=await withEdgarCoordinator(sql,'Example contact@example.org',(tx,client)=>ingestBatch(tx,client,securities,{limit:2,now:new Date(),env:{},buildSnapshot:(mapping,facts,submissions,asOf,at)=>{if(facts.cik==='0000320193')throw Error('synthetic invalid snapshot');return compactFundamentals(buildFundamentals({mapping,facts,submissions,asOf,fetchedAt:at}));}}),options);
   assert.equal(partial.status,'ok');assert.deepEqual(partial.processed,['0000320193','0001045810']);const afterPartial=await loadSnapshot(sql,'aaplx');assert.deepEqual(afterPartial?.fundamentals,firstRow.fundamentals);const [nvdaProgress]=await sql<{state:string}[]>`SELECT state FROM debro_edgar.ingestion_progress WHERE cik='0001045810'`;assert.equal(nvdaProgress.state,'complete');

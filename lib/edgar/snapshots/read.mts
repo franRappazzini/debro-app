@@ -4,7 +4,9 @@ import {fundamentalsVersion} from '../fundamentals/engine.mts';
 import { archiveUrl, type Filing } from './filings.mts';
 export type SnapshotRow = { security: Record<string,unknown>; status:string; cik:string|null; eligible:boolean; evidence:Record<string,unknown>; checked_at:Date|string; fundamentals:unknown; fundamentals_methodology_version:string|null; fundamentals_checked_at:Date|string|null; fundamentals_built_at:Date|string|null; fundamentals_attempted_at:Date|string|null; fundamentals_error:string|null; filings:unknown; filings_checked_at:Date|string|null; filings_built_at:Date|string|null; filings_attempted_at:Date|string|null; filings_error:string|null };
 export type Freshness = { mappingMs:number; fundamentalsMs:number; filingsMs:number };
-export const defaultFreshness:Freshness={mappingMs:30*86400000,fundamentalsMs:24*3600000,filingsMs:6*3600000};
+// Display freshness only. These thresholds never decide whether a scheduled
+// pass may check a registrant.
+export const defaultFreshness:Freshness={mappingMs:30*86400000,fundamentalsMs:8*86400000,filingsMs:96*3600000};
 export function freshnessConfig(env:Record<string,string|undefined>):Freshness {
   function read(name:string,fallback:number) {const value=env[name];if(value===undefined)return fallback;const ms=Number(value);return Number.isSafeInteger(ms)&&ms>=3600000&&ms<=90*86400000?ms:fallback;}
   return {mappingMs:read('SEC_EDGAR_MAPPING_FRESH_MS',defaultFreshness.mappingMs),fundamentalsMs:read('SEC_EDGAR_FACTS_FRESH_MS',defaultFreshness.fundamentalsMs),filingsMs:read('SEC_EDGAR_FILINGS_FRESH_MS',defaultFreshness.filingsMs)};

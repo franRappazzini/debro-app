@@ -19,19 +19,22 @@ The schema is validated against disposable PostgreSQL:
 bash scripts/check-edgar-postgres.sh
 ```
 
-**Owner-only live action:** apply `0009_edgar_snapshots.sql` to the gecko-mainnet database (`DEBRO_CANARY_DATABASE_URL`) once, before the first ingestion and read. It is additive: no existing schema, table or row is altered. Rollback, if ever required, is `DROP SCHEMA debro_edgar CASCADE` after confirming no ingestion is running; no other environment depends on it. Until the migration is applied, `GET /api/assets/{assetId}/fundamentals` returns `storage_unavailable` (a sanitized `503` is returned if the database is unreachable) and ingestion fails closed.
+`db/migrations/0010_edgar_refresh_passes.sql` is a second additive migration used by the bounded refresh worker: it adds `ingestion_progress.facts_evidence`/`facts_attempts` (durable last successfully processed filing evidence and bounded index-lag attempts) and `refresh_passes` (fixed work set, remaining work and sanitized summary per scheduled slot). It alters no existing row.
+
+**Owner-only live action:** apply `0009_edgar_snapshots.sql` and then `0010_edgar_refresh_passes.sql` to the gecko-mainnet database (`DEBRO_CANARY_DATABASE_URL`) once, before the first ingestion and read. Both are additive: no existing schema, table or row is altered. Rollback of 0010 is `DROP TABLE debro_edgar.refresh_passes; ALTER TABLE debro_edgar.ingestion_progress DROP COLUMN facts_evidence, DROP COLUMN facts_attempts;` after confirming no ingestion is running. Until the migrations are applied, `GET /api/assets/{assetId}/fundamentals` returns `storage_unavailable` (a sanitized `503` is returned if the database is unreachable) and ingestion fails closed. The refresh CLI reports `migration_required` instead of writing.
 
 ## Controlled refresh
 
-SEC network ingestion has one controlled path, a manual CLI. Do not start it from a web request, a second host, or in parallel with another run.
+SEC network ingestion has one controlled implementation, invoked by bounded CLIs. Do not start it from a web request, a second host, or in parallel with another run. The manual 1–3 registrant path remains:
 
 ```sh
 node --env-file=.env.local scripts/ingest-edgar.mts 3
+node --env-file=.env.local scripts/ingest-edgar.mts 3 --assets=mstrx,strcx --mode=full
 ```
 
 Requirements: `SEC_EDGAR_USER_AGENT` (organization plus a real monitored email), `DEBRO_ENVIRONMENT=gecko-mainnet`, `DEBRO_CANARY_NETWORK=mainnet`, `DEBRO_CANARY_DATABASE_URL`.
 
-Each invocation processes at most 3 distinct registrants (reference issuers first), so coverage grows in bounded batches. The command:
+Each manual invocation processes at most 3 distinct registrants (reference issuers first), so coverage grows in bounded batches. The command:
 
 - takes a PostgreSQL advisory transaction lock and rejects an overlapping run (`edgar_ingestion_busy`);
 - honors a shared one-second minimum interval and the persisted cooldown (`edgar_cooldown`), returning `nextSafeRun`;
@@ -42,17 +45,41 @@ Each invocation processes at most 3 distinct registrants (reference issuers firs
 
 Repeat the command until `counts.pending` reflects only registrants deliberately left for later; the JSON output is the coverage reconciliation. Rate limits, retries, `Retry-After`, response-size bounds and timeouts are handled inside the SEC client (`lib/edgar/client.mts`). An unrepresentable `Retry-After` fails closed as an indefinite cooldown and is surfaced as `nextSafeRun: "indefinite"`.
 
-### Scheduling
+### Bounded scheduled refresh
 
-Vercel Cron runs only on production deployments; it does not run for Preview deployments. gecko-mainnet is a protected Preview, so there is **no automatic refresh** and this runbook does not claim one. Refresh is the explicit CLI above. Do not add a Preview cron or a new paid scheduler without Owner approval. Freshness defaults (`lib/edgar/snapshots/read.mts`):
+`scripts/refresh-edgar.mts` is the bounded pass runner for the twice-weekly policy. It uses the same catalog, coordinator, SEC client, snapshots and diagnostics as the manual path; it is not a second ingestion path. It holds the same advisory lock (1839180137) for the whole pass at session level while each bounded batch commits in its own transaction, so progress survives cancellation, timeout or interruption and a manual run cannot overlap it.
+
+```sh
+node --env-file=.env.local scripts/refresh-edgar.mts --mode=full
+node --env-file=.env.local scripts/refresh-edgar.mts --mode=incremental
+node --env-file=.env.local scripts/refresh-edgar.mts --mode=full --assets=mstrx,strcx
+```
+
+Optional bounds: `--max-registrants=30`, `--batch-size=3`, `--max-batches=10`, `--max-duration-ms=600000`. The fixed work set for a scheduled slot is stored in `refresh_passes`; a resumed invocation continues its remaining work rather than rebuilding it, so a new catalog asset enters the next scheduled slot. Output is a sanitized JSON summary (mode, slot, checked/processed/updated/unchanged/failed/deferred registrants, supported asset counts, remaining work, reason, elapsed time, SEC request count). Raw SEC payloads, connection strings and credentials are never printed.
+
+The pass returns `complete`, `incomplete` (resumable budget exhaustion), `deferred` (provider cooldown or retry backoff with `nextSafeRun`) or `busy`. No cron or scheduler is enabled by this document; the scheduler workflow and its Owner activation are a separate dependent issue.
+
+### Scheduling policy
+
+Monday 04:00 UTC is a full reconciliation of Submissions and Company Facts for every verified catalog registrant. Thursday 04:00 UTC refreshes Submissions and fetches Company Facts only for new/amended relevant filings, missing/current-version data or unresolved attempts; a missed Monday reconciliation is caught up when overdue. Ratios are rebuilt with the facts, not by a separate job. gecko-mainnet is a protected Preview and Vercel Cron does not run for Preview deployments; do not add a Preview cron or a new paid scheduler without Owner approval.
+
+Freshness defaults (`lib/edgar/snapshots/read.mts`) are display thresholds, not the scheduler's eligibility intervals:
 
 | Data | Default TTL | Override |
 | --- | --- | --- |
-| Filing metadata (Submissions) | 6 hours | `SEC_EDGAR_FILINGS_FRESH_MS` |
-| Company Facts / fundamentals | 24 hours | `SEC_EDGAR_FACTS_FRESH_MS` |
+| Filing metadata (Submissions) | 96 hours | `SEC_EDGAR_FILINGS_FRESH_MS` |
+| Company Facts / fundamentals | 8 days | `SEC_EDGAR_FACTS_FRESH_MS` |
 | Security → issuer mapping | 30 days | `SEC_EDGAR_MAPPING_FRESH_MS` |
 
-Overrides must be whole milliseconds between 1 hour and 90 days. `readSnapshot` also compares the stored `methodology_version`; a version change marks existing fundamentals `stale` (`methodology_version_changed`) without erasing them, and they refresh on the next due ingestion. An expired security→issuer mapping marks the response `stale` with `mapping_stale` but still returns independently fresh fundamentals and filings; it does not blank them.
+Overrides must be whole milliseconds between 1 hour and 90 days. `readSnapshot` also compares the stored `methodology_version`; a version change marks existing fundamentals `stale` (`methodology_version_changed`) without erasing them, and they refresh on the next due ingestion. An expired security→issuer mapping marks the response `stale` with `mapping_stale` but still returns independently fresh fundamentals and filings; it does not blank them. A valid older reporting period is not stale by itself: the thresholds apply to successful checks, snapshot builds and attempts separately, and the last-good values remain readable.
+
+### Runtime database role
+
+Unattended refresh must not write as `neondb_owner`. The CLI validates `current_database()`/`current_user()` before writing and refuses the provider owner role; optional `SEC_EDGAR_EXPECTED_DATABASE` and `SEC_EDGAR_EXPECTED_ROLE` pin the deployment identity. Use a least-privilege runtime role with access to the `debro_edgar` schema. The gecko-mainnet guard in `lib/edgar/snapshots/config.mts` is unchanged: only `gecko-mainnet` with `DEBRO_CANARY_NETWORK=mainnet` may use `DEBRO_CANARY_DATABASE_URL`.
+
+### Measured fixture cost (no live ingestion)
+
+Deterministic fixtures measured on 2026-12-09: a full pass over three registrants used **7 SEC calls** (1 registry, 3 Submissions, 3 Company Facts) and a Thursday no-change pass used **4** (1 registry, 3 Submissions). At the client's one-second minimum interval, a full catalog pass of 88 registrants is approximately 177 calls ≈ 3 minutes and an incremental no-change pass approximately 89 calls ≈ 1.5 minutes, before local processing. A twice-weekly schedule is therefore estimated well under 20 private-repo Actions minutes per month (2,000 free minutes). These are estimates derived from fixture call counts, not a live benchmark.
 
 ## Read API
 
@@ -88,4 +115,4 @@ node --env-file=.env.local scripts/ingest-edgar.mts 3 > edgar-backfill-batch-001
 
 Use a new batch number on each subsequent invocation. Wait until the returned `nextSafeRun` and each relevant `retryAt`; stop and investigate failures or an indefinite cooldown rather than resetting provider controls. Continue until every candidate has been attempted or has an explicit remaining reason and retry time. Preserve the batch responses and compare each final asset's identity, state and `metricCount` with the baseline; investigate differences, identity changes and unsupported formats. The initial baseline includes metric IDs as well as counts; the batch output reports the count of supported metric IDs. Do not run concurrent workers, alter credentials, or migrate live data. Verify a refreshed specialized issuer, an existing 1.0 fallback, a filing-only issuer, and XOMx/VIDAx through the authenticated Research flow before recording acceptance. No live backfill was run for this change.
 
-For a bounded targeted refresh use, for example, `node --env-file=.env.local scripts/ingest-edgar.mts 3 --assets=mstrx,strcx`. The same coordinator, catalog identity verification, CIK deduplication and retry times apply; include related share classes together to refresh their mappings in the same batch. The result's coverage only describes the selected IDs. Omit `--assets` for a catalog-wide reconciliation.
+For a bounded targeted refresh use, for example, `node --env-file=.env.local scripts/ingest-edgar.mts 3 --assets=mstrx,strcx` (add `--mode=full` to force a facts reconciliation). The same coordinator, catalog identity verification, CIK deduplication and retry times apply; include related share classes together to refresh their mappings in the same batch. The result's coverage only describes the selected IDs. Omit `--assets` for a catalog-wide bounded batch. For a resumable catalog-wide pass use `scripts/refresh-edgar.mts` as documented above.

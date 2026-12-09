@@ -6,9 +6,9 @@ const fail = (error: EdgarError, status?: number): Result<never> => ({ ok: false
 const validAgent = (s: string | undefined): s is string => !!s && s.length <= 200 && /^[\x20-\x7e]+$/.test(s) && /\S+\s+.*\b[^\s@]+@[^\s@]+\.[^\s@]+/.test(s);
 
 // One instance per controlled ingestion process. This is not a distributed rate limiter.
-export function createEdgarClient(options: { userAgent?: string; fetcher?: typeof fetch; now?: () => number; sleep?: (ms: number) => Promise<void>; random?: () => number; onCooldown?: (until: number, status: number) => Promise<void> } = {}) {
+export function createEdgarClient(options: { userAgent?: string; fetcher?: typeof fetch; now?: () => number; sleep?: (ms: number) => Promise<void>; random?: () => number; onCooldown?: (until: number, status: number) => Promise<void>; onRequest?: () => void } = {}) {
   if (typeof window !== 'undefined') throw new Error('EDGAR is server-only');
-  const { userAgent, fetcher = fetch, now = Date.now, sleep = ms => new Promise<void>(r => setTimeout(r, ms)), random = Math.random, onCooldown = async () => {} } = options;
+  const { userAgent, fetcher = fetch, now = Date.now, sleep = ms => new Promise<void>(r => setTimeout(r, ms)), random = Math.random, onCooldown = async () => {}, onRequest = () => {} } = options;
   let tail = Promise.resolve(), next = 0, cooldown = 0, queued = 0;
   const pending = new Map<string, Promise<Result<unknown>>>();
   async function request<T>(url: string, parse: (value: unknown) => T): Promise<Result<T>> {
@@ -31,6 +31,7 @@ export function createEdgarClient(options: { userAgent?: string; fetcher?: typeo
           next = now() + 1000;
           const remaining = deadline - now(); if (remaining <= 0) return fail('timeout');
           let response: Response;
+          onRequest();
           try { response = await fetcher(url, { method: 'GET', headers: { Accept: 'application/json', 'User-Agent': userAgent }, redirect: 'error', signal: AbortSignal.timeout(Math.min(10_000, remaining)) }); }
           catch (error) { if (error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')) return fail('timeout'); return fail('unavailable'); }
           if (!response.ok) {

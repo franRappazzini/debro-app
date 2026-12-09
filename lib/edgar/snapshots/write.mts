@@ -30,6 +30,10 @@ export async function markFailure(sql:postgres.TransactionSql,mapping:Mapping,ki
   if(kind==='filings')await sql`UPDATE debro_edgar.issuer_snapshots SET filings_attempted_at=${at}::timestamptz,filings_error=${reason} WHERE cik=${mapping.registrant.cik} AND methodology_version=${version}`;
   else await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals_attempted_at=${at}::timestamptz,fundamentals_error=${reason} WHERE cik=${mapping.registrant.cik} AND methodology_version=${version}`;
 }
+export async function clearFailure(sql:postgres.TransactionSql,cik:string,kind:'filings'|'fundamentals',at:string) {
+  if(kind==='filings')await sql`UPDATE debro_edgar.issuer_snapshots SET filings_attempted_at=${at}::timestamptz,filings_error=NULL WHERE cik=${cik} AND methodology_version=${version}`;
+  else await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals_attempted_at=${at}::timestamptz,fundamentals_error=NULL WHERE cik=${cik} AND methodology_version=${version}`;
+}
 export async function writeProgress(sql:postgres.TransactionSql,id:string,state:'pending'|'complete'|'partial'|'failed',reason:string|null,at:string,retryAfter:string|null) {
   await sql`INSERT INTO debro_edgar.ingestion_progress (cik,state,reason,attempted_at,retry_after) VALUES (${id},${state},${reason},${at}::timestamptz,${retryAfter}::timestamptz)
     ON CONFLICT (cik) DO UPDATE SET state=EXCLUDED.state,reason=EXCLUDED.reason,attempted_at=EXCLUDED.attempted_at,retry_after=EXCLUDED.retry_after`;
