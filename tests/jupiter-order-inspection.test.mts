@@ -1520,10 +1520,18 @@ test("a transient unrestricted re-offer is not reported as a definitive no-route
   assert.equal(plan.kind, "unavailable");
   if (plan.kind !== "unavailable") return;
   assert.equal(plan.reason, "provider-temporary");
+  assert.equal(plan.failure, "provider-failure");
   assert.equal(fixture.calls.length, 5);
   assert.deepEqual(plan.attempts.map(attempt => attempt.diagnostic?.code),
     ["jupiter_route_build_unavailable", "jupiter_no_route", "jupiter_quote_unavailable",
       "jupiter_quote_unavailable", "jupiter_quote_unavailable"]);
+  const earlier = planningFixture({ existing: true,
+    transient: ["no-route", "quote-unavailable", "quote-unavailable"] });
+  const transient = await earlier.run();
+  assert.equal(transient.kind, "unavailable");
+  if (transient.kind !== "unavailable") return;
+  assert.equal(transient.reason, "provider-temporary");
+  assert.equal(transient.failure, "provider-failure");
 });
 
 test("a scaled xStock mint like CRWDx keeps its JupiterZ route and exact scale", async () => {

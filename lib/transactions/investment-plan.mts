@@ -168,7 +168,9 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       investmentFailureKind(attempt.diagnostic.code) === "slippage-restriction")?.diagnostic
       ?? lastMeaningfulDiagnostic(attempts);
     return ({ ...shared(), kind: "unavailable", reason,
-      failure: investmentFailureKind(diagnostic?.code, reason, diagnostic),
+      // A transient final discovery is not a no-route classification, whatever
+      // earlier route-specific diagnostic is kept in the attempt history.
+      failure: reason === "provider-temporary" ? "provider-failure" : investmentFailureKind(diagnostic?.code, reason, diagnostic),
       ...(retryAt === undefined || !["rate-limited", "provider-temporary", "no-supported-route", "stale-evidence"].includes(reason) ? {} : { retryAt }) } as const);
   };
   const fresh = () => now() >= balance.observedAt && now() < balance.expiresAt;
