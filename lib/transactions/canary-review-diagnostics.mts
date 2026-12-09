@@ -7,7 +7,7 @@ const codes = [
   "db_balance_slot", "db_balance_holds", "db_review_lookup", "db_review_save", "db_review_recovery",
   "review_expired", "review_idempotency_conflict", "review_terms_mismatch",
   "jupiter_missing_credentials", "jupiter_timeout", "jupiter_rate_limited", "jupiter_provider_failure",
-  "jupiter_no_route", "jupiter_duplicate_packet", "jupiter_malformed_response", "jupiter_http_rejection", "jupiter_order_unavailable",
+  "jupiter_no_route", "jupiter_quote_unavailable", "jupiter_duplicate_packet", "jupiter_malformed_response", "jupiter_http_rejection", "jupiter_order_unavailable",
   "jupiter_router_mismatch", "jupiter_invalid_request_id", "jupiter_missing_transaction",
   "inspection_failed", "provider_expiry_missing", "order_expired", "simulation_profile",
   "simulation_rpc_error", "simulation_evidence", "policy_price_impact_invalid",
@@ -176,6 +176,7 @@ export class CanaryReviewFailure extends Error {
 // validation that caused the bounded fallback. Prefer an observed rejection.
 const genericFallback = new Set<string>([
   "jupiter_http_rejection", "jupiter_provider_failure", "jupiter_timeout", "jupiter_rate_limited", "jupiter_no_route",
+  "jupiter_quote_unavailable",
 ]);
 export function lastMeaningfulDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
   const last = attempts.at(-1)?.diagnostic;

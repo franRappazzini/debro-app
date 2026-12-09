@@ -282,8 +282,11 @@ async function validateEffects(rpc: SimulationRpc, e: RfqSimulation, v: Record<s
   const minRent = e.createsOutput === false ? zero :
     await rpc.getMinimumBalanceForRentExemption(BigInt(expectedSize), { commitment: "confirmed" }).send({ abortSignal });
   requireEvidence(minRent === rent, "unexpected-ata-rent");
-  requireEvidence(e.rentLamports !== null && (e.planning ? rent > zero || e.rentLamports === 0 : rent === BigInt(e.rentLamports) ||
-    (e.output.tokenProgram === tokenPrograms[1] && expectedSize === 179 && rent - BigInt(e.rentLamports) === BigInt(71_120))),
+  // With an existing output account the simulation proves no rent is charged;
+  // the order's rent field is then only a conservative estimate.
+  requireEvidence(e.rentLamports !== null && (e.createsOutput === false ||
+    (e.planning ? rent > zero || e.rentLamports === 0 : rent === BigInt(e.rentLamports) ||
+      (e.output.tokenProgram === tokenPrograms[1] && expectedSize === 179 && rent - BigInt(e.rentLamports) === BigInt(71_120)))),
   "unverified-reported-rent");
   const buy = !e.nativeOutput && e.input.tokenProgram === tokenPrograms[0];
   return {
@@ -327,9 +330,12 @@ export async function simulateInspectedRfq(rpc: SimulationRpc, e: RfqSimulation)
       "packet-changed-or-signed");
     requireEvidence(now() < expiresAt, "stale-order-evidence");
     const temporary = e.nativeOutput?.temporary;
+    // An idempotent create-ata keeps its payer in the message even when the
+    // output account already exists. Its lamports are still reconciled below.
+    const ataInstruction = wire.instructions.some(ix => ix.program === ataProgram);
     const allowed = new Set([e.taker, e.maker, e.input.ata, e.input.makerAta,
       ...(!e.nativeOutput ? [e.output.ata, e.output.makerAta] : temporary ? [e.output.makerAta, temporary] : []),
-      ...(e.createsOutput === false ? [] : [e.rentPayer])]);
+      ...(e.createsOutput === false && !ataInstruction ? [] : [e.rentPayer])]);
     const keys = wire.accounts.filter(account => account.writable).map(account => address(account.address));
     requireEvidence(keys.length === allowed.size && keys.every(key => allowed.has(key)), "unexpected-writable-accounts");
     const abortSignal = e.requestSignal ? AbortSignal.any([e.requestSignal, AbortSignal.timeout(8_000)]) : AbortSignal.timeout(8_000);

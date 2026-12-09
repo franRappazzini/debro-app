@@ -142,7 +142,7 @@ const order: Parameters<typeof inspectOrderSigners>[1] = {
   priorityFee: 927, rent: 1_488_440, providerExpiresAt: expiry, providerLastValidBlockHeight: null,
 };
 
-function rfqPacket({ takerPaysRent = false, existing = false, feeBps = 119, inputAtoms = amountIn, outputAtoms = amountOut } = {}) {
+function rfqPacket({ takerPaysRent = false, existing = false, feeBps = 119, inputAtoms = amountIn, outputAtoms = amountOut, idempotentAta = false } = {}) {
   const data = Buffer.alloc(37);
   data.set([168, 96, 183, 163, 92, 10, 40, 160]);
   data.writeBigUInt64LE(BigInt(inputAtoms), 8);
@@ -165,6 +165,7 @@ function rfqPacket({ takerPaysRent = false, existing = false, feeBps = 119, inpu
       { programAddressIndex: 14, accountIndices: [2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11], data },
     ],
   };
+  if (existing && idempotentAta) return packet(message);
   if (!takerPaysRent && !existing) return packet(message);
   const remap = (index: number) => index > 1 ? index - 1 : index === 1 ? 1 : 0;
   return packet({ ...message,
@@ -708,6 +709,7 @@ const otherAccounts = {
 const defaultAccounts = { taker, asset: canaryAsset, seed: 2, userId: "did:privy:fixture", input, output };
 
 function planningFixture({ accounts = defaultAccounts, spendable = "10000000", requestSuffix = "", nativeBalance = 0, sponsorship = "taker", def = "jupiterz", existing = false,
+  idempotentAta = false, scaledMultiplier,
   badFunding = false, rejectFundingCpi = false, inconsistentNative = false, stale = false,
   alternativeSponsorship = false, reduceUnavailable = false, unknownInstruction = false,
   rejectFirst = false, missingFee = false, sell = false, unwrap = true,
@@ -719,7 +721,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
   quotedOutput = amountOut, fallbackOutput, simulatedCredit = 0,
   platformFeeBps, inputFee = false, largePool = false,
-}: { accounts?: typeof defaultAccounts; spendable?: string; requestSuffix?: string; nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; badFunding?: boolean;
+}: { accounts?: typeof defaultAccounts; spendable?: string; requestSuffix?: string; nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; idempotentAta?: boolean; scaledMultiplier?: string; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
   unwrap?: boolean; valuationOverride?: Record<string, unknown>;
@@ -727,7 +729,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   metisTransfer?: boolean; metisSlippage?: number; reducedSponsored?: boolean;
   managed?: boolean; withheldMinimum?: boolean; dangerousCpi?: boolean; simulationMismatch?: boolean; nativeExtras?: boolean;
   returnedVersion?: number; managedRouter?: "metis" | "dflow" | "okx" | "future-router"; unknownSigner?: boolean; unsafeWritable?: boolean;
-  transient?: ("no-route" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request")[];
+  transient?: ("no-route" | "quote-unavailable" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request")[];
   throttleSuggestion?: boolean; requestCapacity?: number;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
   quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; inputFee?: boolean; largePool?: boolean } = {}) {
@@ -765,7 +767,9 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
     executable: false, owner: leg.tokenProgram, data: {
       program: leg.tokenProgram === tokenPrograms[0] ? "spl-token" : "spl-token-2022", space: 82,
       parsed: { type: "mint", info: { isInitialized: true, decimals: leg.decimals, ...(leg.tokenProgram === tokenPrograms[1] ? {
-        extensions: [{ extension: "transferHook", state: { programId: null } }, { extension: "pausableConfig", state: { paused: false } }],
+        extensions: [{ extension: "transferHook", state: { programId: null } }, { extension: "pausableConfig", state: { paused: false } },
+          ...(scaledMultiplier && leg.mint === asset.mint ? [{ extension: "scaledUiAmountConfig", state: {
+            multiplier: scaledMultiplier, newMultiplier: scaledMultiplier, newMultiplierEffectiveTimestamp: "0" } }] : [])],
       } : {}) } },
     },
   });
@@ -896,7 +900,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
         if (nativeExtras) fill.push(cpi(system, "transfer", { source: taker, destination: maker, lamports: 1 }));
         if (simulationMismatch) after.set(taker, snapshot(system, Number(after.get(taker)?.lamports ?? 0) - 1));
       }
-      innerInstructions.push({ index: managedPacket ? creations ? 1 : 0 : creations ? 3 : 2, instructions: fill });
+      innerInstructions.push({ index: managedPacket ? creations ? 1 : 0 : wire.instructions.findIndex(ix => ix.program === rfq), instructions: fill });
       const tokenBalances = (accounts: typeof before) => wire.accounts.flatMap(({ address: account }, accountIndex) => {
         const row = accounts.get(account);
         if (!row || !tokenPrograms.some(program => program === row.owner)) return [];
@@ -932,6 +936,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       if (withTaker && !funding && transient.length) {
         const failure = transient.shift();
         if (failure === "no-route") return { kind: "response", status: 400, body: { error: "No routes found" } };
+        if (failure === "quote-unavailable") return { kind: "response", status: 400, body: { error: "Failed to get quotes" } };
         if (failure === "rfq-build") return { kind: "response", status: 400, body: { router: "jupiterz", errorCode: 3, transaction: "" } };
         if (failure === "invalid-request") return { kind: "response", status: 400, body: { error: "Invalid input mint" } };
         if (failure === "quote-only") return { kind: "response", status: 200, body: { ...raw, router: "dflow", transaction: null } };
@@ -1072,7 +1077,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       const takerPaysRent = !existing && sponsorship === "taker" &&
         !(alternativeSponsorship && request.inputAtoms === "9000000") && !(reducedSponsored && request.inputAtoms !== spendable);
       let transaction = funding ? nativeFundingPacket(request.inputAtoms, outputAtoms, unwrap) :
-        rfqPacket({ takerPaysRent, existing, inputAtoms: request.inputAtoms, outputAtoms });
+        rfqPacket({ takerPaysRent, existing, idempotentAta, inputAtoms: request.inputAtoms, outputAtoms });
       if (unknownInstruction && !funding) {
         const decoded = decodeV0Transaction(transaction);
         const { message } = decoded;
@@ -1094,8 +1099,8 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       const response = { ...raw, ...request, requestId: funding ? "planning-funding-fixture" : "planning-investment-fixture", priceImpact: 0, transaction,
         inAmount: request.inputAtoms, outAmount: outputAtoms, otherAmountThreshold: outputAtoms, feeBps: funding ? 2 : 119,
         ...(platformFeeBps === undefined ? {} : { platformFee: { feeMint: request.inputMint, feeBps: platformFeeBps } }),
-        signatureFeeLamports: signers * 5000, rentFeeLamports: funding || existing ? 0 : rent165,
-        rentFeePayer: funding || existing ? null : takerPaysRent ? taker : gas,
+        signatureFeeLamports: signers * 5000, rentFeeLamports: funding || existing && !idempotentAta ? 0 : rent165,
+        rentFeePayer: funding || existing && !idempotentAta ? null : takerPaysRent ? taker : gas,
       };
       currentOrder = response;
       orderPackets.set(response.transaction, response);
@@ -1425,12 +1430,78 @@ test("normal ticket exhausts no-route recovery and stops on a permanent balance 
   assert.equal(missing.failure, "no-provider-route");
   assert.ok(Array.isArray(missing.attempts) && missing.attempts.length > 0);
   assert.ok(missing.attempts.every(attempt => typeof attempt.stage === "string"));
-  assert.equal(routes.calls.length, 2);
+  assert.equal(routes.calls.length, 3);
   const balance = planningFixture({ existing: true, transient: ["no-route", "balance"] });
   const result = await balance.planTicket("5000000");
   assert.equal(result.reason, "insufficient-balance");
   assert.equal(result.retryAfterMs, undefined);
   assert.equal(balance.calls.length, 2);
+});
+
+test("transient quote aggregation failures retry provider-first and recover", async () => {
+  const fixture = planningFixture({ existing: true, transient: ["quote-unavailable", "quote-unavailable"] });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
+  assert.deepEqual(fixture.calls.map(call => call.only), [undefined, undefined, undefined]);
+  assert.equal(plan.attempts.length, 3);
+  assert.equal(plan.attempts[0].diagnostic?.code, "jupiter_quote_unavailable");
+  assert.equal(plan.attempts[2].result, "verified");
+});
+
+test("an exhausted provider quote failure stays distinct from a definitive no-route", async () => {
+  const fixture = planningFixture({ existing: true, transient: ["quote-unavailable", "quote-unavailable", "quote-unavailable"] });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "unavailable");
+  if (plan.kind !== "unavailable") return;
+  assert.equal(plan.reason, "provider-temporary");
+  assert.equal(plan.failure, "provider-failure");
+  assert.ok(plan.retryAt !== undefined);
+  assert.equal(fixture.calls.length, 3);
+  const definitive = planningFixture({ existing: true, transient: ["no-route", "no-route", "no-route"] });
+  const absent = await definitive.run();
+  assert.equal(absent.kind, "unavailable");
+  if (absent.kind !== "unavailable") return;
+  assert.equal(absent.reason, "no-supported-route");
+  assert.equal(absent.failure, "no-provider-route");
+});
+
+test("a rejected router is re-offered once after its fallback has no route", async () => {
+  const fixture = planningFixture({ existing: true, transient: ["rfq-build", "no-route"] });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
+  assert.deepEqual(fixture.calls.map(call => call.only), [undefined, { excludeRouter: "jupiterz" }, undefined]);
+  assert.deepEqual(plan.attempts.map(attempt => attempt.diagnostic?.code ?? attempt.result),
+    ["jupiter_route_build_unavailable", "jupiter_no_route", "verified"]);
+});
+
+test("initial discovery leaves every Jupiter router eligible for buy and sell", async () => {
+  for (const sell of [false, true]) {
+    const fixture = planningFixture({ sell, existing: true, nativeBalance: 3_000_000 });
+    await fixture.run(sell ? "1000000" : "10000000");
+    assert.ok(fixture.calls.length > 0);
+    assert.equal(fixture.calls[0].only, undefined, JSON.stringify({ sell, calls: fixture.calls }));
+    assert.equal(fixture.calls[0].taker, true);
+    assert.ok(fixture.calls.every(call => call.only === undefined ||
+      typeof call.only !== "object" || call.only.excludeRouters === undefined));
+  }
+});
+
+test("an existing output account with an idempotent create-ata and conservative rent still verifies", async () => {
+  const fixture = planningFixture({ existing: true, idempotentAta: true, sponsorship: "jupiter" });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
+  assert.equal(plan.investment.costs.setup.lamports, "0");
+  assert.equal(plan.investment.costs.setup.payer, null);
+  assert.equal(plan.investment.costs.reportedSetupLamports, "1488440");
+  assert.deepEqual(fixture.simulations, ["investment"]);
+});
+
+test("a scaled xStock mint like CRWDx keeps its JupiterZ route and exact scale", async () => {
+  const fixture = planningFixture({ existing: true, nativeBalance: 3_000_000, scaledMultiplier: "4" });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
+  const scale = plan.terms.quantityScale;
+  assert.equal(BigInt(scale.numerator) * BigInt(100_000_000), BigInt(scale.denominator) * BigInt(4));
 });
 
 test("temporary taker account refunds reduce net cost while preserving the required upfront balance", () => {
@@ -1448,7 +1519,7 @@ test("temporary taker account refunds reduce net cost while preserving the requi
 
 test("Preview failure classes distinguish routing, format, simulation, funds, slippage, canary, rate limit and timeout", () => {
   for (const [code, expected] of [
-    ["jupiter_no_route", "no-provider-route"], ["jupiter_malformed_response", "unsupported-format"],
+    ["jupiter_no_route", "no-provider-route"], ["jupiter_quote_unavailable", "provider-failure"], ["jupiter_malformed_response", "unsupported-format"],
     ["jupiter_missing_transaction", "unsupported-format"], ["jupiter_router_mismatch", "unsupported-format"],
     ["jupiter_wallet_requirement", "unsupported-format"], ["provider_expiry_missing", "unsupported-format"],
     ["mint_scale_changed", "unsupported-format"], ["balance_accounts", "simulation-failure"],

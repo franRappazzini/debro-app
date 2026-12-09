@@ -163,5 +163,16 @@ export const OFFLINE_SWAP_FIXTURE_PROGRAM = "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzu
 export function jupiterNoRoute(raw: Record<string, unknown>) {
   const error = raw.error ?? raw.errorMessage;
   return (raw.transaction == null || raw.transaction === "") && typeof error === "string" &&
-    /^(?:NO_ROUTES_FOUND|COULD_NOT_FIND_ANY_ROUTE|no routes? found|no routes? available|could not find any route|no quote available|failed to get quotes?)\.?$/iu.test(error);
+    /^(?:NO_ROUTES_FOUND|COULD_NOT_FIND_ANY_ROUTE|no routes? found|no routes? available|could not find any route)\.?$/iu.test(error);
+}
+
+/**
+ * A provider-side quote failure is not proof that no route exists: all routers
+ * may have failed to answer for this request, and the same request can succeed
+ * moments later. Keep it distinct from a definitive no-route response.
+ */
+export function jupiterQuoteUnavailable(raw: Record<string, unknown>) {
+  const error = raw.error ?? raw.errorMessage;
+  return (raw.transaction == null || raw.transaction === "") && typeof error === "string" &&
+    /^(?:no quote available|failed to get quotes?)\.?$/iu.test(error);
 }
