@@ -1,3 +1,4 @@
+import {hasUnresolvedSecurityIdentity} from '../identity.mts';
 import type { VerifiedAsset } from '../../market-data/verified-assets.mts';
 import {fundamentalsVersion} from '../fundamentals/engine.mts';
 import { archiveUrl, type Filing } from './filings.mts';
@@ -23,6 +24,7 @@ function safeFilings(value:unknown,id:string):Filing[] {
   rows.sort((a,b)=>b.filingDate.localeCompare(a.filingDate)||b.accession.localeCompare(a.accession));const seen=new Set<string>();return rows.filter(f=>{if(seen.has(f.accession))return false;seen.add(f.accession);return true;}).slice(0,150);
 }
 export function readSnapshot(asset:VerifiedAsset,row:SnapshotRow|null,now=Date.now(),limits=defaultFreshness) {
+  if(hasUnresolvedSecurityIdentity(asset))return {assetId:asset.assetId,status:'unavailable' as const,reason:'security_identity_unverified'};
   if(!row)return {assetId:asset.assetId,status:'pending' as const,reason:'mapping_pending'};
   const s=row.security,stamp=timestamp(row.checked_at);
   if(s.assetId!==asset.assetId||s.mint!==asset.mint||s.underlyingSymbol!==asset.underlyingSymbol||s.underlyingIsin!==asset.underlyingIsin||s.classification!==asset.classification) return {assetId:asset.assetId,status:'unavailable' as const,reason:'security_identity_changed'};

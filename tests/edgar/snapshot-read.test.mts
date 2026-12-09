@@ -17,3 +17,10 @@ test('unsupported classifications expose distinct reasons without inventing a re
  const unknown={...fund,classification:'unknown' as const};
  assert.equal(readSnapshot(unknown,{...base,security:{...base.security,classification:'unknown'}},now).reason,'classification_unknown');
 });
+test('predecessor XOM security fails closed even with persisted fundamentals and filings',()=>{
+ const xom=verifiedAssets.find(a=>a.assetId==='xomx')!;
+ const stored={...row,security:{...row.security,assetId:xom.assetId,mint:xom.mint,underlyingSymbol:xom.underlyingSymbol,underlyingIsin:xom.underlyingIsin,classification:xom.classification},cik:'0002115436',evidence:{registrant:{cik:'0002115436'},profile:'operating'},fundamentals:{issuer:{cik:'0002115436'}}};
+ const result=readSnapshot(xom,stored,now);assert.equal(result.status,'unavailable');assert.equal(result.reason,'security_identity_unverified');assert.ok(!('filings' in result));assert.ok(!('fundamentals' in result));
+ assert.equal(readSnapshot(xom,null,now).reason,'security_identity_unverified');
+ assert.equal(readSnapshot({...xom,underlyingIsin:'US30233Q1085'},stored,now).reason,'security_identity_changed');
+});

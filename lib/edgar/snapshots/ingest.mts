@@ -1,6 +1,6 @@
 import type postgres from 'postgres';
 import {verifiedAssets} from '../../market-data/verified-assets.mts';
-import {resolve,type Mapping,type Security} from '../identity.mts';
+import {resolve,hasUnresolvedSecurityIdentity,type Mapping,type Security} from '../identity.mts';
 import type {CompanyFacts,Submissions} from '../schema.mts';
 import type {createEdgarClient} from '../client.mts';
 import {buildFundamentals,fundamentalsVersion} from '../fundamentals/engine.mts';
@@ -19,6 +19,7 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
   for(const security of securities) {
     const asset=verifiedAssets.find(a=>a.assetId===security.assetId);if(!asset)continue;
     const candidate=resolve(security,registry.data),previous=stored.get(asset.assetId);
+    if(hasUnresolvedSecurityIdentity(asset) || hasUnresolvedSecurityIdentity(security)) { await writeMapping(tx,asset,{security,status:'unavailable',reason:'Security identity requires corporate-action verification',eligible:false},at); continue; }
     if(candidate.candidateCik && security.exchange) {
       const group=groups.get(candidate.candidateCik)??[];group.push(security);groups.set(candidate.candidateCik,group);
       // A changed registrant must not keep serving the previous issuer's data.
@@ -92,7 +93,8 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
     const row=byAsset.get(security.assetId),asset=verifiedAssets.find(a=>a.assetId===security.assetId)!;
     const identityMatches=!!row && row.security.mint===asset.mint && row.security.underlyingSymbol===asset.underlyingSymbol && row.security.underlyingIsin===asset.underlyingIsin && row.security.classification===asset.classification;
     let state='pending',reason='mapping_pending';
-    if(asset.classification!=='stock'){state='unsupported';reason='fund_or_unknown_security';}
+    if(hasUnresolvedSecurityIdentity(asset) || hasUnresolvedSecurityIdentity(security)){state='unavailable';reason='security_identity_unverified';}
+    else if(asset.classification!=='stock'){state='unsupported';reason='fund_or_unknown_security';}
     else if(!security.exchange){reason='exchange_unavailable';}
     else if(row && identityMatches) {
       if(row.status==='ambiguous'||row.status==='unmapped'||row.status==='unsupported'){state=row.status;reason=row.evidence.reason??row.status;}
