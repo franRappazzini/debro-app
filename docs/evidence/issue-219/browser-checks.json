@@ -1,0 +1,90 @@
+{
+  "desktop": {
+    "headers": [
+      "Metric",
+      "FY2026Sep 26, 2026",
+      "FY2025Sep 27, 2025",
+      "FY2024Sep 28, 2024",
+      "FY2023Sep 30, 2023",
+      "FY2022Sep 24, 2022"
+    ],
+    "overview": [
+      {
+        "label": "Revenue",
+        "value": "$478.83B"
+      },
+      {
+        "label": "Net income",
+        "value": "$132.18B"
+      },
+      {
+        "label": "Net margin",
+        "value": "27.6%"
+      }
+    ],
+    "revenue": "$478.83B"
+  },
+  "evidence": {
+    "role": "dialog",
+    "link": "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm",
+    "unchangedRow": 56,
+    "panelWidth": 560
+  },
+  "statementSelector": {
+    "rows": [
+      "Assets (USD)",
+      "Liabilities (USD)",
+      "Parent equity (USD)",
+      "Cash and equivalents (USD)"
+    ],
+    "tables": 2
+  },
+  "tabs": {
+    "requestCount": 1,
+    "chartMarkerAfterRemount": null,
+    "chartUnmountedOnResearch": true
+  },
+  "assetChange": {
+    "h1": "NVIDIA xStock",
+    "rf": {
+      "count": 1,
+      "urls": [
+        "/api/assets/nvdax/fundamentals"
+      ]
+    },
+    "revenue": "$215.94B"
+  },
+  "crwd": {
+    "h1": "CrowdStrike xStock",
+    "rf": {
+      "count": 1,
+      "urls": [
+        "/api/assets/crwdx/fundamentals"
+      ]
+    },
+    "revenue": "-$162.5M"
+  },
+  "mobile": {
+    "inner": 320,
+    "doc": 320,
+    "client": 256,
+    "scroll": 779,
+    "firstColumn": 178.9609375,
+    "rowHeight": 56,
+    "tabIndex": 0,
+    "role": "region",
+    "label": "Income statement",
+    "overflowX": "auto",
+    "sticky": {
+      "left": 32,
+      "wrapLeft": 32,
+      "scrollLeft": 160,
+      "background": "rgb(250, 250, 250)"
+    },
+    "panel": {
+      "left": 12,
+      "right": 308,
+      "width": 296
+    }
+  }
+}

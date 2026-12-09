@@ -1,14 +1,15 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { Button, Disclosure, FinancialTable, SegmentedControl, Skeleton, StateMessage, Surface, Tabs } from "@/components/ui";
+import { Button, Disclosure, FinancialTable, Icon, SegmentedControl, Skeleton, StateMessage, Tabs } from "@/components/ui";
 import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { fundamentalsOptions, type FundamentalsResponse } from "@/lib/data/fundamentals.mts";
+import { archiveUrl } from "@/lib/edgar/snapshots/filings.mts";
 import { filingFormKey, filterFilings, isFilingAmendment, pageFilings, type FilingFamily } from "@/lib/edgar/snapshots/filings-view.mts";
-import { hasMode, isReported, metricUnit, periodAxis, periodAxisLabel, periodEnd, periodLabel, seriesFor, statementMetrics, type Mode, type SeriesPoint } from "@/lib/edgar/snapshots/view.mts";
+import { hasMode, isReported, metricUnit, periodAxis, periodAxisLabel, periodEnd, periodLabel, seriesFor, statementMetrics, type CompactFundamentals, type Mode, type SeriesPoint } from "@/lib/edgar/snapshots/view.mts";
 
 const FinancialChart = dynamic(() => import("./financial-chart"), { ssr: false, loading: () => <Skeleton height="280px" /> });
 
@@ -105,7 +106,7 @@ function valueText(i18n: I18n, point: SeriesPoint | null, unit?: string): ReactN
   return i18n.number(value, { style: "currency", currency: "USD", notation: "compact", maximumFractionDigits: 2 });
 }
 
-function StatementTable({ t, i18n, label, metrics, axis, series, unitFor }: {
+function StatementTable({ t, i18n, label, metrics, axis, series, unitFor, compact, mode, filings, cik }: {
   t: T;
   i18n: I18n;
   label: string;
@@ -113,37 +114,57 @@ function StatementTable({ t, i18n, label, metrics, axis, series, unitFor }: {
   axis: readonly SeriesPoint[];
   series: Record<string, SeriesPoint[]>;
   unitFor: (id: string) => string;
+  compact: CompactFundamentals;
+  mode: Mode;
+  filings: FundamentalsResponse["filings"];
+  cik: string | null;
 }) {
-  const rows = axis.map((_, index) => index).reverse();
-  const columns: FinancialTableColumn<number>[] = [
-    {
-      key: "period",
-      header: t("financials.period"),
-      rowHeader: true,
-      render: (index) => {
-        const period = axis[index].period;
-        const end = periodEnd(period);
-        const date = end ? new Date(`${end}T00:00:00Z`) : null;
-        const dateLabel = date && !Number.isNaN(date.getTime()) ? i18n.date(date, { dateStyle: "medium" }) : null;
+  const idPrefix = useId();
+  const periods = [...axis].reverse();
+  const columns: FinancialTableColumn<string>[] = [
+    { key: "metric", header: t("financials.metricLabel"), rowHeader: true, render: (id) => <>{metricLabel(t, id)} <span className="detail-muted">({unitFor(id)})</span></> },
+    ...periods.map((entry, index) => ({
+      key: String(index), align: "right" as const,
+      header: <span className="detail-financials-period">{periodLabel(entry.period)}<span className="detail-financials-period__end">{dateText(i18n, periodEnd(entry.period))}</span></span>,
+      render: (id: string) => {
+        const point = series[id]?.find((candidate) => candidate.period.end === entry.period.end) ?? null;
+        const node = (compact[mode][id] ?? []).map((index) => compact.nodes[index]).find((candidate) => candidate?.period.end === entry.period.end);
+        if (!isReported(point) && !node) return valueText(i18n, point, unitFor(id));
+        const panelId = `${idPrefix}-${id}-${index}`;
+        const title = `${metricLabel(t, id)} ${periodLabel(entry.period)}`;
+        const spokenValue = isReported(point) ? String(valueText(i18n, point, point.unit)) : t("financials.notReported");
+        const sources = node?.sources.map((sourceIndex) => compact.sources?.[sourceIndex]).filter(Boolean) ?? [];
+        const close = (event: MouseEvent<HTMLButtonElement>) => event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+        const focusPanel = () => requestAnimationFrame(() => document.getElementById(panelId)?.querySelector<HTMLButtonElement>(".detail-financials__evidenceClose")?.focus());
         return (
-          <span className="detail-financials-period">
-            {periodLabel(period)}
-            {dateLabel && <span className="detail-financials-period__end">{dateLabel}</span>}
-          </span>
+          <>
+            <button type="button" className="detail-financials-value" popoverTarget={panelId} aria-haspopup="dialog" aria-controls={panelId} aria-label={`${title}: ${spokenValue}. ${t("financials.viewEvidence")}`} onClick={focusPanel}>
+              {valueText(i18n, point, unitFor(id))}
+            </button>
+            <div id={panelId} popover="auto" role="dialog" aria-label={`${title} — ${t("financials.evidenceTitle")}`} className="detail-financials__evidencePanel">
+              <div className="detail-financials__evidenceHeader">
+                <div><strong>{metricLabel(t, id)}</strong><span className="detail-muted">{periodLabel(entry.period)} · {dateText(i18n, periodEnd(entry.period))}</span></div>
+                <button type="button" className="detail-financials__evidenceClose" aria-label={t("financials.closeEvidence")} onClick={close}><Icon name="close" size={16} /></button>
+              </div>
+              {isReported(point) && <p><span className="detail-muted">{t("financials.exactValue")}</span> <span className="detail-financials__exact">{String(point.value)} {point.unit}</span></p>}
+              {node && <p><span className="detail-muted">{node.status === "derived" ? t("financials.derived") : node.status === "reported" ? t("financials.reported") : t("financials.notReported")}</span>{compact.formulas?.[node.formulaId] ? ` · ${compact.formulas[node.formulaId]}` : ""}</p>}
+              <div className="detail-financials__sources">
+                {sources.length ? sources.map((source, sourceIndex) => {
+                  const accession = source.observation.accn;
+                  const filing = filings?.data.find((item) => item.accession === accession);
+                  let validUrl: string | null = null;
+                  if (filing && cik) { try { const url = new URL(filing.documentUrl); const doc = url.pathname.split("/").at(-1) ?? ""; if (archiveUrl(cik, filing.accession, doc) === url.href) validUrl = url.href; } catch { /* Unavailable evidence remains text. */ } }
+                  return <p key={sourceIndex}>{source.concept} · {accession ?? t("financials.evidenceUnavailable")}{validUrl ? <>{" · "}<a href={validUrl} target="_blank" rel="noopener noreferrer">{t("filings.open")} ↗</a></> : <> · {t("financials.filingUnavailable")}</>}</p>;
+                }) : <p>{t("financials.evidenceUnavailable")}</p>}
+              </div>
+              {!!node?.inputs.length && <div className="detail-financials__operands"><span className="detail-muted">{t("financials.operands")}</span><ul>{node.inputs.map((inputIndex, operandIndex) => { const input = compact.nodes[inputIndex]; return <li key={operandIndex}>{input ? `${metricLabel(t, input.id)} (${periodLabel(input.period)} · ${input.value === null ? t("financials.notReported") : String(input.value)} ${input.unit})` : t("financials.evidenceUnavailable")}</li>; })}</ul></div>}
+            </div>
+          </>
         );
-      },
-    },
-    ...metrics.map((id) => ({
-      key: id,
-      header: metricLabel(t, id),
-      align: "right" as const,
-      render: (index: number) => {
-        const point = series[id]?.find((candidate) => candidate.period.end === axis[index].period.end) ?? null;
-        return valueText(i18n, point, unitFor(id));
       },
     })),
   ];
-  return <div className="detail-financials__tableWrap"><FinancialTable label={label} columns={columns} rows={rows} rowKey={(index) => String(index)} className="detail-financials-table" /></div>;
+  return <div className="detail-financials__tableWrap" role="region" aria-label={label} tabIndex={0}><FinancialTable label={label} columns={columns} rows={metrics} rowKey={(id) => id} className="detail-financials-table" /></div>;
 }
 
 export default function AssetFinancials({ assetId }: { assetId: string }) {
@@ -151,6 +172,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
   const { t } = i18n;
   const query = useQuery(fundamentalsOptions(assetId));
   const [tab, setTab] = useState<"financials" | "filings">("financials");
+  const [statementType, setStatementType] = useState<"income" | "balance" | "cashFlow" | "ratios">("income");
   const [mode, setMode] = useState<Mode>("annual");
   const [category, setCategory] = useState<Category>("income");
   const [metric, setMetric] = useState<string>("revenue");
@@ -159,11 +181,10 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
   const [chartNode, setChartNode] = useState<HTMLDivElement | null>(null);
   const chartVisible = useNearViewport(chartNode);
   const retry = <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("financials.retry")}</Button>;
-  const surface = (children: ReactNode) => <Surface padding="md" className="detail-financials">{children}</Surface>;
-  const researchHeading = <h2>{t("financials.researchTitle")}</h2>;
+  const surface = (children: ReactNode) => <div className="detail-financials">{children}</div>;
 
-  if (query.isPending) return surface(<>{researchHeading}<StateMessage kind="loading" title={t("financials.loading")} /></>);
-  if (query.isError) return surface(<>{researchHeading}<StateMessage kind="error" title={t("financials.error")} action={retry} /></>);
+  if (query.isPending) return surface(<><StateMessage kind="loading" title={t("financials.loading")} /></>);
+  if (query.isError) return surface(<><StateMessage kind="error" title={t("financials.error")} action={retry} /></>);
 
   const data = query.data;
   const registrant = data.issuer?.registrant;
@@ -189,7 +210,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     const unitFor = (id: string) => series[id]?.find((point) => isReported(point))?.unit ?? metricUnit(compact, id);
     const latest = (id: string) => {
       const points = series[id] ?? [];
-      return [...points].reverse().find(isReported) ?? points.at(-1) ?? null;
+      return points.find((point) => point.period.end === latestPeriod?.period.end) ?? null;
     };
     const latestPeriod = axis.at(-1);
     const evidenced = (ids: readonly string[]) => ids.filter((id) => series[id]?.some(isReported));
@@ -210,7 +231,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     const fetched = compact.fetchedAt ? new Date(compact.fetchedAt) : null;
     const retrieved = fetched && !Number.isNaN(fetched.getTime()) ? i18n.date(fetched, { dateStyle: "medium" }) : null;
     const statement = (label: string, metrics: readonly string[]) => metrics.length
-      ? <StatementTable t={t} i18n={i18n} label={label} metrics={metrics} axis={axis} series={series} unitFor={unitFor} />
+      ? <StatementTable t={t} i18n={i18n} label={label} metrics={metrics} axis={axis} series={series} unitFor={unitFor} compact={compact} mode={activeMode} filings={response.filings} cik={cik} />
       : <StateMessage kind="empty" title={t("financials.statement.empty")} />;
     const stale = response.status === "stale" || response.fundamentals?.status === "stale";
 
@@ -260,24 +281,19 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
           )}
           {activeMetric && (
             <Disclosure label={t("financials.chart.viewValues")}>
-              <StatementTable t={t} i18n={i18n} label={metricLabel(t, activeMetric)} metrics={[activeMetric]} axis={series[activeMetric] ?? []} series={series} unitFor={unitFor} />
+              <StatementTable t={t} i18n={i18n} label={metricLabel(t, activeMetric)} metrics={[activeMetric]} axis={series[activeMetric] ?? []} series={series} unitFor={unitFor} compact={compact} mode={activeMode} filings={response.filings} cik={cik} />
             </Disclosure>
           )}
         </section>
 
-        <Disclosure label={t("financials.statement.income")}>
-          {statement(t("financials.statement.income"), incomeMetrics)}
-        </Disclosure>
-        <Disclosure label={t("financials.statement.balance")}>
-          <p className="detail-muted">{t("financials.definition.balance")}</p>
-          {statement(t("financials.statement.balance"), balanceMetrics)}
-        </Disclosure>
-        <Disclosure label={t("financials.statement.cashFlow")}>
-          {statement(t("financials.statement.cashFlow"), cashFlowMetrics)}
-        </Disclosure>
-        <Disclosure label={t("financials.statement.ratios")}>
-          {statement(t("financials.statement.ratios"), ratioMetrics)}
-        </Disclosure>
+        <SegmentedControl
+          label={t("financials.statement.selector")}
+          value={statementType}
+          onChange={setStatementType}
+          options={(["income", "balance", "cashFlow", "ratios"] as const).map((value) => ({ value, label: t({ income: "financials.statement.income", balance: "financials.statement.balance", cashFlow: "financials.statement.cashFlow", ratios: "financials.statement.ratios" }[value] as Parameters<T>[0]) }))}
+        />
+        {statementType === "balance" && <p className="detail-muted">{t("financials.definition.balance")}</p>}
+        {statement(t(({ income: "financials.statement.income", balance: "financials.statement.balance", cashFlow: "financials.statement.cashFlow", ratios: "financials.statement.ratios" } as const)[statementType]), ({ income: incomeMetrics, balance: balanceMetrics, cashFlow: cashFlowMetrics, ratios: ratioMetrics })[statementType])}
 
         <Disclosure label={t("financials.definitions")}>
           <p>{t("financials.definition.fcf")}</p>
@@ -325,7 +341,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
           />
         </div>
         {shown.length ? (
-          <div className="detail-financials__tableWrap">
+          <div className="detail-financials__tableWrap" role="region" aria-label={t("filings.title")} tabIndex={0}>
             <FinancialTable label={t("filings.title")} columns={columns} rows={shown} rowKey={(filing) => filing.accession} className="detail-financials-table" />
           </div>
         ) : (
@@ -346,7 +362,6 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
 
   return surface(
     <>
-      {researchHeading}
       {identity}
       <Tabs
         label={t("financials.researchTabs")}
