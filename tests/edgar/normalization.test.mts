@@ -19,6 +19,13 @@ test('as-of and unsupported or conflicting sources produce gaps, not guesses', (
  const n=normalize(revised,sub,'2025-03-01');assert.equal(n.value('revenue',n.annuals[0]).status,'conflicted');
  const reordered=structuredClone(facts);reordered.facts['us-gaap'].RevenueFromContractWithCustomerExcludingAssessedTax.units.USD.reverse();assert.deepEqual(normalize(reordered,sub,'2025-03-01').value('revenue',n.annuals[0]).value,700);
 });
+test('recent issuer quarterly periods require standalone evidence but preserve instant balances', () => {
+ const s=structuredClone(sub);for(const key of Object.keys(s.recent)) s.recent[key]=s.recent[key].slice(0,1);
+ const f=structuredClone(facts);const revenue=f.facts['us-gaap'].RevenueFromContractWithCustomerExcludingAssessedTax.units.USD[0];revenue.fp='Q1';
+ f.facts['us-gaap'].Assets={label:'',description:'',units:{USD:[{val:0,end:'2024-03-31',accn:'a',filed:'2024-05-01',form:'10-Q'}]}};
+ const n=normalize(f,s,'2024-06-01');assert.equal(n.annuals.length,0);assert.equal(n.quarters[0].start,'2024-01-01');assert.equal(n.quarters[0].quarter,1);assert.equal(n.value('assets',n.quarters[0]).value,0);
+ revenue.start='2023-12-01';const partial=normalize(f,s,'2024-06-01');assert.equal(partial.quarters[0].start,null);assert.equal(partial.value('revenue',partial.quarters[0]).status,'missing');assert.equal(partial.value('assets',partial.quarters[0]).value,0);
+});
 test('official reference samples enumerate dated issuer-specific fiscal periods', async () => {
  const expected: Record<string,string>={aapl:'2026-09-26',nvda:'2026-01-25',tsla:'2025-12-31',msft:'2026-06-30',crwd:'2026-01-31'};
  for(const ticker of Object.keys(expected)){const x=JSON.parse(await readFile(new URL(`../fixtures/edgar/normalization/${ticker}.json`,import.meta.url),'utf8'));const n=normalize(x.facts,x.submissions,'2026-12-08');assert.equal(n.annuals.at(-1)?.end,expected[ticker]);assert.ok(n.annuals.length>=5);assert.ok(n.quarters.length>=8);assert.ok(n.quarters.length>8);if(ticker==='crwd') assert.ok(n.value('netIncome',n.annuals.at(-1)!).value! < 0);if(ticker==='nvda') assert.equal(n.value('capexPpe',n.annuals.at(-1)!).status,'missing');}

@@ -89,7 +89,7 @@ export async function ingestBatch(tx:postgres.TransactionSql,client:ReturnType<t
       if(mapping.eligible&&factsResult?.ok&&!wrote&&!invalidSnapshot){
         let data:ReturnType<typeof compactFundamentals>|null=null;
         try {data=options.buildSnapshot?options.buildSnapshot(mapping,factsResult.data,result.data,asOf,at):compactFundamentals(buildFundamentals({mapping,facts:factsResult.data,submissions:result.data,asOf,fetchedAt:at}));}catch{invalidSnapshot=true;}
-        if(data && data.nodes.some(node=>(node.status==='reported'||node.status==='derived') && node.value!==null)){await writeFundamentals(tx,mapping,data,at);wrote=true;}
+        if(data && (['annual','quarterly','ttm'] as Mode[]).some(mode=>hasMode(data!,mode))){await writeFundamentals(tx,mapping,data,at);wrote=true;}
         if(!wrote && !invalidSnapshot) unavailable=unavailableReason(factsResult.data,data);
       }
       if(factsResult?.ok && !wrote && !invalidSnapshot) {if(!mapping.eligible) unavailable=unavailableReason(factsResult.data,null);mapping=await retain(group[i],{...mapping,eligible:false,reason:unavailable},id);}

@@ -56,7 +56,8 @@ export function normalize(facts: CompanyFacts, sub: Submissions, asOf: string) {
   const annuals: Period[] = annualEnds.map(end => {
     const starts = new Set<string>(); const labels = new Set<number>();
     for (const definition of Object.values(metrics)) if (definition.kind === 'duration' && definition.additive) for (const tag of definition.tags) for (const o of concepts[tag]?.units[definition.unit] ?? []) {
-      if (o.end === end && o.start && days(o.start, end) >= 330 && days(o.start, end) <= 380 && o.accn && known.has(o.accn) && o.filed && o.filed <= asOf) { starts.add(o.start); const filing = known.get(o.accn)!; if (filing.report === end && /^(10-K|20-F|40-F)/.test(filing.form) && o.fp === 'FY' && o.fy != null) labels.add(o.fy); }
+      const filing=o.accn ? known.get(o.accn) : undefined;
+      if (filing && o.form===filing.form && o.filed===filing.filed && o.end === end && o.start && days(o.start, end) >= 330 && days(o.start, end) <= 380) { starts.add(o.start); if (filing.report === end && /^(10-K|20-F|40-F)/.test(filing.form) && o.fp === 'FY' && o.fy != null) labels.add(o.fy); }
     }
     return { kind: 'annual', start: starts.size === 1 ? [...starts][0] : null, end, fiscalYearEnd: end, fiscalLabel: labels.size === 1 ? `FY${[...labels][0]}` : null, quarter: null };
   });
@@ -90,6 +91,19 @@ export function normalize(facts: CompanyFacts, sub: Submissions, asOf: string) {
   if (lastAnnual) {
     let start = nextDay(lastAnnual.end); const ends = quarterEnds.filter(end => end > lastAnnual.end);
     for (let i = 0; i < Math.min(ends.length, 3); i++) { const end = ends[i]; if (days(start, end) < 70 || days(start, end) > 110) break; quarters.push({ kind: 'quarter', start, end, fiscalYearEnd: null, quarter: i + 1 }); start = nextDay(end); }
+  } else {
+    // A recent registrant may have quarterly reports but no annual anchor yet.
+    // Only exact standalone durations establish starts; instant facts can still
+    // be shown at a report date when no duration is established.
+    for (const end of quarterEnds) {
+      const starts=new Set<string>(), labels=new Set<number>();
+      for (const def of Object.values(metrics)) if(def.kind==='duration') for(const tag of def.tags) for(const o of concepts[tag]?.units[def.unit] ?? []) {
+        const filing=o.accn ? known.get(o.accn) : undefined;
+        if(!filing || !/^10-Q(?:\/A)?$/.test(filing.form) || filing.report!==end || o.form!==filing.form || o.filed!==filing.filed || o.end!==end || !o.start || days(o.start,end)<70 || days(o.start,end)>110) continue;
+        starts.add(o.start);if(o.fp && /^Q[1-3]$/.test(o.fp)) labels.add(Number(o.fp[1]));
+      }
+      quarters.push({kind:'quarter',start:starts.size===1?[...starts][0]:null,end,fiscalYearEnd:null,quarter:labels.size===1?[...labels][0]:null});
+    }
   }
   function value(metric: Metric, p: Period): Selection {
     if (!p.start && metrics[metric].kind === 'duration') return { metric, period: p, unit: metrics[metric].unit, scope: metrics[metric].scope, methodologyVersion, asOf, status: 'missing', value: null, reason: 'Fiscal boundary is ambiguous', sources: [] };
