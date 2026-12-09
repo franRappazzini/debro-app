@@ -7,8 +7,10 @@ const categoryLabels = {
 } as const;
 
 /**
- * Thin segmented allocation bar. The bar is decorative; the legend carries the
- * category labels and percentages so meaning never depends on colour alone.
+ * Thin segmented allocation bar. This is a compact indicator, not a data
+ * visualization, so it stays native instead of loading Recharts (issue #221).
+ * The bar is decorative; the legend carries the category labels and
+ * percentages so meaning never depends on colour alone.
  */
 export default function AllocationBar({ segments }: { segments: readonly AllocationSegment[] }) {
   const { t, number } = getI18n();
