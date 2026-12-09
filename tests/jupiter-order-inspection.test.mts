@@ -1532,6 +1532,17 @@ test("a transient unrestricted re-offer is not reported as a definitive no-route
   if (transient.kind !== "unavailable") return;
   assert.equal(transient.reason, "provider-temporary");
   assert.equal(transient.failure, "provider-failure");
+  const ticket = planningFixture({ existing: true,
+    transient: ["no-route", "quote-unavailable", "quote-unavailable"] });
+  const result = await ticket.planTicket("5000000");
+  assert.equal(result.reason, "provider-temporary");
+  assert.equal(result.failure, "provider-failure");
+  assert.equal(result.diagnostic?.code, "jupiter_quote_unavailable");
+  const review = planningFixture({ existing: true,
+    transient: ["no-route", "quote-unavailable", "quote-unavailable"] });
+  await assert.rejects(review.makeReader(async () => "0")
+    .prepareExecutionOrder("fixture", taker, canaryAsset, "buy", "1000000"),
+  { message: "jupiter_quote_unavailable" });
 });
 
 test("a scaled xStock mint like CRWDx keeps its JupiterZ route and exact scale", async () => {

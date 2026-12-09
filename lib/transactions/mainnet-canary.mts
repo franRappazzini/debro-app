@@ -89,6 +89,14 @@ function checked<T>(code: CanaryReviewDiagnostic["code"], read: () => T): T {
   try { return read(); } catch { throw new CanaryReviewFailure(code); }
 }
 
+// A transient final discovery keeps its own diagnostic: an earlier generic
+// no-route must not be presented as the reason the review could not proceed.
+function routeDiagnostic(plan: { reason: string; attempts: readonly AttemptLike[] }) {
+  return plan.reason === "provider-temporary"
+    ? plan.attempts.at(-1)?.diagnostic ?? lastMeaningfulDiagnostic(plan.attempts)
+    : lastMeaningfulDiagnostic(plan.attempts);
+}
+
 type Configuration = NonNullable<ReturnType<typeof readCanaryConfiguration>>;
 type CanaryRpc = Parameters<typeof planManagedInvestment>[0]["rpc"];
 type Reservations = (input: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) => Promise<string>;
@@ -171,7 +179,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (plan.kind === "unavailable") {
       const retryAfterMs = plan.retryAt === undefined ? undefined : Math.max(100, plan.retryAt - now());
       return { reason: plan.reason, retryAfterMs, failure: plan.failure,
-        diagnostic: lastMeaningfulDiagnostic(plan.attempts), attempts: sanitizedAttempts(plan.attempts) };
+        diagnostic: routeDiagnostic(plan), attempts: sanitizedAttempts(plan.attempts) };
     }
     if (plan.investment.inputAtoms !== inputAtoms) {
       return { reason: "no-supported-route" };
@@ -200,7 +208,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
         const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic?.code === "jupiter_rate_limited")?.diagnostic;
         throw new CanaryReviewFailure(diagnostic?.code ?? "jupiter_rate_limited", diagnostic, plan.retryAt, attempts);
       }
-      const diagnostic = lastMeaningfulDiagnostic(plan.attempts);
+      const diagnostic = routeDiagnostic(plan);
       throw new CanaryReviewFailure(diagnostic?.code ?? "simulation_evidence", diagnostic, plan.retryAt, attempts);
     }
     if (!verified) throw new CanaryReviewFailure("simulation_evidence");
