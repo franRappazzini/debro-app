@@ -5,7 +5,7 @@ import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { tokenPrograms } from "../lib/xstocks/catalog.mts";
 import { lastMeaningfulDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
-import { jupiterNoRoute } from "../lib/transactions/jupiter-contract.mts";
+import { jupiterNoRoute, jupiterQuoteUnavailable } from "../lib/transactions/jupiter-contract.mts";
 import { inspectManagedTrace, validateManagedTrace } from "../lib/transactions/jupiter-managed-swap.mts";
 
 const key = (byte: number) => address(getBase58Decoder().decode(new Uint8Array(32).fill(byte)));
@@ -98,6 +98,10 @@ test("a final transport rejection does not mask route-specific validation", () =
   const unsupported = { code: "simulation_profile" as const, reason: "managed-exact-input-unestablished" as const };
   assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: simulation }, { diagnostic: unsupported }, { diagnostic: noRoute }]), simulation);
   assert.deepEqual(lastMeaningfulDiagnostic([{ diagnostic: noRoute }]), noRoute);
-  assert.equal(jupiterNoRoute({ error: "Failed to get quotes", transaction: null }), true);
+  // "Failed to get quotes" is an aggregation failure, not proof of no route.
+  assert.equal(jupiterNoRoute({ error: "Failed to get quotes", transaction: null }), false);
+  assert.equal(jupiterQuoteUnavailable({ error: "Failed to get quotes", transaction: null }), true);
+  assert.equal(jupiterNoRoute({ error: "No routes found", transaction: null }), true);
+  assert.equal(jupiterQuoteUnavailable({ error: "No routes found", transaction: null }), false);
   assert.equal(jupiterNoRoute({ error: "Invalid input mint", transaction: null }), false);
 });
