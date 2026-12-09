@@ -142,7 +142,7 @@ const order: Parameters<typeof inspectOrderSigners>[1] = {
   priorityFee: 927, rent: 1_488_440, providerExpiresAt: expiry, providerLastValidBlockHeight: null,
 };
 
-function rfqPacket({ takerPaysRent = false, existing = false, feeBps = 119, inputAtoms = amountIn, outputAtoms = amountOut, idempotentAta = false } = {}) {
+function rfqPacket({ takerPaysRent = false, existing = false, feeBps = 119, inputAtoms = amountIn, outputAtoms = amountOut, idempotentAta = false }: { takerPaysRent?: boolean; existing?: boolean; feeBps?: number; inputAtoms?: string; outputAtoms?: string; idempotentAta?: boolean | "taker" } = {}) {
   const data = Buffer.alloc(37);
   data.set([168, 96, 183, 163, 92, 10, 40, 160]);
   data.writeBigUInt64LE(BigInt(inputAtoms), 8);
@@ -165,7 +165,19 @@ function rfqPacket({ takerPaysRent = false, existing = false, feeBps = 119, inpu
       { programAddressIndex: 14, accountIndices: [2, 0, 3, 4, 5, 6, 7, 8, 9, 10, 11], data },
     ],
   };
-  if (existing && idempotentAta) return packet(message);
+  if (existing && idempotentAta) {
+    if (idempotentAta !== "taker") return packet(message);
+    // Keep the idempotent create-ata but let the taker fund its rent: the gas
+    // signer is removed, so its slot remaps onto the taker.
+    const remap = (index: number) => index > 1 ? index - 1 : index;
+    return packet({ ...message,
+      header: { ...message.header, numSignerAccounts: 2 },
+      staticAccounts: keys.filter(key => key !== gas),
+      instructions: message.instructions.map(ix => ({ ...ix,
+        programAddressIndex: remap(ix.programAddressIndex),
+        accountIndices: ix.accountIndices?.map(remap) })),
+    });
+  }
   if (!takerPaysRent && !existing) return packet(message);
   const remap = (index: number) => index > 1 ? index - 1 : index === 1 ? 1 : 0;
   return packet({ ...message,
@@ -721,7 +733,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
   quotedOutput = amountOut, fallbackOutput, simulatedCredit = 0,
   platformFeeBps, inputFee = false, largePool = false,
-}: { accounts?: typeof defaultAccounts; spendable?: string; requestSuffix?: string; nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; idempotentAta?: boolean; scaledMultiplier?: string; badFunding?: boolean;
+}: { accounts?: typeof defaultAccounts; spendable?: string; requestSuffix?: string; nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; idempotentAta?: boolean | "taker"; scaledMultiplier?: string; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
   unwrap?: boolean; valuationOverride?: Record<string, unknown>;
@@ -1100,7 +1112,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
         inAmount: request.inputAtoms, outAmount: outputAtoms, otherAmountThreshold: outputAtoms, feeBps: funding ? 2 : 119,
         ...(platformFeeBps === undefined ? {} : { platformFee: { feeMint: request.inputMint, feeBps: platformFeeBps } }),
         signatureFeeLamports: signers * 5000, rentFeeLamports: funding || existing && !idempotentAta ? 0 : rent165,
-        rentFeePayer: funding || existing && !idempotentAta ? null : takerPaysRent ? taker : gas,
+        rentFeePayer: funding || existing && !idempotentAta ? null : idempotentAta === "taker" ? taker : takerPaysRent ? taker : gas,
       };
       currentOrder = response;
       orderPackets.set(response.transaction, response);
@@ -1486,7 +1498,7 @@ test("initial discovery leaves every Jupiter router eligible for buy and sell", 
   }
 });
 
-test("an existing output account with an idempotent create-ata and conservative rent still verifies", async () => {
+test("an existing output account with a sponsored idempotent create-ata and conservative rent still verifies", async () => {
   const fixture = planningFixture({ existing: true, idempotentAta: true, sponsorship: "jupiter" });
   const plan = await fixture.run();
   assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
@@ -1494,6 +1506,24 @@ test("an existing output account with an idempotent create-ata and conservative 
   assert.equal(plan.investment.costs.setup.payer, null);
   assert.equal(plan.investment.costs.reportedSetupLamports, "1488440");
   assert.deepEqual(fixture.simulations, ["investment"]);
+  // A taker-funded idempotent creation could recreate a closed account and
+  // charge rent the review never authorized, so it stays rejected.
+  const takerFunded = planningFixture({ existing: true, idempotentAta: "taker" });
+  const rejected = await takerFunded.run();
+  assert.equal(rejected.attempts[0].diagnostic?.profileReason, "profile-taker-rent-payer");
+});
+
+test("a transient unrestricted re-offer is not reported as a definitive no-route", async () => {
+  const fixture = planningFixture({ existing: true,
+    transient: ["rfq-build", "no-route", "quote-unavailable", "quote-unavailable", "quote-unavailable"] });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "unavailable");
+  if (plan.kind !== "unavailable") return;
+  assert.equal(plan.reason, "provider-temporary");
+  assert.equal(fixture.calls.length, 5);
+  assert.deepEqual(plan.attempts.map(attempt => attempt.diagnostic?.code),
+    ["jupiter_route_build_unavailable", "jupiter_no_route", "jupiter_quote_unavailable",
+      "jupiter_quote_unavailable", "jupiter_quote_unavailable"]);
 });
 
 test("a scaled xStock mint like CRWDx keeps its JupiterZ route and exact scale", async () => {

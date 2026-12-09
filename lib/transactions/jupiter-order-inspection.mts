@@ -464,8 +464,11 @@ export async function inspectJupiterDiagnosticOrder({
         if (createsOutput && order.rentPayer === taker && !planning) return "profile-taker-rent-payer";
         if (createsOutput && !order.rentPayer) return "profile-rent-sponsor";
         // An existing output account can still carry an idempotent create-ata
-        // and a conservative rent estimate. Simulation proves that no account
-        // is created and no rent is charged in that case.
+        // and a conservative rent estimate. Only a sponsored payer is accepted:
+        // if the account disappeared before execution, a taker-funded
+        // instruction could recreate it and charge rent the review never
+        // authorized. Simulation still proves the actual account effects.
+        if (!createsOutput && order.rentPayer === taker) return "profile-taker-rent-payer";
         if (createsOutput ? ataCount !== 1 : ataCount > 1) return "profile-ata-layout";
         return null;
       }

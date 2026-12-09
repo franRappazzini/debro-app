@@ -51,11 +51,13 @@ before the unsigned simulation that actually proves whether rent is charged.
 - Provider-first discovery retries a router-free no-quote response (bounded by
   the existing request budget and deadline) and re-offers the full router set
   once when a fallback's own exclusions produced the absence.
-- The JupiterZ RFQ simulation profile accepts an idempotent create-ata with a
-  conservative rent estimate when the output account already exists. The
-  simulation still reconciles actual lamports, token deltas, CPI and exact
+- The JupiterZ RFQ simulation profile accepts a sponsored idempotent create-ata
+  with a conservative rent estimate when the output account already exists.
+  The simulation still reconciles actual lamports, token deltas, CPI and exact
   maker/taker balances; equality of the reported rent is only required when an
-  output account is actually created.
+  output account is actually created. A taker-funded idempotent creation stays
+  rejected: if the account disappeared before execution, the same instruction
+  could recreate it and charge rent the review never authorized.
 - No router allowlist, exclusion list, amount limit or slippage change was
   introduced. Metis, JupiterZ, Dflow and OKX remain eligible at initial
   discovery for Buy and Sell.
@@ -67,9 +69,11 @@ before the unsigned simulation that actually proves whether rent is charged.
 - New/updated regressions in `tests/jupiter-order-inspection.test.mts`:
   transient quote failure retried and recovered; exhausted quote failure stays
   `provider-temporary` instead of no-route; re-offer after an excluded router's
-  fallback has no route; all routers eligible at discovery in both directions;
-  idempotent create-ata with conservative rent verifies through simulation;
-  CRWDx-style scaled mint keeps its exact quantity scale.
+  fallback has no route; a transient unrestricted re-offer is not reported as a
+  definitive no-route; all routers eligible at discovery in both directions;
+  sponsored idempotent create-ata with conservative rent verifies through
+  simulation while a taker-funded one stays rejected; CRWDx-style scaled mint
+  keeps its exact quantity scale.
 - `tests/mainnet-sell-routing.test.mts` distinguishes
   `Failed to get quotes` (transient) from `No routes found` (definitive).
 

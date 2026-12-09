@@ -558,9 +558,12 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       expiresAt: candidate.expiresAt };
   }
   if (!original) {
-    const diagnostic = lastMeaningfulDiagnostic(attempts);
-    return failed(diagnostic?.code === "insufficient_balance" ? "insufficient-balance" :
-      diagnostic?.code === "jupiter_quote_unavailable" ? "provider-temporary" : "no-supported-route");
+    const meaningful = lastMeaningfulDiagnostic(attempts);
+    // The last unrestricted discovery decides whether the absence is
+    // transient; earlier route-specific history stays in the attempts.
+    const lastCode = attempts.at(-1)?.diagnostic?.code;
+    return failed(meaningful?.code === "insufficient_balance" ? "insufficient-balance" :
+      lastCode === "jupiter_quote_unavailable" ? "provider-temporary" : "no-supported-route");
   }
   if (original.verification === "simulated") return direct(original);
   return failed("native-funds-required");
