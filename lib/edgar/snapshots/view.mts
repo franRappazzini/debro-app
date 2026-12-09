@@ -68,7 +68,7 @@ export function metricUnit(data: CompactFundamentals, metric: string): string {
 }
 
 export function hasMode(data: CompactFundamentals, mode: Mode): boolean {
-  return Object.values(data[mode] ?? {}).some((indexes) => indexes.length > 0);
+  return Object.values(data[mode] ?? {}).some((indexes) => indexes.some((index) => isReported(resolveNode(data, index))));
 }
 
 const shortDate = (end: string) => {
@@ -99,11 +99,11 @@ export function isReported(point: SeriesPoint | null): point is SeriesPoint & { 
   return point !== null && point.value !== null && (point.status === "reported" || point.status === "derived");
 }
 
-/** Rows are the shared period axis; every metric in a mode uses the same fiscal periods. */
+/** Use periods with evidence in the selected metrics, retaining gaps in other rows. */
 export function periodAxis(series: Record<string, SeriesPoint[]>, fallback: readonly string[]): SeriesPoint[] {
+  const periods = new Map<string, SeriesPoint>();
   for (const metric of fallback) {
-    const points = series[metric];
-    if (points?.length) return points;
+    for (const point of series[metric] ?? []) if (isReported(point) && !periods.has(point.period.end)) periods.set(point.period.end, point);
   }
-  return [];
+  return [...periods.values()].sort((a, b) => a.period.end.localeCompare(b.period.end));
 }

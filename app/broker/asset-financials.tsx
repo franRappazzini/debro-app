@@ -207,7 +207,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     if (available.length === 0) return <StateMessage kind="empty" title={t("financials.empty")} action={retry} />;
     const activeMode = available.includes(mode) ? mode : available[0];
     const series = seriesFor(compact, activeMode);
-    const axis = periodAxis(series, statementMetrics.income);
+    const axis = periodAxis(series, Object.values(statementMetrics).flat());
     if (axis.length === 0) return <StateMessage kind="empty" title={t("financials.empty")} action={retry} />;
     const unitFor = (id: string) => series[id]?.find((point) => isReported(point))?.unit ?? metricUnit(compact, id);
     const latest = (id: string) => {
@@ -233,7 +233,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     const fetched = compact.fetchedAt ? new Date(compact.fetchedAt) : null;
     const retrieved = fetched && !Number.isNaN(fetched.getTime()) ? i18n.date(fetched, { dateStyle: "medium" }) : null;
     const statement = (label: string, metrics: readonly string[]) => metrics.length
-      ? <StatementTable t={t} i18n={i18n} label={label} metrics={metrics} axis={axis} series={series} unitFor={unitFor} compact={compact} mode={activeMode} filings={response.filings} cik={cik} />
+      ? <StatementTable t={t} i18n={i18n} label={label} metrics={metrics} axis={periodAxis(series, metrics)} series={series} unitFor={unitFor} compact={compact} mode={activeMode} filings={response.filings} cik={cik} />
       : <StateMessage kind="empty" title={t("financials.statement.empty")} />;
     const stale = response.status === "stale" || response.fundamentals?.status === "stale";
 

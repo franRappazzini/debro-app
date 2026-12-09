@@ -85,7 +85,7 @@ test("every metric in a mode shares the period axis", async () => {
     const fixture = await load(name);
     for (const mode of ["annual", "quarterly", "ttm"] as const) {
       const series = seriesFor(fixture, mode);
-      const axis = periodAxis(series, statementMetrics.income);
+      const axis = series.revenue;
       if (!axis.length) continue;
       for (const [id, points] of Object.entries(series)) {
         assert.equal(points.length, axis.length, `${name} ${mode} ${id} length`);
@@ -93,6 +93,18 @@ test("every metric in a mode shares the period axis", async () => {
       }
     }
   }
+});
+
+test("partial balance data supplies its own axis and missing-only modes stay hidden", () => {
+  const period = { kind: "instant" as const, start: null, end: "2025-12-31", fiscalYearEnd: null, quarter: null };
+  const missing: SeriesPoint = { period, value: null, status: "missing", unit: "USD" };
+  const balance: SeriesPoint = { ...missing, value: 0, status: "reported" };
+  assert.deepEqual(periodAxis({ revenue: [missing], assets: [balance] }, [...statementMetrics.income, ...statementMetrics.balance]), [balance]);
+  const partial = { ...data, annual: { revenue: [0], assets: [1] }, quarterly: { revenue: [0] }, nodes: [
+    { ...data.nodes[0], ...missing }, { ...data.nodes[0], ...balance },
+  ] };
+  assert.equal(hasMode(partial, "annual"), true);
+  assert.equal(hasMode(partial, "quarterly"), false);
 });
 
 test("true zero is reported while missing and noncomparable are not", () => {
