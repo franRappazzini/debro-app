@@ -102,3 +102,68 @@ export function retainedOverride(
 ): ShellSidebarOverride | null {
   return override !== null && override.at === breakpoint ? override : null;
 }
+
+/**
+ * Browser-local key for the desktop rail choice. It holds only "collapsed" or
+ * "expanded" - never a token, wallet address, account identifier or other
+ * protected data.
+ */
+export const sidebarPreferenceKey = "debro:shell:sidebar";
+
+/** The minimal storage surface the rail preference needs. */
+export interface SidebarPreferenceStorage {
+  getItem(key: string): string | null;
+  setItem(key: string, value: string): void;
+}
+
+/** Parse a stored rail choice; anything else means "no preference". */
+export function parseSidebarPreference(value: string | null): boolean | null {
+  if (value === "collapsed") return true;
+  if (value === "expanded") return false;
+  return null;
+}
+
+/** The exact value written for a rail choice. */
+export function formatSidebarPreference(collapsed: boolean): "collapsed" | "expanded" {
+  return collapsed ? "collapsed" : "expanded";
+}
+
+/**
+ * Read the stored rail choice. Missing storage, blocked storage (private
+ * browsing, browser policy) and malformed values all resolve to "no
+ * preference", so the shell keeps its responsive default.
+ */
+export function readSidebarPreference(storage: SidebarPreferenceStorage | null | undefined): boolean | null {
+  if (!storage) return null;
+  try {
+    return parseSidebarPreference(storage.getItem(sidebarPreferenceKey));
+  } catch {
+    return null;
+  }
+}
+
+/** Persist the rail choice; unavailable or full storage must never break the toggle. */
+export function writeSidebarPreference(
+  storage: SidebarPreferenceStorage | null | undefined,
+  collapsed: boolean,
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(sidebarPreferenceKey, formatSidebarPreference(collapsed));
+  } catch {
+    /* Private browsing and quota errors leave the in-memory toggle working. */
+  }
+}
+
+/**
+ * A stored choice becomes the initial override only on the desktop/tablet
+ * shell. The mobile shell has no rail, so a desktop preference can never
+ * force its layout there.
+ */
+export function restoredOverride(
+  stored: boolean | null,
+  breakpoint: ShellBreakpoint,
+): ShellSidebarOverride | null {
+  if (stored === null || breakpoint === "mobile") return null;
+  return { value: stored, at: breakpoint };
+}
