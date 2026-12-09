@@ -407,3 +407,24 @@ test('the manual ingestion path still handles a missing snapshot under a future 
     assert.ok(await loadSnapshot(sql,'aaplx'));
   } finally {await sql.end();}
 });
+
+test('a terminal unsupported checkpoint is not retried as failure backoff',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const unsupported={...fixtures.aapl,facts:{cik:'0000320193',entityName:'Apple Inc.',facts:{}}};
+    const h=harness({'0000320193':unsupported});
+    const securities=[security('aaplx')];
+    h.setClock('2026-12-07T04:00:00Z');
+    const monday=await run(sql,h,securities);
+    assert.equal(monday.status,'complete');
+    const [afterMonday]=await sql<{state:string;reason:string;retry_after:Date|null}[]>`SELECT state,reason,retry_after FROM debro_edgar.ingestion_progress WHERE cik='0000320193'`;
+    assert.equal(afterMonday.state,'partial');assert.equal(afterMonday.reason,'no_supported_facts');assert.ok(afterMonday.retry_after);
+    const factsBefore=factsCalls(h.calls);
+    h.setClock('2026-12-10T04:00:00Z');
+    const thursday=await run(sql,h,securities);
+    assert.equal(thursday.status,'complete');
+    assert.equal(submissionsCalls(h.calls),2);
+    assert.equal(factsCalls(h.calls),factsBefore);
+  } finally {await sql.end();}
+});

@@ -39,6 +39,9 @@ const identityRetryMs = 24 * 60 * 60 * 1000;
 const lagRetryMs = 6 * 60 * 60 * 1000;
 const exhaustedLagRetryMs = 24 * 60 * 60 * 1000;
 const defaultMaxFactsAttempts = 3;
+// These diagnostics mean the source cannot currently support a snapshot; they
+// are terminal for a pass and must not be retried like a transient failure.
+export const terminalFactReasons = new Set(['unsupported_taxonomy', 'no_supported_facts', 'unsupported_unit', 'conflicting_observations', 'unsupported_period_or_form']);
 
 // The durable evidence value is methodology-scoped: a methodology change must
 // re-attempt facts even when the filing list is unchanged.
@@ -125,7 +128,7 @@ export async function processRegistrant(tx: postgres.TransactionSql, client: Ret
   const pendingFacts = old?.fundamentals_error != null;
   // A missing snapshot row or a completed checkpoint with no payload is always
   // rebuilt, even when durable evidence still matches.
-  const missingSnapshot = !old || (old.fundamentals == null && progress?.state === 'complete');
+  const missingSnapshot = !old || (old.fundamentals == null && progress?.state === 'complete' && !terminalFactReasons.has(progress?.reason ?? ''));
   const factsDue = mode === 'full' || changed || pendingFacts || missingSnapshot;
 
   await writeFilings(tx, verified, filings, at);

@@ -40,17 +40,21 @@ export function evidenceKeys(signature: string | null): Set<string> {
 export function laggingFilings(facts: CompanyFacts, filings: readonly Filing[], previousEvidence: string | null): Filing[] {
   const previous = evidenceKeys(previousEvidence);
   const accessions = new Set<string>();
-  let latestFiled = '';
+  let latestFiled = '', observations = 0;
   for (const concepts of Object.values(facts.facts)) {
     for (const concept of Object.values(concepts)) {
-      for (const observations of Object.values(concept.units)) {
-        for (const observation of observations) {
+      for (const observationsForUnit of Object.values(concept.units)) {
+        for (const observation of observationsForUnit) {
+          observations++;
           if (observation.accn) accessions.add(observation.accn);
           if (observation.filed && observation.filed > latestFiled) latestFiled = observation.filed;
         }
       }
     }
   }
+  // An entirely empty facts payload is no indexing evidence: it is the
+  // unsupported/no-evidence diagnostic, not an indefinitely lagging filing.
+  if (!observations) return [];
   return primaryFilings(filings).filter(filing => {
     if (previous.has(`${filing.form}:${filing.accession}`)) return false;
     if (accessions.has(filing.accession)) return false;

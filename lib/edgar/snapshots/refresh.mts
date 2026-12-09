@@ -5,7 +5,7 @@ import type { RegistryRow } from '../schema.mts';
 import type { PassContext } from './coordinator.mts';
 import { freshnessConfig } from './read.mts';
 import { coverageFor } from './ingest.mts';
-import { groupByRegistrant, processRegistrant, type BuildSnapshot, type ProcessResult } from './process.mts';
+import { groupByRegistrant, processRegistrant, terminalFactReasons, type BuildSnapshot, type ProcessResult } from './process.mts';
 import { writeMapping } from './write.mts';
 import { FULL_REFRESH_INTERVAL_MS, latestRefreshSlot, prioritizeRegistrants } from './selection.mts';
 
@@ -47,6 +47,9 @@ const defaults = { batchSize: 3, maxDurationMs: 10 * 60 * 1000, maxAttemptsPerRe
 const emptyCounts = (): RegistrantCounts => ({ workSet: 0, processed: 0, checked: 0, updated: 0, unchanged: 0, failed: 0, skipped: 0, deferred: 0, remaining: 0 });
 const json = (sql: postgres.Sql | postgres.TransactionSql, value: unknown) => sql.json(JSON.parse(JSON.stringify(value)));
 const retryTime = (value: Date | string | null | undefined) => value == null ? null : new Date(value).getTime();
+// A partial checkpoint for an unsupported/no-evidence issuer is a terminal
+// diagnostic, not a failure waiting for backoff.
+const retryableProgress = (state: string | null | undefined, reason: string | null | undefined) => state === 'failed' || (state === 'partial' && !terminalFactReasons.has(reason ?? ''));
 
 function storedSummary(pass: PassRow): StoredSummary {
   return pass.summary ?? { mode: pass.mode, requestedMode: pass.requested_mode, registrants: { ...emptyCounts(), workSet: pass.work.length, remaining: pass.remaining.length }, assets: {}, reason: pass.reason, invocations: 0, elapsedMs: 0, secCalls: 0 };
@@ -134,9 +137,9 @@ async function processNextBatch(tx: postgres.TransactionSql, input: { client: Pa
     if (processed >= input.batchSize) { keep.push(entry); continue; }
     const group = input.groups.get(entry.cik);
     if (!group) { summary.registrants.skipped++; skipped++; continue; }
-    const [progress] = await tx<{ state: string; retry_after: Date | null }[]>`SELECT state,retry_after FROM debro_edgar.ingestion_progress WHERE cik=${entry.cik}`;
+    const [progress] = await tx<{ state: string; reason: string | null; retry_after: Date | null }[]>`SELECT state,reason,retry_after FROM debro_edgar.ingestion_progress WHERE cik=${entry.cik}`;
     const retryAt = retryTime(progress?.retry_after);
-    const backingOff = retryAt !== null && retryAt > input.now.getTime() && (progress?.state === 'failed' || progress?.state === 'partial');
+    const backingOff = retryAt !== null && retryAt > input.now.getTime() && retryableProgress(progress?.state, progress?.reason);
     // Persisted failure backoff applies to the first attempt in a pass as well
     // as resumed entries. A display-TTL retry on a healthy entry does not.
     if (backingOff || entry.attempts >= input.maxAttempts) {
@@ -174,14 +177,15 @@ async function processNextBatch(tx: postgres.TransactionSql, input: { client: Pa
 // failure backoff (not a display TTL) decides whether it is deferred.
 async function pendingRetry(tx: postgres.TransactionSql, pass: PassRow, now: Date): Promise<{ blockedOnly: boolean; nextRetry: string | null; unresolved: number }> {
   if (!pass.remaining.length) return { blockedOnly: false, nextRetry: null, unresolved: 0 };
-  const rows = await tx<{ cik: string; state: string | null; retry_after: Date | null }[]>`SELECT cik,state,retry_after FROM debro_edgar.ingestion_progress WHERE cik IN ${tx(pass.remaining.map(entry => entry.cik))}`;
+  const rows = await tx<{ cik: string; state: string | null; reason: string | null; retry_after: Date | null }[]>`SELECT cik,state,reason,retry_after FROM debro_edgar.ingestion_progress WHERE cik IN ${tx(pass.remaining.map(entry => entry.cik))}`;
   const byCik = new Map(rows.map(row => [row.cik, row]));
   let blocked = 0, unresolved = 0, next: number | null = null;
   for (const entry of pass.remaining) {
     const row = byCik.get(entry.cik);
-    if (row?.state === 'failed' || row?.state === 'partial') unresolved++;
+    const retryable = retryableProgress(row?.state, row?.reason);
+    if (retryable) unresolved++;
     const retry = retryTime(row?.retry_after);
-    if (retry !== null && retry > now.getTime() && (row?.state === 'failed' || row?.state === 'partial')) { blocked++; if (next === null || retry < next) next = retry; }
+    if (retryable && retry !== null && retry > now.getTime()) { blocked++; if (next === null || retry < next) next = retry; }
   }
   return { blockedOnly: blocked === pass.remaining.length, nextRetry: next === null ? null : new Date(next).toISOString(), unresolved };
 }

@@ -22,6 +22,7 @@ test('durable evidence covers only primary financial filings',()=>{
   assert.equal(evidence,'10-K:b|10-Q/A:d|10-Q:a');
   const facts={cik:'0000000001',entityName:'Example',facts:{'us-gaap':{Revenue:{label:'',description:'',units:{USD:[{val:1,end:'2026-01-01',accn:'known',filed:'2026-01-10'}]}}}}};
   assert.deepEqual(laggingFilings(facts,[filing('10-K','known'),filing('10-Q','older','2026-01-05'),filing('10-Q','future','2026-02-01')],'1.1.0:10-K:known').map(f=>f.accession),['future']);
+  assert.deepEqual(laggingFilings({cik:'0000000001',entityName:'Example',facts:{}},[filing('10-K','unindexed')],null),[]);
 });
 
 test('fair ordering favors never attempted, then unresolved, then oldest checks',()=>{
