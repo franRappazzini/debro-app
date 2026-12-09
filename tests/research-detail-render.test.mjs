@@ -16,7 +16,7 @@ function render(data, selected = 'financials', filter = 'all', visible = 25) {
   const states = [selected, 'income', 'annual', 'income', 'revenue', filter, visible, null, false];
   const wrap = ({ children }) => jsx('div', { children });
   vm.runInNewContext(source, { URL, module: compiled, exports: compiled.exports, require: name => {
-    if (name === 'react') return { useState: () => [states[state++], () => {}], useEffect() {} };
+    if (name === 'react') { let ids = 0; return { useState: () => [states[state++], () => {}], useEffect() {}, useId: () => `evidence-${ids++}` }; }
     if (name === 'react/jsx-runtime') return { jsx, jsxs, Fragment };
     if (name === '@tanstack/react-query') return { useQuery: () => ({ data, isPending: false, isError: false, refetch() {} }) };
     if (name === 'next/dynamic') return { default: () => () => null };
@@ -26,7 +26,7 @@ function render(data, selected = 'financials', filter = 'all', visible = 25) {
     if (name === '@/lib/edgar/snapshots/filings-view.mts') return filingView;
     if (name === '@/lib/edgar/snapshots/filings.mts') return { archiveUrl };
     if (name === '@/components/ui') return {
-      Button: wrap, Disclosure: wrap, Skeleton: wrap,
+      Button: wrap, Disclosure: wrap, Skeleton: wrap, Icon: () => null,
       StateMessage: ({ title }) => jsx('p', { children: title }),
       Tabs: ({ value, options }) => options.find(option => option.value === value).content,
       SegmentedControl: () => null,
@@ -64,6 +64,19 @@ test('overview and matrix use the latest shared period and expose payload values
   assert.match(html, /2024/);
   assert.match(html, /0000000001-24-000000/);
   assert.match(html, /sec\.gov\/Archives/);
+  assert.match(html, /popover="auto"/);
+  assert.match(html, /popovertarget="evidence-/i);
+  assert.match(html, /role="dialog"/);
+  assert.match(html, /View evidence/);
+  assert.match(html, /Payload value/);
+  assert.match(html, /Close evidence/);
   const overview = html.split('detail-financials__overview')[1].split('</strong>')[1];
   assert.doesNotMatch(overview, /987/);
+});
+test('fundamentals cache keeps stale-time refetching enabled', async () => {
+  const { fundamentalsOptions } = await import('../lib/data/fundamentals.mts');
+  const options = fundamentalsOptions('test');
+  assert.equal(options.refetchOnMount, undefined);
+  assert.equal(options.staleTime, 60_000);
+  assert.doesNotMatch(readFileSync(new URL('../app/broker/asset-financials.tsx', import.meta.url), 'utf8'), /refetchOnMount\s*:\s*false/);
 });

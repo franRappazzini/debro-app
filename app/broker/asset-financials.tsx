@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
-import { Button, Disclosure, FinancialTable, SegmentedControl, Skeleton, StateMessage, Tabs } from "@/components/ui";
+import { Button, Disclosure, FinancialTable, Icon, SegmentedControl, Skeleton, StateMessage, Tabs } from "@/components/ui";
 import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { fundamentalsOptions, type FundamentalsResponse } from "@/lib/data/fundamentals.mts";
@@ -119,6 +119,7 @@ function StatementTable({ t, i18n, label, metrics, axis, series, unitFor, compac
   filings: FundamentalsResponse["filings"];
   cik: string | null;
 }) {
+  const idPrefix = useId();
   const periods = [...axis].reverse();
   const columns: FinancialTableColumn<string>[] = [
     { key: "metric", header: t("financials.metricLabel"), rowHeader: true, render: (id) => <>{metricLabel(t, id)} <span className="detail-muted">({unitFor(id)})</span></> },
@@ -128,19 +129,38 @@ function StatementTable({ t, i18n, label, metrics, axis, series, unitFor, compac
       render: (id: string) => {
         const point = series[id]?.find((candidate) => candidate.period.end === entry.period.end) ?? null;
         const node = (compact[mode][id] ?? []).map((index) => compact.nodes[index]).find((candidate) => candidate?.period.end === entry.period.end);
-        const sources = node?.sources.map((index) => compact.sources?.[index]).filter(Boolean) ?? [];
-        return <details className="detail-financials-value"><summary>{valueText(i18n, point, unitFor(id))}</summary>
-          {isReported(point) && <p>{t("financials.exactValue")}: {String(point.value)} {point.unit}</p>}
-          {node && <p>{node.status === "derived" ? t("financials.derived") : node.status === "reported" ? t("financials.reported") : t("financials.notReported")}{compact.formulas?.[node.formulaId] ? ` · ${compact.formulas[node.formulaId]}` : ""}</p>}
-          {sources.length ? sources.map((source, sourceIndex) => {
-            const accession = source.observation.accn;
-            const filing = filings?.data.find((item) => item.accession === accession);
-            let validUrl: string | null = null;
-            if (filing && cik) { try { const url = new URL(filing.documentUrl); const doc = url.pathname.split("/").at(-1) ?? ""; if (archiveUrl(cik, filing.accession, doc) === url.href) validUrl = url.href; } catch { /* Unavailable evidence remains text. */ } }
-            return <p key={sourceIndex}>{source.concept} · {accession ?? t("financials.evidenceUnavailable")}{validUrl ? <>{" · "}<a href={validUrl} target="_blank" rel="noopener noreferrer">{t("filings.open")} ↗</a></> : <> · {t("financials.filingUnavailable")}</>}</p>;
-          }) : <p>{t("financials.evidenceUnavailable")}</p>}
-          {!!node?.inputs.length && <p>{t("financials.operands")}: {node.inputs.map((index) => { const input = compact.nodes[index]; return input ? `${metricLabel(t, input.id)} (${periodLabel(input.period)} · ${input.value === null ? t("financials.notReported") : String(input.value)} ${input.unit})` : t("financials.evidenceUnavailable"); }).join("; ")}</p>}
-        </details>;
+        if (!isReported(point) && !node) return valueText(i18n, point, unitFor(id));
+        const panelId = `${idPrefix}-${id}-${index}`;
+        const title = `${metricLabel(t, id)} ${periodLabel(entry.period)}`;
+        const spokenValue = isReported(point) ? String(valueText(i18n, point, point.unit)) : t("financials.notReported");
+        const sources = node?.sources.map((sourceIndex) => compact.sources?.[sourceIndex]).filter(Boolean) ?? [];
+        const close = (event: MouseEvent<HTMLButtonElement>) => event.currentTarget.closest<HTMLElement>("[popover]")?.hidePopover();
+        const focusPanel = () => requestAnimationFrame(() => document.getElementById(panelId)?.querySelector<HTMLButtonElement>(".detail-financials__evidenceClose")?.focus());
+        return (
+          <>
+            <button type="button" className="detail-financials-value" popoverTarget={panelId} aria-haspopup="dialog" aria-controls={panelId} aria-label={`${title}: ${spokenValue}. ${t("financials.viewEvidence")}`} onClick={focusPanel}>
+              {valueText(i18n, point, unitFor(id))}
+            </button>
+            <div id={panelId} popover="auto" role="dialog" aria-label={`${title} — ${t("financials.evidenceTitle")}`} className="detail-financials__evidencePanel">
+              <div className="detail-financials__evidenceHeader">
+                <div><strong>{metricLabel(t, id)}</strong><span className="detail-muted">{periodLabel(entry.period)} · {dateText(i18n, periodEnd(entry.period))}</span></div>
+                <button type="button" className="detail-financials__evidenceClose" aria-label={t("financials.closeEvidence")} onClick={close}><Icon name="close" size={16} /></button>
+              </div>
+              {isReported(point) && <p><span className="detail-muted">{t("financials.exactValue")}</span> <span className="detail-financials__exact">{String(point.value)} {point.unit}</span></p>}
+              {node && <p><span className="detail-muted">{node.status === "derived" ? t("financials.derived") : node.status === "reported" ? t("financials.reported") : t("financials.notReported")}</span>{compact.formulas?.[node.formulaId] ? ` · ${compact.formulas[node.formulaId]}` : ""}</p>}
+              <div className="detail-financials__sources">
+                {sources.length ? sources.map((source, sourceIndex) => {
+                  const accession = source.observation.accn;
+                  const filing = filings?.data.find((item) => item.accession === accession);
+                  let validUrl: string | null = null;
+                  if (filing && cik) { try { const url = new URL(filing.documentUrl); const doc = url.pathname.split("/").at(-1) ?? ""; if (archiveUrl(cik, filing.accession, doc) === url.href) validUrl = url.href; } catch { /* Unavailable evidence remains text. */ } }
+                  return <p key={sourceIndex}>{source.concept} · {accession ?? t("financials.evidenceUnavailable")}{validUrl ? <>{" · "}<a href={validUrl} target="_blank" rel="noopener noreferrer">{t("filings.open")} ↗</a></> : <> · {t("financials.filingUnavailable")}</>}</p>;
+                }) : <p>{t("financials.evidenceUnavailable")}</p>}
+              </div>
+              {!!node?.inputs.length && <div className="detail-financials__operands"><span className="detail-muted">{t("financials.operands")}</span><ul>{node.inputs.map((inputIndex, operandIndex) => { const input = compact.nodes[inputIndex]; return <li key={operandIndex}>{input ? `${metricLabel(t, input.id)} (${periodLabel(input.period)} · ${input.value === null ? t("financials.notReported") : String(input.value)} ${input.unit})` : t("financials.evidenceUnavailable")}</li>; })}</ul></div>}
+            </div>
+          </>
+        );
       },
     })),
   ];
@@ -150,7 +170,7 @@ function StatementTable({ t, i18n, label, metrics, axis, series, unitFor, compac
 export default function AssetFinancials({ assetId }: { assetId: string }) {
   const i18n = getI18n();
   const { t } = i18n;
-  const query = useQuery({ ...fundamentalsOptions(assetId), refetchOnMount: false });
+  const query = useQuery(fundamentalsOptions(assetId));
   const [tab, setTab] = useState<"financials" | "filings">("financials");
   const [statementType, setStatementType] = useState<"income" | "balance" | "cashFlow" | "ratios">("income");
   const [mode, setMode] = useState<Mode>("annual");
