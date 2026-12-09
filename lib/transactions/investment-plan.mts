@@ -487,6 +487,9 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       const code = row.diagnostic?.code;
       if (code === "jupiter_duplicate_packet") {
         markTemporary();
+        // An unrestricted re-offer repeated an already rejected packet. Its
+        // earlier, route-specific rejection is the actionable diagnostic.
+        if (reset) attempts.pop();
         break;
       }
       const walletRequirement = code === "jupiter_wallet_requirement" && isJupiterRouter(row.router);

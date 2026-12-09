@@ -729,7 +729,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   metisSponsor = false, metisOutputReadonly = false, metisTransfer = false, metisSlippage = 100, reducedSponsored = false,
   managed = false, withheldMinimum = false, dangerousCpi = false, simulationMismatch = false, nativeExtras = false,
   returnedVersion = 0, managedRouter = "metis", unknownSigner = false, unsafeWritable = false,
-  transient = [], throttleSuggestion = false, requestCapacity = Infinity,
+  transient = [], transientSkip = 0, throttleSuggestion = false, requestCapacity = Infinity,
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
   quotedOutput = amountOut, fallbackOutput, simulatedCredit = 0,
   platformFeeBps, inputFee = false, largePool = false,
@@ -742,7 +742,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   managed?: boolean; withheldMinimum?: boolean; dangerousCpi?: boolean; simulationMismatch?: boolean; nativeExtras?: boolean;
   returnedVersion?: number; managedRouter?: "metis" | "dflow" | "okx" | "future-router"; unknownSigner?: boolean; unsafeWritable?: boolean;
   transient?: ("no-route" | "quote-unavailable" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request" | "timeout" | "provider-failure")[];
-  throttleSuggestion?: boolean; requestCapacity?: number;
+  throttleSuggestion?: boolean; requestCapacity?: number; transientSkip?: number;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
   quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; inputFee?: boolean; largePool?: boolean } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
@@ -758,6 +758,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   let managedOrderRevision = 0;
   let currentOrder: { transaction: string; inputMint: string; outputMint: string; inAmount: string; outAmount: string;
     signatureFeeLamports: number; rentFeePayer: string | null; prioritizationFeeLamports?: number; router?: string };
+  let transientCalls = 0;
   const orderPackets = new Map<string, typeof currentOrder>();
   let final: { encoded: string; message: { accountKeys: unknown[] }; meta: unknown; signatures: string[] } | null = null;
   let finalCreditVariation = BigInt(0);
@@ -945,7 +946,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       if (context?.optional && throttleSuggestion && request.inputAtoms === "9000000") {
         return { kind: "rate-limited", status: 429, retryAt: timestamp + 50_000 };
       }
-      if (withTaker && !funding && transient.length) {
+      if (withTaker && !funding && transient.length && transientCalls++ >= transientSkip) {
         const failure = transient.shift();
         if (failure === "no-route") return { kind: "response", status: 400, body: { error: "No routes found" } };
         if (failure === "quote-unavailable") return { kind: "response", status: 400, body: { error: "Failed to get quotes" } };
@@ -1486,6 +1487,24 @@ test("a rejected router is re-offered once after its fallback has no route", asy
   assert.deepEqual(fixture.calls.map(call => call.only), [undefined, { excludeRouter: "jupiterz" }, undefined]);
   assert.deepEqual(plan.attempts.map(attempt => attempt.diagnostic?.code ?? attempt.result),
     ["jupiter_route_build_unavailable", "jupiter_no_route", "verified"]);
+});
+
+test("a duplicate unrestricted re-offer keeps the earlier route-specific rejection", async () => {
+  const fixture = planningFixture({ managed: true, managedRouter: "dflow", nativeBalance: 3_000_000,
+    transient: ["no-route"], transientSkip: 1 });
+  const plan = await fixture.run();
+  assert.equal(plan.kind, "unavailable");
+  if (plan.kind !== "unavailable") return;
+  assert.equal(plan.reason, "no-supported-route");
+  assert.equal(plan.failure, "simulation-failure");
+  assert.deepEqual(fixture.calls.map(call => call.only), [undefined, { excludeRouter: "dflow" }, undefined]);
+  assert.equal(plan.attempts.length, 2);
+  assert.equal(plan.attempts.at(-1)?.diagnostic?.code, "jupiter_no_route");
+  const review = planningFixture({ managed: true, managedRouter: "dflow", nativeBalance: 3_000_000,
+    transient: ["no-route"], transientSkip: 1 });
+  await assert.rejects(review.makeReader(async () => "0")
+    .prepareExecutionOrder("fixture", taker, canaryAsset, "buy", "10000000"),
+  { message: "simulation_evidence" });
 });
 
 test("initial discovery leaves every Jupiter router eligible for buy and sell", async () => {
