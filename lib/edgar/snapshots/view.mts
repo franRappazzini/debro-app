@@ -34,9 +34,9 @@ export type Mode = "annual" | "quarterly" | "ttm";
 export type SeriesPoint = { period: Period; value: number | null; status: Point["status"]; unit: string };
 
 export const statementMetrics = {
-  income: ["revenue", "grossProfit", "operatingIncome", "netIncome", "dilutedEps"],
-  balance: ["assets", "liabilities", "equity", "cash"],
-  cashFlow: ["operatingCashFlow", "capexPpe", "fcfPpe"],
+  income: ["revenue", "grossProfit", "operatingIncome", "netIncome", "consolidatedNetIncome", "dilutedEps", "dilutedShares"],
+  balance: ["assets", "liabilities", "equity", "currentAssets", "currentLiabilities", "cash", "sharesOutstanding"],
+  cashFlow: ["operatingCashFlow", "capexPpe", "capitalizedSoftware", "capitalizedIntangibles", "fcfPpe"],
   ratios: ["grossMargin", "operatingMargin", "netMargin", "fcfMargin", "currentRatio", "revenueGrowth", "netIncomeGrowth", "roa", "roe"],
 } as const;
 
@@ -79,7 +79,7 @@ const shortDate = (end: string) => {
 /** Fiscal label when the filing establishes it; otherwise an explicit end-date label. */
 export function periodLabel(period: Period): string {
   const fiscal = period.fiscalLabel?.trim() || null;
-  if (period.kind === "annual") return fiscal ?? `FY${period.end.slice(0, 4)}`;
+  if (period.kind === "annual") return fiscal ?? shortDate(period.end);
   if (period.kind === "ttm") return fiscal ? `TTM ${fiscal}` : `TTM ${shortDate(period.end)}`;
   if (period.kind === "quarter") return `${fiscal ?? shortDate(period.end)}${period.quarter ? ` Q${period.quarter}` : ""}`;
   return fiscal ?? shortDate(period.end);

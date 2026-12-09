@@ -23,13 +23,20 @@ const METRIC_LABELS = {
   grossProfit: "financials.metric.grossProfit",
   operatingIncome: "financials.metric.operatingIncome",
   netIncome: "financials.metric.netIncome",
+  consolidatedNetIncome: "financials.metric.consolidatedNetIncome",
   dilutedEps: "financials.metric.dilutedEps",
+  dilutedShares: "financials.metric.dilutedShares",
   assets: "financials.metric.assets",
   liabilities: "financials.metric.liabilities",
   equity: "financials.metric.equity",
+  currentAssets: "financials.metric.currentAssets",
+  currentLiabilities: "financials.metric.currentLiabilities",
+  sharesOutstanding: "financials.metric.sharesOutstanding",
   cash: "financials.metric.cash",
   operatingCashFlow: "financials.metric.operatingCashFlow",
   capexPpe: "financials.metric.capexPpe",
+  capitalizedSoftware: "financials.metric.capitalizedSoftware",
+  capitalizedIntangibles: "financials.metric.capitalizedIntangibles",
   fcfPpe: "financials.metric.fcfPpe",
   grossMargin: "financials.metric.grossMargin",
   operatingMargin: "financials.metric.operatingMargin",
@@ -45,10 +52,10 @@ const METRIC_LABELS = {
 const MODES: readonly Mode[] = ["annual", "quarterly", "ttm"];
 const MODE_LABELS = { annual: "financials.mode.annual", quarterly: "financials.mode.quarterly", ttm: "financials.mode.ttm" } as const;
 const CHART_CATEGORIES = {
-  income: { label: "financials.chart.income", metrics: ["revenue", "grossProfit", "operatingIncome", "netIncome"], kind: "bar" as const },
+  income: { label: "financials.chart.income", metrics: statementMetrics.income, kind: "bar" as const },
   profitability: { label: "financials.chart.profitability", metrics: ["grossMargin", "operatingMargin", "netMargin", "fcfMargin", "revenueGrowth", "netIncomeGrowth", "roa", "roe", "currentRatio"], kind: "line" as const },
-  cashFlow: { label: "financials.chart.cashFlow", metrics: ["operatingCashFlow", "capexPpe", "fcfPpe"], kind: "bar" as const },
-  balance: { label: "financials.chart.balance", metrics: ["assets", "liabilities", "equity", "cash"], kind: "bar" as const },
+  cashFlow: { label: "financials.chart.cashFlow", metrics: statementMetrics.cashFlow, kind: "bar" as const },
+  balance: { label: "financials.chart.balance", metrics: statementMetrics.balance, kind: "bar" as const },
 } as const;
 type Category = keyof typeof CHART_CATEGORIES;
 type FilingFilter = "all" | FilingFamily;
@@ -221,8 +228,12 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     const balanceMetrics = evidenced(statementMetrics.balance);
     const cashFlowMetrics = evidenced(statementMetrics.cashFlow);
     const ratioMetrics = evidenced(statementMetrics.ratios);
-    const chartMetrics: readonly string[] = evidenced(CHART_CATEGORIES[category].metrics);
+    const chartCategories = (Object.keys(CHART_CATEGORIES) as Category[]).filter((candidate) => evidenced(CHART_CATEGORIES[candidate].metrics).length);
+    const activeCategory = chartCategories.includes(category) ? category : chartCategories[0];
+    const chartMetrics: readonly string[] = activeCategory ? evidenced(CHART_CATEGORIES[activeCategory].metrics) : [];
     const activeMetric = chartMetrics.length ? (chartMetrics.includes(metric) ? metric : chartMetrics[0]) : null;
+    const statementCategories = (Object.keys(statementMetrics) as (keyof typeof statementMetrics)[]).filter((candidate) => evidenced(statementMetrics[candidate]).length);
+    const activeStatement = statementCategories.includes(statementType) ? statementType : statementCategories[0];
     const chartPoints = activeMetric ? (series[activeMetric] ?? []).map((point) => ({
       label: periodAxisLabel(point.period, (end) => {
         const date = end ? new Date(`${end}T00:00:00Z`) : null;
@@ -262,9 +273,9 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
           <h3>{t("financials.chart.title")}</h3>
           <SegmentedControl
             label={t("financials.chart.category")}
-            value={category}
+            value={activeCategory}
             onChange={(value) => { setCategory(value); setMetric(CHART_CATEGORIES[value].metrics[0]); }}
-            options={(Object.keys(CHART_CATEGORIES) as Category[]).map((value) => ({ value, label: t(CHART_CATEGORIES[value].label) }))}
+            options={(Object.keys(CHART_CATEGORIES) as Category[]).map((value) => ({ value, label: t(CHART_CATEGORIES[value].label), disabled: !chartCategories.includes(value) }))}
           />
           {activeMetric && (
             <SegmentedControl
@@ -276,7 +287,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
           )}
           {activeMetric && chartPoints.length ? (
             <div ref={setChartNode} className="detail-financials__chartMount">
-              {chartVisible ? <FinancialChart points={chartPoints} unit={unitFor(activeMetric)} kind={CHART_CATEGORIES[category].kind} locale={i18n.locale} label={`${metricLabel(t, activeMetric)} — ${t("financials.chart.title")}`} /> : <Skeleton height="280px" />}
+              {chartVisible ? <FinancialChart points={chartPoints} unit={unitFor(activeMetric)} kind={CHART_CATEGORIES[activeCategory].kind} locale={i18n.locale} label={`${metricLabel(t, activeMetric)} — ${t("financials.chart.title")}`} /> : <Skeleton height="280px" />}
             </div>
           ) : (
             <StateMessage kind="empty" title={t("financials.chart.empty")} />
@@ -290,12 +301,12 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
 
         <SegmentedControl
           label={t("financials.statement.selector")}
-          value={statementType}
+          value={activeStatement}
           onChange={setStatementType}
-          options={(["income", "balance", "cashFlow", "ratios"] as const).map((value) => ({ value, label: t({ income: "financials.statement.income", balance: "financials.statement.balance", cashFlow: "financials.statement.cashFlow", ratios: "financials.statement.ratios" }[value] as Parameters<T>[0]) }))}
+          options={(["income", "balance", "cashFlow", "ratios"] as const).map((value) => ({ value, label: t({ income: "financials.statement.income", balance: "financials.statement.balance", cashFlow: "financials.statement.cashFlow", ratios: "financials.statement.ratios" }[value] as Parameters<T>[0]), disabled: !statementCategories.includes(value) }))}
         />
-        {statementType === "balance" && <p className="detail-muted">{t("financials.definition.balance")}</p>}
-        {statement(t(({ income: "financials.statement.income", balance: "financials.statement.balance", cashFlow: "financials.statement.cashFlow", ratios: "financials.statement.ratios" } as const)[statementType]), ({ income: incomeMetrics, balance: balanceMetrics, cashFlow: cashFlowMetrics, ratios: ratioMetrics })[statementType])}
+        {activeStatement === "balance" && <p className="detail-muted">{t("financials.definition.balance")}</p>}
+        {statement(t(({ income: "financials.statement.income", balance: "financials.statement.balance", cashFlow: "financials.statement.cashFlow", ratios: "financials.statement.ratios" } as const)[activeStatement]), ({ income: incomeMetrics, balance: balanceMetrics, cashFlow: cashFlowMetrics, ratios: ratioMetrics })[activeStatement])}
 
         <Disclosure label={t("financials.definitions")}>
           <p>{t("financials.definition.fcf")}</p>

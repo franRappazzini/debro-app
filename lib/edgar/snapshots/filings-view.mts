@@ -2,9 +2,9 @@ export type FilingFamily = "annual" | "quarterly" | "current" | "proxy";
 
 /** Classify only the forms the read contract exposes; everything else stays unknown. */
 export function filingFamily(form: string): FilingFamily | null {
-  if (/^10-K(?:\/A)?$/.test(form)) return "annual";
+  if (/^(?:10-K|20-F|40-F)(?:\/A)?$/.test(form)) return "annual";
   if (/^10-Q(?:\/A)?$/.test(form)) return "quarterly";
-  if (/^8-K(?:\/A)?$/.test(form)) return "current";
+  if (/^(?:8-K|6-K)(?:\/A)?$/.test(form)) return "current";
   if (/^DEF 14A(?:\/A)?$/.test(form)) return "proxy";
   return null;
 }
@@ -15,6 +15,7 @@ export function isFilingAmendment(form: string): boolean {
 }
 
 export function filingFormKey(form: string): "filings.form.10K" | "filings.form.10Q" | "filings.form.8K" | "filings.form.proxy" | null {
+  if (/^(?:20-F|40-F|6-K)(?:\/A)?$/.test(form)) return null;
   const family = filingFamily(form);
   return family === "annual" ? "filings.form.10K"
     : family === "quarterly" ? "filings.form.10Q"

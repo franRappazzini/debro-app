@@ -1,4 +1,5 @@
 import type { CompanyFacts, RegistryRow, Submissions } from './schema.mts';
+import { metrics } from './normalization/registry.mts';
 export type Security = { assetId: string; issuerId: string; underlyingSymbol: string; exchange: string | null; underlyingIsin: string | null; classification: string | null };
 export type Mapping = { security: Security; status: 'candidate' | 'verified' | 'ambiguous' | 'unmapped' | 'unsupported' | 'unavailable'; reason: string; candidateCik?: string; registrant?: { cik: string; name: string; entityType: string | null; fiscalYearEnd: string | null }; profile?: 'operating' | 'fund' | 'specialized' | 'foreign' | 'unknown'; eligible: boolean };
 // The predecessor XOM security was delisted in the 2026 reorganization. The
@@ -24,11 +25,9 @@ export function resolve(security: Security, rows: readonly RegistryRow[], submis
   if (submission.cik !== candidateCik || !submission.tickers.some((t, i) => ticker(t) === ticker(security.underlyingSymbol) && exchange(submission.exchanges[i]) === exchange(security.exchange!))) return { ...base, candidateCik, status: 'unavailable', reason: 'Submissions identity mismatch' };
   const registrant = { cik: submission.cik, name: submission.name, entityType: submission.entityType, fiscalYearEnd: submission.fiscalYearEnd };
   const forms = submission.recent.form as string[];
-  if (forms.some(f => /^(20-F|40-F)(\/A)?$/.test(f)) || (facts && 'ifrs-full' in facts.facts && !('us-gaap' in facts.facts))) return { ...base, candidateCik, registrant, status: 'verified', profile: 'foreign', reason: 'Foreign reporting profile' };
   const sic = submission.sic && /^\d{4}$/.test(submission.sic) ? Number(submission.sic) : null;
-  if (sic !== null && sic >= 6000 && sic <= 6799) return { ...base, candidateCik, registrant, status: 'verified', profile: 'specialized', reason: 'Financial or real estate SIC' };
+  const profile = forms.some(f => /^(20-F|40-F)(\/A)?$/.test(f)) || (facts && 'ifrs-full' in facts.facts && !('us-gaap' in facts.facts)) ? 'foreign' : sic !== null && sic >= 6000 && sic <= 6799 ? 'specialized' : submission.entityType === 'operating' ? 'operating' : 'unknown';
   const gaap = facts?.facts['us-gaap'];
-  const hasGaapObservations = !!gaap && Object.values(gaap).some(concept => Object.values(concept.units).some(observations => observations.length > 0));
-  if (!facts || facts.cik !== candidateCik || !hasGaapObservations || sic === null || submission.entityType !== 'operating' || !forms.some(f => /^10-K(\/A)?$/.test(f))) return { ...base, candidateCik, registrant, status: 'verified', profile: 'unknown', reason: 'Operating profile or taxonomy evidence incomplete' };
-  return { ...base, candidateCik, registrant, status: 'verified', profile: 'operating', reason: 'Verified US GAAP operating-company candidate', eligible: true };
+  const supported = facts?.cik === candidateCik && !!gaap && Object.values(metrics).some(def => def.tags.some(tag => (gaap[tag]?.units[def.unit]?.length ?? 0) > 0));
+  return { ...base, candidateCik, registrant, status: 'verified', profile, reason: supported ? 'Supported US GAAP facts require period validation' : 'No supported US GAAP facts evidenced', eligible: !!supported };
 }

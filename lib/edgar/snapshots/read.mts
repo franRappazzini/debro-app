@@ -20,7 +20,7 @@ function state(data:unknown, checked:Date|string|null, attempted:Date|string|nul
 function safeFilings(value:unknown,id:string):Filing[] {
   if(!Array.isArray(value))return [];
   const validDate=(v:unknown)=>typeof v==='string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().slice(0,10)===v;
-  const rows=value.filter((f):f is Filing=>{if(!f||typeof f!=='object'||typeof f.documentUrl!=='string'||typeof f.accession!=='string'||typeof f.form!=='string'||!validDate(f.filingDate)||!(f.reportDate===null||validDate(f.reportDate)))return false;try{const u=new URL(f.documentUrl),doc=u.pathname.split('/').at(-1)??'';return archiveUrl(id,f.accession,doc)===u.href && /^(?:10-K|10-Q|8-K|DEF 14A)(?:\/A)?$/.test(f.form);}catch{return false;}});
+  const rows=value.filter((f):f is Filing=>{if(!f||typeof f!=='object'||typeof f.documentUrl!=='string'||typeof f.accession!=='string'||typeof f.form!=='string'||!validDate(f.filingDate)||!(f.reportDate===null||validDate(f.reportDate)))return false;try{const u=new URL(f.documentUrl),doc=u.pathname.split('/').at(-1)??'';return archiveUrl(id,f.accession,doc)===u.href && /^(?:10-K|10-Q|20-F|40-F|6-K|8-K|DEF 14A)(?:\/A)?$/.test(f.form);}catch{return false;}});
   rows.sort((a,b)=>b.filingDate.localeCompare(a.filingDate)||b.accession.localeCompare(a.accession));const seen=new Set<string>();return rows.filter(f=>{if(seen.has(f.accession))return false;seen.add(f.accession);return true;}).slice(0,150);
 }
 export function readSnapshot(asset:VerifiedAsset,row:SnapshotRow|null,now=Date.now(),limits=defaultFreshness) {
@@ -41,10 +41,12 @@ export function readSnapshot(asset:VerifiedAsset,row:SnapshotRow|null,now=Date.n
   const filings=state(row.filings,row.filings_checked_at,row.filings_attempted_at,row.filings_error,limits.filingsMs,now);
   if(oldVersion && fundamentals.status!=='pending' && fundamentals.status!=='unavailable') {fundamentals.status='stale';fundamentals.reason='methodology_version_changed';}
   const eligible=row.eligible && asset.classification==='stock';
-  const ineligibleStatus=asset.classification!=='stock'||['foreign','specialized','fund'].includes(String(row.evidence.profile))?'unsupported' as const:'pending' as const;
+  const evidenceReason=String(row.evidence.reason??'');
+  const noEvidence=['unsupported_taxonomy','no_supported_facts','unsupported_unit','conflicting_observations','unsupported_period_or_form'].includes(evidenceReason);
+  const ineligibleStatus=asset.classification!=='stock'||noEvidence?'unsupported' as const:'pending' as const;
   let status: 'available'|'stale'|'pending'|'unsupported'|'unavailable'|'ambiguous' = eligible?fundamentals.status:ineligibleStatus;
   if(mappingStale && status==='available') status='stale';
-  return {assetId:asset.assetId,status,reason:mappingStale && status==='stale' ? 'mapping_stale' : null,source:'SEC EDGAR',issuer:row.evidence,security:{ticker:asset.underlyingSymbol,isin:asset.underlyingIsin,exchange:s.exchange??null},
+  return {assetId:asset.assetId,status,reason:mappingStale && status==='stale' ? 'mapping_stale' : noEvidence && !eligible ? evidenceReason : null,source:'SEC EDGAR',issuer:row.evidence,security:{ticker:asset.underlyingSymbol,isin:asset.underlyingIsin,exchange:s.exchange??null},
     fundamentals:eligible?{...fundamentals,builtAt:row.fundamentals_built_at,data:fundamentals.status==='pending'||fundamentals.status==='unavailable'?null:row.fundamentals}:null,
     filings:{...filings,builtAt:row.filings_built_at,data:filings.status==='pending'?[]:safeFilings(row.filings,row.cik)}};
 }

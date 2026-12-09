@@ -47,11 +47,11 @@ test('missing intervening quarter stays a gap without hiding an evidenced later 
  const result=buildFundamentals(input);const q2=result.quarterly.revenue.find(p=>p.period.end==='2024-06-30');const next=result.quarterly.revenue.find(p=>p.period.end==='2024-09-30');assert.equal(q2?.status,'missing');assert.equal(next?.value,250);assert.equal(next?.period.quarter,3);
 });
 
-test('losses and observed zero capex are preserved while a negative growth base is not meaningful',()=>{
+test('losses and observed zero capex are preserved with signed-base growth',()=>{
  const input=synthetic(), facts=input.facts.facts['us-gaap'];
  facts.NetIncomeLoss.units.USD.find(o=>o.end==='2023-12-31')!.val=-20;facts.NetIncomeLoss.units.USD.find(o=>o.end==='2024-12-31')!.val=-40;
  facts.PaymentsToAcquirePropertyPlantAndEquipment.units.USD.find(o=>o.end==='2024-12-31')!.val=0;
- const result=buildFundamentals(input);assert.equal(result.annual.fcfPpe.at(-1)?.value,100);assert.equal(result.annual.netMargin.at(-1)?.value,-4);assert.equal(result.annual.netIncomeGrowth.at(-1)?.status,'not_meaningful');assert.ok(result.annual.roe.at(-1)!.value!<0);
+ const result=buildFundamentals(input);assert.equal(result.annual.fcfPpe.at(-1)?.value,100);assert.equal(result.annual.netMargin.at(-1)?.value,-4);assert.equal(result.annual.netIncomeGrowth.at(-1)?.value,-100);assert.ok(result.annual.roe.at(-1)!.value!<0);
 });
 
 test('conflicting and mismatched source facts do not generate derived results',()=>{

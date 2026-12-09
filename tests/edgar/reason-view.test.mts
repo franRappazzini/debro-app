@@ -7,8 +7,8 @@ const base: FundamentalsResponse = { assetId: 'example', status: 'unsupported', 
 test('financials state explains the evidence or methodology without claiming SEC filings are absent', () => {
   assert.equal(financialsReasonKey({...base, reason:'fund_profile'}), 'financials.fund');
   assert.equal(financialsReasonKey({...base, reason:'classification_unknown'}), 'financials.classificationUnknown');
-  assert.equal(financialsReasonKey({...base, issuer:{profile:'specialized'}}), 'financials.specialized');
-  assert.equal(financialsReasonKey({...base, issuer:{profile:'foreign'}}), 'financials.foreign');
+  assert.equal(financialsReasonKey({...base, reason:'unsupported_period_or_form', issuer:{profile:'specialized'}}), 'financials.insufficientEvidence');
+  assert.equal(financialsReasonKey({...base, reason:'unsupported_taxonomy', issuer:{profile:'foreign'}}), 'financials.insufficientEvidence');
   assert.equal(financialsReasonKey({...base, status:'pending', issuer:{profile:'unknown'}}), 'financials.insufficientEvidence');
   assert.equal(financialsReasonKey({...base, status:'pending'}), 'financials.pending');
   assert.equal(financialsReasonKey({...base, status:'unavailable', reason:'issuer_unmapped'}), 'financials.unmapped');
