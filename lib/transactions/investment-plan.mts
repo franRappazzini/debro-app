@@ -26,6 +26,8 @@ type PlanningBalance = {
   xstock: { atoms: string; availableAtoms: string; mint: MintAmountEvidence };
 };
 const maximumOrderRequests = 12;
+/** Final discovery outcomes that mean "try again", never "no such route". */
+export const transientRouteCodes = new Set(["jupiter_quote_unavailable", "jupiter_timeout", "jupiter_provider_failure"]);
 const zero = BigInt(0);
 const noCost: NativeCost = Object.freeze({ payer: null, lamports: "0" });
 const disabled = { eligibleForExecution: false } as const;
@@ -565,7 +567,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
     // transient; earlier route-specific history stays in the attempts.
     const lastCode = attempts.at(-1)?.diagnostic?.code;
     return failed(meaningful?.code === "insufficient_balance" ? "insufficient-balance" :
-      lastCode === "jupiter_quote_unavailable" ? "provider-temporary" : "no-supported-route");
+      lastCode && transientRouteCodes.has(lastCode) ? "provider-temporary" : "no-supported-route");
   }
   if (original.verification === "simulated") return direct(original);
   return failed("native-funds-required");

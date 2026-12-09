@@ -741,7 +741,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   metisTransfer?: boolean; metisSlippage?: number; reducedSponsored?: boolean;
   managed?: boolean; withheldMinimum?: boolean; dangerousCpi?: boolean; simulationMismatch?: boolean; nativeExtras?: boolean;
   returnedVersion?: number; managedRouter?: "metis" | "dflow" | "okx" | "future-router"; unknownSigner?: boolean; unsafeWritable?: boolean;
-  transient?: ("no-route" | "quote-unavailable" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request")[];
+  transient?: ("no-route" | "quote-unavailable" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request" | "timeout" | "provider-failure")[];
   throttleSuggestion?: boolean; requestCapacity?: number;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
   quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; inputFee?: boolean; largePool?: boolean } = {}) {
@@ -949,6 +949,8 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
         const failure = transient.shift();
         if (failure === "no-route") return { kind: "response", status: 400, body: { error: "No routes found" } };
         if (failure === "quote-unavailable") return { kind: "response", status: 400, body: { error: "Failed to get quotes" } };
+        if (failure === "timeout") return { kind: "timeout", retryAt: timestamp + 100 };
+        if (failure === "provider-failure") return { kind: "provider-failure", status: 503 };
         if (failure === "rfq-build") return { kind: "response", status: 400, body: { router: "jupiterz", errorCode: 3, transaction: "" } };
         if (failure === "invalid-request") return { kind: "response", status: 400, body: { error: "Invalid input mint" } };
         if (failure === "quote-only") return { kind: "response", status: 200, body: { ...raw, router: "dflow", transaction: null } };
@@ -1543,6 +1545,18 @@ test("a transient unrestricted re-offer is not reported as a definitive no-route
   await assert.rejects(review.makeReader(async () => "0")
     .prepareExecutionOrder("fixture", taker, canaryAsset, "buy", "1000000"),
   { message: "jupiter_quote_unavailable" });
+  for (const [failure, code] of [["timeout", "jupiter_timeout"], ["provider-failure", "jupiter_provider_failure"]] as const) {
+    const transport = planningFixture({ existing: true, transient: ["no-route", failure] });
+    const outcome = await transport.run();
+    assert.equal(outcome.kind, "unavailable");
+    if (outcome.kind !== "unavailable") return;
+    assert.equal(outcome.reason, "provider-temporary");
+    assert.equal(outcome.failure, "provider-failure");
+    const ticketFailure = planningFixture({ existing: true, transient: ["no-route", failure] });
+    const ticketOutcome = await ticketFailure.planTicket("5000000");
+    assert.equal(ticketOutcome.reason, "provider-temporary");
+    assert.equal(ticketOutcome.diagnostic?.code, code);
+  }
 });
 
 test("a scaled xStock mint like CRWDx keeps its JupiterZ route and exact scale", async () => {

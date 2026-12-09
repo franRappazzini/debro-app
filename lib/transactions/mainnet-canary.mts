@@ -12,7 +12,7 @@ import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
 import { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { jupiterRequestId } from "./jupiter-contract.mts";
-import { planInvestment as planManagedInvestment, type VerifiedInvestmentOrder } from "./investment-plan.mts";
+import { planInvestment as planManagedInvestment, transientRouteCodes, type VerifiedInvestmentOrder } from "./investment-plan.mts";
 import { investmentTerms, checkExecutionOrder } from "./investment-execution-policy.mts";
 import type { ResolvedTransaction } from "./wire.mts";
 import { decimalAmount } from "../xstocks/mint-amounts.mts";
@@ -92,9 +92,9 @@ function checked<T>(code: CanaryReviewDiagnostic["code"], read: () => T): T {
 // A transient final discovery keeps its own diagnostic: an earlier generic
 // no-route must not be presented as the reason the review could not proceed.
 function routeDiagnostic(plan: { reason: string; attempts: readonly AttemptLike[] }) {
-  return plan.reason === "provider-temporary"
-    ? plan.attempts.at(-1)?.diagnostic ?? lastMeaningfulDiagnostic(plan.attempts)
-    : lastMeaningfulDiagnostic(plan.attempts);
+  const last = plan.attempts.at(-1)?.diagnostic;
+  return plan.reason === "provider-temporary" && last && transientRouteCodes.has(last.code)
+    ? last : lastMeaningfulDiagnostic(plan.attempts);
 }
 
 type Configuration = NonNullable<ReturnType<typeof readCanaryConfiguration>>;
