@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { mainnetAssociationFresh } from "../lib/portfolio/funding-preview.mts";
 
 const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-session.tsx", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -18,6 +19,7 @@ function harness() {
   let exitCallback = null;
   const modal = { isOpen: false };
   const deferred = { manual: false, reject: false, queue: [] };
+  const session = { sessionValid: true, walletLinkKey: "links", sessionScope: "scope" };
   const depsEqual = (a, b) => !!a && !!b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
   const react = {
     createContext: () => ({}),
@@ -35,7 +37,7 @@ function harness() {
   const now = Date.now();
   const association = {
     sessionScope: "scope", network: "mainnet", mainnetFunding: true,
-    associationVerifiedAt: now - 1000, expiresAt: Math.floor(now / 1000) + 3600,
+    associationVerifiedAt: now - 1000, requestedAt: now - 1000, expiresAt: Math.floor(now / 1000) + 3600,
     associatedWallets: ["owned"],
   };
   const portfolio = {
@@ -45,7 +47,7 @@ function harness() {
   };
   const compiled = { exports: {} };
   vm.runInNewContext(source, {
-    exports: compiled.exports, module: compiled, Date, clearInterval: () => {},
+    exports: compiled.exports, module: compiled, Date, clearInterval: () => {}, console: { warn: () => {} },
     process: { env: { NODE_ENV: "production", NEXT_PUBLIC_DEBRO_CANARY: "true", NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: "true" } },
     navigator: { clipboard: { writeText: async () => {} } },
     window: { location: { hostname: "localhost" },
@@ -72,7 +74,7 @@ function harness() {
         exitCallback = options?.onUserExited;
         return { fundWallet: async request => { fundingCalls.push(request); modal.isOpen = true; flush(); } };
       } };
-      if (id.includes("funding-preview")) return { fundingPreviewRequest: () => ({ address: "owned" }), mainnetFundingOptions: { chain: "solana:mainnet" } };
+      if (id.includes("funding-preview")) return { mainnetAssociationFresh, mainnetFundingOptions: { chain: "solana:mainnet" } };
       if (id.includes("funds-view")) return { selectedAddress: list => list[0]?.address ?? null, fundsFresh: () => true,
         portfolioDisplayFreshness: () => "fresh", formatAtoms: () => "0", copyAddress: async () => "copied" };
       if (id.includes("data/portfolio")) return {
@@ -88,8 +90,8 @@ function harness() {
   let wallet;
   function flush() {
     index = 0;
-    const element = compiled.exports.WalletSession({ children: null, sessionValid: true, walletLinkKey: "links",
-      expiresAt: Math.floor(Date.now() / 1000) + 3600, sessionScope: "scope" });
+    const element = compiled.exports.WalletSession({ children: null,
+      expiresAt: Math.floor(Date.now() / 1000) + 3600, ...session });
     wallet = element.props.value;
     const run = pending; pending = [];
     for (const { i, changed } of run) {
@@ -113,7 +115,7 @@ function harness() {
     for (const callback of callbacks) callback();
   }
   wallet = flush();
-  return { flush, unmount, runTimers, modal, fundingCalls, refreshCalls, stateWrites, deferred,
+  return { flush, unmount, runTimers, modal, fundingCalls, refreshCalls, stateWrites, deferred, session, association,
     pendingTimers: () => timers.size, timerDelays: () => timerDelays,
     exit: params => exitCallback?.({ address: "owned", chain: "solana:mainnet", fundingMethod: "manual", ...params }),
     get wallet() { return wallet; } };
@@ -208,7 +210,27 @@ test("unmount during a rejected association verification does not set an error",
   h.deferred.queue.splice(0).forEach(run => run());
   await pending; await tick();
   assert.equal(h.fundingCalls.length, 0);
-  assert.equal(h.stateWrites.includes(true), false);
+  assert.deepEqual(h.stateWrites, [null]);
+});
+
+test("a wallet selection or session change during the association request aborts the launch", async () => {
+  for (const change of [
+    h => { h.wallet.select("other"); },
+    h => { h.session.sessionScope = "other"; h.flush(); },
+    h => { h.session.sessionValid = false; h.flush(); },
+    h => { h.session.walletLinkKey = "other"; h.flush(); },
+    h => { h.session.expiresAt = 0; h.flush(); },
+  ]) {
+    const h = harness();
+    h.deferred.manual = true;
+    const pending = h.wallet.openFunding();
+    h.association.associatedWallets.push("other");
+    h.flush();
+    change(h);
+    h.deferred.queue.splice(0).forEach(resolve => resolve());
+    await pending;
+    assert.deepEqual(h.fundingCalls, []);
+  }
 });
 
 test("a late exit after unmount cannot refresh", async () => {

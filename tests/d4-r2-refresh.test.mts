@@ -6,6 +6,7 @@ import { clearPrivateQueries, marketAssetOptions, marketDataOptions } from "../l
 import { portfolioState } from "../lib/portfolio/view.mts";
 import type { Portfolio } from "../lib/portfolio/holdings.mts";
 import type { MarketDataResult } from "../lib/market-data/contract.mts";
+import { mainnetAssociationFresh } from "../lib/portfolio/funding-preview.mts";
 
 import { createCoinGeckoAdapter } from "../lib/market-data/coingecko/adapter.mts";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
@@ -41,6 +42,24 @@ test("portfolio is session-owned and deduplicated, wallet association remains av
   assert.equal(client.getQueryData(portfolioOptions.queryKey)?.indexedAt, 95);
   assert.deepEqual((await client.fetchQuery(associationOptions)).associatedWallets, ["fixture-wallet"]);
   assert.deepEqual(requests, ["/api/portfolio", "/api/portfolio", "/api/portfolio?view=association"]);
+});
+
+test("the uncached Mainnet association request measures freshness from its start on the client clock", async t => {
+  const client = new QueryClient();
+  t.after(() => clearPrivateQueries(client));
+  let now = 1_000;
+  t.mock.method(Date, "now", () => now);
+  t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, "/api/portfolio?view=association");
+    assert.equal(options.credentials, "same-origin");
+    assert.equal(options.cache, "no-store");
+    now += 200;
+    return Response.json({ network: "mainnet", sessionScope: "fixture", mainnetFunding: true,
+      associatedWallets: ["fixture-wallet"], associationVerifiedAt: 31_000, expiresAt: 32 });
+  });
+  const association = await client.fetchQuery({ ...associationOptions, staleTime: 0 });
+  assert.equal(mainnetAssociationFresh(association, "fixture", now), true);
+  assert.equal(mainnetAssociationFresh(association, "fixture", 2_000), false);
 });
 
 test("duplicate finalized responses share one refresh and discard work when the private session closes", async t => {
