@@ -276,6 +276,8 @@
   .detail-holdings-mobile > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--ds-color-border); }
   .detail-holdings-mobile__amount { display:flex; flex-direction:column; align-items:end; font-variant-numeric:tabular-nums; font-size:14px; }
   .detail-financials__overview { grid-template-columns:1fr 1fr; }
+  /* Compact Research panel: recover nested Surface padding for the data. */
+  .detail-research.ds-panel { padding: var(--ds-space-3); }
 }
 
 /* Missing changes use the same neutral muted token as unavailable values. */
@@ -335,15 +337,20 @@
   min-width: 0;
   padding-top: 12px;
 }
-.detail-financials__controls,
-.detail-financials__chartSection {
+.detail-financials__controls {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
   min-width: 0;
 }
+/* Column layout: wrapping would size the disclosure to its max-content and
+   widen the mobile layout viewport instead of scrolling the table locally. */
 .detail-financials__chartSection {
+  display: flex;
   flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
   padding-top: 4px;
 }
 .detail-financials .ds-segmented {
@@ -388,6 +395,8 @@
   min-width: 0;
   max-width: 100%;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
 }
 .detail-financials__chartMount {
   min-height: 280px;
@@ -404,6 +413,9 @@
   white-space: nowrap;
   overflow-wrap: normal;
   min-width: 120px;
+}
+.detail-financials-metric {
+  display: inline-block;
 }
 .detail-financials-table th:first-child,
 .detail-financials-table td:first-child {
@@ -429,6 +441,21 @@
   color: var(--ds-color-text-muted);
   font-size: 12px;
   font-weight: 400;
+}
+/* Compact Research tables, declared after the base table rules so the narrower
+   cells win the cascade. The pinned metric column is capped and wraps; period
+   columns keep their exact labels and every period stays reachable through the
+   table's own horizontal scroll. */
+@container detail (max-width:600px) {
+  .detail-financials-table th,
+  .detail-financials-table td { padding-inline: var(--ds-space-2); min-width: 96px; }
+  .detail-financials-table th:first-child,
+  .detail-financials-table td:first-child { min-width: 0; }
+  .detail-financials-metric {
+    max-width: min(38vw, 144px);
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
 }
 .detail-financials-value {
   display: inline;

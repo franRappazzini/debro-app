@@ -131,7 +131,7 @@ function StatementTable({ t, i18n, label, metrics, axis, series, unitFor, compac
   const idPrefix = useId();
   const periods = [...axis].reverse();
   const columns: FinancialTableColumn<string>[] = [
-    { key: "metric", header: t("financials.metricLabel"), rowHeader: true, render: (id) => <>{metricLabel(t, id)} <span className="detail-muted">({unitFor(id)})</span></> },
+    { key: "metric", header: t("financials.metricLabel"), rowHeader: true, render: (id) => <span className="detail-financials-metric">{metricLabel(t, id)} <span className="detail-muted">({unitFor(id)})</span></span> },
     ...periods.map((entry, index) => ({
       key: String(index), align: "right" as const,
       header: <span className="detail-financials-period">{periodLabel(entry.period)}<span className="detail-financials-period__end">{dateText(i18n, periodEnd(entry.period))}</span></span>,
@@ -244,7 +244,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     const fetched = compact.fetchedAt ? new Date(compact.fetchedAt) : null;
     const retrieved = fetched && !Number.isNaN(fetched.getTime()) ? i18n.date(fetched, { dateStyle: "medium" }) : null;
     const statement = (label: string, metrics: readonly string[]) => metrics.length
-      ? <StatementTable t={t} i18n={i18n} label={label} metrics={metrics} axis={periodAxis(series, metrics)} series={series} unitFor={unitFor} compact={compact} mode={activeMode} filings={response.filings} cik={cik} />
+      ? <StatementTable key={`${activeStatement}-${activeMode}`} t={t} i18n={i18n} label={label} metrics={metrics} axis={periodAxis(series, metrics)} series={series} unitFor={unitFor} compact={compact} mode={activeMode} filings={response.filings} cik={cik} />
       : <StateMessage kind="empty" title={t("financials.statement.empty")} />;
     const stale = response.status === "stale" || response.fundamentals?.status === "stale";
 
@@ -294,7 +294,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
           )}
           {activeMetric && (
             <Disclosure label={t("financials.chart.viewValues")}>
-              <StatementTable t={t} i18n={i18n} label={metricLabel(t, activeMetric)} metrics={[activeMetric]} axis={series[activeMetric] ?? []} series={series} unitFor={unitFor} compact={compact} mode={activeMode} filings={response.filings} cik={cik} />
+              <StatementTable key={`${activeMetric}-${activeMode}`} t={t} i18n={i18n} label={metricLabel(t, activeMetric)} metrics={[activeMetric]} axis={series[activeMetric] ?? []} series={series} unitFor={unitFor} compact={compact} mode={activeMode} filings={response.filings} cik={cik} />
             </Disclosure>
           )}
         </section>
