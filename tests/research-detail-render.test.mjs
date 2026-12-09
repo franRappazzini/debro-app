@@ -6,6 +6,7 @@ import ts from 'typescript';
 import { jsx, jsxs, Fragment } from 'react/jsx-runtime';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { getI18n } from '../lib/i18n/index.mts';
+import * as reasonView from '../lib/edgar/snapshots/reason-view.mts';
 import * as view from '../lib/edgar/snapshots/view.mts';
 import * as filingView from '../lib/edgar/snapshots/filings-view.mts';
 import { archiveUrl } from '../lib/edgar/snapshots/filings.mts';
@@ -22,6 +23,7 @@ function render(data, selected = 'financials', filter = 'all', visible = 25) {
     if (name === 'next/dynamic') return { default: () => () => null };
     if (name === '@/lib/i18n/index.mts') return { getI18n };
     if (name === '@/lib/data/fundamentals.mts') return { fundamentalsOptions: () => ({}) };
+    if (name === '@/lib/edgar/snapshots/reason-view.mts') return reasonView;
     if (name === '@/lib/edgar/snapshots/view.mts') return view;
     if (name === '@/lib/edgar/snapshots/filings-view.mts') return filingView;
     if (name === '@/lib/edgar/snapshots/filings.mts') return { archiveUrl };
@@ -79,4 +81,13 @@ test('fundamentals cache keeps stale-time refetching enabled', async () => {
   assert.equal(options.refetchOnMount, undefined);
   assert.equal(options.staleTime, 60_000);
   assert.doesNotMatch(readFileSync(new URL('../app/broker/asset-financials.tsx', import.meta.url), 'utf8'), /refetchOnMount\s*:\s*false/);
+});
+test('research explains unsupported profiles and hides quarantined filings', () => {
+  assert.match(render({status:'unsupported',reason:null,issuer:{profile:'specialized'}}), /specialized methodology/i);
+  assert.match(render({status:'unsupported',reason:'fund_profile'}), /funds are not supported/i);
+  assert.match(render({status:'pending',issuer:{profile:'unknown'}}), /not enough evidence/i);
+  assert.match(render({status:'unavailable',reason:'issuer_unmapped'}), /could not verify/i);
+  const quarantined={status:'unavailable',reason:'security_identity_unverified'};
+  assert.match(render(quarantined,'filings'), /unavailable/i);
+  assert.doesNotMatch(render(quarantined,'filings'), /sec\.gov/);
 });

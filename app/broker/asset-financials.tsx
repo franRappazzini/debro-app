@@ -1,5 +1,7 @@
 "use client";
 
+import { financialsReasonKey } from "@/lib/edgar/snapshots/reason-view.mts";
+
 import { useEffect, useId, useState, type MouseEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
@@ -197,10 +199,10 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
   );
 
   function financialsContent(response: FundamentalsResponse): ReactNode {
-    if (response.status === "unsupported") return <StateMessage kind="info" title={t("financials.unsupported")} />;
-    if (response.status === "unavailable" || response.status === "ambiguous") return <StateMessage kind="unavailable" title={t("financials.unavailable")} description={response.status === "ambiguous" ? t("financials.ambiguous") : undefined} action={retry} />;
+    if (response.status === "unsupported") return <StateMessage kind="info" title={t(financialsReasonKey(response))} />;
+    if (response.status === "unavailable" || response.status === "ambiguous") return <StateMessage kind="unavailable" title={t(financialsReasonKey(response))} description={response.status === "ambiguous" ? t("financials.ambiguous") : undefined} action={retry} />;
     const compact = response.fundamentals?.data;
-    if (!compact || response.status === "pending" || response.fundamentals?.status === "pending") return <StateMessage kind="info" title={t("financials.pending")} action={retry} />;
+    if (!compact || response.status === "pending" || response.fundamentals?.status === "pending") return <StateMessage kind="info" title={t(financialsReasonKey(response))} action={retry} />;
     const available = MODES.filter((candidate) => hasMode(compact, candidate));
     if (available.length === 0) return <StateMessage kind="empty" title={t("financials.empty")} action={retry} />;
     const activeMode = available.includes(mode) ? mode : available[0];

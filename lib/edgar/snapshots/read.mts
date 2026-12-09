@@ -1,3 +1,4 @@
+import {hasUnresolvedSecurityIdentity} from '../identity.mts';
 import type { VerifiedAsset } from '../../market-data/verified-assets.mts';
 import {fundamentalsVersion} from '../fundamentals/engine.mts';
 import { archiveUrl, type Filing } from './filings.mts';
@@ -23,10 +24,11 @@ function safeFilings(value:unknown,id:string):Filing[] {
   rows.sort((a,b)=>b.filingDate.localeCompare(a.filingDate)||b.accession.localeCompare(a.accession));const seen=new Set<string>();return rows.filter(f=>{if(seen.has(f.accession))return false;seen.add(f.accession);return true;}).slice(0,150);
 }
 export function readSnapshot(asset:VerifiedAsset,row:SnapshotRow|null,now=Date.now(),limits=defaultFreshness) {
+  if(hasUnresolvedSecurityIdentity(asset))return {assetId:asset.assetId,status:'unavailable' as const,reason:'security_identity_unverified'};
   if(!row)return {assetId:asset.assetId,status:'pending' as const,reason:'mapping_pending'};
   const s=row.security,stamp=timestamp(row.checked_at);
   if(s.assetId!==asset.assetId||s.mint!==asset.mint||s.underlyingSymbol!==asset.underlyingSymbol||s.underlyingIsin!==asset.underlyingIsin||s.classification!==asset.classification) return {assetId:asset.assetId,status:'unavailable' as const,reason:'security_identity_changed'};
-  if(row.status!=='verified'||!row.cik) return {assetId:asset.assetId,status:row.status==='unsupported'?'unsupported' as const:row.status==='ambiguous'?'ambiguous' as const:row.status==='unavailable'||row.status==='unmapped'?'unavailable' as const:'pending' as const,reason:row.status==='unmapped'?'issuer_unmapped':'issuer_unverified'};
+  if(row.status!=='verified'||!row.cik) return {assetId:asset.assetId,status:row.status==='unsupported'?'unsupported' as const:row.status==='ambiguous'?'ambiguous' as const:row.status==='unavailable'||row.status==='unmapped'?'unavailable' as const:'pending' as const,reason:row.status==='unmapped'?'issuer_unmapped':row.status==='unsupported'?(asset.classification==='etf'?'fund_profile':'classification_unknown'):'issuer_unverified'};
   const registrant=row.evidence.registrant;
   if(!registrant||typeof registrant!=='object'||!('cik' in registrant)||registrant.cik!==row.cik)return {assetId:asset.assetId,status:'unavailable' as const,reason:'issuer_identity_mismatch'};
   if(stamp===null||!Number.isFinite(stamp)||stamp>now+60000)return {assetId:asset.assetId,status:'unavailable' as const,reason:'mapping_stale'};

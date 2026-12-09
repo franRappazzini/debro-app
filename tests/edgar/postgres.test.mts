@@ -58,6 +58,21 @@ test('disposable Postgres: bounded resume, independent last-good data and cross-
   await withEdgarCoordinator(sql,'Example contact@example.org',async(_tx,client)=>client.registry(),{...options,now:Date.now,fetcher:async()=>new Response('',{status:429,headers:{'retry-after':'999999999999999999999999999999999999999999999999'}})});
   const [guard]=await sql<{finite:boolean}[]>`SELECT isfinite(cooldown_until) AS finite FROM debro_edgar.provider_control WHERE id=true`;assert.equal(guard.finite,false);
 
+  // A persisted successor snapshot cannot make the predecessor security readable,
+  // and ingestion must not remap it merely because the ticker is reused.
+  await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
+  const xom=verifiedAssets.find(a=>a.assetId==='xomx')!;
+  const xomSecurity={assetId:xom.assetId,issuerId:'xstocks-ecosystem',underlyingSymbol:xom.underlyingSymbol,underlyingIsin:xom.underlyingIsin,classification:xom.classification,exchange:'NYSE'};
+  const storedSecurity={...xomSecurity,mint:xom.mint};
+  await sql`INSERT INTO debro_edgar.security_mapping (asset_id,security,status,cik,eligible,evidence,checked_at) VALUES (${xom.assetId},${sql.json(storedSecurity)},'verified','0002115436',true,${sql.json({registrant:{cik:'0002115436'},profile:'operating'})},now())`;
+  await sql`INSERT INTO debro_edgar.issuer_snapshots (cik,methodology_version,issuer,filings,filings_checked_at) VALUES ('0002115436','1.0.0',${sql.json({cik:'0002115436'})},${sql.json([{form:'10-K'}])},now())`;
+  const xomStored=await loadSnapshot(sql,'xomx');assert.ok(xomStored);assert.equal(readSnapshot(xom,xomStored).reason,'security_identity_unverified');
+  let xomCalls=0;
+  const xomFetcher:typeof fetch=async input=>{xomCalls++;return String(input).includes('company_tickers_exchange')?Response.json({fields:['cik','name','ticker','exchange'],data:[[2115436,'Successor','XOM','NYSE']]}):new Response('',{status:500});};
+  const quarantine=await withEdgarCoordinator(sql,'Example contact@example.org',(tx,client)=>ingestBatch(tx,client,[xomSecurity],{limit:1,now:new Date(),env:{}}),{...options,fetcher:xomFetcher});
+  assert.equal(quarantine.distinctCandidates,0);assert.equal(xomCalls,1);assert.equal(quarantine.coverage?.[0].state,'unavailable');
+  const quarantined=await loadSnapshot(sql,'xomx');assert.equal(quarantined?.status,'unavailable');assert.equal(quarantined?.cik,null);assert.equal(readSnapshot(xom,quarantined).reason,'security_identity_unverified');
+
   // A registry that re-maps a security to a different CIK must stop serving the old issuer.
   await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
   const remapFetcher:typeof fetch=async input=>String(input).includes('company_tickers_exchange')?Response.json({fields:['cik','name','ticker','exchange'],data:[[9,'Other','AAPL','Nasdaq']]}):new Response('',{status:503});

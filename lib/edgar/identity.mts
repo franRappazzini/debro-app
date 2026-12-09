@@ -1,11 +1,16 @@
 import type { CompanyFacts, RegistryRow, Submissions } from './schema.mts';
 export type Security = { assetId: string; issuerId: string; underlyingSymbol: string; exchange: string | null; underlyingIsin: string | null; classification: string | null };
 export type Mapping = { security: Security; status: 'candidate' | 'verified' | 'ambiguous' | 'unmapped' | 'unsupported' | 'unavailable'; reason: string; candidateCik?: string; registrant?: { cik: string; name: string; entityType: string | null; fiscalYearEnd: string | null }; profile?: 'operating' | 'fund' | 'specialized' | 'foreign' | 'unknown'; eligible: boolean };
+// The predecessor XOM security was delisted in the 2026 reorganization. The
+// catalog still identifies it by the old ISIN, so ticker reuse is insufficient.
+// Remove this quarantine only after security-level continuity is verified.
+export const hasUnresolvedSecurityIdentity = (security: { underlyingIsin: string | null }) => security.underlyingIsin === 'US30231G1022';
 // SEC class separators are normalized explicitly; no suffix stripping or fuzzy matching.
 const ticker = (s: string) => s.trim().toUpperCase().replace(/[.-]/g, '/');
 const exchange = (s: string) => { const v = s.trim().toUpperCase(); return ({ 'NASDAQ GLOBAL SELECT MARKET': 'NASDAQ', 'NASDAQ GLOBAL MARKET': 'NASDAQ', 'NASDAQ CAPITAL MARKET': 'NASDAQ', 'NEW YORK STOCK EXCHANGE': 'NYSE' } as Record<string, string>)[v] ?? v; };
 export function resolve(security: Security, rows: readonly RegistryRow[], submission?: Submissions | null, facts?: CompanyFacts | null): Mapping {
   const base = { security, eligible: false };
+  if (hasUnresolvedSecurityIdentity(security)) return { ...base, status: 'unavailable', reason: 'Security identity requires corporate-action verification' };
   if (security.classification === 'etf') return { ...base, status: 'unsupported', profile: 'fund', reason: 'ETF or fund' };
   if (security.classification !== 'stock') return { ...base, status: 'unsupported', profile: 'unknown', reason: 'Unknown security classification' };
   if (!security.underlyingSymbol) return { ...base, status: 'unmapped', reason: 'Underlying ticker missing' };
