@@ -54,6 +54,14 @@ test('losses and observed zero capex are preserved with signed-base growth',()=>
  const result=buildFundamentals(input);assert.equal(result.annual.fcfPpe.at(-1)?.value,100);assert.equal(result.annual.netMargin.at(-1)?.value,-4);assert.equal(result.annual.netIncomeGrowth.at(-1)?.value,-100);assert.ok(result.annual.roe.at(-1)!.value!<0);
 });
 
+test('negative revenue and equity use defined signed denominators; zero average is missing',()=>{
+ const input=synthetic(), facts=input.facts.facts['us-gaap'];
+ facts.RevenueFromContractWithCustomerExcludingAssessedTax.units.USD.find(o=>o.end==='2024-12-31'&&o.start==='2024-01-01')!.val=-1000;
+ const balances=facts.StockholdersEquity.units.USD;balances.find(o=>o.end==='2023-12-31')!.val=-100;balances.find(o=>o.end==='2024-12-31')!.val=-200;
+ const r=buildFundamentals(input);assert.equal(r.annual.netMargin.at(-1)?.value,-4);assert.ok(Math.abs(r.annual.roe.at(-1)!.value!-40/-150*100)<1e-10);
+ balances.find(o=>o.end==='2024-12-31')!.val=100;assert.equal(buildFundamentals(input).annual.roe.at(-1)?.status,'not_meaningful');
+});
+
 test('conflicting and mismatched source facts do not generate derived results',()=>{
  const input=synthetic(), concepts=input.facts.facts['us-gaap'];const rev=concepts.RevenueFromContractWithCustomerExcludingAssessedTax.units.USD.find(o=>o.end==='2024-12-31'&&o.start==='2024-01-01')!;
  concepts.Revenues={label:'',description:'',units:{USD:[{...rev,val:999}]}};const result=buildFundamentals(input);assert.equal(result.annual.revenue.at(-1)?.status,'conflicted');assert.equal(result.annual.grossMargin.at(-1)?.status,'conflicted');
