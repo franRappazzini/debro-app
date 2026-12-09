@@ -11,7 +11,7 @@ export function filingList(sub: Submissions, limit=150): Filing[] {
   const a=sub.recent,seen=new Set<string>(); const result:Filing[]=[];
   for(let i=0;i<a.form.length;i++) {
     const form=a.form[i], filed=a.filingDate[i], report=a.reportDate[i], accession=a.accessionNumber[i], doc=a.primaryDocument[i];
-    if(typeof form!=='string'|| !/^(?:10-K|10-Q|8-K|DEF 14A)(?:\/A)?$/.test(form)||typeof filed!=='string'||!date(filed)||typeof report!=='string'||(report!==''&&!date(report))||typeof accession!=='string'||typeof doc!=='string') continue;
+    if(typeof form!=='string'|| !/^(?:10-K|10-Q|20-F|40-F|6-K|8-K|DEF 14A)(?:\/A)?$/.test(form)||typeof filed!=='string'||!date(filed)||typeof report!=='string'||(report!==''&&!date(report))||typeof accession!=='string'||typeof doc!=='string') continue;
     const url=archiveUrl(sub.cik,accession,doc);if(!url)continue;
     result.push({form,filingDate:filed,reportDate:report||null,accession,documentUrl:url});
   }
@@ -19,8 +19,8 @@ export function filingList(sub: Submissions, limit=150): Filing[] {
   const unique=result.filter(f=>{if(seen.has(f.accession))return false;seen.add(f.accession);return true;});
   // Annual and quarterly reports must never be evicted by a high volume of 8-Ks;
   // this also keeps the change signature stable across refreshes.
-  const primary=unique.filter(f=>/^(?:10-K|10-Q)(?:\/A)?$/.test(f.form));
-  const secondary=unique.filter(f=>!/^(?:10-K|10-Q)(?:\/A)?$/.test(f.form));
+  const primary=unique.filter(f=>/^(?:10-K|10-Q|20-F|40-F)(?:\/A)?$/.test(f.form));
+  const secondary=unique.filter(f=>!/^(?:10-K|10-Q|20-F|40-F)(?:\/A)?$/.test(f.form));
   const kept=primary.length>=limit?primary.slice(0,limit):primary.concat(secondary.slice(0,limit-primary.length));
   return kept.sort((a,b)=>b.filingDate.localeCompare(a.filingDate)||b.accession.localeCompare(a.accession)||a.documentUrl.localeCompare(b.documentUrl));
 }

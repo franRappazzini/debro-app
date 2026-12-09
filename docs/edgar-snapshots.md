@@ -73,3 +73,19 @@ Response status is one of `available`, `stale`, `pending`, `unsupported`, `unava
 - Errors are bounded diagnostics; upstream bodies, contacts and credentials are never logged.
 
 Controlled disposable verification on 2026-12-08 (real read-only SEC, temporary PostgreSQL, migration `0009` applied): three runs of `scripts/ingest-edgar.mts 3` reconciled **108** catalog assets, **88** distinct registrant candidates, and populated **8** issuers across runs (`populated` 3 → 6 → 8), confirming resume and idempotency beyond the five reference issuers. A representative compact issuer payload is well under 250 KB. Unit and integration coverage: `tests/edgar/*.test.mts`; disposable persistence and coordination: `bash scripts/check-edgar-postgres.sh`.
+
+## Methodology 1.1 backfill
+
+No schema migration is required. The existing coordinator and shared rate budget remain the only refresh path. Methodology 1.1 attempts supported facts for verified company registrants regardless of profile; it does not infer an IFRS conversion, a fund statement, a filing period, or identity. Current-schema 1.0 snapshots remain readable as stale while the bounded refresh rebuilds them. A previously complete issuer without a 1.1 attempt is selectable even if its former retry time is in the future; after an attempt the ordinary retry schedule applies.
+
+The pre-backfill [per-asset baseline](evidence/edgar-issuer-audit/2026-12-09-pre-backfill.json) was captured at 2026-12-09 18:49 UTC from the live EDGAR tables in a read-only, repeatable-read transaction. It covers all 108 verified catalog assets and records 55 methodology 1.0 snapshots with metric counts and IDs. The quarantine flag takes precedence over any historical mapping in that record. No snapshot or provider-control row was changed.
+
+For Owner-controlled live acceptance, check that no other ingestion is running, then run the following command **sequentially**, saving each full JSON response under a distinct filename. The shell redirects only the command's JSON output; do not put credentials in output or command arguments. Do not start this until the Owner authorizes live ingestion.
+
+```sh
+node --env-file=.env.local scripts/ingest-edgar.mts 3 > edgar-backfill-batch-001.json
+```
+
+Use a new batch number on each subsequent invocation. Wait until the returned `nextSafeRun` and each relevant `retryAt`; stop and investigate failures or an indefinite cooldown rather than resetting provider controls. Continue until every candidate has been attempted or has an explicit remaining reason and retry time. Preserve the batch responses and compare each final asset's identity, state and `metricCount` with the baseline; investigate differences, identity changes and unsupported formats. The initial baseline includes metric IDs as well as counts; the batch output reports the count of supported metric IDs. Do not run concurrent workers, alter credentials, or migrate live data. Verify a refreshed specialized issuer, an existing 1.0 fallback, a filing-only issuer, and XOMx/VIDAx through the authenticated Research flow before recording acceptance. No live backfill was run for this change.
+
+For a bounded targeted refresh use, for example, `node --env-file=.env.local scripts/ingest-edgar.mts 3 --assets=mstrx,strcx`. The same coordinator, catalog identity verification, CIK deduplication and retry times apply; include related share classes together to refresh their mappings in the same batch. The result's coverage only describes the selected IDs. Omit `--assets` for a catalog-wide reconciliation.

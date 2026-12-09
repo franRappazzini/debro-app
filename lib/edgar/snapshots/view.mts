@@ -34,9 +34,9 @@ export type Mode = "annual" | "quarterly" | "ttm";
 export type SeriesPoint = { period: Period; value: number | null; status: Point["status"]; unit: string };
 
 export const statementMetrics = {
-  income: ["revenue", "grossProfit", "operatingIncome", "netIncome", "dilutedEps"],
-  balance: ["assets", "liabilities", "equity", "cash"],
-  cashFlow: ["operatingCashFlow", "capexPpe", "fcfPpe"],
+  income: ["revenue", "grossProfit", "operatingIncome", "netIncome", "consolidatedNetIncome", "dilutedEps", "dilutedShares"],
+  balance: ["assets", "liabilities", "equity", "currentAssets", "currentLiabilities", "cash", "sharesOutstanding"],
+  cashFlow: ["operatingCashFlow", "capexPpe", "capitalizedSoftware", "capitalizedIntangibles", "fcfPpe"],
   ratios: ["grossMargin", "operatingMargin", "netMargin", "fcfMargin", "currentRatio", "revenueGrowth", "netIncomeGrowth", "roa", "roe"],
 } as const;
 
@@ -68,7 +68,7 @@ export function metricUnit(data: CompactFundamentals, metric: string): string {
 }
 
 export function hasMode(data: CompactFundamentals, mode: Mode): boolean {
-  return Object.values(data[mode] ?? {}).some((indexes) => indexes.length > 0);
+  return Object.values(data[mode] ?? {}).some((indexes) => indexes.some((index) => isReported(resolveNode(data, index))));
 }
 
 const shortDate = (end: string) => {
@@ -79,7 +79,7 @@ const shortDate = (end: string) => {
 /** Fiscal label when the filing establishes it; otherwise an explicit end-date label. */
 export function periodLabel(period: Period): string {
   const fiscal = period.fiscalLabel?.trim() || null;
-  if (period.kind === "annual") return fiscal ?? `FY${period.end.slice(0, 4)}`;
+  if (period.kind === "annual") return fiscal ?? shortDate(period.end);
   if (period.kind === "ttm") return fiscal ? `TTM ${fiscal}` : `TTM ${shortDate(period.end)}`;
   if (period.kind === "quarter") return `${fiscal ?? shortDate(period.end)}${period.quarter ? ` Q${period.quarter}` : ""}`;
   return fiscal ?? shortDate(period.end);
@@ -99,11 +99,11 @@ export function isReported(point: SeriesPoint | null): point is SeriesPoint & { 
   return point !== null && point.value !== null && (point.status === "reported" || point.status === "derived");
 }
 
-/** Rows are the shared period axis; every metric in a mode uses the same fiscal periods. */
+/** Use periods with evidence in the selected metrics, retaining gaps in other rows. */
 export function periodAxis(series: Record<string, SeriesPoint[]>, fallback: readonly string[]): SeriesPoint[] {
+  const periods = new Map<string, SeriesPoint>();
   for (const metric of fallback) {
-    const points = series[metric];
-    if (points?.length) return points;
+    for (const point of series[metric] ?? []) if (isReported(point) && !periods.has(point.period.end)) periods.set(point.period.end, point);
   }
-  return [];
+  return [...periods.values()].sort((a, b) => a.period.end.localeCompare(b.period.end));
 }

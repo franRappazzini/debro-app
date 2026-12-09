@@ -18,10 +18,10 @@ test('disposable Postgres: bounded resume, independent last-good data and cross-
   await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
   const second=await run();assert.equal(second.status,'ok');assert.deepEqual(second.processed,['0001045810']);assert.equal(second.counts?.populated,2);
   assert.equal((await loadSnapshot(sql,'nvdax'))?.cik,'0001045810');
-  await sql`INSERT INTO debro_edgar.issuer_snapshots (cik,methodology_version,issuer,fundamentals,fundamentals_checked_at,fundamentals_built_at,fundamentals_attempted_at) SELECT cik,'0.9.0',issuer,fundamentals,fundamentals_checked_at,fundamentals_built_at,fundamentals_attempted_at FROM debro_edgar.issuer_snapshots WHERE cik='0000320193' AND methodology_version='1.0.0'`;
-  await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals=NULL WHERE cik='0000320193' AND methodology_version='1.0.0'`;
+  await sql`INSERT INTO debro_edgar.issuer_snapshots (cik,methodology_version,issuer,fundamentals,fundamentals_checked_at,fundamentals_built_at,fundamentals_attempted_at) SELECT cik,'0.9.0',issuer,fundamentals,fundamentals_checked_at,fundamentals_built_at,fundamentals_attempted_at FROM debro_edgar.issuer_snapshots WHERE cik='0000320193' AND methodology_version='1.1.0'`;
+  await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals=NULL WHERE cik='0000320193' AND methodology_version='1.1.0'`;
   const old=await loadSnapshot(sql,'aaplx');assert.ok(old);const oldRead=readSnapshot(assets[0],old);assert.equal(oldRead.status,'stale');assert.ok('fundamentals' in oldRead && oldRead.fundamentals?.reason==='methodology_version_changed');
-  await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals=(SELECT fundamentals FROM debro_edgar.issuer_snapshots WHERE cik='0000320193' AND methodology_version='0.9.0') WHERE cik='0000320193' AND methodology_version='1.0.0'`;
+  await sql`UPDATE debro_edgar.issuer_snapshots SET fundamentals=(SELECT fundamentals FROM debro_edgar.issuer_snapshots WHERE cik='0000320193' AND methodology_version='0.9.0') WHERE cik='0000320193' AND methodology_version='1.1.0'`;
   assert.equal(readSnapshot({...assets[0],mint:'changed'},firstRow).status,'unavailable');
   const corrupt=readSnapshot(assets[0],{...firstRow,fundamentals:{issuer:{cik:'0000000001'}}});assert.equal(corrupt.status,'unavailable');assert.ok('filings' in corrupt && corrupt.filings?.status==='available');
   // Synthetic two-security, one-registrant case: the CIK is deliberately fictional for ABBV.
@@ -79,6 +79,22 @@ test('disposable Postgres: bounded resume, independent last-good data and cross-
   const remapped=await withEdgarCoordinator(sql,'Example contact@example.org',(tx,client)=>ingestBatch(tx,client,[securities[0]],{limit:1,now:new Date(),env:{}}),{...options,fetcher:remapFetcher,now:Date.now});
   assert.equal(remapped.status,'ok');
   const remapRow=await loadSnapshot(sql,'aaplx');assert.ok(remapRow);assert.notEqual(remapRow.cik,'0000320193');assert.notEqual(readSnapshot(assets[0],remapRow).status,'available');
+
+  // The old specialized "complete" checkpoint must be selected once for the
+  // new methodology even if its old retry time has not elapsed.
+  await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
+  const open=verifiedAssets.find(a=>a.assetId==='openx')!;
+  const openSecurity={assetId:open.assetId,issuerId:'xstocks-ecosystem',underlyingSymbol:open.underlyingSymbol,underlyingIsin:open.underlyingIsin,classification:open.classification,exchange:'NASDAQ'};
+  const actual=JSON.parse(await readFile(new URL('../fixtures/edgar/normalization/open.json',import.meta.url),'utf8'));
+  const openCik=actual.submissions.cik;
+  await sql`INSERT INTO debro_edgar.security_mapping (asset_id,security,status,cik,eligible,evidence,checked_at) VALUES (${open.assetId},${sql.json({...openSecurity,mint:open.mint})},'verified',${openCik},false,${sql.json({registrant:{cik:openCik},profile:'specialized'})},now())`;
+  await sql`INSERT INTO debro_edgar.ingestion_progress (cik,state,retry_after) VALUES (${openCik},'complete',now()+interval '6 hours')`;
+  let factsCalls=0;const openFetcher:typeof fetch=async input=>{const u=String(input);if(u.includes('company_tickers_exchange'))return Response.json({fields:['cik','name','ticker','exchange'],data:[[Number(openCik),actual.submissions.name,'OPEN','NASDAQ']]});if(u.includes('/submissions/')){const s=actual.submissions;return Response.json({...s,filings:{recent:s.recent,files:s.files}});}factsCalls++;return Response.json(actual.facts);};
+  const openRun=()=>withEdgarCoordinator(sql,'Example contact@example.org',(tx,client)=>ingestBatch(tx,client,[openSecurity],{limit:1,now:new Date(),env:{}}),{...options,fetcher:openFetcher,now:Date.now});
+  const backfill=await openRun();assert.deepEqual(backfill.processed,[openCik]);assert.equal(factsCalls,1);assert.equal(backfill.counts?.populated,1);assert.equal(backfill.coverage?.[0].metricCount,26);
+  const openRow=await loadSnapshot(sql,open.assetId);assert.ok(openRow);const openRead=readSnapshot(open,openRow);assert.equal(openRead.status,'available');assert.ok('fundamentals' in openRead && openRead.fundamentals?.data);
+  await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
+  const repeat=await openRun();assert.deepEqual(repeat.processed,[]);assert.equal(factsCalls,1);
 
  }finally{await sql.end();await other.end();}
 });

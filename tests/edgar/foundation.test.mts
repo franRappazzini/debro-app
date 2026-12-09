@@ -57,14 +57,16 @@ test('bounded retry honors cooldown and exhausted deadline', async () => {
   const result = await limited.registry(); assert.equal(result.ok, false); if (!result.ok) assert.equal(result.error, 'rate_limited');
 });
 
-test('classification requires submissions, filing, sector and taxonomy evidence', () => {
+test('identity verification and supported taxonomy are independent of descriptive profile', () => {
   const id = cik(320193), security = { assetId: 'aaplx', issuerId: 'issuer', underlyingSymbol: 'AAPL', exchange: 'NASDAQ', underlyingIsin: 'US0378331005', classification: 'stock' };
   const rows = [{ cik: id, ticker: 'AAPL', name: 'Apple', exchange: 'Nasdaq' }];
   const s = { cik: id, name: 'Apple', entityType: 'operating', sic: '3571', fiscalYearEnd: '0927', tickers: ['AAPL'], exchanges: ['Nasdaq'], recent: { form: ['10-K'] }, files: [] };
   const f = { cik: id, entityName: 'Apple', facts: { 'us-gaap': { Assets: { label: '', description: '', units: { USD: [{ val: 1, end: '2025-09-27' }] } } } } };
   assert.equal(resolve(security, rows, s, f).eligible, true);
   assert.equal(resolve(security, rows, { ...s, sic: '6021' }, f).profile, 'specialized');
+  assert.equal(resolve(security, rows, { ...s, sic: '6021' }, f).eligible, true);
   assert.equal(resolve(security, rows, { ...s, recent: { form: ['20-F'] } }, f).profile, 'foreign');
+  assert.equal(resolve(security, rows, { ...s, entityType: 'other', sic: null, recent: { form: ['20-F'] } }, f).eligible, true);
   assert.equal(resolve({ ...security, exchange: 'NYSE' }, rows, s, f).status, 'unmapped');
   assert.equal(resolve(security, rows, s, null).eligible, false);
   assert.equal(resolve(security, rows, s, { ...f, facts: { 'us-gaap': {} } }).eligible, false);

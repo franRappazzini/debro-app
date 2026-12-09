@@ -12,7 +12,7 @@ function filings(sub: Submissions, cutoff: string): Filing[] {
   const a = sub.recent;
   return (a.form as string[]).flatMap((form, i) => {
     const accession = String(a.accessionNumber[i]), filed = String(a.filingDate[i]), report = String(a.reportDate[i]);
-    return /^(10-K|10-Q)(\/A)?$/.test(form) && validDate(filed) && validDate(report) && filed <= cutoff ? [{ accession, filed, report, form }] : [];
+    return /^(10-K|10-Q|20-F|40-F)(\/A)?$/.test(form) && validDate(filed) && validDate(report) && filed <= cutoff ? [{ accession, filed, report, form }] : [];
   });
 }
 function select(metric: Metric, period: Period, facts: CompanyFacts, known: Map<string, Filing>, cutoff: string): Selection {
@@ -38,22 +38,26 @@ function select(metric: Metric, period: Period, facts: CompanyFacts, known: Map<
   }
   if (new Set(selected.map(s => s.observation.val)).size > 1) return { ...base, status: 'conflicted', reason: 'Supported concepts disagree', sources: selected };
   selected.sort((a, b) => (definition.tags as readonly string[]).indexOf(a.concept) - (definition.tags as readonly string[]).indexOf(b.concept));
+  // A lone generic Revenues zero can be a tagged "no revenues" disclosure,
+  // while a separately tagged issuer-specific total is reported elsewhere.
+  if (metric === 'revenue' && selected.length === 1 && selected[0].concept === 'Revenues' && selected[0].observation.val === 0) return { ...base, reason: 'Generic zero revenue lacks total-revenue corroboration', sources: selected };
   const perShare = definition.scope === 'per-share';
   const revised = sources.some(s => s.concept === selected[0].concept && s.observation.val !== selected[0].observation.val);
   const reason = perShare ? 'Split comparability not independently established' : revised ? 'Earlier filing differs; revision comparability not independently established' : 'Latest compatible filing observation';
-  return { ...base, status: perShare || revised ? 'noncomparable' : 'reported', value: selected[0].observation.val, reason, sources: selected, history: sources.slice().sort((a, b) => (a.observation.filed ?? '').localeCompare(b.observation.filed ?? '') || (a.observation.accn ?? '').localeCompare(b.observation.accn ?? '') || a.concept.localeCompare(b.concept)) };
+  return { ...base, status: 'reported', value: selected[0].observation.val, reason, sources: selected, history: sources.slice().sort((a, b) => (a.observation.filed ?? '').localeCompare(b.observation.filed ?? '') || (a.observation.accn ?? '').localeCompare(b.observation.accn ?? '') || a.concept.localeCompare(b.concept)) };
 }
 
-// All anchors come from 10-K/10-Q report dates and exact annual source durations.
+// Annual anchors require a report date and exact annual source durations.
 export function normalize(facts: CompanyFacts, sub: Submissions, asOf: string) {
   if (!validDate(asOf) || facts.cik !== sub.cik) throw Error('Invalid identity or as-of date');
   const reports = filings(sub, asOf), known = new Map(reports.map(f => [f.accession, f]));
-  const annualEnds = [...new Set(reports.filter(f => /^10-K/.test(f.form)).map(f => f.report))].sort();
+  const annualEnds = [...new Set(reports.filter(f => /^(10-K|20-F|40-F)/.test(f.form)).map(f => f.report))].sort();
   const concepts = facts.facts['us-gaap'] ?? {};
   const annuals: Period[] = annualEnds.map(end => {
     const starts = new Set<string>(); const labels = new Set<number>();
     for (const definition of Object.values(metrics)) if (definition.kind === 'duration' && definition.additive) for (const tag of definition.tags) for (const o of concepts[tag]?.units[definition.unit] ?? []) {
-      if (o.end === end && o.start && days(o.start, end) >= 330 && days(o.start, end) <= 380 && o.accn && known.has(o.accn) && o.filed && o.filed <= asOf) { starts.add(o.start); const filing = known.get(o.accn)!; if (filing.report === end && /^10-K/.test(filing.form) && o.fp === 'FY' && o.fy != null) labels.add(o.fy); }
+      const filing=o.accn ? known.get(o.accn) : undefined;
+      if (filing && o.form===filing.form && o.filed===filing.filed && o.end === end && o.start && days(o.start, end) >= 330 && days(o.start, end) <= 380) { starts.add(o.start); if (filing.report === end && /^(10-K|20-F|40-F)/.test(filing.form) && o.fp === 'FY' && o.fy != null) labels.add(o.fy); }
     }
     return { kind: 'annual', start: starts.size === 1 ? [...starts][0] : null, end, fiscalYearEnd: end, fiscalLabel: labels.size === 1 ? `FY${[...labels][0]}` : null, quarter: null };
   });
@@ -87,6 +91,19 @@ export function normalize(facts: CompanyFacts, sub: Submissions, asOf: string) {
   if (lastAnnual) {
     let start = nextDay(lastAnnual.end); const ends = quarterEnds.filter(end => end > lastAnnual.end);
     for (let i = 0; i < Math.min(ends.length, 3); i++) { const end = ends[i]; if (days(start, end) < 70 || days(start, end) > 110) break; quarters.push({ kind: 'quarter', start, end, fiscalYearEnd: null, quarter: i + 1 }); start = nextDay(end); }
+  } else {
+    // A recent registrant may have quarterly reports but no annual anchor yet.
+    // Only exact standalone durations establish starts; instant facts can still
+    // be shown at a report date when no duration is established.
+    for (const end of quarterEnds) {
+      const starts=new Set<string>(), labels=new Set<number>();
+      for (const def of Object.values(metrics)) if(def.kind==='duration') for(const tag of def.tags) for(const o of concepts[tag]?.units[def.unit] ?? []) {
+        const filing=o.accn ? known.get(o.accn) : undefined;
+        if(!filing || !/^10-Q(?:\/A)?$/.test(filing.form) || filing.report!==end || o.form!==filing.form || o.filed!==filing.filed || o.end!==end || !o.start || days(o.start,end)<70 || days(o.start,end)>110) continue;
+        starts.add(o.start);if(o.fp && /^Q[1-3]$/.test(o.fp)) labels.add(Number(o.fp[1]));
+      }
+      quarters.push({kind:'quarter',start:starts.size===1?[...starts][0]:null,end,fiscalYearEnd:null,quarter:labels.size===1?[...labels][0]:null});
+    }
   }
   function value(metric: Metric, p: Period): Selection {
     if (!p.start && metrics[metric].kind === 'duration') return { metric, period: p, unit: metrics[metric].unit, scope: metrics[metric].scope, methodologyVersion, asOf, status: 'missing', value: null, reason: 'Fiscal boundary is ambiguous', sources: [] };
@@ -98,7 +115,7 @@ export function normalize(facts: CompanyFacts, sub: Submissions, asOf: string) {
     if (!prior || !yearStart || p.quarter === 1) return direct;
     const whole = select(metric, { ...p, kind: 'ytd', start: yearStart }, facts, known, asOf);
     const previous = select(metric, { ...prior, kind: 'ytd', start: yearStart }, facts, known, asOf);
-    if (whole.status !== 'reported' || previous.status !== 'reported' || !whole.sources.some(a => previous.sources.some(b => a.concept === b.concept && a.observation.accn === b.observation.accn)) || !Number.isSafeInteger(whole.value) || !Number.isSafeInteger(previous.value)) return direct;
+    if (whole.status !== 'reported' || previous.status !== 'reported' || /comparability not independently established/.test(whole.reason) || /comparability not independently established/.test(previous.reason) || !whole.sources.some(a => previous.sources.some(b => a.concept === b.concept && a.observation.accn === b.observation.accn)) || !Number.isSafeInteger(whole.value) || !Number.isSafeInteger(previous.value)) return direct;
     const amount = whole.value! - previous.value!; if (!Number.isSafeInteger(amount)) return direct;
     return { ...direct, status: 'derived', value: amount, reason: 'Difference of compatible fiscal YTD observations', sources: [...whole.sources, ...previous.sources], operands: [whole, previous] };
   }

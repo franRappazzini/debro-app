@@ -82,8 +82,8 @@ test('fundamentals cache keeps stale-time refetching enabled', async () => {
   assert.equal(options.staleTime, 60_000);
   assert.doesNotMatch(readFileSync(new URL('../app/broker/asset-financials.tsx', import.meta.url), 'utf8'), /refetchOnMount\s*:\s*false/);
 });
-test('research explains unsupported profiles and hides quarantined filings', () => {
-  assert.match(render({status:'unsupported',reason:null,issuer:{profile:'specialized'}}), /specialized methodology/i);
+test('research explains unavailable evidence and hides quarantined filings', () => {
+  assert.match(render({status:'unsupported',reason:'unsupported_unit',issuer:{profile:'specialized'}}), /supported unit or currency/i);
   assert.match(render({status:'unsupported',reason:'fund_profile'}), /funds are not supported/i);
   assert.match(render({status:'pending',issuer:{profile:'unknown'}}), /not enough evidence/i);
   assert.match(render({status:'unavailable',reason:'issuer_unmapped'}), /could not verify/i);
