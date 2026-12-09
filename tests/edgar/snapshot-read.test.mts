@@ -10,3 +10,10 @@ test('unverified issuer and unsupported profiles have distinct honest states',()
 });
 test('an oversized stored filings array is bounded rather than blanked',()=>{const many=Array.from({length:200},(_,i)=>{const accession=`0000320193-26-${String(100000+i)}`;return {form:'8-K',filingDate:'2026-11-04',reportDate:null,accession,documentUrl:archiveUrl('0000320193',accession,`a${i}.htm`)!};});const big=readSnapshot(asset,{...row,filings:many},now);assert.equal(big.status,'available');assert.ok('filings' in big&&big.filings.data.length===150);});
 test('missing storage is distinguished from other database failures',()=>{assert.equal(missingStorage({code:'42P01'}),true);assert.equal(missingStorage({code:'3F000'}),true);assert.equal(missingStorage({code:'28P01'}),false);assert.equal(missingStorage(new Error('unavailable')),false);});
+test('unsupported classifications expose distinct reasons without inventing a registrant',()=>{
+ const fund=verifiedAssets.find(a=>a.classification==='etf')!;
+ const base={...row,security:{...row.security,assetId:fund.assetId,mint:fund.mint,underlyingSymbol:fund.underlyingSymbol,underlyingIsin:fund.underlyingIsin,classification:fund.classification},status:'unsupported',cik:null,eligible:false};
+ assert.equal(readSnapshot(fund,base,now).reason,'fund_profile');
+ const unknown={...fund,classification:'unknown' as const};
+ assert.equal(readSnapshot(unknown,{...base,security:{...base.security,classification:'unknown'}},now).reason,'classification_unknown');
+});
