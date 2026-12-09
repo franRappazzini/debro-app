@@ -4,6 +4,7 @@ import {readFile} from 'node:fs/promises';
 import postgres from 'postgres';
 import {withEdgarPass,withEdgarCoordinator} from '../../lib/edgar/snapshots/coordinator.mts';
 import {runRefreshPass,type RefreshRequest} from '../../lib/edgar/snapshots/refresh.mts';
+import {ingestBatch} from '../../lib/edgar/snapshots/ingest.mts';
 import {loadSnapshot} from '../../lib/edgar/snapshots/store.mts';
 import {readSnapshot} from '../../lib/edgar/snapshots/read.mts';
 import {verifiedAssets} from '../../lib/market-data/verified-assets.mts';
@@ -51,6 +52,11 @@ function harness(entries:Record<string,Company>,registryRows?:RegistryRow[]) {
 function addFiling(company:Company,form:string,accession:string,filingDate:string,reportDate='') {
   const recent=company.submissions.recent;
   company.submissions={...company.submissions,recent:{...recent,accessionNumber:[accession,...recent.accessionNumber],filingDate:[filingDate,...recent.filingDate],reportDate:[reportDate,...recent.reportDate],form:[form,...recent.form],primaryDocument:['a.htm',...recent.primaryDocument]}};
+}
+function indexFiling(company:Company,accession:string,filed:string) {
+  const gaap=(company.facts as {facts:Record<string,Record<string,{units:{USD?:unknown[]}}>>}).facts['us-gaap'];
+  const concept=gaap.Revenue??Object.values(gaap)[0];
+  concept.units.USD=[...(concept.units.USD??[]),{start:'2026-01-01',end:'2026-12-19',val:1,fy:2026,fp:'FY',form:'10-K',filed,accn:accession}];
 }
 function deferred() {let resolve!:()=>void;const promise=new Promise<void>(r=>{resolve=r;});return {promise,resolve};}
 async function reset(sql:postgres.Sql) {
@@ -121,19 +127,35 @@ test('changed filing refreshes facts; failed facts keep last-good and retry; ind
     assert.equal(countCik(h.calls,'0001045810','submissions'),submissionsBefore+1);
     const recovered=await loadSnapshot(sql,'nvdax');assert.ok(recovered);assert.notDeepEqual(recovered.fundamentals,before.fundamentals);
 
-    // Facts index lag: keep pending, then accept after the bounded attempts.
+    // Facts index lag: preserve pending evidence and last-good data, including
+    // after retry exhaustion. Only an actually indexed filing advances evidence.
     addFiling(h.companies.get('0000320193')!,'10-K','0000320193-26-999003','2026-12-20','2026-12-19');
+    const aaplBefore=await loadSnapshot(sql,'aaplx');assert.ok(aaplBefore);
     h.setClock('2026-12-21T04:00:00Z');
     const lagged=await run(sql,h,securities,{maxAttemptsPerRegistrant:2});
     assert.ok(['deferred','incomplete'].includes(lagged.status));
     const [pending]=await sql<{state:string;reason:string;facts_evidence:string|null}[]>`SELECT state,reason,facts_evidence FROM debro_edgar.ingestion_progress WHERE cik='0000320193'`;
     assert.equal(pending.state,'partial');assert.equal(pending.reason,'facts_index_lag');
     const evidenceBefore=pending.facts_evidence;
+    const laggedRow=await loadSnapshot(sql,'aaplx');assert.ok(laggedRow);
+    assert.deepEqual(laggedRow.fundamentals,aaplBefore.fundamentals);
+    const laggedRead=readSnapshot(asset('aaplx'),laggedRow,Date.parse('2026-12-21T04:05:00Z'));
+    assert.equal(laggedRead.status,'stale');assert.ok('fundamentals' in laggedRead&&laggedRead.fundamentals?.reason==='refresh_failed');
     h.setClock('2026-12-21T11:00:00Z');
-    const accepted=await run(sql,h,securities,{maxAttemptsPerRegistrant:2});
+    const exhausted=await run(sql,h,securities,{maxAttemptsPerRegistrant:2});
+    assert.notEqual(exhausted.status,'complete');
+    const [stillPending]=await sql<{state:string;reason:string;facts_evidence:string|null;facts_attempts:number}[]>`SELECT state,reason,facts_evidence,facts_attempts FROM debro_edgar.ingestion_progress WHERE cik='0000320193'`;
+    assert.equal(stillPending.state,'partial');assert.equal(stillPending.reason,'facts_index_lag');assert.equal(stillPending.facts_evidence,evidenceBefore);assert.ok(stillPending.facts_attempts>=2);
+    const afterExhaustion=await loadSnapshot(sql,'aaplx');assert.ok(afterExhaustion);assert.deepEqual(afterExhaustion.fundamentals,aaplBefore.fundamentals);
+    // Once SEC indexes the filing, the preserved pending evidence is retried and
+    // the pass reconciles normally.
+    indexFiling(h.companies.get('0000320193')!,'0000320193-26-999003','2026-12-20');
+    h.setClock('2026-12-26T04:00:00Z');
+    const accepted=await run(sql,h,securities);
     assert.equal(accepted.status,'complete');
-    const [settled]=await sql<{state:string;reason:string;facts_evidence:string|null}[]>`SELECT state,reason,facts_evidence FROM debro_edgar.ingestion_progress WHERE cik='0000320193'`;
-    assert.equal(settled.state,'complete');assert.equal(settled.reason,'facts_index_lag');assert.notEqual(settled.facts_evidence,evidenceBefore);
+    const [settled]=await sql<{state:string;reason:string|null;facts_evidence:string|null}[]>`SELECT state,reason,facts_evidence FROM debro_edgar.ingestion_progress WHERE cik='0000320193'`;
+    assert.equal(settled.state,'complete');assert.equal(settled.reason,null);assert.notEqual(settled.facts_evidence,evidenceBefore);
+    const recoveredLag=await loadSnapshot(sql,'aaplx');assert.ok(recoveredLag);assert.notDeepEqual(recoveredLag.fundamentals,aaplBefore.fundamentals);
   } finally {await sql.end();}
 });
 
@@ -213,4 +235,175 @@ test('provider cooldown defers the pass and the session lock excludes a second w
     h2.release();gate.resolve();
     assert.equal((await running).status,'complete');
   } finally {await sql.end();await other.end();}
+});
+
+test('bounded invocations complete one scheduled pass within the same slot',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl},'0001045810':{...fixtures.nvda},'0000789019':{...fixtures.msft}});
+    const securities=[security('aaplx'),security('nvdax'),security('msftx')];
+    const bounds={maxRegistrants:1,maxBatches:1,batchSize:1};
+    h.setClock('2026-12-07T04:00:00Z');
+    const first=await run(sql,h,securities,bounds);
+    assert.equal(first.status,'incomplete');assert.equal(first.registrants.remaining,2);
+    const second=await run(sql,h,securities,bounds);
+    assert.equal(second.status,'incomplete');assert.equal(second.resumed,true);assert.equal(second.registrants.remaining,1);
+    const third=await run(sql,h,securities,bounds);
+    assert.equal(third.status,'complete');assert.equal(third.resumed,true);assert.equal(third.registrants.remaining,0);
+    const passes=await sql<{slot:Date;status:string}[]>`SELECT slot,status FROM debro_edgar.refresh_passes`;
+    assert.equal(passes.length,1);assert.equal(passes[0].status,'complete');assert.equal(new Date(passes[0].slot).toISOString(),'2026-12-07T04:00:00.000Z');
+    for(const id of ['0000320193','0001045810','0000789019'])assert.equal(countCik(h.calls,id,'submissions'),1);
+  } finally {await sql.end();}
+});
+
+test('an unfinished pass is superseded by the next slot and a missed Monday reconciles on Thursday',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl},'0001045810':{...fixtures.nvda}});
+    const securities=[security('aaplx'),security('nvdax')];
+    const bounds={maxRegistrants:1,maxBatches:1,batchSize:1};
+    h.setClock('2026-12-07T04:00:00Z');
+    const monday=await run(sql,h,securities,bounds);
+    assert.equal(monday.status,'incomplete');
+    h.setClock('2026-12-10T04:00:00Z');
+    const thursday=await run(sql,h,securities,{mode:'incremental',...bounds});
+    assert.equal(thursday.mode,'full');assert.equal(thursday.resumed,false);
+    const [thursdayPass]=await sql<{summary:{reason:string|null}}[]>`SELECT summary FROM debro_edgar.refresh_passes WHERE slot='2026-12-10T04:00:00Z'`;
+    assert.equal(thursdayPass.summary.reason,'weekly_catch_up');
+    let rows=await sql<{slot:Date;status:string;reason:string|null;mode:string}[]>`SELECT slot,status,reason,mode FROM debro_edgar.refresh_passes ORDER BY slot`;
+    assert.equal(rows.length,2);
+    assert.equal(rows[0].status,'incomplete');assert.equal(rows[0].reason,'superseded');
+    assert.equal(new Date(rows[1].slot).toISOString(),'2026-12-10T04:00:00.000Z');
+    // The incomplete Thursday pass is not carried into the following Monday.
+    h.setClock('2026-12-14T04:00:00Z');
+    const nextMonday=await run(sql,h,securities,bounds);
+    assert.equal(nextMonday.mode,'full');assert.equal(nextMonday.resumed,false);
+    rows=await sql<{slot:Date;status:string;reason:string|null;mode:string}[]>`SELECT slot,status,reason,mode FROM debro_edgar.refresh_passes ORDER BY slot`;
+    assert.equal(rows.length,3);
+    assert.equal(rows[1].status,'incomplete');assert.equal(rows[1].reason,'superseded');
+    assert.equal(new Date(rows[2].slot).toISOString(),'2026-12-14T04:00:00.000Z');
+  } finally {await sql.end();}
+});
+
+test('retry-exhausted registrants stay deferred and never mark the pass reconciled',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl}});
+    h.fail('0000320193:submissions',1,403);
+    h.setClock('2026-12-07T04:00:00Z');
+    const failed=await run(sql,h,[security('aaplx')],{maxAttemptsPerRegistrant:1});
+    assert.equal(failed.status,'deferred');
+    const [pass]=await sql<{status:string;remaining:unknown[];summary:{registrants:{deferred:number;remaining:number;updated:number}};reason:string|null}[]>`SELECT status,remaining,summary,reason FROM debro_edgar.refresh_passes ORDER BY slot DESC LIMIT 1`;
+    assert.equal(pass.status,'deferred');assert.equal(pass.remaining.length,1);
+    assert.ok(pass.summary.registrants.deferred>=1);assert.equal(pass.summary.registrants.remaining,1);assert.equal(pass.summary.registrants.updated,0);
+    h.setClock('2026-12-07T04:15:00Z');
+    const recovered=await run(sql,h,[security('aaplx')],{maxAttemptsPerRegistrant:1});
+    assert.equal(recovered.status,'complete');assert.equal(recovered.resumed,true);
+    const [done]=await sql<{status:string;remaining:unknown[]}[]>`SELECT status,remaining FROM debro_edgar.refresh_passes ORDER BY slot DESC LIMIT 1`;
+    assert.equal(done.status,'complete');assert.equal(done.remaining.length,0);
+  } finally {await sql.end();}
+});
+
+test('persisted failure backoff gates a fresh pass and resumed attempts, not display TTL',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl}});
+    h.setClock('2026-12-07T04:00:00Z');
+    const retryAt=new Date(h.clock+3600000).toISOString();
+    await sql`INSERT INTO debro_edgar.ingestion_progress (cik,state,retry_after) VALUES ('0000320193','failed',${retryAt}::timestamptz)`;
+    const first=await run(sql,h,[security('aaplx')]);
+    assert.equal(first.status,'deferred');assert.equal(first.reason,'retry_backoff');assert.equal(first.nextSafeRun,retryAt);
+    assert.equal(submissionsCalls(h.calls),0);
+    h.setClock('2026-12-07T04:30:00Z');
+    const resumed=await run(sql,h,[security('aaplx')]);
+    assert.equal(resumed.status,'deferred');assert.equal(resumed.resumed,true);assert.equal(submissionsCalls(h.calls),0);
+    h.setClock('2026-12-07T05:30:00Z');
+    const after=await run(sql,h,[security('aaplx')]);
+    assert.equal(after.status,'complete');assert.equal(submissionsCalls(h.calls),1);
+  } finally {await sql.end();}
+});
+
+test('a missing snapshot is rebuilt even when durable filing evidence matches',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl}});
+    const securities=[security('aaplx')];
+    h.setClock('2026-12-07T04:00:00Z');
+    assert.equal((await run(sql,h,securities)).status,'complete');
+    await sql`DELETE FROM debro_edgar.issuer_snapshots WHERE cik='0000320193'`;
+    h.setClock('2026-12-10T04:00:00Z');
+    const rebuilt=await run(sql,h,securities);
+    assert.equal(rebuilt.status,'complete');assert.equal(rebuilt.mode,'incremental');
+    assert.equal(countCik(h.calls,'0000320193','companyfacts'),2);
+    const row=await loadSnapshot(sql,'aaplx');assert.ok(row);assert.equal(readSnapshot(asset('aaplx'),row,Date.parse('2026-12-10T05:00:00Z')).status,'available');
+  } finally {await sql.end();}
+});
+
+test('a catalog identity change joins the active pass without re-fetching the old CIK',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const registryRows:RegistryRow[]=[
+      {cik:'0000320193',name:'Apple Inc.',ticker:'AAPL',exchange:'Nasdaq'},
+      {cik:'0001045810',name:'NVIDIA Corp.',ticker:'NVDA',exchange:'Nasdaq'}
+    ];
+    const h=harness({'0000320193':{...fixtures.aapl},'0001045810':{...fixtures.nvda}},registryRows);
+    const securities=[security('aaplx'),security('nvdax')];
+    const bounds={maxRegistrants:1,maxBatches:1,batchSize:1};
+    h.setClock('2026-12-07T04:00:00Z');
+    assert.equal((await run(sql,h,securities,bounds)).status,'incomplete');
+    const changed='0000000009';
+    h.companies.set(changed,{submissions:{...fixtures.aapl.submissions,cik:changed},facts:{...fixtures.aapl.facts,cik:changed}});
+    registryRows[0]={cik:changed,name:'Apple Reorganized',ticker:'AAPL',exchange:'Nasdaq'};
+    assert.equal((await run(sql,h,securities,bounds)).status,'incomplete');
+    assert.equal((await run(sql,h,securities,bounds)).status,'complete');
+    assert.equal(countCik(h.calls,changed,'submissions'),1);
+    assert.equal(countCik(h.calls,'0000320193','submissions'),1);
+    const [mapping]=await sql<{cik:string}[]>`SELECT cik FROM debro_edgar.security_mapping WHERE asset_id='aaplx'`;
+    assert.equal(mapping.cik,changed);
+  } finally {await sql.end();}
+});
+
+test('explicit targeted refresh stays on the selected assets and rebuilds a missing snapshot',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl},'0001045810':{...fixtures.nvda}});
+    const securities=[security('aaplx'),security('nvdax')];
+    h.setClock('2026-12-07T04:00:00Z');
+    await assert.rejects(run(sql,h,securities,{assets:['missing']}),/Unknown catalog asset/);
+    const targeted=await run(sql,h,securities,{assets:['aaplx']});
+    assert.equal(targeted.status,'complete');
+    assert.equal(countCik(h.calls,'0000320193','submissions'),1);assert.equal(countCik(h.calls,'0000320193','companyfacts'),1);
+    assert.equal(countCik(h.calls,'0001045810','submissions'),0);assert.equal(countCik(h.calls,'0001045810','companyfacts'),0);
+    const [passes]=await sql<{count:number}[]>`SELECT count(*)::int AS count FROM debro_edgar.refresh_passes`;assert.equal(passes.count,0);
+    await sql`DELETE FROM debro_edgar.issuer_snapshots WHERE cik='0000320193'`;
+    const rebuilt=await run(sql,h,securities,{assets:['aaplx'],mode:'incremental'});
+    assert.equal(rebuilt.status,'complete');
+    assert.equal(countCik(h.calls,'0000320193','companyfacts'),2);
+    assert.ok(await loadSnapshot(sql,'aaplx'));
+  } finally {await sql.end();}
+});
+
+test('the manual ingestion path still handles a missing snapshot under a future retry TTL',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl}});
+    const securities=[security('aaplx')];
+    h.setClock('2026-12-07T04:00:00Z');
+    assert.equal((await run(sql,h,securities)).status,'complete');
+    await sql`DELETE FROM debro_edgar.issuer_snapshots WHERE cik='0000320193'`;
+    await sql`UPDATE debro_edgar.ingestion_progress SET retry_after=now()+interval '30 days' WHERE cik='0000320193'`;
+    await sql`UPDATE debro_edgar.provider_control SET next_allowed_at='-infinity',cooldown_until='-infinity'`;
+    const result=await withEdgarCoordinator(sql,'Example contact@example.org',(tx,client)=>ingestBatch(tx,client,securities,{limit:1,now:new Date(h.clock),env:{}}),{fetcher:h.fetcher,now:h.now,sleep:h.sleep,random:()=>0});
+    assert.equal(result.status,'ok');assert.deepEqual(result.processed,['0000320193']);
+    assert.equal(countCik(h.calls,'0000320193','companyfacts'),2);
+    assert.ok(await loadSnapshot(sql,'aaplx'));
+  } finally {await sql.end();}
 });

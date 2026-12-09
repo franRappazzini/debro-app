@@ -43,7 +43,7 @@ type Remaining = { cik: string; attempts: number };
 type StoredSummary = { mode: RefreshMode; requestedMode: RefreshMode; registrants: RegistrantCounts; assets: Record<string, number>; reason: string | null; invocations: number; elapsedMs: number; secCalls: number };
 type PassRow = { slot: Date; mode: RefreshMode; requested_mode: RefreshMode; started_at: Date; updated_at: Date; completed_at: Date | null; status: 'running' | 'complete' | 'incomplete' | 'deferred'; reason: string | null; work: string[]; remaining: Remaining[]; summary: StoredSummary | null };
 
-const defaults = { maxRegistrants: 30, batchSize: 3, maxBatches: 10, maxDurationMs: 10 * 60 * 1000, maxAttemptsPerRegistrant: 3 };
+const defaults = { batchSize: 3, maxDurationMs: 10 * 60 * 1000, maxAttemptsPerRegistrant: 3 };
 const emptyCounts = (): RegistrantCounts => ({ workSet: 0, processed: 0, checked: 0, updated: 0, unchanged: 0, failed: 0, skipped: 0, deferred: 0, remaining: 0 });
 const json = (sql: postgres.Sql | postgres.TransactionSql, value: unknown) => sql.json(JSON.parse(JSON.stringify(value)));
 const retryTime = (value: Date | string | null | undefined) => value == null ? null : new Date(value).getTime();
@@ -62,28 +62,33 @@ async function providerReadiness(control: postgres.Sql): Promise<{ ready: boolea
   return { ready: !!row?.ready, nextSafeRun: row?.indefinite ? 'indefinite' : row?.retry_at?.toISOString() ?? null };
 }
 
-async function ensurePass(tx: postgres.TransactionSql, input: { requestedMode: RefreshMode; now: Date; groupIds: string[] }): Promise<{ pass: PassRow; alreadyComplete: boolean; resumed: boolean }> {
+async function ensurePass(tx: postgres.TransactionSql, input: { requestedMode: RefreshMode; now: Date; groups: Map<string, Security[]> }): Promise<{ pass: PassRow; alreadyComplete: boolean; resumed: boolean }> {
   const at = input.now.toISOString(), slot = latestRefreshSlot(input.now).slot;
-  const [active] = await tx<PassRow[]>`SELECT * FROM debro_edgar.refresh_passes WHERE status IN ('running','incomplete','deferred') ORDER BY slot DESC LIMIT 1`;
-  if (active && new Date(active.slot).getTime() >= slot.getTime() - FULL_REFRESH_INTERVAL_MS) {
-    const [resumed] = await tx<PassRow[]>`UPDATE debro_edgar.refresh_passes SET status='running',updated_at=${at}::timestamptz WHERE slot=${active.slot} RETURNING *`;
-    return { pass: resumed, alreadyComplete: false, resumed: true };
-  }
-  if (active) await tx`UPDATE debro_edgar.refresh_passes SET status='incomplete',reason='superseded',updated_at=${at}::timestamptz WHERE slot=${active.slot}`;
+  // Each scheduled slot owns its pass. An unfinished pass from an earlier slot
+  // must not consume the current slot's bounded invocation; its work set is
+  // rebuilt from the current catalog by the next pass.
+  await tx`UPDATE debro_edgar.refresh_passes SET status='incomplete',reason='superseded',updated_at=${at}::timestamptz
+    WHERE status IN ('running','incomplete','deferred') AND slot<${slot.toISOString()}::timestamptz`;
   const [existing] = await tx<PassRow[]>`SELECT * FROM debro_edgar.refresh_passes WHERE slot=${slot.toISOString()}::timestamptz`;
   if (existing?.status === 'complete') return { pass: existing, alreadyComplete: true, resumed: false };
   if (existing) {
-    const [resumed] = await tx<PassRow[]>`UPDATE debro_edgar.refresh_passes SET status='running',updated_at=${at}::timestamptz WHERE slot=${existing.slot} RETURNING *`;
+    // A changed catalog identity is revalidated in this pass even though the
+    // work set is otherwise fixed; a genuinely new asset still waits.
+    const reconciled = await reconcileIdentityWork(tx, existing, input.groups, at);
+    // Retry attempts are per bounded invocation; persisted failure backoff is
+    // still honored by processNextBatch before any registrant is attempted.
+    const remaining = reconciled.remaining.map(entry => ({ ...entry, attempts: 0 }));
+    const [resumed] = await tx<PassRow[]>`UPDATE debro_edgar.refresh_passes SET status='running',remaining=${json(tx, remaining)},updated_at=${at}::timestamptz WHERE slot=${reconciled.slot} RETURNING *`;
     return { pass: resumed, alreadyComplete: false, resumed: true };
   }
   let mode = input.requestedMode, reason: string | null = null;
   if (input.requestedMode === 'incremental') {
-    const [lastFull] = await tx<{ slot: Date }[]>`SELECT slot FROM debro_edgar.refresh_passes WHERE mode='full' AND status='complete' ORDER BY slot DESC LIMIT 1`;
-    if (!lastFull || new Date(lastFull.slot).getTime() < slot.getTime() - FULL_REFRESH_INTERVAL_MS) { mode = 'full'; reason = 'weekly_catch_up'; }
+    const [lastFull] = await tx<{ slot: Date }[]>`SELECT slot FROM debro_edgar.refresh_passes WHERE mode='full' AND status='complete' AND slot<=${slot.toISOString()}::timestamptz ORDER BY slot DESC LIMIT 1`;
+    if (!lastFull || new Date(lastFull.slot).getTime() <= slot.getTime() - FULL_REFRESH_INTERVAL_MS) { mode = 'full'; reason = 'weekly_catch_up'; }
   }
   const progress = await tx<{ cik: string; state: string | null; attempted_at: Date | null }[]>`SELECT cik,state,attempted_at FROM debro_edgar.ingestion_progress`;
   const states = new Map(progress.map(row => [row.cik, { state: row.state, attemptedAt: row.attempted_at }]));
-  const work = prioritizeRegistrants(input.groupIds, states);
+  const work = prioritizeRegistrants([...input.groups.keys()], states);
   const remaining = work.map(cik => ({ cik, attempts: 0 }));
   const summary: StoredSummary = { mode, requestedMode: input.requestedMode, registrants: { ...emptyCounts(), workSet: work.length, remaining: remaining.length }, assets: {}, reason, invocations: 0, elapsedMs: 0, secCalls: 0 };
   const [pass] = await tx<PassRow[]>`INSERT INTO debro_edgar.refresh_passes (slot,mode,requested_mode,started_at,updated_at,status,reason,work,remaining,summary)
@@ -91,25 +96,53 @@ async function ensurePass(tx: postgres.TransactionSql, input: { requestedMode: R
   return { pass, alreadyComplete: false, resumed: false };
 }
 
-type BatchResult = { complete: boolean; retryBlockedOnly: boolean; nextRetry: string | null; processed: number; pass: PassRow };
+// A pass keeps its fixed work set, with one correction: when the catalog
+// re-maps an asset from a registrant already in the pass to a different CIK,
+// the new registrant joins the remaining work. New, unrelated assets do not.
+async function reconcileIdentityWork(tx: postgres.TransactionSql, pass: PassRow, groups: Map<string, Security[]>, at: string): Promise<PassRow> {
+  const current = new Map<string, string>();
+  for (const [cik, securities] of groups) for (const security of securities) current.set(security.assetId, cik);
+  const mappings = await tx<{ asset_id: string; cik: string | null }[]>`SELECT asset_id,cik FROM debro_edgar.security_mapping WHERE cik IS NOT NULL`;
+  const work = new Set(pass.work), remaining = new Map(pass.remaining.map(entry => [entry.cik, entry]));
+  let changed = false;
+  for (const row of mappings) {
+    if (!row.cik || !work.has(row.cik)) continue;
+    const cik = current.get(row.asset_id);
+    if (!cik || cik === row.cik) continue;
+    if (!work.has(cik)) { work.add(cik); changed = true; }
+    if (!remaining.has(cik)) { remaining.set(cik, { cik, attempts: 0 }); changed = true; }
+  }
+  if (!changed) return pass;
+  const workList = [...work], remainingList = [...remaining.values()];
+  const summary = storedSummary(pass);
+  summary.registrants.workSet = workList.length;
+  summary.registrants.remaining = remainingList.length;
+  const [updated] = await tx<PassRow[]>`UPDATE debro_edgar.refresh_passes SET work=${json(tx, workList)},remaining=${json(tx, remainingList)},summary=${json(tx, summary)},updated_at=${at}::timestamptz WHERE slot=${pass.slot} RETURNING *`;
+  return updated;
+}
+
+type BatchResult = { complete: boolean; retryBlockedOnly: boolean; stalled: boolean; nextRetry: string | null; processed: number; pass: PassRow };
 async function processNextBatch(tx: postgres.TransactionSql, input: { client: PassContext['client']; pass: PassRow; groups: Map<string, Security[]>; registry: readonly RegistryRow[]; now: Date; limits: ReturnType<typeof freshnessConfig>; batchSize: number; maxAttempts: number; buildSnapshot?: BuildSnapshot }): Promise<BatchResult> {
   const [pass] = await tx<PassRow[]>`SELECT * FROM debro_edgar.refresh_passes WHERE slot=${input.pass.slot} FOR UPDATE`;
   if (!pass) throw Error('refresh_pass_missing');
   const summary = storedSummary(pass);
-  if (pass.status === 'complete') return { complete: true, retryBlockedOnly: false, nextRetry: null, processed: 0, pass };
-  const keep: Remaining[] = [];
-  const blocked: Remaining[] = [];
+  if (pass.status === 'complete') return { complete: true, retryBlockedOnly: false, stalled: false, nextRetry: null, processed: 0, pass };
+  const keep: Remaining[] = [], blocked: Remaining[] = [];
   let nextRetry: number | null = null;
-  let processed = 0;
+  let processed = 0, skipped = 0;
   for (const entry of pass.remaining) {
     if (processed >= input.batchSize) { keep.push(entry); continue; }
     const group = input.groups.get(entry.cik);
-    if (!group) { summary.registrants.skipped++; continue; }
+    if (!group) { summary.registrants.skipped++; skipped++; continue; }
     const [progress] = await tx<{ state: string; retry_after: Date | null }[]>`SELECT state,retry_after FROM debro_edgar.ingestion_progress WHERE cik=${entry.cik}`;
     const retryAt = retryTime(progress?.retry_after);
-    if (entry.attempts > 0 && retryAt !== null && retryAt > input.now.getTime() && (progress?.state === 'failed' || progress?.state === 'partial')) {
-      keep.push(entry); blocked.push(entry);
-      if (nextRetry === null || retryAt < nextRetry) nextRetry = retryAt;
+    const backingOff = retryAt !== null && retryAt > input.now.getTime() && (progress?.state === 'failed' || progress?.state === 'partial');
+    // Persisted failure backoff applies to the first attempt in a pass as well
+    // as resumed entries. A display-TTL retry on a healthy entry does not.
+    if (backingOff || entry.attempts >= input.maxAttempts) {
+      keep.push(entry);
+      if (backingOff) blocked.push(entry);
+      if (retryAt !== null && retryAt > input.now.getTime() && (nextRetry === null || retryAt < nextRetry)) nextRetry = retryAt;
       continue;
     }
     const result: ProcessResult = await processRegistrant(tx, input.client, { id: entry.cik, group, registry: input.registry, mode: pass.mode, now: input.now, limits: input.limits, buildSnapshot: input.buildSnapshot, maxFactsAttempts: input.maxAttempts });
@@ -119,26 +152,48 @@ async function processNextBatch(tx: postgres.TransactionSql, input: { client: Pa
     if (result.outcome === 'updated') summary.registrants.updated++;
     else if (result.outcome === 'unchanged') summary.registrants.unchanged++;
     else if (result.outcome === 'failed') summary.registrants.failed++;
-    if ((result.outcome === 'failed' || result.outcome === 'pending') && entry.attempts + 1 < input.maxAttempts) keep.push({ ...entry, attempts: entry.attempts + 1 });
-    else if (result.outcome === 'failed' || result.outcome === 'pending') summary.registrants.deferred++;
+    if (result.outcome === 'failed' || result.outcome === 'pending') {
+      // Unresolved work stays in the pass. Retry exhaustion is a deferred
+      // registrant, never a successfully reconciled one.
+      summary.registrants.deferred++;
+      keep.push({ ...entry, attempts: entry.attempts + 1 });
+      const retry = result.retryAt?.getTime() ?? null;
+      if (retry !== null && (nextRetry === null || retry < nextRetry)) nextRetry = retry;
+    }
   }
   summary.registrants.remaining = keep.length;
   const complete = keep.length === 0;
-  const retryBlockedOnly = !complete && keep.length === blocked.length;
+  const retryBlockedOnly = !complete && keep.length > 0 && blocked.length === keep.length;
+  const stalled = !complete && processed === 0 && skipped === 0;
   const nextReason = complete ? (pass.reason === 'weekly_catch_up' ? 'weekly_catch_up' : null) : pass.reason;
   const [updated] = await tx<PassRow[]>`UPDATE debro_edgar.refresh_passes SET remaining=${json(tx, keep)},summary=${json(tx, summary)},status=${complete ? 'complete' : 'running'},reason=${nextReason},updated_at=${input.now.toISOString()}::timestamptz,completed_at=${complete ? input.now.toISOString() : null}::timestamptz WHERE slot=${pass.slot} RETURNING *`;
-  return { complete, retryBlockedOnly, nextRetry: nextRetry === null ? null : new Date(nextRetry).toISOString(), processed, pass: updated };
+  return { complete, retryBlockedOnly, stalled, nextRetry: nextRetry === null ? null : new Date(nextRetry).toISOString(), processed, pass: updated };
+}
+
+// Classify the remaining work after a bounded invocation stops: persisted
+// failure backoff (not a display TTL) decides whether it is deferred.
+async function pendingRetry(tx: postgres.TransactionSql, pass: PassRow, now: Date): Promise<{ blockedOnly: boolean; nextRetry: string | null; unresolved: number }> {
+  if (!pass.remaining.length) return { blockedOnly: false, nextRetry: null, unresolved: 0 };
+  const rows = await tx<{ cik: string; state: string | null; retry_after: Date | null }[]>`SELECT cik,state,retry_after FROM debro_edgar.ingestion_progress WHERE cik IN ${tx(pass.remaining.map(entry => entry.cik))}`;
+  const byCik = new Map(rows.map(row => [row.cik, row]));
+  let blocked = 0, unresolved = 0, next: number | null = null;
+  for (const entry of pass.remaining) {
+    const row = byCik.get(entry.cik);
+    if (row?.state === 'failed' || row?.state === 'partial') unresolved++;
+    const retry = retryTime(row?.retry_after);
+    if (retry !== null && retry > now.getTime() && (row?.state === 'failed' || row?.state === 'partial')) { blocked++; if (next === null || retry < next) next = retry; }
+  }
+  return { blockedOnly: blocked === pass.remaining.length, nextRetry: next === null ? null : new Date(next).toISOString(), unresolved };
 }
 
 export async function runRefreshPass(context: PassContext, request: RefreshRequest): Promise<RefreshSummary> {
   const started = Date.now();
-  const maxRegistrants = request.maxRegistrants ?? defaults.maxRegistrants;
   const batchSize = request.batchSize ?? defaults.batchSize;
-  const maxBatches = request.maxBatches ?? defaults.maxBatches;
   const maxDurationMs = request.maxDurationMs ?? defaults.maxDurationMs;
-  if (!Number.isInteger(maxRegistrants) || maxRegistrants < 1 || maxRegistrants > 500) throw Error('Invalid max registrants');
+  if (request.maxRegistrants !== undefined && (!Number.isInteger(request.maxRegistrants) || request.maxRegistrants < 1 || request.maxRegistrants > 500)) throw Error('Invalid max registrants');
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10) throw Error('Invalid batch size');
-  if (!Number.isInteger(maxBatches) || maxBatches < 1 || maxBatches > 500) throw Error('Invalid max batches');
+  if (request.maxBatches !== undefined && (!Number.isInteger(request.maxBatches) || request.maxBatches < 1 || request.maxBatches > 500)) throw Error('Invalid max batches');
+  if (!Number.isInteger(maxDurationMs) || maxDurationMs < 1000 || maxDurationMs > 3600000) throw Error('Invalid max duration');
   if (!request.assets?.length) {
     // A repeated job for an already completed slot must not spend an SEC call.
     const cached = await context.runBatch(tx => tx<PassRow[]>`SELECT * FROM debro_edgar.refresh_passes p WHERE p.slot=${latestRefreshSlot(request.now).slot.toISOString()}::timestamptz AND p.status='complete'
@@ -156,6 +211,10 @@ export async function runRefreshPass(context: PassContext, request: RefreshReque
     if (missing.length) throw Error('Unknown catalog asset');
     const selected = new Set(request.assets);
     const targeted = new Map([...groups].filter(([, securities]) => securities.some(security => selected.has(security.assetId))));
+    // Without an explicit bound, one invocation covers the selected work set;
+    // wall-clock and provider pacing still bound it.
+    const maxRegistrants = request.maxRegistrants ?? Math.max(1, targeted.size);
+    const maxBatches = request.maxBatches ?? Math.max(1, Math.ceil(maxRegistrants / batchSize));
     const mode = request.mode ?? 'full';
     const queue = prioritizeRegistrants([...targeted.keys()], new Map());
     const counts = emptyCounts();
@@ -191,7 +250,9 @@ export async function runRefreshPass(context: PassContext, request: RefreshReque
   }
 
   const requestedMode = request.mode ?? latestRefreshSlot(now).mode;
-  const ensured = await context.runBatch(tx => ensurePass(tx, { requestedMode, now, groupIds: [...groups.keys()] }));
+  const maxRegistrants = request.maxRegistrants ?? Math.max(1, groups.size);
+  const maxBatches = request.maxBatches ?? Math.max(1, Math.ceil(maxRegistrants / batchSize));
+  const ensured = await context.runBatch(tx => ensurePass(tx, { requestedMode, now, groups }));
   if (ensured.alreadyComplete) {
     const summary = storedSummary(ensured.pass);
     return publicSummary(ensured.pass, summary, { alreadyComplete: true, secCalls: context.secCalls(), elapsedMs: Date.now() - started });
@@ -207,8 +268,18 @@ export async function runRefreshPass(context: PassContext, request: RefreshReque
     current = result.pass;
     if (result.complete) { stop = 'complete'; reason = current.reason; break; }
     if (result.retryBlockedOnly) { stop = 'deferred'; reason = 'retry_backoff'; nextSafeRun = result.nextRetry; break; }
+    if (result.stalled) { stop = result.nextRetry ? 'deferred' : 'incomplete'; reason = result.nextRetry ? 'retry_backoff' : 'registrant_retry'; nextSafeRun = result.nextRetry; break; }
   }
   if (stop !== 'complete') {
+    if (stop === 'incomplete' && current.remaining.length) {
+      const readiness = await providerReadiness(context.control);
+      if (!readiness.ready) { stop = 'deferred'; reason = 'provider_cooldown'; nextSafeRun = readiness.nextSafeRun; }
+      else {
+        const pending = await context.runBatch(tx => pendingRetry(tx, current, now));
+        if (pending.blockedOnly) { stop = 'deferred'; reason = 'retry_backoff'; nextSafeRun = pending.nextRetry; }
+        else if (pending.unresolved === current.remaining.length && reason === null) reason = 'registrant_retry';
+      }
+    }
     const summary = storedSummary(current);
     const status = stop === 'deferred' ? 'deferred' : 'incomplete';
     const finalReason = reason ?? 'budget_exhausted';

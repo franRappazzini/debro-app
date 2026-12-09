@@ -37,6 +37,7 @@ export type ProcessOptions = {
 const transientRetryMs = 10 * 60 * 1000;
 const identityRetryMs = 24 * 60 * 60 * 1000;
 const lagRetryMs = 6 * 60 * 60 * 1000;
+const exhaustedLagRetryMs = 24 * 60 * 60 * 1000;
 const defaultMaxFactsAttempts = 3;
 
 // The durable evidence value is methodology-scoped: a methodology change must
@@ -122,7 +123,10 @@ export async function processRegistrant(tx: postgres.TransactionSql, client: Ret
   const previousEvidence = progress?.facts_evidence ?? null;
   const changed = previousEvidence !== evidence;
   const pendingFacts = old?.fundamentals_error != null;
-  const factsDue = mode === 'full' || changed || pendingFacts;
+  // A missing snapshot row or a completed checkpoint with no payload is always
+  // rebuilt, even when durable evidence still matches.
+  const missingSnapshot = !old || (old.fundamentals == null && progress?.state === 'complete');
+  const factsDue = mode === 'full' || changed || pendingFacts || missingSnapshot;
 
   await writeFilings(tx, verified, filings, at);
   const factsResult = factsDue ? await client.companyFacts(id) : null;
@@ -136,6 +140,22 @@ export async function processRegistrant(tx: postgres.TransactionSql, client: Ret
   }
 
   let wrote = false, invalidSnapshot = false, unavailable = 'no_supported_facts';
+  const attempts = (progress?.facts_attempts ?? 0) + 1;
+  // SEC's facts index can lag a saved filing. Never advance the durable evidence
+  // in that case: the filing stays pending for a later attempt, even after the
+  // bounded retry count is exhausted. Last-good fundamentals are left untouched
+  // and the attempt is recorded so readers see honest staleness.
+  if (factsResult?.ok) {
+    const lagging = laggingFilings(factsResult.data, filings, evidenceFilings(previousEvidence));
+    if (lagging.length) {
+      for (let i = 0; i < group.length; i++) if (initial[i].status === 'verified') { const asset = verifiedAssets.find(a => a.assetId === group[i].assetId)!; await writeMapping(tx, asset, await retainMapping(tx, group[i].assetId, id, initial[i]), at); }
+      await markFailure(tx, verified, 'fundamentals', 'facts_index_lag', at);
+      await recordEvidence(tx, id, previousEvidence, attempts);
+      const retryAt = new Date(nowMs + (attempts < maxFactsAttempts ? lagRetryMs : exhaustedLagRetryMs));
+      await writeProgress(tx, id, 'partial', 'facts_index_lag', at, retryAt.toISOString());
+      return { outcome: 'pending', reason: 'facts_index_lag', retryAt, submissionsChecked: true, factsFetched: true, factsUpdated: false, supported: false };
+    }
+  }
   for (let i = 0; i < group.length; i++) {
     if (initial[i].status !== 'verified') continue;
     const asset = verifiedAssets.find(a => a.assetId === group[i].assetId)!;
@@ -153,7 +173,6 @@ export async function processRegistrant(tx: postgres.TransactionSql, client: Ret
     await writeMapping(tx, asset, mapping, at);
   }
 
-  const attempts = (progress?.facts_attempts ?? 0) + 1;
   if (invalidSnapshot) {
     await markFailure(tx, verified, 'fundamentals', 'invalid_response', at);
     await recordEvidence(tx, id, previousEvidence, attempts);
@@ -163,17 +182,9 @@ export async function processRegistrant(tx: postgres.TransactionSql, client: Ret
   }
 
   if (factsResult?.ok) {
-    const lagging = laggingFilings(factsResult.data, filings, evidenceFilings(previousEvidence));
-    if (lagging.length && attempts < maxFactsAttempts) {
-      await clearFailure(tx, id, 'fundamentals', at);
-      await recordEvidence(tx, id, previousEvidence, attempts);
-      const retryAt = new Date(nowMs + lagRetryMs);
-      await writeProgress(tx, id, 'partial', 'facts_index_lag', at, retryAt.toISOString());
-      return { outcome: 'pending', reason: 'facts_index_lag', retryAt, submissionsChecked: true, factsFetched: true, factsUpdated: false, supported: false };
-    }
     await clearFailure(tx, id, 'fundamentals', at);
     await recordEvidence(tx, id, evidence, 0);
-    const reason = wrote ? (lagging.length ? 'facts_index_lag' : null) : unavailable;
+    const reason = wrote ? null : unavailable;
     await writeProgress(tx, id, wrote ? 'complete' : 'partial', reason, at, new Date(nowMs + limits.filingsMs).toISOString());
     return { outcome: wrote ? 'updated' : 'unchanged', reason, retryAt: new Date(nowMs + limits.filingsMs), submissionsChecked: true, factsFetched: true, factsUpdated: wrote, supported: wrote };
   }

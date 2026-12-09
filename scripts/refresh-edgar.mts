@@ -12,6 +12,9 @@ function integer(name:string,value:string|undefined,fallback:number,min:number,m
   if(!Number.isSafeInteger(parsed)||parsed<min||parsed>max)throw Error(`Invalid ${name}`);
   return parsed;
 }
+function bound(name:string,value:string|undefined,min:number,max:number) {
+  return value===undefined?undefined:integer(name,value,min,min,max);
+}
 const args=process.argv.slice(2);
 const flags=new Map<string,string>();
 for(const arg of args) {
@@ -44,10 +47,10 @@ try {
         securities,
         now:new Date(),
         env:process.env,
-        maxRegistrants:integer('max-registrants',flags.get('max-registrants'),30,1,500),
-        batchSize:integer('batch-size',flags.get('batch-size'),3,1,10),
-        maxBatches:integer('max-batches',flags.get('max-batches'),10,1,500),
-        maxDurationMs:integer('max-duration-ms',flags.get('max-duration-ms'),600000,1000,3600000)
+        maxRegistrants:bound('max-registrants',flags.get('max-registrants'),1,500),
+        batchSize:bound('batch-size',flags.get('batch-size'),1,10),
+        maxBatches:bound('max-batches',flags.get('max-batches'),1,500),
+        maxDurationMs:bound('max-duration-ms',flags.get('max-duration-ms'),1000,3600000)
       }));
       console.log(JSON.stringify(summary,null,2));
       if(summary.status==='registry_unavailable')process.exitCode=1;

@@ -16,4 +16,15 @@ CREATE TABLE debro_edgar.refresh_passes (
   remaining jsonb NOT NULL CHECK (jsonb_typeof(remaining)='array'),
   summary jsonb CHECK (summary IS NULL OR jsonb_typeof(summary)='object')
 );
+-- The existing runtime role gets only the DML the refresh needs; the migration
+-- owner keeps ownership and DDL. Disposable databases may not have the role.
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'debro_canary_runtime') THEN
+    GRANT USAGE ON SCHEMA debro_edgar TO debro_canary_runtime;
+    GRANT SELECT, INSERT, UPDATE ON debro_edgar.security_mapping,
+      debro_edgar.issuer_snapshots, debro_edgar.ingestion_progress,
+      debro_edgar.provider_control, debro_edgar.refresh_passes TO debro_canary_runtime;
+  END IF;
+END $$;
 COMMIT;
