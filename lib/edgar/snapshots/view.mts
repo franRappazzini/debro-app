@@ -1,3 +1,4 @@
+import type { Source } from "../normalization/model.mts";
 import type { Point } from "../fundamentals/engine.mts";
 import type { Period } from "../normalization/model.mts";
 
@@ -26,6 +27,8 @@ export type CompactFundamentals = {
   currentTtm: Record<string, number | null>;
   priorTtm: Record<string, number | null>;
   nodes: CompactNode[];
+  sources: Source[];
+  formulas: string[];
 };
 export type Mode = "annual" | "quarterly" | "ttm";
 export type SeriesPoint = { period: Period; value: number | null; status: Point["status"]; unit: string };

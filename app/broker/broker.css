@@ -234,6 +234,7 @@
 .detail-layout > * { min-width:0; }
 .detail-side-column { display:contents; }
 .detail-research { display:flex; flex-direction:column; gap:12px; }
+.detail-research-tabs, .detail-research-tabs > [role="tabpanel"] { min-width:0; max-width:100%; }
 .detail-identity > .broker-backLink { flex:none; min-width:32px; justify-content:flex-start; }
 .detail-identity { display:flex; gap:12px; align-items:center; min-width:0; }
 .detail-identity > .detail-identity__copy { flex:1; min-width:0; }
@@ -394,11 +395,15 @@
 .detail-financials-table {
   margin-top: 8px;
   table-layout: auto;
+  width: max-content;
+  min-width: 100%;
 }
 .detail-financials-table td,
 .detail-financials-table th {
   font-variant-numeric: tabular-nums;
-  overflow-wrap: anywhere;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  min-width: 120px;
 }
 .detail-financials-period {
   display: flex;
