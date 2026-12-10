@@ -271,6 +271,10 @@
 .detail-price { display:flex; flex-direction:column; }
 .detail-price strong { font-size:40px; font-weight:500; font-variant-numeric:tabular-nums; line-height:1.2; }
 .detail-price strong .detail-muted { font-size:inherit; }
+.detail-priceScope { margin-top:4px; color:var(--ds-color-text-muted); font-size:13px; }
+.detail-priceScope summary { min-height:24px; cursor:pointer; }
+.detail-priceScope summary:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; }
+.detail-priceScope p { margin:4px 0 0; max-width:60ch; }
 .detail-chart { min-width:0; padding-top:12px; }
 .detail-chart .ds-segmented { width:max-content; max-width:100%; height:32px; min-height:32px; padding:2px; }
 .detail-chart .ds-segmented__option { min-height:28px; padding:0 8px; font-size:13px; }
@@ -324,6 +328,13 @@
 .wallet-funds p { margin: 4px 0; }
 .wallet-funds__label { font-weight: 600; }
 .wallet-funds__note { color: var(--ds-color-text-muted); }
+/* Collapsed provenance for data panels and one compact freshness line. */
+.data-status { margin-top: 4px; color: var(--ds-color-text-muted); font-size: var(--ds-font-size-auxiliary); }
+.data-status__summary { min-height: 32px; padding-block: 4px; cursor: pointer; }
+.data-status__summary:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; border-radius: var(--ds-radius-compact); }
+.data-status__body p { margin: 4px 0 0; }
+.data-issue { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; color: var(--ds-color-stale-fg); font-size: var(--ds-font-size-auxiliary); line-height: 1.5; }
+.data-issue p { flex: 1 1 auto; margin: 0; }
 /* Compact account menu and wallet funding actions. */
 .broker-accountMenu { width: 244px; min-width: 0; max-width: calc(100vw - 24px); padding: 8px; box-shadow: 0 8px 24px rgb(20 27 61 / 10%); }
 .account-wallet-row { display: flex; align-items: center; min-height: 40px; gap: 4px; padding-left: 8px; }

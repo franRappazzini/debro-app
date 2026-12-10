@@ -10,26 +10,62 @@ import { useQuery } from "@tanstack/react-query";
 
 // Render the actual shell without a QueryClient: the unauthenticated layout
 // deliberately uses it while request-time auth and redirect handling run.
-test("unauthenticated broker shell renders without a query provider", () => {
+function renderBrokerShell(env, shell) {
   const file = new URL("../app/broker/broker-shell.tsx", import.meta.url);
   const source = ts.transpileModule(readFileSync(file, "utf8"), {
     compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
   const compiled = { exports: {} };
-  vm.runInNewContext(source, { process: { env: {} },
+  vm.runInNewContext(source, { process: { env },
     exports: compiled.exports, module: compiled,
     require(id) {
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "./market-query") return { MarketDataClock: () => { useQuery({ queryKey: ["market"], queryFn: async () => null }); return null; } };
       if (id === "@/lib/i18n/index.mts") return { getI18n: () => ({ t: (key) => key }) };
-      if (id === "@/components/shell") return { ApplicationShell: ({ children }) => jsx("div", { children }) };
+      if (id === "@/components/shell") return shell;
       if (id === "./navigation-history") return { PreviewHistory: ({ children }) => jsx(React.Fragment, { children }) };
-      if (id === "./active-navigation") return { useActiveNavigation: () => "home" };
       throw new Error(`Unexpected shell dependency: ${id}`);
     },
   });
-  const html = renderToStaticMarkup(jsx(compiled.exports.default, { search: null, account: null, children: "recovery" }));
+  return renderToStaticMarkup(jsx(compiled.exports.default, { search: null, account: null, children: "recovery" }));
+}
+
+test("unauthenticated broker shell renders without a query provider", () => {
+  const html = renderBrokerShell({}, {
+    ApplicationShell: ({ children }) => jsx("div", { children }),
+    EnvironmentBadge: () => null,
+  });
   assert.match(html, /recovery/);
+});
+
+test("Mainnet broker shell uses one header badge and drops the context strip", () => {
+  const html = renderBrokerShell({ NEXT_PUBLIC_DEBRO_CANARY: "true" }, {
+    ApplicationShell: ({ children, badge, notice }) => jsxs("div", { children: [
+      jsx("div", { children: badge }, "badge"),
+      jsx("div", { children: notice }, "notice"),
+      jsx("div", { children }, "content"),
+    ] }),
+    EnvironmentBadge: ({ label, description }) => jsx("span", { "data-badge": label, "data-description": description }),
+  });
+  assert.match(html, /data-badge="environment.mainnetBeta"/);
+  assert.match(html, /data-description="environment.mainnetBetaDescription"/);
+  assert.doesNotMatch(html, /broker-demo/);
+  assert.match(html, /recovery/);
+});
+
+test("non-Mainnet broker shell keeps the compact demo notice and no Mainnet badge", () => {
+  const html = renderBrokerShell({}, {
+    ApplicationShell: ({ children, badge, notice }) => jsxs("div", { children: [
+      jsx("div", { children: badge }, "badge"),
+      jsx("div", { children: notice }, "notice"),
+      jsx("div", { children }, "content"),
+    ] }),
+    EnvironmentBadge: ({ label }) => jsx("span", { "data-badge": label }),
+  });
+  assert.doesNotMatch(html, /environment.mainnetBeta/);
+  assert.doesNotMatch(html, /data-badge/);
+  assert.match(html, /broker-demo/);
+  assert.match(html, /broker.demo/);
 });
 
 test("market display clock is mounted only within the authenticated session boundary", () => {

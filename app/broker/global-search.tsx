@@ -59,7 +59,7 @@ export default function GlobalSearch() {
     }} onClick={event => { const bounds = event.currentTarget.getBoundingClientRect(); if (event.target === event.currentTarget && (event.clientX < bounds.left || event.clientX > bounds.right || event.clientY < bounds.top || event.clientY > bounds.bottom)) close(); }}>
       <div className="broker-dialogHeading"><h2 id="global-search-title">{t("broker.search")}</h2><button className="broker-iconButton" onClick={close} aria-label={t("broker.search.close")}><span aria-hidden="true">×</span></button></div>
       <div className="broker-searchField"><Icon name="search" /><label className="sr-only" htmlFor="global-asset-search">{t("broker.search")}</label><input ref={input} id="global-asset-search" type="search" autoComplete="off" placeholder={t("broker.search.inputPlaceholder")} value={query} onChange={event => setQuery(event.target.value)} /></div>
-      <p className="broker-secondary" role="status">{t(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? "market.contextCanary" : "market.context")} {status === "stale" ? t("market.stale") : status === "error" && !market.isPending ? t("discover.unavailable.title") : ""}</p>
+      {(status === "stale" || (status === "error" && !market.isPending)) && <p className="broker-secondary" role="status">{status === "stale" ? t("market.stale") : t("discover.unavailable.title")}</p>}
       <div className="broker-searchResults">
         {query.trim() && results.length > 0 && <p className="sr-only" role="status">{plural("broker.search.results", results.length)}</p>}
         {results.map(asset => <Link className="broker-searchResult" key={asset.id} href={researchHref(asset.id)} onClick={close}><AssetIdentity asset={asset} /></Link>)}

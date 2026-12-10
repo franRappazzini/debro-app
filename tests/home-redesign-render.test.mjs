@@ -70,6 +70,7 @@ const files = {
   "allocation-bar": "../app/broker/home/allocation-bar.tsx",
   "asset-row": "../app/broker/home/asset-row.tsx",
   "invested-assets-panel": "../app/broker/home/invested-assets-panel.tsx",
+  "data-status": "../app/broker/data-status.tsx",
   "positions-panel": "../app/broker/home/positions-panel.tsx",
   "market-panel": "../app/broker/home/market-panel.tsx",
   "asset-identity": "../app/broker/asset-identity.tsx",
@@ -102,6 +103,7 @@ function load(name) {
       if (id === "@/components/ui/Button") return { __esModule: true, default: Button };
       if (id === "@/components/shell/icon") return { __esModule: true, default: ShellIcon };
       if (id === "./allocation-bar") return load("allocation-bar");
+      if (id === "../data-status" || id === "./data-status") return load("data-status");
       if (id === "./asset-row") return load("asset-row");
       if (id === "../asset-identity") return load("asset-identity");
       if (id === "./asset-logo") return { __esModule: true, default: AssetLogo };
@@ -162,7 +164,7 @@ test("Invested assets shows $0.00 only for confirmed absence and keeps the check
   assert.match(html, /\$0\.00/u);
   assert.match(html, /Invested assets/u);
   assert.match(html, /<h2 id="home-invested-label" class="home-panel__label">Invested assets<\/h2>/u);
-  assert.match(html, /Updated: 1\/1\/70, 12:00 AM/u);
+  assert.match(html, /Updated: <time[^>]*>1\/1\/70, 12:00 AM UTC<\/time>/u);
   assert.doesNotMatch(html, /Invested value unavailable/u);
   assert.doesNotMatch(html, /home-allocation/u);
 });
@@ -294,10 +296,22 @@ test("Market panel renders deterministic rows, links, footer and the reference-p
   assert.match(html, /data-state="unavailable"/u);
   assert.match(html, /<span class="ds-visually-hidden">Price unavailable<\/span>/u);
   assert.match(html, /href="\/discover" class="home-panel__link home-panel__discover">Discover all assets/u);
-  assert.match(html, /<summary class="home-disclosure__summary">Indicative USD prices<\/summary>/u);
+  assert.match(html, /<summary class="home-disclosure__summary">Price information<\/summary>/u);
   assert.match(html, /Price units are unverified/u);
   assert.doesNotMatch(html, /Charts are informational/u);
   assert.doesNotMatch(html, /recommend|trending|top movers|personalized/iu);
+});
+
+test("Market panel keeps an aggregate scope explanation accessible without a visible label", () => {
+  const html = render("market-panel", {
+    rows: [{ asset: asset(), priceUsd: 10, scopeLabel: "Aggregated tokenized RWA reference price" }],
+    status: "fresh",
+    onRefresh: () => {},
+    refreshing: false,
+    discoverHref: "/discover",
+  });
+  assert.match(html, /<span class="ds-visually-hidden">Aggregated tokenized RWA reference price<\/span>/u);
+  assert.doesNotMatch(html, /home-row__quantity">Aggregated tokenized RWA/u);
 });
 
 test("Market panel preserves unavailable, empty and stale states without fabricated rows", () => {

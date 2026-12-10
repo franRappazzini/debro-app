@@ -44,9 +44,9 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
       {status !== "fresh" && <StateMessage kind={status === "stale" ? "stale" : "unavailable"} title={t(`broker.catalog.${status}`)} />}
       {asset.verification !== "verified" && <StateMessage kind="unavailable" title={t("broker.catalog.unavailable")} />}
       {asset.halted && <StateMessage kind="unavailable" title={t("broker.catalog.halted")} />}
-      <div className="detail-price"><span className="detail-muted">{t("detail.indicativePrice")}</span><strong>{price == null ? missing(t("detail.priceUnavailable")) : currency(price)}</strong></div>
+      <div className="detail-price"><span className="detail-muted">{t("detail.price")}</span><strong>{price == null ? missing(t("detail.priceUnavailable")) : currency(price)}</strong></div>
       <Tabs label={t("detail.research")} value={research} onChange={setResearch} options={[{ value:"chart", label:t("detail.chart"), content:<ChartPanel details={catalogCharts(asset)} source={source} onSourceChange={setSource}/> }, { value:"about", label:t("detail.about"), content:about }]}/>
-      <Disclosure label={t("detail.marketData")}><p>{t("broker.catalog.fresh")} · {t(`broker.catalog.${catalog.environment}`)}</p>{catalog.fetchedAt !== null && <p>{t("broker.catalog.checked")}: {date(new Date(catalog.fetchedAt), { dateStyle:"short", timeStyle:"short" })}</p>}<p>{t("detail.referenceNote")}</p></Disclosure>
+      <Disclosure label={t("detail.marketData")}><p>{t("broker.catalog.fresh")} · {t(`broker.catalog.${catalog.environment}`)}</p>{catalog.fetchedAt !== null && <p>{t("broker.catalog.checked")}: {date(new Date(catalog.fetchedAt), { dateStyle:"short", timeStyle:"short" })} UTC</p>}<p>{t("detail.referenceNote")}</p></Disclosure>
     </Surface>
     <DetailSide ticket={<InvestmentTicket kind="unavailable" logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>}
       ticker={asset.ticker} name={asset.name} notice={t("detail.tradingUnavailable")} />}

@@ -65,7 +65,7 @@ export default function PortfolioTable() {
       {state !== "loading" ? (
         <>
           <div className="portfolio-upper" data-has-allocation={allocation ? "true" : undefined}>
-            <InvestedAssetsPanel mainnet={mainnet} view={invested} />
+            <InvestedAssetsPanel mainnet={mainnet} view={invested} onRefresh={refresh} />
             {allocation ? <AllocationPanel segments={allocation} /> : null}
           </div>
         </>

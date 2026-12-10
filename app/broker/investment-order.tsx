@@ -10,8 +10,9 @@ import type { InvestmentBalances } from "@/lib/portfolio/holdings.mts";
 import { claimCompletion, completesActiveInvestment, completionKey } from "@/lib/transactions/investment-completion.mts";
 import InvestmentCompletion from "./investment-completion";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
-import { Button, CompactControl, CompactControlGroup, FinancialText, Icon, Input, InvestmentTicket, StateMessage, type TradeSide } from "@/components/ui";
+import { Button, CompactControl, CompactControlGroup, FinancialText, Icon, Input, InvestmentTicket, KeyValueList, StateMessage, type TradeSide } from "@/components/ui";
 import { automaticSlippage, signedPriceImpactBps, slippageLimits, slippageWarningVisible, type SlippageSetting } from "@/lib/transactions/slippage-settings.mts";
+import { reviewCost, reviewMinimum, reviewPrimary, reviewTotalRow } from "@/lib/transactions/investment-review.mts";
 import { applySettlementToCache, refreshAfterSettlement } from "@/lib/data/portfolio.mts";
 import { settlementPosition, type PortfolioSettlement } from "@/lib/portfolio/settlement.mts";
 import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/transactions/canary-review-diagnostics.mts";
@@ -737,63 +738,78 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   if (review && !signingInProgress && operation?.state !== "pending") {
     const seconds = Math.max(1, Math.ceil((Math.min(review.quoteUntil, review.mintUntil) - now) / 1000));
-    const fees = t("investment.feesUnconfirmed");
     const plan = review.costs;
     const label = t(buying ? "investment.confirmBuy" : "investment.confirmSell");
     const busy = operation?.id !== review.approval?.operationId && operation && ["prepared", "signing"].includes(operation.state);
-    const estimatedCost = (value: string | null, sol?: string) => value === null ? sol === undefined ? t("investment.costUnknown") : `${sol} SOL` :
-      "≈ " + decimal(value, { minimumFractionDigits: 2, maximumFractionDigits: Number(value) >= 0.01 ? 2 : 6 }) + " USDC";
-    const disclosure = plan && <>
-      {review.slippageBps !== undefined && review.slippageBps > slippageLimits.warningAboveBps &&
-        <p className="ds-ticket__warning" role="alert">{t("investment.slippageHigherWarning")}</p>}
-      {!plan.sponsored && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.existingNetworkBalance")}</p>}
-      {!plan.sponsored && plan.alternative && now < plan.alternative.expiresAt && live &&
-        <p>{t("investment.sponsoredAt")} {format(plan.alternative.amount, true)}, {t("investment.sponsoredCovered")}</p>}
-      <details>
-        <summary>{t("investment.costDetails")}</summary>
-        <p>{t("investment.embeddedFee")} {decimal(plan.tradingRate, { style: "percent", maximumFractionDigits: 2 })}. {
-          t("investment.embeddedInQuote")}</p>
-        {!plan.sponsored && <p>{t("investment.additionalNetworkFees")} {estimatedCost(plan.network, plan.networkSol)}</p>}
-        {plan.setupRequired && <p>{t("investment.accountDeposit")} {plan.setup === "0" ? t("investment.covered") : estimatedCost(plan.setup, plan.setupSol)}</p>}
-        {plan.setupRequired && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.accountDepositOnce")}</p>}
-        {plan.sponsored && <p>{t("investment.sponsorshipScope")}</p>}
-        <p>{t("investment.costEstimateLimit")}</p>
-      </details>
-    </>;
-    const planRows = plan ? [
-      { label: t(buying ? "investment.estimatedShares" : "investment.estimatedProceeds"),
-        value: financial(format(review.output, !buying)) },
-      { label: t(buying ? "investment.verifiedMinimumShares" : "investment.verifiedMinimumProceeds"),
-        value: financial(format(review.minimum, !buying)) },
-      { label: t("investment.slippageRow"), value: financial(slippageText(review)) },
-      { label: t("investment.priceImpactRow"), value: financial(priceImpactText(review)) },
-      { label: t(plan.sponsored ? "investment.additionalFees" : "investment.additionalCosts"),
-        value: financial(plan.sponsored ? t("investment.free") : estimatedCost(plan.additional, plan.additionalSol)) },
-      { label: t(buying ? "investment.usdcDebit" : "investment.expectedUsdcProceeds"),
-        value: financial(format(plan.total, true)) },
-    ] : null;
+    // Additional costs use the existing USDC presentation estimate first and
+    // keep the exact SOL amount reachable. A tiny nonzero cost never rounds to
+    // zero, and an amount that is actually spent is never described as free.
+    const costText = (value: string | null, sol: string | undefined, includeSol: boolean) => {
+      const cost = reviewCost(value, sol);
+      if (!cost) return t("investment.costUnknown");
+      const usable = cost.usdc === undefined ? `${cost.sol} SOL`
+        : cost.usdc.digits === "below" ? "< 0.000000001 USDC"
+        : `≈ ${decimal(cost.usdc.value, { minimumFractionDigits: 2, maximumFractionDigits: cost.usdc.digits })} USDC`;
+      return includeSol && cost.sol !== undefined && `${cost.sol} SOL` !== usable ? `${usable} · ${cost.sol} SOL` : usable;
+    };
+    const primaryAmount = reviewPrimary(review);
+    const minimum = reviewMinimum(review);
+    const totalRow = reviewTotalRow(review);
+    const costSummary = plan
+      ? plan.sponsored ? t("investment.covered")
+        : reviewCost(plan.additional, plan.additionalSol) ? costText(plan.additional, plan.additionalSol, false) : undefined
+      : undefined;
+    const hasAdditionalCost = Number(plan?.additional ?? 0) > 0 || Number(plan?.additionalSol ?? 0) > 0;
     const requested = !buying && !shortcut && parsed.kind === "valid" && "inputQuantity" in parsed.input &&
       parsed.input.inputQuantity !== review.input ? parsed.input.inputQuantity : undefined;
+    const priceImpact = priceImpactText(review);
+    const adverseImpact = review.priceImpactBps !== undefined && !review.priceImpactFavorable && review.priceImpactBps > 0;
+    const rows = [
+      ...(requested ? [{ label: t("investment.requestedQuantity"), value: financial(format(requested, false)) }] : []),
+      { label: outputLabel, value: financial(format(review.output, !buying)) },
+    ];
+    // Exact floor and effective tolerance stay one native disclosure away; the
+    // default view keeps only the resulting estimate.
+    const orderDetails = <details className="ds-ticket__details">
+      <summary>{t("investment.orderDetails")}</summary>
+      <KeyValueList items={[
+        ...(moneyPrice ? [{ label: t(plan ? "investment.verifiedOrderPrice" : "investment.estimatedPrice"), value: financial(moneyPrice) }] : []),
+        ...(buying && primaryAmount.key === "investment.usdcDebit" && primaryAmount.value !== review.input
+          ? [{ label: t("investment.buyAmount"), value: financial(format(review.input, true)) }] : []),
+        ...(minimum ? [{ label: t(minimum.key), value: financial(format(minimum.value, !buying)) }] : []),
+        { label: t("investment.slippageRow"), value: financial(slippageText(review)) },
+        ...(priceImpact ? [{ label: t("investment.priceImpactRow"), value: financial(priceImpact) }] : []),
+        ...(totalRow ? [{ label: t(totalRow.key), value: "value" in totalRow
+          ? financial(format(totalRow.value, true)) : t("investment.totalUnconfirmed") }] : []),
+      ]} />
+    </details>;
+    const costDetails = <details className="ds-ticket__details">
+      <summary>{t("investment.costDetails")}{costSummary ? ` · ${costSummary}` : ""}</summary>
+      {plan ? <>
+        <p>{t("investment.embeddedFee")} {decimal(plan.tradingRate, { style: "percent", maximumFractionDigits: 2 })}. {t("investment.embeddedInQuote")}</p>
+        {!plan.sponsored && <p>{t("investment.additionalNetworkFees")} {costText(plan.network, plan.networkSol, true)}</p>}
+        {plan.setupRequired && <p>{t("investment.accountDeposit")} {plan.setup === "0" ? t("investment.covered") : costText(plan.setup, plan.setupSol, true)}</p>}
+        {(Number(plan.networkSol) > 0 || Number(plan.setupSol) > 0) && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.solPayer")}</p>}
+        {plan.setupRequired && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.accountDepositOnce")}</p>}
+        {plan.sponsored && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.sponsorshipScope")}</p>}
+        {!plan.sponsored && hasAdditionalCost && <p className="ds-ticket__message ds-ticket__costNote">{t("investment.existingNetworkBalance")}</p>}
+        {!plan.sponsored && plan.alternative && now < plan.alternative.expiresAt && live &&
+          <p className="ds-ticket__message">{t("investment.sponsoredAt")} {format(plan.alternative.amount, true)}, {t("investment.sponsoredCovered")}</p>}
+        <p className="ds-ticket__message ds-ticket__costNote">{t("investment.costEstimateLimit")}</p>
+      </> : <>
+        {review.tradingRate && <p>{decimal(review.tradingRate, { style: "percent", maximumFractionDigits: 2 })} {t(review.verifiedCosts ? "investment.verifiedFeeRate" : "investment.indicativeFeeRate")}</p>}
+        {!review.verifiedCosts && <p className="ds-ticket__message">{t("investment.feesUnconfirmed")}</p>}
+      </>}
+    </details>;
     // `current` can return an older finalized investment while a new review is
     // being prepared. Its stage title belongs to the historical order, not this
     // review, so keep it out of the new review while retaining active statuses.
     const showOperationTitle = operation && !(operation.state === "finalized" && operation.id !== review.approval?.operationId);
     return <InvestmentTicket {...shared} kind="review" title={t("investment.review")} headingId={headingId}
       back={{ label: t("investment.back"), run: back }} sideLabel={buyingLabel}
-      primaryLabel={amountLabel}
-      primary={formatAmount(review.input, buying)} denomination={denomination(buying)} rows={planRows ?? [
-        ...(requested ? [{ label: t("investment.requestedQuantity"), value: financial(format(requested, false)) }] : []),
-        ...estimatedRows,
-        ...(review.minimum === "0" ? [] : [{ label: t(review.verifiedCosts
-          ? buying ? "investment.verifiedMinimumShares" : "investment.verifiedMinimumProceeds"
-          : buying ? "investment.minimumShares" : "investment.minimumProceeds"),
-          value: financial(format(review.minimum, !buying)) }]),
-        { label: t("investment.slippageRow"), value: financial(slippageText(review)) },
-        { label: t("investment.priceImpactRow"), value: financial(priceImpactText(review)) },
-        { label: t("investment.additionalFees"), value: review.verifiedCosts ? t("investment.free") : fees },
-        { label: t(buying ? "investment.totalBuy" : "investment.totalSell"), value: review.verifiedCosts
-          ? financial(format(review.verifiedCosts.total, true)) : t("investment.totalUnconfirmed") },
-      ]}
+      primaryLabel={t(primaryAmount.key)}
+      primary={formatAmount(primaryAmount.value, primaryAmount.cash)} denomination={denomination(primaryAmount.cash)} rows={rows}
+      details={<>{orderDetails}{costDetails}</>}
       validity={<>
         {showOperationTitle && operationTitle && <p className="ds-ticket__message" role="status">{operationTitle}</p>}
         {signingStatus}
@@ -804,12 +820,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         {statusIssue && <StateMessage kind={statusIssue === "expired" ? "stale" : "unavailable"}
           title={t(`investment.${statusIssue}`)}
           action={retry && <Button variant="secondary" size="sm" loading={pending} onClick={refresh}>{t("investment.refresh")}</Button>} />}
-        {disclosure}
-        {!plan && review.tradingRate && <details>
-          <summary>{t("investment.costDetails")}</summary>
-          <p>{decimal(review.tradingRate, { style: "percent", maximumFractionDigits: 2 })} {
-            t(review.verifiedCosts ? "investment.verifiedFeeRate" : "investment.indicativeFeeRate")}</p>
-        </details>}
+        {review.slippageBps !== undefined && review.slippageBps > slippageLimits.warningAboveBps &&
+          <p className="ds-ticket__warning" role="alert">{t("investment.slippageHigherWarning")}</p>}
+        {adverseImpact && priceImpact && <p className={(review.priceImpactBps ?? 0) > 100 ? "ds-ticket__warning" : "ds-ticket__message"} role="status">
+          {t("investment.priceImpactRow")}: {priceImpact}
+        </p>}
         {diagnosticDetails}
       </>}
       instrumentNote={t("investment.instrumentNote")} notice={review.approval ? "" : t(review.verifiedCosts ? "investment.confirmationUnavailable" : "investment.tradingUnavailable")}

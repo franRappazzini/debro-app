@@ -27,3 +27,25 @@ test("the balance retry and input focus actions remain keyboard-operable control
   field.props.onFocus(); retry.props.onClick();
   assert.deepEqual(calls, ["focus", "retry"]);
 });
+
+test("review details render after the summary rows and before validity", () => {
+  const compiled = { exports: {} };
+  const jsx = (type, props) => ({ type, props });
+  vm.runInNewContext(source, { module: compiled, exports: compiled.exports, require: id => {
+    if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
+    return { __esModule: true, default: id, CompactControlGroup: "group" };
+  } });
+  const tree = compiled.exports.default({ kind: "review", title: "Review order", headingId: "heading", back: { label: "Back", run() {} },
+    sideLabel: "Buy", primary: "10.50", primaryLabel: "Total USDC debit", denomination: "USDC", rows: [],
+    details: { type: "details", props: { children: "order and cost details" } },
+    validity: { type: "validity", props: { children: "status" } },
+    notice: "", instrumentNote: "Instrument note", confirm: "Confirm buy", confirmation: { label: "Confirm buy", run() {} },
+    logo: null, ticker: "X", name: "X" });
+  const flatten = nodes => (Array.isArray(nodes) ? nodes : [nodes]).flatMap(node =>
+    !node ? [] : node.type === "fragment" ? flatten(node.props?.children) : [node]);
+  const types = flatten(tree.props.children).map(child => child.type);
+  const rows = types.indexOf("./KeyValueList");
+  const details = types.indexOf("details");
+  const validity = types.indexOf("validity");
+  assert.ok(rows > -1 && details > rows && validity > details);
+});

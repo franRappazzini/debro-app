@@ -249,11 +249,11 @@ function WalletBalance({ wallet }: { wallet: WalletContext }) {
   const { state, selected } = wallet;
   const hasBalance = state === "fresh" || state === "cached" || state === "stale";
   const usdcLabel = canary ? "wallet.usdcBalance" : state === "cached" ? "wallet.cachedUsdc" : "wallet.usdcAvailable";
-  return <><p className="wallet-funds__label">{t(canary ? "wallet.selectedFundsMainnet" : "wallet.selectedFunds")}</p>
+  return <><p className="wallet-funds__label">{t("wallet.balances")}</p>
     {hasBalance && selected?.usdcAvailableAtoms !== undefined && selected.solLamports !== undefined ? <>
       <p>{t(usdcLabel)}: <strong>{formatAtoms(selected.usdcAvailableAtoms, 6)} USDC</strong></p>
       <p>{t("wallet.sol")}: <strong>{formatAtoms(selected.solLamports, 9)} SOL</strong></p>
-      <p className="wallet-funds__note" role={state === "stale" ? "status" : undefined}>{t(state === "stale" ? "wallet.stale" : canary ? "wallet.indexedBalance" : "wallet.readOnly")}</p>
+      {state === "stale" && <p className="wallet-funds__note" role="status">{t("wallet.stale")}</p>}
     </> : <p role="status">{t(messages[state === "fresh" || state === "cached" ? "unavailable" : state])}</p>}
   </>;
 }

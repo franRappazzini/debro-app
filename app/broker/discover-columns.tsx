@@ -53,6 +53,13 @@ export function DiscoverUnavailable({ description }: { description: string }) {
   );
 }
 
+/** Accessible price-scope context; aggregate references stay unlabelled visually. */
+function PriceScopeNote({ scope }: { scope?: DemoAsset["priceScope"] }) {
+  const { t } = getI18n();
+  if (scope !== "aggregated_rwa") return null;
+  return <span className="ds-visually-hidden">{t("market.priceScope.aggregate")}</span>;
+}
+
 function typeLabel(t: ReturnType<typeof getI18n>["t"], type: DemoAsset["type"]) {
   if (type === "stock") return t("broker.type.stock");
   if (type === "etf") return t("broker.type.etf");
@@ -114,7 +121,7 @@ export function createDiscoverColumns(): FinancialTableColumn<DiscoverRow>[] {
         row.asset.priceUsd == null ? (
           <DiscoverUnavailable description={t("home.market.priceUnavailable")} />
         ) : (
-          <span className="discover-price">{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small>{row.asset.priceScope === "aggregated_rwa" && <small className="discover-price-meta">{t("market.rwaAggregate")}</small>}</span>
+          <span className="discover-price">{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small><PriceScopeNote scope={row.asset.priceScope} /></span>
         ),
     },
   };
@@ -145,6 +152,6 @@ export function discoverMobilePrice(row: DiscoverRow): ReactNode {
   return row.asset.priceUsd == null ? (
     <DiscoverUnavailable description={t("home.market.priceUnavailable")} />
   ) : (
-    <>{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small>{row.asset.priceScope === "aggregated_rwa" && <small className="discover-price-meta">{t("market.rwaAggregate")}</small>}</>
+    <>{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small><PriceScopeNote scope={row.asset.priceScope} /></>
   );
 }

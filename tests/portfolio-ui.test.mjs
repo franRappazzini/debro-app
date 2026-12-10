@@ -35,6 +35,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./home/home-view" || name === "../app/broker/home/home-view" || name.includes("home-view")) return { investedView, positionsView };
         if (name === "./portfolio/invested-assets-panel") return load("portfolio/invested-assets-panel");
         if (name === "./home/invested-assets-panel") return load("home/invested-assets-panel");
+        if (name === "../data-status" || name === "./data-status") return load("data-status");
         if (name === "./allocation-bar") return { default: () => jsx("div", { children: "Allocation" }) };
         if (name === "../wallet-session" || name === "./wallet-session") return { WalletFunds: () => null, useWalletSession: () => wallet ? { selected: { address: wallet } } : null };
         if (name === "@/lib/portfolio/explorer.mts") return explorer;
@@ -193,8 +194,9 @@ test("normally cached Home and Portfolio show the observation time, holdings, va
   for (const screen of ["home-overview", "portfolio-table"]) {
     const options = { now: fetchedAt + 299_999, mainnet: true };
     const cached = render({ data }, new Map(), screen, options).html;
-    assert.ok(cached.includes("Updated: " + format(fetchedAt)));
-    assert.ok(!cached.includes("Updated: " + format(indexedAt)));
+    assert.ok(cached.includes("Updated: <time"));
+    assert.ok(cached.includes(format(fetchedAt) + " UTC"));
+    assert.ok(!cached.includes(format(indexedAt) + " UTC"));
     assert.match(cached, /\$23\.00/u);
     assert.match(cached, /aaplx/iu);
     assert.match(cached, /Allocation/u);

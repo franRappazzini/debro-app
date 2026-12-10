@@ -1,21 +1,22 @@
 import { WalletFunds } from "../wallet-session";
+import Button from "@/components/ui/Button";
 import FinancialText from "@/components/ui/FinancialText";
 import Skeleton from "@/components/ui/Skeleton";
 import Surface from "@/components/ui/Surface";
 import { getI18n } from "@/lib/i18n/index.mts";
+import DataStatus from "../data-status";
 import type { InvestedView } from "../home/home-view.mts";
 
-export default function InvestedAssetsPanel({ view, mainnet = false }: { view: InvestedView; mainnet?: boolean }) {
-  const { t, currency, date } = getI18n();
+export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh }: { view: InvestedView; mainnet?: boolean; onRefresh?: () => void }) {
+  const { t, currency } = getI18n();
   const total = view.kind === "value" || view.kind === "stale" ? view.total : undefined;
   const checkedAt =
     view.kind === "empty" || view.kind === "value" || view.kind === "partial" || view.kind === "stale"
       ? view.checkedAt
       : null;
-  const checked =
-    checkedAt === null
-      ? null
-      : `${t("home.invested.updated")}: ${date(new Date(checkedAt), { dateStyle: "short", timeStyle: "short" })}`;
+  const issue = view.kind === "partial" ? t("home.invested.partial")
+    : view.kind === "stale" ? t("home.invested.stale")
+    : view.kind === "unavailable" ? t("home.invested.unavailableNote") : null;
 
   return (
     <Surface
@@ -46,21 +47,20 @@ export default function InvestedAssetsPanel({ view, mainnet = false }: { view: I
       ) : null}
 
       {view.kind === "partial" || view.kind === "stale" && total === undefined || view.kind === "unavailable" ? (
-        <p className="portfolio-invested__unavailable" role="status">
+        <p className="portfolio-invested__unavailable">
           <span aria-hidden="true">—</span>
           <span className="ds-visually-hidden">{t("home.invested.unavailable")}</span>
         </p>
       ) : null}
 
-      {total !== undefined ? <p className="portfolio-panel__note">{t("broker.portfolio.estimated")}</p> : null}
-      {view.kind === "partial" ? <p className="portfolio-panel__note">{t("home.invested.partial")}</p> : null}
-      {view.kind === "stale" ? (
-        <p className="portfolio-panel__note portfolio-panel__note--stale" role="status">
-          {t("home.invested.stale")}
-        </p>
+      {issue ? (
+        <div className="data-issue" role="status">
+          <p>{issue}</p>
+          {onRefresh ? <Button variant="ghost" size="sm" onClick={onRefresh}>{t("broker.catalog.refresh")}</Button> : null}
+        </div>
       ) : null}
       <WalletFunds />
-      {checked ? <p className="portfolio-panel__note portfolio-panel__checked">{checked}</p> : null}
+      <DataStatus checkedAt={checkedAt} note={total === undefined ? undefined : t("broker.portfolio.estimated")} />
     </Surface>
   );
 }

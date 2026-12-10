@@ -31,7 +31,7 @@ export default function AssetRow({ href, asset, value, quantity, valueText, chan
           <span className="home-row__value">{valueText ?? currency(value)}</span>
         )}
         {changeValue !== undefined ? <span className="home-row__quantity"><FinancialChange value={changeValue} /></span> : null}
-        {scopeLabel ? <span className="home-row__quantity">{scopeLabel}</span> : null}
+        {scopeLabel ? <span className="ds-visually-hidden">{scopeLabel}</span> : null}
         {quantity ? (
           <span className="home-row__quantity">
             <span className="ds-visually-hidden">{t("broker.table.quantity")}: </span>
