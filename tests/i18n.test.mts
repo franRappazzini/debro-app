@@ -71,6 +71,9 @@ test("new language catalogs work through the same API, including plural categori
   }, "investment.validFor": {
     one: "Цена действительна {count} секунду", few: "Цена действительна {count} секунды",
     many: "Цена действительна {count} секунд", other: "Цена действительна {count} секунды",
+  }, "investment.retryIn": {
+    one: "Повтор через {count} секунду", few: "Повтор через {count} секунды",
+    many: "Повтор через {count} секунд", other: "Повтор через {count} секунды",
   }, "portfolio.performance.holdingsCount": {
     one: "{count} позиция", few: "{count} позиции", many: "{count} позиций", other: "{count} позиции",
   } };

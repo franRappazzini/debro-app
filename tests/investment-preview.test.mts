@@ -152,6 +152,25 @@ test("automatic recovery stops after one retry or when the provider deadline is 
   }
 });
 
+test("createLatestInvestmentRequest keeps one request in flight and drops superseded results", async () => {
+  const started: string[] = [];
+  const finishes: ((result: { issue: "orderUnavailable" }) => void)[] = [];
+  const quotes = createLatestInvestmentRequest<PreviewRequest, { issue: "orderUnavailable" }>(async ({ input }) => {
+    started.push("inputAtoms" in input ? input.inputAtoms! : "quantity");
+    return new Promise(resolve => { finishes.push(resolve); });
+  });
+  const first = quotes.run({ ...request, input: { inputAtoms: "1000000" } });
+  await Promise.resolve();
+  const second = quotes.run({ ...request, input: { inputAtoms: "2000000" } });
+  await Promise.resolve();
+  // The superseded read is cancelled and the new amount is the only live one.
+  assert.deepEqual(started, ["1000000", "2000000"]);
+  finishes[1]({ issue: "orderUnavailable" });
+  assert.equal((await second)?.issue, "orderUnavailable");
+  finishes[0]({ issue: "orderUnavailable" });
+  assert.equal(await first, null);
+});
+
 test("handles rate limiting, provider errors, missing auth and invalid responses without retry", async () => {
   let now = time, calls = 0;
   const responses = [new Response(null, { status: 429 }), new Response(null, { status: 503 }),
