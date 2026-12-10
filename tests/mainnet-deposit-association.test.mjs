@@ -10,7 +10,7 @@ const route = ts.transpileModule(readFileSync(new URL("../app/api/portfolio/rout
   compilerOptions: { module: ts.ModuleKind.CommonJS },
 }).outputText;
 
-async function associationRequest({ protectedAccess = true, mainnet = true, token = "valid",
+async function associationRequest({ protectedAccess = true, withdraw = true, mainnet = true, token = "valid",
   authorization, expiresDuringLookup = false } = {}) {
   const compiled = { exports: {} };
   const identity = { userId: "fixture-user", sessionId: "fixture-session", expiresAt: 2 };
@@ -18,7 +18,8 @@ async function associationRequest({ protectedAccess = true, mainnet = true, toke
   const lookups = [];
   const config = mainnet ? { network: "mainnet", appId: "mainnet-privy", appSecret: "fixture-secret" } : null;
   vm.runInNewContext(route, { exports: compiled.exports, module: compiled, Date: { now: () => now },
-    process: { env: { NEXT_PUBLIC_PRIVY_APP_ID: "devnet-privy", DEBRO_CANARY_AUDIT_ACCESS: protectedAccess ? "protected-owner-only" : "" } },
+    process: { env: { NEXT_PUBLIC_PRIVY_APP_ID: "devnet-privy", DEBRO_CANARY_AUDIT_ACCESS: protectedAccess ? "protected-owner-only" : "",
+      DEBRO_CANARY_WITHDRAW_ENABLED: withdraw ? "true" : "false" } },
     require: id => {
       if (id === "next/server") return { NextResponse: Response, connection: async () => {} };
       if (id.includes("mainnet-canary")) return { readCanaryConfiguration: () => config };
@@ -52,11 +53,14 @@ test("protected Mainnet association is scoped to the verified Privy session and 
   assert.match(response.headers.get("cache-control"), /private, no-store/u);
   assert.deepEqual(lookups, [["mainnet-privy", identity.userId]]);
   assert.deepEqual(body, { associatedWallets: ["fixture-wallet"], associationVerifiedAt: 1000,
-    sessionScope: sessionCacheScope(identity), expiresAt: 2, network: "mainnet", mainnetFunding: true });
+    sessionScope: sessionCacheScope(identity), expiresAt: 2, network: "mainnet", mainnetFunding: true, mainnetWithdraw: true });
 });
 
-test("association route does not advertise Mainnet funding in Devnet or without protection attestation", async () => {
-  assert.equal((await associationRequest({ protectedAccess: false })).body.mainnetFunding, false);
+test("association route advertises funding only with the protection attestation and transfers only with the flag", async () => {
+  const unprotected = await associationRequest({ protectedAccess: false });
+  assert.equal(unprotected.body.mainnetFunding, false);
+  assert.equal(unprotected.body.mainnetWithdraw, true);
+  assert.equal((await associationRequest({ withdraw: false })).body.mainnetWithdraw, false);
   const devnet = await associationRequest({ mainnet: false });
   assert.deepEqual(devnet.body, { associatedWallets: ["fixture-wallet"], associationVerifiedAt: 1000 });
   assert.deepEqual(devnet.lookups, [["devnet-privy", "fixture-user"]]);

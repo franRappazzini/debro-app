@@ -1,0 +1,298 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+import * as transferPreview from "../lib/portfolio/transfer-preview.mts";
+
+const source = ts.transpileModule(readFileSync(new URL("../app/broker/withdraw-dialog.tsx", import.meta.url), "utf8"), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+}).outputText;
+const wallet = "SysvarC1ock11111111111111111111111111111111";
+const destination = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+
+function find(node, predicate) {
+  if (!node || typeof node !== "object") return null;
+  if (predicate(node)) return node;
+  const children = node.props?.children;
+  for (const child of Array.isArray(children) ? children : [children]) {
+    const found = find(child, predicate);
+    if (found) return found;
+  }
+  return null;
+}
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+function memoryStorage() {
+  const values = new Map();
+  return { getItem: key => values.get(key) ?? null, setItem: (key, value) => values.set(key, value),
+    removeItem: key => values.delete(key), values };
+}
+
+function harness({ recheck = async () => "ok", getAction = async () => ({ status: "pending" }),
+  listActions = async () => ({ data: [] }), storage = memoryStorage() } = {}) {
+  const hooks = [];
+  const effectIndices = new Set();
+  let index = 0, pending = [];
+  const transferCalls = [];
+  let resolveTransfer, rejectTransfer;
+  const transfer = (walletId, params) => {
+    transferCalls.push({ walletId, params });
+    return new Promise((resolve, reject) => { resolveTransfer = resolve; rejectTransfer = reject; });
+  };
+  let idCounter = 0;
+  const depsEqual = (a, b) => !!a && !!b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
+  const react = {
+    useId: () => "field",
+    useRef: value => { const i = index++; if (!(i in hooks)) hooks[i] = { current: value === null ? { showModal() {}, close() {} } : value }; return hooks[i]; },
+    useState: initial => { const i = index++; if (!(i in hooks)) hooks[i] = typeof initial === "function" ? initial() : initial;
+      return [hooks[i], next => { hooks[i] = typeof next === "function" ? next(hooks[i]) : next; }]; },
+    useCallback: callback => { index++; return callback; },
+    useEffect: (callback, deps) => { const i = index++; const changed = !hooks[i] || !depsEqual(hooks[i].deps, deps);
+      if (changed) hooks[i] = { deps, callback, cleanup: undefined };
+      effectIndices.add(i); pending.push({ i, changed }); },
+  };
+  const exits = [];
+  const compiled = { exports: {} };
+  vm.runInNewContext(source, {
+    exports: compiled.exports, module: compiled, console: { warn: () => {} },
+    document: { activeElement: null },
+    crypto: { randomUUID: () => `123e4567-e89b-42d3-a456-42661417400${idCounter++}` },
+    sessionStorage: storage, window: {}, HTMLElement: class HTMLElement {},
+    require: id => {
+      if (id === "react") return react;
+      if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: "fragment" };
+      if (id === "@privy-io/react-auth") return { useTransfer: () => ({ transfer }), useWalletActions: () => ({ getAction, listActions }) };
+      if (id.includes("transfer-preview")) return transferPreview;
+      if (id.includes("privy-signing")) return { isPrivySigningCancellation: error => error?.cancelled === true };
+      if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
+      if (id.includes("components/ui")) return {
+        Button: props => ({ type: "Button", props }), IconButton: props => ({ type: "IconButton", props }),
+        Input: props => ({ type: "Input", props }), KeyValueList: props => ({ type: "KeyValueList", props }),
+        StateMessage: props => ({ type: "StateMessage", props }),
+      };
+      throw Error(id);
+    },
+  });
+  const assets = transferPreview.withdrawAssets({ solLamports: "1500000000", usdcAvailableAtoms: "2500000", now: 0, positions: [] });
+  let tree;
+  function flush() {
+    index = 0;
+    tree = compiled.exports.default({ address: wallet, walletId: "privy-wallet-id", assets, recheck,
+      onExit: outcome => { exits.push(outcome); } });
+    const run = pending; pending = [];
+    for (const { i, changed } of run) {
+      if (!changed) continue;
+      const hook = hooks[i];
+      if (hook.cleanup) hook.cleanup();
+      hook.cleanup = hook.callback();
+    }
+    return tree;
+  }
+  function unmount() {
+    for (const i of effectIndices) { const hook = hooks[i]; if (hook?.cleanup) hook.cleanup(); if (hook) hook.cleanup = undefined; }
+  }
+  flush();
+  const button = label => find(tree, node => node.props?.children === label && typeof node.props?.onClick === "function");
+  const input = label => find(tree, node => node.props?.label === label && typeof node.props?.onChange === "function");
+  const setInput = (label, value) => { input(label).props.onChange({ target: { value } }); flush(); };
+  return {
+    flush, unmount, transferCalls, exits, button, storage,
+    settle: async () => { await tick(); flush(); },
+    prepare: (amount = "1", to = destination) => { setInput("wallet.withdrawAmount", amount); setInput("wallet.withdrawDestination", to); },
+    submit: () => { button("wallet.withdrawSubmit").props.onClick(); },
+    checkAgain: () => { button("wallet.withdrawCheckAgain").props.onClick(); },
+    close: () => {
+      const closeButton = button("wallet.withdrawClose");
+      if (closeButton) { closeButton.props.onClick(); return; }
+      find(tree, node => node.props?.label === "designSystem.close").props.onClick();
+    },
+    resolveTransfer: value => resolveTransfer(value),
+    rejectTransfer: error => rejectTransfer(error),
+    text: () => JSON.stringify(tree),
+    get tree() { return tree; },
+  };
+}
+
+test("native SOL has no Max shortcut and warns about fee headroom", () => {
+  const h = harness();
+  find(h.tree, node => node.props?.value === "usdc" && typeof node.props?.onChange === "function").props.onChange({ target: { value: "sol" } });
+  h.flush();
+  assert.equal(find(h.tree, node => node.props?.className === "withdraw-dialog__max"), null);
+  assert.match(h.text(), /wallet\.withdrawSolFeeNote/u);
+});
+
+test("one click submits exact provider parameters and duplicate clicks are latched", async () => {
+  const h = harness();
+  h.prepare("1.5");
+  h.submit();
+  h.submit();
+  await h.settle();
+  assert.equal(h.transferCalls.length, 1);
+  assert.equal(h.transferCalls[0].walletId, "privy-wallet-id");
+  assert.deepEqual(JSON.parse(JSON.stringify(h.transferCalls[0].params)), {
+    amount: "1.5", source: { asset: "usdc", chain: "solana" }, destination: { address: destination },
+    nonce: "123e4567-e89b-42d3-a456-426614174000", reference_id: "debro-withdraw-123e4567-e89b-42d3-a456-426614174000",
+  });
+  h.resolveTransfer({ id: "action-fixture-1", status: "pending" });
+  await h.settle();
+  assert.match(h.text(), /wallet\.withdrawPending/u);
+  h.close();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.exits)), [{ refreshPortfolio: true }]);
+});
+
+test("invalid amount or destination never opens the provider request", () => {
+  const h = harness();
+  h.prepare("2.5000001", destination);
+  assert.equal(h.button("wallet.withdrawSubmit").props.disabled, true);
+  h.prepare("1", wallet);
+  assert.equal(h.button("wallet.withdrawSubmit").props.disabled, true);
+  assert.match(h.text(), /wallet\.withdrawDestinationSelf/u);
+  assert.equal(h.transferCalls.length, 0);
+});
+
+test("a cancellation is reported without a refresh and clears the attempt", async () => {
+  const h = harness();
+  h.prepare();
+  h.submit();
+  await h.settle();
+  h.rejectTransfer({ cancelled: true });
+  await h.settle();
+  assert.match(h.text(), /wallet\.withdrawCancelled/u);
+  assert.equal(h.transferCalls.length, 1);
+  assert.equal(h.storage.values.size, 0);
+  h.close();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.exits)), [{ refreshPortfolio: false }]);
+});
+
+test("an ambiguous provider failure keeps one identity and offers only status reconciliation", async () => {
+  const storage = memoryStorage();
+  const h = harness({ storage, listActions: async () => ({ data: [] }) });
+  h.prepare();
+  h.submit();
+  await h.settle();
+  h.rejectTransfer(new Error("network"));
+  await h.settle();
+  assert.match(h.text(), /wallet\.withdrawFailed/u);
+  assert.equal(storage.values.size, 1);
+  const stored = JSON.parse([...storage.values.values()][0]);
+  assert.equal(stored.nonce, h.transferCalls[0].params.nonce);
+  // No resubmission or discard is offered, even though the provider list is empty.
+  assert.equal(h.button("wallet.withdrawSubmit"), null);
+  assert.equal(h.button("wallet.withdrawRetry"), null);
+  assert.equal(h.button("wallet.withdrawDismiss"), null);
+  h.button("wallet.withdrawCheckAgain").props.onClick();
+  await h.settle(); await h.settle();
+  assert.equal(h.transferCalls.length, 1);
+  assert.equal(storage.values.size, 1);
+
+  // Reopening reconciles the same identity; an empty list never discards it.
+  const reopened = harness({ storage, listActions: async () => ({ data: [] }) });
+  await reopened.settle();
+  assert.match(reopened.text(), /wallet\.withdrawUnresolved/u);
+  assert.equal(reopened.button("wallet.withdrawSubmit"), null);
+  assert.equal(reopened.button("wallet.withdrawRetry"), null);
+  reopened.button("wallet.withdrawCheckAgain").props.onClick();
+  await reopened.settle(); await reopened.settle();
+  assert.equal(storage.values.size, 1);
+});
+
+test("a stored pending action is adopted from the provider list and blocks a new transfer", async () => {
+  const storage = memoryStorage();
+  storage.setItem(transferPreview.transferAttemptKey(wallet), JSON.stringify({
+    key: "usdc", symbol: "USDC", atoms: "1000000", amount: "1", decimals: 6, source: { asset: "usdc" },
+    destination, nonce: "123e4567-e89b-42d3-a456-426614174000", referenceId: "debro-withdraw-123e4567-e89b-42d3-a456-426614174000",
+  }));
+  const h = harness({ storage, listActions: async () => ({ data: [{ id: "action-9", status: "pending",
+    reference_id: "debro-withdraw-123e4567-e89b-42d3-a456-426614174000" }] }) });
+  await h.settle();
+  assert.match(h.text(), /wallet\.withdrawPending/u);
+  assert.match(h.text(), /action-9/u);
+  assert.equal(h.button("wallet.withdrawSubmit"), null);
+  assert.equal(JSON.parse([...storage.values.values()][0]).actionId, "action-9");
+});
+
+test("a terminal stored action is cleared and the form returns", async () => {
+  const storage = memoryStorage();
+  storage.setItem(transferPreview.transferAttemptKey(wallet), JSON.stringify({
+    key: "usdc", symbol: "USDC", atoms: "1000000", amount: "1", decimals: 6, source: { asset: "usdc" },
+    destination, nonce: "123e4567-e89b-42d3-a456-426614174000", referenceId: "debro-withdraw-123e4567-e89b-42d3-a456-426614174000",
+    actionId: "action-10", status: "pending",
+  }));
+  const h = harness({ storage, getAction: async () => ({ status: "succeeded" }) });
+  await h.settle();
+  assert.equal(storage.values.size, 0);
+  assert.ok(h.button("wallet.withdrawSubmit"));
+});
+
+test("an unreadable stored attempt is ignored", () => {
+  const storage = memoryStorage();
+  storage.setItem(transferPreview.transferAttemptKey(wallet), JSON.stringify({ key: "usdc", nonce: "short" }));
+  const h = harness({ storage });
+  assert.ok(h.button("wallet.withdrawSubmit"));
+});
+
+test("a failing provider list keeps the identity and offers no discard", async () => {
+  const storage = memoryStorage();
+  storage.setItem(transferPreview.transferAttemptKey(wallet), JSON.stringify({
+    key: "usdc", symbol: "USDC", atoms: "1000000", amount: "1", decimals: 6, source: { asset: "usdc" },
+    destination, nonce: "123e4567-e89b-42d3-a456-426614174000", referenceId: "debro-withdraw-123e4567-e89b-42d3-a456-426614174000",
+  }));
+  const h = harness({ storage, listActions: async () => { throw new Error("synthetic"); } });
+  await h.settle();
+  assert.equal(h.button("wallet.withdrawRetry"), null);
+  assert.equal(h.button("wallet.withdrawDismiss"), null);
+  assert.ok(h.button("wallet.withdrawCheckAgain"));
+  assert.equal(storage.values.size, 1);
+});
+
+test("a cancellation whose status read fails keeps the identity and blocks a new attempt", async () => {
+  const h = harness({ listActions: async () => { throw new Error("synthetic"); } });
+  h.prepare();
+  h.submit();
+  await h.settle();
+  h.rejectTransfer({ cancelled: true });
+  await h.settle(); await h.settle();
+  assert.equal(h.storage.values.size, 1);
+  assert.equal(h.button("wallet.withdrawSubmit"), null);
+  assert.ok(h.button("wallet.withdrawCheckAgain"));
+});
+
+test("a malformed provider response reports failure and still refreshes on exit", async () => {
+  const h = harness();
+  h.prepare();
+  h.submit();
+  await h.settle();
+  h.resolveTransfer({});
+  await h.settle();
+  assert.match(h.text(), /wallet\.withdrawFailed/u);
+  h.close();
+  assert.deepEqual(JSON.parse(JSON.stringify(h.exits)), [{ refreshPortfolio: true }]);
+});
+
+test("a failed pre-invocation recheck blocks the transfer and keeps no attempt", async () => {
+  for (const [code, message] of [["session", "wallet.withdrawSessionChanged"], ["wallet", "wallet.withdrawAssociationInvalid"],
+    ["balance", "wallet.withdrawAmountInvalid"], ["busy", "wallet.withdrawPendingOrder"],
+    ["unavailable", "wallet.withdrawProviderUnavailable"]]) {
+    const h = harness({ recheck: async () => code });
+    h.prepare();
+    h.submit();
+    await h.settle();
+    assert.equal(h.transferCalls.length, 0, code);
+    assert.match(h.text(), new RegExp(message.replaceAll(".", "\\."), "u"), code);
+    assert.equal(h.storage.values.size, 0, code);
+  }
+});
+
+test("unmounting during the pre-invocation recheck cannot launch the transfer", async () => {
+  let release;
+  const gate = new Promise(resolve => { release = resolve; });
+  const h = harness({ recheck: () => gate });
+  h.prepare();
+  h.submit();
+  await h.settle();
+  h.unmount();
+  release("ok");
+  await tick(); await tick();
+  assert.equal(h.transferCalls.length, 0);
+});

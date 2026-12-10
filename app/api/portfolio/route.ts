@@ -45,6 +45,10 @@ export async function GET(request: NextRequest) {
       return json({ ...association, sessionScope: sessionCacheScope(identity), expiresAt: identity.expiresAt,
         network: config.network,
         mainnetFunding: process.env.DEBRO_CANARY_AUDIT_ACCESS === "protected-owner-only",
+        // Solana crypto transfers only (never fiat payouts); off until the
+        // Owner reviews and enables the existing deployment flag. This is an
+        // activation flag, not evidence that the Preview is Vercel-protected.
+        mainnetWithdraw: process.env.DEBRO_CANARY_WITHDRAW_ENABLED === "true",
       }, 200);
     } catch {
       return json({ error: "association_unavailable" }, 503);

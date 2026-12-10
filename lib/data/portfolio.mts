@@ -18,6 +18,7 @@ export type WalletAssociation = {
   sessionScope: string;
   expiresAt: number;
   mainnetFunding: boolean;
+  mainnetWithdraw: boolean;
   requestedAt: number;
 } | { network?: undefined });
 export const associationOptions = queryOptions({

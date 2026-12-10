@@ -26,12 +26,14 @@ function render(wallet) {
 }
 const address = "SysvarC1ock11111111111111111111111111111111";
 test("single-wallet account menu shows short address, copy, disabled deposit and logout", () => {
-  const html = render({ wallets: [{ address }], selected: { address }, canCopy: true, state: "fresh" });
+  const html = render({ wallets: [{ address }], selected: { address }, canCopy: true, state: "fresh", canWithdraw: true });
   assert.match(html, /Sysvar…111111/u); assert.doesNotMatch(html, /<select/u); assert.match(html, /Copy wallet address/u);
   assert.match(html, /disabled[^>]*title="Deposits are unavailable/u); assert.match(html, /Sign out/u);
+  assert.match(html, /Transfer funds/u); assert.doesNotMatch(html, /disabled[^>]*title="Transfers are unavailable/u);
   assert.doesNotMatch(html, /Signed in securely|Wallet:/u);
 });
 test("multiple wallets expose a selector and unverified association disables copy", () => {
   const html = render({ wallets: [{ address }, { address: "other" }], selected: null, canCopy: false, state: "select" });
   assert.match(html, /<select/u); assert.match(html, /class="account-copy" disabled="" aria-label="Copy wallet address"/u);
+  assert.match(html, /disabled[^>]*title="Transfers are unavailable/u);
 });
