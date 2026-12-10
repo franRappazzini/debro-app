@@ -1,6 +1,13 @@
 /* Phase 2A palette, 3px geometry and spacing, extended for the light broker.
    Shell structure (header, sidebar, mobile navigation, content gutters) lives in
    components/shell/shell.css; only page content styles remain here. */
+/* Prototype (issue #234): a barely perceptible elevation on page-level content
+   surfaces only. Nested surfaces stay flat, and popover/overlay/focus shadows
+   keep their existing styles. Revert by deleting this block and the
+   --ds-shadow-surface token in app/globals.css. */
+.broker-main .ds-panel:not([data-variant="secondary"]) { box-shadow: var(--ds-shadow-surface); }
+.broker-main .ds-panel .ds-panel { box-shadow: none; }
+
 .broker-shell {
   --navy: #141b3d; --surface: #fff; --text: #202940; --secondary: #596377;
   --border: #dfe3eb; --focus: #315fbd; --radius: 3px;
