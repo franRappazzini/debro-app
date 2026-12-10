@@ -1,9 +1,22 @@
 import type { SolanaFundingConfig } from "@privy-io/react-auth/solana";
+import { associationValidityMs, type WalletAssociation } from "../data/portfolio.mts";
 import { fundsFresh } from "./funds-view.mts";
 
 export const mainnetFundingOptions = {
   chain: "solana:mainnet",
 } satisfies SolanaFundingConfig;
+
+export function mainnetAssociationFresh(association: WalletAssociation | undefined, sessionScope: string, now: number):
+  association is Extract<WalletAssociation, { network: "mainnet" }> {
+  if (association?.network !== "mainnet" || association.sessionScope !== sessionScope ||
+      !Number.isFinite(association.associationVerifiedAt) || !Number.isFinite(association.expiresAt)) return false;
+  // The no-store response is stamped after the server verifies the association.
+  // Count the whole request against freshness and the server-side session lifetime.
+  const age = now - association.requestedAt;
+  const sessionLifetime = association.expiresAt * 1000 - association.associationVerifiedAt;
+  return Number.isFinite(age) && age >= 0 && age < associationValidityMs &&
+    Number.isFinite(sessionLifetime) && age < sessionLifetime;
+}
 
 export const devnetFundingOptions = {
   chain: "solana:devnet",

@@ -25,14 +25,14 @@ The shell is the shared structure every broker page renders inside. It depends o
 
 | Component | Key props | Notes |
 | --- | --- | --- |
-| `ApplicationShell` | `search`, `account`, `notice?`, `children` | Composes header, sidebar, main content and mobile navigation. Responsive defaults are CSS-owned; only a manual toggle is held in memory. |
+| `ApplicationShell` | `search`, `account`, `notice?`, `children` | Composes header, sidebar, main content and mobile navigation. Responsive defaults are CSS-owned; the manual toggle is kept for the session and the last desktop choice is restored from browser-local storage after a reload. |
 | `AppHeader` | `search`, `account` | 56px header. Brand switches from the horizontal wordmark to the compact icon when the rail collapses. |
 | `AppSidebar` | `navigation`, `active`, `expanded`, `onToggle` | Sticky vertical navigation with a bottom collapse/expand control. |
 | `MobileNavigation` | `navigation`, `active` | Bottom navigation (64px) for the ≤900px shell. |
 | `NavigationItem` | `entry`, `active` | Real `Link` with `aria-current`, or a disabled button while a destination is unavailable. |
 | `navigation.mts` | — | `shellNavigation`, `activeNavigation`, `breakpointForWidth`, `defaultCollapsed`, `localizeNavigation`, `sidebarAttribute`. One config for both surfaces. |
 
-Responsive contract: expanded at ≥1280px, compact at 901–1279px, mobile shell at ≤900px. Content uses a 24px/16px/16px gutter and no obsolete 1440px page wrapper. Collapse state is kept in memory for the client session only — no storage, cookie or account persistence.
+Responsive contract: expanded at ≥1280px, compact at 901–1279px, mobile shell at ≤900px. Content uses a 24px/16px/16px gutter and no obsolete 1440px page wrapper. Collapse state is kept for the client session and the last desktop/tablet choice is restored from browser-local storage after a reload; there is no cookie, account or server persistence, and the mobile shell never adopts the rail preference.
 
 ## Home overview
 

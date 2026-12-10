@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { notFound, useSearchParams } from "next/navigation";
 import ResearchDetail from "./research-detail";
@@ -17,29 +17,7 @@ import ChartPanel from "./chart-panel";
 import AssetActivity from "./asset-activity";
 import { useCatalog, unavailableCatalog } from "./catalog-query";
 import PageSkeleton from "./page-skeleton";
-
-function DetailSide({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [sticky, setSticky] = useState<"column" | "ticket" | "none">("none");
-  useEffect(() => {
-    const element = ref.current;
-    const ticket = element?.querySelector<HTMLElement>(".ds-ticket");
-    const market = element?.querySelector<HTMLElement>(".detail-market");
-    if (!ticket || !market) return;
-    const update = () => {
-      const header = document.querySelector<HTMLElement>(".shell-header")?.getBoundingClientRect().height ?? 56;
-      const available = window.innerHeight - header - 24;
-      const ticketHeight = ticket.getBoundingClientRect().height;
-      const total = ticketHeight + Math.max(market.getBoundingClientRect().height, market.scrollHeight) + 12;
-      setSticky(total <= available ? "column" : ticketHeight <= available ? "ticket" : "none");
-    };
-    const observer = new ResizeObserver(update);
-    observer.observe(ticket); observer.observe(market);
-    window.addEventListener("resize", update); update();
-    return () => { observer.disconnect(); window.removeEventListener("resize", update); };
-  }, []);
-  return <div ref={ref} className="detail-side-column" data-sticky={sticky}>{children}</div>;
-}
+import DetailSide from "./detail-side";
 
 function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
   const { t, date, number, currency } = getI18n();
@@ -70,12 +48,12 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
       <Tabs label={t("detail.research")} value={research} onChange={setResearch} options={[{ value:"chart", label:t("detail.chart"), content:<ChartPanel details={catalogCharts(asset)} source={source} onSourceChange={setSource}/> }, { value:"about", label:t("detail.about"), content:about }]}/>
       <Disclosure label={t("detail.marketData")}><p>{t("broker.catalog.fresh")} · {t(`broker.catalog.${catalog.environment}`)}</p>{catalog.fetchedAt !== null && <p>{t("broker.catalog.checked")}: {date(new Date(catalog.fetchedAt), { dateStyle:"short", timeStyle:"short" })}</p>}<p>{t("detail.referenceNote")}</p></Disclosure>
     </Surface>
-    <DetailSide><InvestmentTicket kind="unavailable" logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>}
-      ticker={asset.ticker} name={asset.name} notice={t("detail.tradingUnavailable")} />
-    <Surface padding="md" className="detail-market" role="region" aria-label={t("detail.marketInfo")} tabIndex={0}><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[
+    <DetailSide ticket={<InvestmentTicket kind="unavailable" logo={<AssetLogo src={asset.logo} name={asset.name} size={24}/>}
+      ticker={asset.ticker} name={asset.name} notice={t("detail.tradingUnavailable")} />}
+    market={<Surface padding="md" className="detail-market" role="region" aria-label={t("detail.marketInfo")} tabIndex={0}><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[
       { label:t("detail.assetType"), value:asset.type ? t(`broker.type.${asset.type}`) : missing(t("detail.valueUnavailable")) }, { label:t("detail.underlyingSymbol"), value:value(asset.underlying, t("detail.valueUnavailable")) },
       { label:t("detail.exchange"), value:value(asset.exchange, t("detail.valueUnavailable")) }, { label:t("detail.issuer"), value:t("detail.xstocks") },
-    ]}/></Surface></DetailSide><AssetActivity assetId={asset.id} mint={asset.verification === "verified" ? asset.mint : null}/>
+    ]}/></Surface>} /><AssetActivity assetId={asset.id} mint={asset.verification === "verified" ? asset.mint : null}/>
   </div></main>;
 }
 export default function AssetContent({ id }: { id: string }) {

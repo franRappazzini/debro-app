@@ -177,18 +177,10 @@
   flex: 0 0 auto;
 }
 
-.portfolio-allocation__pie--segmented .portfolio-allocation__slice {
-  stroke: var(--ds-color-surface);
-  stroke-width: 1.5;
-  stroke-linejoin: round;
-}
-
-.portfolio-allocation__slice[data-category="stock"] {
-  fill: var(--ds-color-category-stock);
-}
-
-.portfolio-allocation__slice[data-category="etf"] {
-  fill: var(--ds-color-category-etf);
+.portfolio-allocation__pie:focus-within {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--ds-radius-pill);
 }
 
 .portfolio-allocation__legend {

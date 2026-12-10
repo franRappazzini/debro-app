@@ -7,20 +7,20 @@ import * as helpers from "../lib/portfolio/funds-view.mts";
 import * as funding from "../lib/portfolio/funding-preview.mts";
 
 const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-session.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding = false, portfolio = {}, mainnet = false, association = {}, rechecked, expiresAt = 10 } = {}) {
-  let callback, calls = [], invalidations = [], state = [], queries = [];
+function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding, portfolio = {}, mainnet = false, association = {}, rechecked, expiresAt = 10 } = {}) {
+  let callback, calls = [], invalidations = [], state = [], queries = [], diagnostics = [];
   const react = { createContext: () => ({}), useContext: () => null, useEffect: () => {}, useRef: value => ({ current: value }), useCallback: callback => callback, useMemo: factory => factory(), useState: initial => { const value = typeof initial === "function" ? initial() : initial; return [value, next => state.push(next)]; } };
-  const associationQuery = { data: { sessionScope: "scope", network: "mainnet", mainnetFunding: true, associationVerifiedAt: 1000, expiresAt: 10, ...association }, isError: false };
+  const associationQuery = { data: { sessionScope: "scope", network: "mainnet", mainnetFunding: true, requestedAt: 990, expiresAt: 10 }, isError: false };
   const query = { data: { associatedWallets: ["owned"], walletBalances: [{ address: "owned", solLamports: "1", usdcAvailableAtoms: "0" }], walletCount: 1, fetchedAt: 1000, associationVerifiedAt: 1000, ...portfolio }, isError: false };
   Object.assign(associationQuery.data, { associatedWallets: query.data.associatedWallets, associationVerifiedAt: query.data.associationVerifiedAt }, association);
   const compiled = { exports: {} };
-  vm.runInNewContext(source, { exports: compiled.exports, module: compiled, process: { env: { NODE_ENV: mode, NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: flag, NEXT_PUBLIC_DEBRO_CANARY: mainnet ? "true" : undefined } }, Date: { now: () => 1000 }, navigator: { clipboard: { writeText: async value => { calls.push({ copied: value }); } } }, window: { location: { hostname: "localhost" } }, require: id => {
+  vm.runInNewContext(source, { exports: compiled.exports, module: compiled, Error, console: { warn: (...args) => diagnostics.push(args) }, process: { env: { NODE_ENV: mode, NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: flag, NEXT_PUBLIC_DEBRO_CANARY: mainnet ? "true" : undefined } }, Date: { now: () => 1000 }, navigator: { clipboard: { writeText: async value => { calls.push({ copied: value }); } } }, window: { location: { hostname: "localhost" } }, require: id => {
     if (id === "next/navigation") return { usePathname: () => "/" };
     if (id === "react") return react;
     if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
-    if (id === "@tanstack/react-query") return { useQuery: options => { queries.push(options); return mainnet && options.refetchInterval ? associationQuery : query; }, useQueryClient: () => ({ fetchQuery: async options => { calls.push({ recheck: options.staleTime }); return rechecked ?? associationQuery.data; }, invalidateQueries: value => { invalidations.push(value); return Promise.resolve(); } }) };
+    if (id === "@tanstack/react-query") return { useQuery: options => { queries.push(options); return mainnet && options.refetchInterval ? associationQuery : query; }, useQueryClient: () => ({ fetchQuery: async options => { calls.push({ recheck: options.staleTime }); return rechecked ? rechecked(associationQuery.data) : associationQuery.data; }, invalidateQueries: value => { invalidations.push(value); return Promise.resolve(); } }) };
     if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }) };
-    if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => { callback = options?.onUserExited; return { fundWallet: async request => { calls.push(request); if (rejectFunding) throw Error("synthetic SDK error"); } }; } };
+    if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => { callback = options?.onUserExited; return { fundWallet: async request => { calls.push(request); if (rejectFunding) throw Error(rejectFunding); } }; } };
     if (id.includes("funding-preview")) return funding;
     if (id.includes("funds-view")) return helpers;
     if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, selectedPortfolioOptions: () => ({ queryKey: ["private", "portfolio"] }), portfolioOptions: { queryKey: ["private", "portfolio"] }, refreshPortfolio: async (_client, wallet) => { calls.push({ refresh: wallet }); } };
@@ -29,7 +29,7 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
     throw Error(id);
   } });
   const element = compiled.exports.WalletSession({ children: null, sessionValid, expiresAt, sessionScope: "scope", walletLinkKey: "links" });
-  return { wallet: element.props.value, exit: (params = {}) => callback?.({ address: "owned", chain: mainnet ? "solana:mainnet" : "solana:devnet", fundingMethod: "manual", ...params }), calls, invalidations, state, query, association: associationQuery, queries };
+  return { wallet: element.props.value, exit: (params = {}) => callback?.({ address: "owned", chain: mainnet ? "solana:mainnet" : "solana:devnet", fundingMethod: "manual", ...params }), calls, invalidations, state, query, association: associationQuery, queries, diagnostics };
 }
 test("wallet association revalidates while portfolio balances do not poll", () => {
   const { queries } = harness();
@@ -49,8 +49,9 @@ test("deployed or invalid session never invokes the funding SDK", async () => {
 });
 
 test("SDK errors are contained and removed wallet association cannot open funding", async () => {
-  const rejected = harness({ rejectFunding: true });
-  await rejected.wallet.openFunding(); assert.equal(rejected.state.at(-1), true);
+  const rejected = harness({ rejectFunding: "synthetic SDK error" });
+  await rejected.wallet.openFunding(); assert.equal(rejected.state.at(-1), "sdk-launch");
+  assert.deepEqual(rejected.diagnostics, [["[deposit-funding]", "sdk-launch"]]);
   const removed = harness(); removed.query.data.associatedWallets = [];
   await removed.wallet.openFunding(); assert.equal(removed.calls.length, 0);
 });
@@ -125,7 +126,7 @@ test("Mainnet native funding requires selected wallet, active session, and prote
     { sessionValid: false }, { expiresAt: 1 }, { association: { expiresAt: 1 } },
     { association: { sessionScope: "other-session" } }, { association: { network: "devnet" } },
     { association: { mainnetFunding: false } }, { association: { associatedWallets: [] } },
-    { association: { associatedWallets: ["owned", "another"] } }, { association: { associationVerifiedAt: -119_000 } },
+    { association: { associatedWallets: ["owned", "another"] } }, { association: { requestedAt: -119_000 } },
   ]) {
     const h = harness({ mainnet: true, ...options });
     assert.equal(h.wallet.canFund, false);
@@ -137,16 +138,56 @@ test("Mainnet native funding requires selected wallet, active session, and prote
 test("Mainnet native funding stays closed if the verified association changes during recheck", async () => {
   for (const rechecked of [
     { associatedWallets: ["another"] }, { sessionScope: "other-session" }, { network: "devnet" }, { expiresAt: 1 },
-    { associationVerifiedAt: -119_000 },
+    { requestedAt: -119_000 }, { associationVerifiedAt: NaN }, { associationVerifiedAt: null }, { requestedAt: 1001 },
   ]) {
-    const h = harness({ mainnet: true, rechecked: {
-      mainnetFunding: true, network: "mainnet", sessionScope: "scope", expiresAt: 10, associationVerifiedAt: 1000,
-      associatedWallets: ["owned"], ...rechecked,
-    } });
+    const h = harness({ mainnet: true, rechecked: data => ({ ...data, ...rechecked }) });
     await h.wallet.openFunding();
     assert.deepEqual(h.calls, [{ recheck: 0 }]);
-    assert.equal(h.state.at(-1), true);
+    assert.equal(h.state.at(-1), "association-invalid");
   }
+});
+
+test("a fresh Mainnet association opens funding when the browser is behind the server clock", async () => {
+  const h = harness({ mainnet: true, association: { associationVerifiedAt: 30_000, expiresAt: 60 },
+    rechecked: data => ({ ...data, associationVerifiedAt: 30_100 }) });
+  assert.equal(h.wallet.canFund, true);
+  await h.wallet.openFunding();
+  assert.equal(h.calls.length, 2);
+  assert.deepEqual(h.calls[0], { recheck: 0 });
+  assert.equal(h.calls[1].address, "owned");
+  assert.equal(h.calls[1].options, funding.mainnetFundingOptions);
+  assert.deepEqual(h.diagnostics, []);
+  h.exit();
+  assert.deepEqual(h.calls.at(-1), { refresh: "owned" });
+});
+
+test("a delayed response cannot use the phone's slower clock to extend the server session", async () => {
+  const h = harness({ mainnet: true, rechecked: data => ({ ...data, associationVerifiedAt: 29_995, expiresAt: 30 }) });
+  await h.wallet.openFunding();
+  assert.deepEqual(h.calls, [{ recheck: 0 }]);
+  assert.equal(h.state.at(-1), "association-invalid");
+});
+
+test("failed association recheck reports its stage and releases the latch without logging the error payload", async () => {
+  let attempts = 0;
+  const h = harness({ mainnet: true, rechecked: data => {
+    if (++attempts === 1) throw Error("synthetic private payload");
+    return data;
+  } });
+  await h.wallet.openFunding();
+  assert.deepEqual(h.calls, [{ recheck: 0 }]);
+  assert.equal(h.state.at(-1), "association-request");
+  assert.deepEqual(h.diagnostics, [["[deposit-funding]", "association-request"]]);
+  await h.wallet.openFunding();
+  assert.equal(h.state.at(-1), null);
+  assert.equal(h.calls.at(-1).address, "owned");
+});
+
+test("Privy's missing Solana funding configuration has a fixed diagnostic code", async () => {
+  const h = harness({ mainnet: true, rejectFunding: "Wallet funding is not enabled" });
+  await h.wallet.openFunding();
+  assert.equal(h.state.at(-1), "sdk-funding-disabled");
+  assert.deepEqual(h.diagnostics, [["[deposit-funding]", "sdk-funding-disabled"]]);
 });
 
 test("stale modal exit cannot refresh another wallet, session, chain or removed association", async () => {

@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { copyFileSync, mkdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, writeFileSync } from "node:fs";
 import { setTimeout as pause } from "node:timers/promises";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
@@ -18,6 +18,7 @@ const originArgument = process.argv.find(argument => argument.startsWith("--orig
 const origin = originArgument ? originArgument.slice("--origin=".length) :
   process.env.DEBRO_BROWSER_ORIGIN ?? "http://localhost:3000";
 const canary = process.argv.includes("--canary");
+const layout = process.argv.includes("--layout");
 const execution = process.argv.includes("--execution");
 const signing = process.argv.includes("--signing");
 const sellFresh = process.argv.includes("--sell-fresh-lifecycle");
@@ -542,6 +543,133 @@ if (historicalReview) {
   process.exit(0);
 }
 await openTicket();
+if (layout) {
+  const ticket = '[...document.querySelectorAll(".ds-ticket")].find(element => element.getClientRects().length)';
+  const side = 'document.querySelector(".detail-side-column")';
+  const quick = 'document.querySelector(".detail-quick-trade")';
+  const headerBottom = 'document.querySelector(".shell-header").getBoundingClientRect().bottom';
+  const layoutDirectory = process.env.DEBRO_BROWSER_EVIDENCE_DIR ?? "docs/evidence/issue-231";
+  mkdirSync(layoutDirectory, { recursive: true });
+  const results = [];
+  const calls = () => evaluate("investmentFixture.calls.length");
+  const captureLayout = name => copyFileSync(run("screenshot").path, `${layoutDirectory}/${name}.png`);
+  async function viewport(width, height) {
+    run("viewport", ["--width", String(width), "--height", String(height), ...(width < 500 ? ["--mobile"] : [])]);
+    await pause(300);
+  }
+  function assertStickyTop(label) {
+    assert.equal(evaluate(`getComputedStyle(${side}).position`), "sticky", `${label}: side column must stay pinned`);
+    const gap = evaluate(`Math.round(${side}.getBoundingClientRect().top - ${headerBottom})`);
+    assert.ok(gap >= 11 && gap <= 14, `${label}: pinned top gap was ${gap}`);
+  }
+  function assertTicketActionReachable(label) {
+    act(`(() => { const order = ${ticket}; if (order) order.scrollTop = order.scrollHeight; })()`);
+    const action = evaluate(`(() => {
+      const order = ${ticket};
+      const button = [...order.querySelectorAll(".ds-button--lg")].find(element => element.getClientRects().length && !element.closest(".ds-order-settings"));
+      if (!button) return null;
+      const box = order.getBoundingClientRect(), rect = button.getBoundingClientRect();
+      return { inside: rect.top >= box.top - 1 && rect.bottom <= box.bottom + 1,
+        visible: rect.top >= 0 && rect.bottom <= innerHeight, text: button.textContent.trim() };
+    })()`);
+    assert.ok(action, `${label}: ticket action exists`);
+    assert.equal(action.inside, true, `${label}: action is clipped by the ticket`);
+    assert.equal(action.visible, true, `${label}: action is outside the viewport (${action.text})`);
+  }
+  async function checkViewport(width, height) {
+    await viewport(width, height);
+    const label = `${width}x${height}`;
+    act("window.scrollTo(0, 0)");
+    act("document.activeElement?.blur()");
+    await pause(250);
+    const stacked = evaluate(`getComputedStyle(${side}).display === "contents"`);
+    if (stacked) {
+      assert.equal(evaluate(`${side}.dataset.sticky`), "none", `${label}: stacked layout must not fake a sticky column`);
+      await until(`${quick}?.dataset.visible === "true"`);
+      const aboveNavigation = evaluate(`(() => { const rect = ${quick}.getBoundingClientRect();
+        const nav = document.querySelector(".shell-mobile-nav");
+        return !nav || getComputedStyle(nav).display === "none" || rect.bottom <= nav.getBoundingClientRect().top + 1; })()`);
+      assert.equal(aboveNavigation, true, `${label}: quick action overlaps navigation`);
+      const quickBounds = evaluate(`(() => { const rect = ${quick}.getBoundingClientRect();
+        return { left: Math.round(rect.left), right: Math.round(rect.right), viewport: innerWidth }; })()`);
+      assert.ok(quickBounds.left >= 0 && quickBounds.right <= quickBounds.viewport,
+        `${label}: quick action outside the viewport ${JSON.stringify(quickBounds)}`);
+      const before = calls();
+      act(`${quick}.click()`);
+      await until(`(() => { const rect = ${ticket}.getBoundingClientRect(); return rect.top < innerHeight && rect.bottom > 0; })()`);
+      await until(`${quick}?.dataset.visible !== "true"`);
+      assert.equal(calls(), before, `${label}: quick action must not request another quote`);
+      if (evaluate(`Boolean(${ticket}.querySelector("input"))`)) {
+        assert.equal(evaluate(`document.activeElement === ${ticket}.querySelector("input")`), true, `${label}: quick action focuses the same ticket input`);
+      }
+    } else {
+      assert.notEqual(evaluate(`${side}.dataset.sticky`), "none", `${label}: wide layout must pin the ticket`);
+      act("window.scrollTo(0, document.documentElement.scrollHeight)");
+      await pause(350);
+      assertStickyTop(label);
+      assertTicketActionReachable(label);
+      if (evaluate(`${side}.dataset.sticky`) === "pinned") {
+        assert.equal(evaluate(`Boolean(document.querySelector(".detail-market-below .detail-market"))`), true,
+          `${label}: Market info must remain accessible when it cannot share the column`);
+      }
+    }
+    captureLayout(`layout-${width}x${height}`);
+    results.push({ viewport: label, stacked, mode: evaluate(`${side}.dataset.sticky`) });
+  }
+  for (const [width, height] of [[1440, 900], [1280, 720], [1440, 600], [1024, 768], [768, 900], [844, 390], [390, 844], [320, 844]]) {
+    await checkViewport(width, height);
+  }
+  await viewport(1440, 600);
+  act('document.querySelector(".ds-order-settings summary")?.click()');
+  await until('document.querySelector(".ds-order-settings")?.open === true');
+  assertStickyTop("expanded settings");
+  assertTicketActionReachable("expanded settings");
+  captureLayout("layout-1440x600-settings");
+  act('document.querySelector(".ds-order-settings summary")?.click()');
+  act("investmentFixture.failureStatus = 503");
+  fill("2");
+  await until(`document.querySelector(".ds-ticket").textContent.includes("temporarily unavailable")`);
+  assertStickyTop("error");
+  assertTicketActionReachable("error");
+  captureLayout("layout-1440x600-error");
+  act("investmentFixture.failureStatus = null");
+  fill("1");
+  await until(`${button("Review order")}?.disabled === false`);
+  click("Review order");
+  await until(`!!${button("Confirm buy")} || !!${button("Confirm sell")}`);
+  assertStickyTop("review");
+  assertTicketActionReachable("review");
+  captureLayout("layout-1440x600-review");
+  await viewport(1440, 900);
+  act('[...document.querySelectorAll(".ds-ticket details")].forEach(details => { details.open = true; })');
+  await pause(500);
+  assertStickyTop("tall review");
+  assertTicketActionReachable("tall review");
+  captureLayout("layout-1440x900-review-tall");
+  await viewport(390, 844);
+  act("window.scrollTo(0, 0); document.activeElement?.blur()");
+  await until(`${quick}?.dataset.visible === "true"`);
+  assert.equal(evaluate(`${quick}.textContent`), "View order review");
+  const beforeReview = calls();
+  act(`${quick}.click()`);
+  await until(`document.activeElement === ${ticket}.querySelector("h2[tabindex='-1']")`);
+  assert.equal(calls(), beforeReview, "quick review action must not request another quote");
+  captureLayout("layout-390x844-review");
+  click("Back");
+  await until(`!!${ticket}.querySelector("input")`);
+  await viewport(1440, 900);
+  if (evaluate(`[...document.querySelectorAll(".detail-research .ds-tabs button")].some(element => /research/i.test(element.textContent))`)) {
+    act(`[...document.querySelectorAll(".detail-research .ds-tabs button")].find(element => /research/i.test(element.textContent)).click()`);
+    await pause(500);
+    act("window.scrollTo(0, document.documentElement.scrollHeight)");
+    await pause(350);
+    assertStickyTop("long research");
+    captureLayout("layout-1440x900-research");
+  }
+  writeFileSync(`${layoutDirectory}/browser-layout-checks.json`, JSON.stringify(results, null, 2) + "\n");
+  console.log("Passed: Buy/Sell stays pinned through full Asset Detail scrolling, its action remains reachable in short, settings and review states, Market info stays accessible, and the stacked quick action focuses the same ticket without an extra quote request.");
+  process.exit(0);
+}
 if (sellFresh) {
   const ticket = '[...document.querySelectorAll(".ds-ticket")].find(ticket => ticket.getClientRects().length)';
   const modal = 'document.querySelector(".investment-completion[open]")';

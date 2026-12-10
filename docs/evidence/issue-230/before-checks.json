@@ -1,0 +1,138 @@
+[
+  {
+    "name": "320-income-current",
+    "viewport": 320,
+    "document": 320,
+    "body": 320,
+    "tableWrap": {
+      "client": 256,
+      "scroll": 806,
+      "left": 0
+    },
+    "statementTable": {
+      "width": 806,
+      "metric": 446,
+      "period": 120,
+      "columns": 4
+    }
+  },
+  {
+    "name": "375-income-current",
+    "viewport": 375,
+    "document": 375,
+    "body": 375,
+    "tableWrap": {
+      "client": 311,
+      "scroll": 806,
+      "left": 0
+    },
+    "statementTable": {
+      "width": 806,
+      "metric": 446,
+      "period": 120,
+      "columns": 4
+    }
+  },
+  {
+    "name": "390-income-current",
+    "viewport": 390,
+    "document": 390,
+    "body": 390,
+    "tableWrap": {
+      "client": 326,
+      "scroll": 806,
+      "left": 0
+    },
+    "statementTable": {
+      "width": 806,
+      "metric": 446,
+      "period": 120,
+      "columns": 4
+    }
+  },
+  {
+    "name": "430-income-current",
+    "viewport": 430,
+    "document": 430,
+    "body": 430,
+    "tableWrap": {
+      "client": 366,
+      "scroll": 806,
+      "left": 0
+    },
+    "statementTable": {
+      "width": 806,
+      "metric": 446,
+      "period": 120,
+      "columns": 4
+    }
+  },
+  {
+    "name": "320-chart-values-open",
+    "viewport": 529,
+    "document": 529,
+    "body": 529,
+    "tableWrap": {
+      "client": 256,
+      "scroll": 806,
+      "left": 0
+    },
+    "statementTable": {
+      "width": 806,
+      "metric": 446,
+      "period": 120,
+      "columns": 4
+    }
+  },
+  {
+    "name": "320-balance-after-scroll",
+    "viewport": 320,
+    "document": 320,
+    "body": 320,
+    "tableWrap": {
+      "client": 256,
+      "scroll": 509,
+      "left": 250
+    },
+    "statementTable": {
+      "width": 509,
+      "metric": 149,
+      "period": 120,
+      "columns": 4
+    }
+  },
+  {
+    "name": "320-filings",
+    "viewport": 320,
+    "document": 320,
+    "body": 320,
+    "tableWrap": {
+      "client": 256,
+      "scroll": 541,
+      "left": 0
+    },
+    "statementTable": {
+      "width": 541,
+      "metric": 181,
+      "period": 120,
+      "columns": 4
+    }
+  },
+  {
+    "name": "1440-research",
+    "viewport": 1440,
+    "document": 1425,
+    "body": 1425,
+    "tableWrap": {
+      "client": 769,
+      "scroll": 769,
+      "left": 0
+    },
+    "statementTable": {
+      "width": 769,
+      "metric": 225,
+      "period": 181,
+      "columns": 4
+    }
+  }
+]

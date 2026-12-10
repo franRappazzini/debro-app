@@ -1,0 +1,122 @@
+[
+  {
+    "width": 320,
+    "page": "pass",
+    "localScroll": "pass",
+    "stickyMetric": "pass",
+    "fullPeriodVisible": "pass",
+    "metric": 138,
+    "period": 99,
+    "client": 264,
+    "scroll": 434,
+    "scrolled": 170.5,
+    "sticky": true
+  },
+  {
+    "width": 375,
+    "page": "pass",
+    "localScroll": "pass",
+    "stickyMetric": "pass",
+    "fullPeriodVisible": "pass",
+    "metric": 159,
+    "period": 99,
+    "client": 319,
+    "scroll": 455,
+    "scrolled": 136,
+    "sticky": true
+  },
+  {
+    "width": 390,
+    "page": "pass",
+    "localScroll": "pass",
+    "stickyMetric": "pass",
+    "fullPeriodVisible": "pass",
+    "metric": 160,
+    "period": 99,
+    "client": 334,
+    "scroll": 457,
+    "scrolled": 122.5,
+    "sticky": true
+  },
+  {
+    "width": 430,
+    "page": "pass",
+    "localScroll": "pass",
+    "stickyMetric": "pass",
+    "fullPeriodVisible": "pass",
+    "metric": 160,
+    "period": 99,
+    "client": 374,
+    "scroll": 457,
+    "scrolled": 82.5,
+    "sticky": true
+  },
+  {
+    "chartValues": "pass",
+    "client": 264,
+    "scroll": 430
+  },
+  {
+    "switch": "Balance sheet",
+    "group": "statement",
+    "scrollReset": "pass",
+    "page": "pass"
+  },
+  {
+    "switch": "Cash flow",
+    "group": "statement",
+    "scrollReset": "pass",
+    "page": "pass"
+  },
+  {
+    "switch": "Profitability and growth",
+    "group": "statement",
+    "scrollReset": "pass",
+    "page": "pass"
+  },
+  {
+    "switch": "Income statement",
+    "group": "statement",
+    "scrollReset": "pass",
+    "page": "pass"
+  },
+  {
+    "switch": "TTM",
+    "group": "mode",
+    "scrollReset": "pass",
+    "page": "pass"
+  },
+  {
+    "switch": "Annual",
+    "group": "mode",
+    "scrollReset": "pass",
+    "page": "pass"
+  },
+  {
+    "switch": "Quarterly",
+    "group": "mode",
+    "scrollReset": "pass",
+    "page": "pass"
+  },
+  {
+    "evidence": "pass",
+    "left": 12,
+    "right": 308,
+    "width": 296,
+    "viewport": 320
+  },
+  {
+    "filings": "pass",
+    "client": 264,
+    "scroll": 493,
+    "left": 150
+  },
+  {
+    "assetNavigation": "pass"
+  },
+  {
+    "desktop": "pass",
+    "metric": 446,
+    "table": 1046
+  }
+]

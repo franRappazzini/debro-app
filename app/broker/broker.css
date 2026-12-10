@@ -1,6 +1,13 @@
 /* Phase 2A palette, 3px geometry and spacing, extended for the light broker.
    Shell structure (header, sidebar, mobile navigation, content gutters) lives in
    components/shell/shell.css; only page content styles remain here. */
+/* Prototype (issue #234): a barely perceptible elevation on page-level content
+   surfaces only. Nested surfaces stay flat, and popover/overlay/focus shadows
+   keep their existing styles. Revert by deleting this block and the
+   --ds-shadow-surface token in app/globals.css. */
+.broker-main .ds-panel:not([data-variant="secondary"]) { box-shadow: var(--ds-shadow-surface); }
+.broker-main .ds-panel .ds-panel { box-shadow: none; }
+
 .broker-shell {
   --navy: #141b3d; --surface: #fff; --text: #202940; --secondary: #596377;
   --border: #dfe3eb; --focus: #315fbd; --radius: 3px;
@@ -232,8 +239,27 @@
 .detail-container { container: detail / inline-size; min-width:0; }
 .detail-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
 .detail-layout > * { min-width:0; }
+.detail-side-root { display:contents; }
 .detail-side-column { display:contents; }
+.detail-market-below { min-width:0; }
+/* Compact access to the same Buy/Sell ticket while the stacked layout is
+   scrolled away from it. It only navigates and focuses; it never owns trading
+   state or a second execution action. */
+.detail-quick-trade {
+  display:none; position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 12px); z-index:5;
+  transform:translateX(-50%); align-items:center; gap:8px; min-height:44px; max-width:calc(100vw - 24px);
+  padding:0 18px; border:1px solid var(--ds-color-border); border-radius:999px;
+  background:var(--ds-color-surface); color:var(--ds-color-text);
+  box-shadow:0 6px 20px rgb(20 27 61 / 16%); font-size:14px; font-weight:600; white-space:nowrap;
+}
+.detail-quick-trade[data-visible="true"] { display:inline-flex; }
+.detail-quick-trade svg { flex:none; }
+.detail-quick-trade:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; }
+@media (max-width:900px) {
+  .detail-quick-trade { bottom:calc(64px + env(safe-area-inset-bottom) + 12px); }
+}
 .detail-research { display:flex; flex-direction:column; gap:12px; }
+.detail-research-tabs, .detail-research-tabs > [role="tabpanel"] { min-width:0; max-width:100%; }
 .detail-identity > .broker-backLink { flex:none; min-width:32px; justify-content:flex-start; }
 .detail-identity { display:flex; gap:12px; align-items:center; min-width:0; }
 .detail-identity > .detail-identity__copy { flex:1; min-width:0; }
@@ -256,15 +282,29 @@
 .detail-about p { white-space:pre-wrap; overflow-wrap:anywhere; }
 .detail-about a, .detail-link { font-size:13px; }
 .detail-holdings-mobile { display:none; }
+@container detail (max-width:959px) {
+  /* Leave room for the compact trade action above the mobile navigation. */
+  .detail-layout:has(> .detail-quick-trade) { padding-bottom:64px; }
+  .ds-ticket { scroll-margin-top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); }
+}
 @container detail (min-width:960px) {
   .detail-layout { grid-template-columns:minmax(0,1fr) 340px; }
   .detail-side-column { display:flex; flex-direction:column; gap:12px; min-width:0; grid-column:2; grid-row:1 / span 2; }
-  .detail-side-column[data-sticky="column"] { position:sticky; top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); }
-  .detail-side-column[data-sticky="ticket"] { position:sticky; top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); max-height:calc(100dvh - var(--shell-header-height, 56px) - env(safe-area-inset-top) - 24px); }
+  .detail-side-column[data-sticky="column"],
+  .detail-side-column[data-sticky="ticket"],
+  .detail-side-column[data-sticky="pinned"] { position:sticky; top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); }
+  .detail-side-column[data-sticky="ticket"],
+  .detail-side-column[data-sticky="pinned"] { max-height:var(--detail-available, calc(100dvh - var(--shell-header-height, 56px) - env(safe-area-inset-top) - 36px)); }
   .detail-side-column[data-sticky="ticket"] > .ds-ticket { flex:none; }
-  .detail-side-column[data-sticky="ticket"] > .detail-market { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  .detail-side-column[data-sticky="ticket"] > .detail-market { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+  .detail-side-column[data-sticky="pinned"] > .ds-ticket { flex:0 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+  /* Keep the primary consent/action reachable while the ticket body scrolls. */
+  .detail-side-column[data-sticky="pinned"] > .ds-ticket[data-ticket-kind="edit"] > .ds-button,
+  .detail-side-column[data-sticky="pinned"] > .ds-ticket[data-ticket-kind="review"] > .ds-button { position:sticky; bottom:0; z-index:1; }
+  .detail-market-below { grid-column:1 / -1; }
   .detail-research { grid-column:1; grid-row:1; }
   .detail-activity { grid-column:1; grid-row:2; }
+  .detail-financials { grid-column:1; }
   .detail-chart .broker-chartFrame { height:520px; }
 }
 @container detail (max-width:600px) {
@@ -273,6 +313,9 @@
   .detail-holdings-mobile { display:block; }
   .detail-holdings-mobile > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--ds-color-border); }
   .detail-holdings-mobile__amount { display:flex; flex-direction:column; align-items:end; font-variant-numeric:tabular-nums; font-size:14px; }
+  .detail-financials__overview { grid-template-columns:1fr 1fr; }
+  /* Compact Research panel: recover nested Surface padding for the data. */
+  .detail-research.ds-panel { padding: var(--ds-space-3); }
 }
 
 /* Missing changes use the same neutral muted token as unavailable values. */
@@ -305,6 +348,251 @@
 .detail-activity {
   display: grid;
   gap: var(--ds-space-3);
+}
+.detail-financials {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.detail-financials h2 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 600;
+}
+.detail-financials h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+}
+.detail-financials__identity p {
+  margin: 0;
+}
+.detail-financials [role="tabpanel"]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+  padding-top: 12px;
+}
+.detail-financials__controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+/* Column layout: wrapping would size the disclosure to its max-content and
+   widen the mobile layout viewport instead of scrolling the table locally. */
+.detail-financials__chartSection {
+  display: flex;
+  flex-direction: column;
+  flex-wrap: nowrap;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 4px;
+}
+.detail-financials .ds-segmented {
+  width: max-content;
+  max-width: 100%;
+  height: auto;
+  min-height: 32px;
+  padding: 2px;
+  overflow-x: auto;
+  overflow-y: hidden;
+  flex-wrap: nowrap;
+  scrollbar-width: thin;
+}
+.detail-financials .ds-segmented__option {
+  flex: 0 0 auto;
+  white-space: nowrap;
+  min-height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+.detail-financials__overview {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
+  gap: 8px 12px;
+}
+.detail-financials__overview > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.detail-financials__overview span {
+  color: var(--ds-color-text-muted);
+  font-size: 13px;
+}
+.detail-financials__overview strong {
+  font-size: 16px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.detail-financials__tableWrap {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.detail-financials__chartMount {
+  min-height: 280px;
+}
+.detail-financials-table {
+  margin-top: 8px;
+  table-layout: auto;
+  width: max-content;
+  min-width: 100%;
+}
+.detail-financials-table td,
+.detail-financials-table th {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow-wrap: normal;
+  min-width: 120px;
+}
+.detail-financials-metric {
+  display: inline-block;
+}
+.detail-financials-table th:first-child,
+.detail-financials-table td:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  background: var(--ds-color-surface);
+  box-shadow: 1px 0 0 var(--ds-color-border);
+}
+.detail-financials-table thead th:first-child {
+  z-index: 2;
+}
+.detail-financials-table tbody tr:hover > :first-child {
+  background: var(--ds-color-hover);
+}
+.detail-financials-period {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  white-space: nowrap;
+}
+.detail-financials-period__end {
+  color: var(--ds-color-text-muted);
+  font-size: 12px;
+  font-weight: 400;
+}
+/* Compact Research tables, declared after the base table rules so the narrower
+   cells win the cascade. The pinned metric column is capped and wraps; period
+   columns keep their exact labels and every period stays reachable through the
+   table's own horizontal scroll. */
+@container detail (max-width:600px) {
+  .detail-financials-table th,
+  .detail-financials-table td { padding-inline: var(--ds-space-2); min-width: 96px; }
+  .detail-financials-table th:first-child,
+  .detail-financials-table td:first-child { min-width: 0; }
+  .detail-financials-metric {
+    max-width: min(38vw, 144px);
+    white-space: normal;
+    overflow-wrap: break-word;
+  }
+}
+.detail-financials-value {
+  display: inline;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-decoration: underline dotted var(--ds-color-border-strong);
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.detail-financials-value:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+.detail-financials__evidencePanel {
+  display: none;
+  inset: 0;
+  width: min(560px, calc(100vw - 24px));
+  max-height: min(70dvh, 560px);
+  margin: auto;
+  padding: 16px;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  box-shadow: 0 12px 32px rgb(20 27 61 / 16%);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+  text-align: left;
+  white-space: normal;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.detail-financials__evidencePanel:popover-open {
+  display: block;
+}
+.detail-financials__evidencePanel > * + * {
+  margin-top: 8px;
+}
+.detail-financials__evidencePanel p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.detail-financials__evidenceHeader {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.detail-financials__evidenceHeader strong {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+}
+.detail-financials__evidenceHeader .detail-muted {
+  display: block;
+  font-size: 12px;
+}
+.detail-financials__evidenceClose {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ds-color-surface-secondary);
+  color: var(--ds-color-text);
+  cursor: pointer;
+}
+.detail-financials__evidenceClose:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+.detail-financials__exact {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+.detail-financials__sources {
+  display: grid;
+  gap: 4px;
+}
+.detail-financials__operands ul {
+  margin: 4px 0 0;
+  padding-left: 18px;
+}
+@media (max-width: 640px) {
+  .detail-financials__evidencePanel {
+    inset: auto 12px 12px;
+    width: auto;
+    margin: 0;
+    max-height: 70dvh;
+  }
 }
 .history-panel {
   min-width: 0;

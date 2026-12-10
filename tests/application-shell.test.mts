@@ -5,10 +5,17 @@ import {
   activeNavigation,
   breakpointForWidth,
   defaultCollapsed,
+  formatSidebarPreference,
   localizeNavigation,
+  parseSidebarPreference,
+  readSidebarPreference,
+  restoredOverride,
   retainedOverride,
   shellNavigation,
   sidebarAttribute,
+  sidebarPreferenceKey,
+  writeSidebarPreference,
+  type SidebarPreferenceStorage,
 } from "../components/shell/navigation.mts";
 
 test("one navigation config drives both surfaces and preserves existing destinations", () => {
@@ -81,6 +88,95 @@ test("localized entries resolve labels through the consumer translator", () => {
     "t:broker.nav.watchlist",
   ]);
   assert.equal(translated[3].href, null);
+});
+
+function memoryStorage(): SidebarPreferenceStorage & { values: Map<string, string> } {
+  const values = new Map<string, string>();
+  return {
+    values,
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => void values.set(key, value),
+  };
+}
+
+test("the rail choice round-trips through browser storage in both directions", () => {
+  const storage = memoryStorage();
+  // First visit: nothing stored yet, so the responsive default applies.
+  assert.equal(readSidebarPreference(storage), null);
+  writeSidebarPreference(storage, true);
+  assert.equal(storage.values.get(sidebarPreferenceKey), "collapsed");
+  assert.equal(readSidebarPreference(storage), true);
+  writeSidebarPreference(storage, false);
+  assert.equal(storage.values.get(sidebarPreferenceKey), "expanded");
+  assert.equal(readSidebarPreference(storage), false);
+  // Only the rail state is ever written under the shell key.
+  assert.deepEqual([...storage.values.values()], ["expanded"]);
+  assert.match(sidebarPreferenceKey, /^debro:shell:/u);
+  assert.equal(formatSidebarPreference(true), "collapsed");
+  assert.equal(formatSidebarPreference(false), "expanded");
+});
+
+test("invalid or unavailable storage falls back to the responsive default", () => {
+  assert.equal(parseSidebarPreference(null), null);
+  assert.equal(parseSidebarPreference(""), null);
+  assert.equal(parseSidebarPreference("true"), null);
+  assert.equal(parseSidebarPreference("open"), null);
+  assert.equal(parseSidebarPreference("collapsed"), true);
+  assert.equal(parseSidebarPreference("expanded"), false);
+
+  const blocked: SidebarPreferenceStorage = {
+    getItem: () => {
+      throw new Error("storage blocked");
+    },
+    setItem: () => {
+      throw new Error("storage blocked");
+    },
+  };
+  assert.equal(readSidebarPreference(blocked), null);
+  assert.doesNotThrow(() => writeSidebarPreference(blocked, true));
+
+  // Missing storage (SSR or a browser that disables it) is equally harmless.
+  assert.equal(readSidebarPreference(null), null);
+  assert.equal(readSidebarPreference(undefined), null);
+  assert.doesNotThrow(() => writeSidebarPreference(null, false));
+  assert.doesNotThrow(() => writeSidebarPreference(undefined, false));
+});
+
+test("a stored rail choice is restored only on the desktop/tablet shell", () => {
+  assert.equal(restoredOverride(null, "expanded"), null);
+  assert.deepEqual(restoredOverride(true, "expanded"), { value: true, at: "expanded" });
+  assert.deepEqual(restoredOverride(false, "expanded"), { value: false, at: "expanded" });
+  assert.deepEqual(restoredOverride(false, "compact"), { value: false, at: "compact" });
+  // The mobile shell has no rail: a desktop choice never forces its layout.
+  assert.equal(restoredOverride(true, "mobile"), null);
+  assert.equal(restoredOverride(false, "mobile"), null);
+});
+
+test("reload restores both directions while the breakpoint contract is unchanged", () => {
+  // Same resolution the shell performs: adopt once, then retain only at the
+  // breakpoint the choice belongs to, otherwise use the responsive default.
+  const resolve = (stored: boolean | null, width: number) => {
+    const breakpoint = breakpointForWidth(width);
+    const restored = restoredOverride(stored, breakpoint);
+    const manual = retainedOverride(restored, breakpoint)?.value ?? null;
+    return manual ?? defaultCollapsed(breakpoint);
+  };
+
+  // First visit at every breakpoint keeps today's defaults.
+  assert.equal(resolve(null, 1440), false);
+  assert.equal(resolve(null, 1024), true);
+  assert.equal(resolve(null, 390), true);
+
+  // Both choices survive a hard refresh at the width they were made at.
+  assert.equal(resolve(true, 1440), true);
+  assert.equal(resolve(false, 1024), false);
+
+  // Desktop -> mobile -> desktop: mobile ignores the desktop rail preference
+  // and returning to desktop keeps the documented breakpoint-default reset.
+  const restoredAtExpanded = restoredOverride(true, "expanded");
+  assert.equal(retainedOverride(restoredAtExpanded, "mobile"), null);
+  assert.equal(retainedOverride(restoredAtExpanded, "compact"), null);
+  assert.equal(resolve(true, 390), true);
 });
 
 test("broker routes share one authenticated shell and session boundary", () => {

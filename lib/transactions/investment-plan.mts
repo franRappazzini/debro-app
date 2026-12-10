@@ -4,7 +4,7 @@ import { mintQuantityRatio } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
 import { type CanaryReviewDiagnostic, CanaryReviewFailure, canaryReviewFailure, exactDiagnosticAmount, lastMeaningfulDiagnostic } from "./canary-review-diagnostics.mts";
 import { investmentCosts, usdcEquivalent, type ExactUsdc, type InvestmentCosts, type NativeCost } from "./investment-costs.mts";
-import { isJupiterRouter, jupiterNetworkCosts, jupiterNoRoute, jupiterRequestId, jupiterRouteSummary, slippageFloor, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
+import { isJupiterRouter, jupiterNetworkCosts, jupiterNoRoute, jupiterQuoteUnavailable, jupiterRequestId, jupiterRouteSummary, slippageFloor, validatePlanningQuote, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 import { inspectJupiterDiagnosticOrder, takerTokenAddress, type TradeMint } from "./jupiter-order-inspection.mts";
 import type { createJupiterDiagnosticOrderGet, JupiterGetBudget, OrderOptions } from "./jupiter-quote-transport.mts";
 import { slippageCeilingBps, slippageRequestBps, type SlippageSetting } from "./slippage-settings.mts";
@@ -26,6 +26,8 @@ type PlanningBalance = {
   xstock: { atoms: string; availableAtoms: string; mint: MintAmountEvidence };
 };
 const maximumOrderRequests = 12;
+/** Final discovery outcomes that mean "try again", never "no such route". */
+export const transientRouteCodes = new Set(["jupiter_quote_unavailable", "jupiter_timeout", "jupiter_provider_failure"]);
 const zero = BigInt(0);
 const noCost: NativeCost = Object.freeze({ payer: null, lamports: "0" });
 const disabled = { eligibleForExecution: false } as const;
@@ -100,6 +102,7 @@ export function investmentFailureKind(code: string | undefined, reason?: Unavail
   if (reason === "native-funds-required") return "insufficient-network-funds";
   switch (code) {
     case "jupiter_no_route": case "jupiter_route_build_unavailable": return "no-provider-route";
+    case "jupiter_quote_unavailable": return "provider-failure";
     case "jupiter_malformed_response": case "jupiter_order_unavailable": case "jupiter_missing_transaction":
     case "jupiter_router_mismatch": case "jupiter_wallet_requirement": case "provider_expiry_missing":
     case "mint_scale_changed": return "unsupported-format";
@@ -167,7 +170,9 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       investmentFailureKind(attempt.diagnostic.code) === "slippage-restriction")?.diagnostic
       ?? lastMeaningfulDiagnostic(attempts);
     return ({ ...shared(), kind: "unavailable", reason,
-      failure: investmentFailureKind(diagnostic?.code, reason, diagnostic),
+      // A transient final discovery is not a no-route classification, whatever
+      // earlier route-specific diagnostic is kept in the attempt history.
+      failure: reason === "provider-temporary" ? "provider-failure" : investmentFailureKind(diagnostic?.code, reason, diagnostic),
       ...(retryAt === undefined || !["rate-limited", "provider-temporary", "no-supported-route", "stale-evidence"].includes(reason) ? {} : { retryAt }) } as const);
   };
   const fresh = () => now() >= balance.observedAt && now() < balance.expiresAt;
@@ -206,7 +211,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
   const [input, output] = direction === "buy" ? [usdc, asset] : [asset, usdc];
   let rateLimited = false;
   const seenPackets = new Set<string>();
-  const retryableRoute = new Set(["jupiter_no_route", "jupiter_missing_transaction", "jupiter_route_build_unavailable", "order_expired"]);
+  const retryableRoute = new Set(["jupiter_no_route", "jupiter_quote_unavailable", "jupiter_missing_transaction", "jupiter_route_build_unavailable", "order_expired"]);
   const compatibleFallback = new Set([...retryableRoute, "inspection_failed", "simulation_evidence", "simulation_profile",
     "simulation_rpc_error", "policy_slippage"]);
   const outOfTime = () => now() >= deadline || signal.aborted;
@@ -252,6 +257,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
         throw new CanaryReviewFailure("jupiter_wallet_requirement", details);
       }
     }
+    if (raw.errorCode == null && jupiterQuoteUnavailable(raw)) throw new CanaryReviewFailure("jupiter_quote_unavailable", details);
     if (raw.errorCode == null && jupiterNoRoute(raw)) throw new CanaryReviewFailure("jupiter_no_route", details);
     if (status !== 200) throw new CanaryReviewFailure("jupiter_http_rejection", details);
     if (raw.errorCode != null || raw.error != null || raw.errorMessage != null) {
@@ -460,6 +466,12 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
     let best: Candidate | null = null;
     let options: Requote | "jupiterz" | undefined;
     const excluded = new Set<JupiterRouter>();
+    let absent = 0;
+    let reset = false;
+    // A router-free no-quote response is transient provider behavior, not proof
+    // that the pair has no route. Retry the same provider-first request within
+    // the shared deadline and quota before concluding anything.
+    const maximumAbsentAttempts = 3;
     for (let i = 0; orderBudget.remaining > 0 && !rateLimited && !outOfTime(); i++) {
       const before = attempts.length;
       const candidate = await inspect(inMint, outMint, atoms, stage, options);
@@ -475,6 +487,9 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       const code = row.diagnostic?.code;
       if (code === "jupiter_duplicate_packet") {
         markTemporary();
+        // An unrestricted re-offer repeated an already rejected packet. Its
+        // earlier, route-specific rejection is the actionable diagnostic.
+        if (reset) attempts.pop();
         break;
       }
       const walletRequirement = code === "jupiter_wallet_requirement" && isJupiterRouter(row.router);
@@ -488,10 +503,22 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
         excluded.add(row.router);
       }
       if (excluded.size > 0) {
-        const [first] = excluded;
-        options = excluded.size === 1 ? { excludeRouter: first } : { excludeRouters: [...excluded] };
+        if (!row.router && code && retryableRoute.has(code) && !reset) {
+          // The fallback's own exclusions produced the absent route. Re-offer
+          // the full router set once instead of treating that as a provider
+          // decision; the shared budget and duplicate-packet check bound it.
+          excluded.clear();
+          reset = true;
+          options = undefined;
+        } else {
+          const [first] = excluded;
+          options = excluded.size === 1 ? { excludeRouter: first } : { excludeRouters: [...excluded] };
+        }
       } else if (row.router === "unknown" && options !== "jupiterz") {
         options = "jupiterz";
+      } else if (!row.router && code && retryableRoute.has(code) && absent + 1 < maximumAbsentAttempts) {
+        absent++;
+        options = undefined;
       } else if (i === 0) {
         // The coordinator paces rediscovery after absent, quote-only, or expired routes.
         options = undefined;
@@ -537,7 +564,14 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       terms: terms(candidate, candidate.costs.residualLamports, null),
       expiresAt: candidate.expiresAt };
   }
-  if (!original) return failed(attempts.at(-1)?.diagnostic?.code === "insufficient_balance" ? "insufficient-balance" : "no-supported-route");
+  if (!original) {
+    const meaningful = lastMeaningfulDiagnostic(attempts);
+    // The last unrestricted discovery decides whether the absence is
+    // transient; earlier route-specific history stays in the attempts.
+    const lastCode = attempts.at(-1)?.diagnostic?.code;
+    return failed(meaningful?.code === "insufficient_balance" ? "insufficient-balance" :
+      lastCode && transientRouteCodes.has(lastCode) ? "provider-temporary" : "no-supported-route");
+  }
   if (original.verification === "simulated") return direct(original);
   return failed("native-funds-required");
 }
