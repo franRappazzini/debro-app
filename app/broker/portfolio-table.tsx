@@ -19,6 +19,7 @@ import { sortFinancialRows, toggleSort, type SortKey, type SortState } from "./t
 import { investedView } from "./home/home-view.mts";
 import InvestedAssetsPanel from "./portfolio/invested-assets-panel";
 import AllocationPanel from "./portfolio/allocation-panel";
+import { useWalletPerformance } from "./performance-query";
 import {
   createPortfolioColumns,
   parsePortfolioSort,
@@ -30,13 +31,19 @@ import {
 
 export default function PortfolioTable() {
   const { t, currency, plural } = getI18n();
-  const { query, state, mainnet, rows: portfolioRows, refresh, total } = usePortfolio();
+  const { query, state, mainnet, rows: portfolioRows, refresh, total, now } = usePortfolio();
   const [sort, setSort] = useState<SortState>({ key: "value", direction: "descending" });
   const checkedAt = query.data?.positionsFetchedAt ?? query.data?.fetchedAt ?? null;
   const invested = investedView(state, total, portfolioRows, checkedAt);
   const allocation = invested.kind === "value" ? invested.allocation : null;
-  const sortedRows = sortFinancialRows(portfolioRows, sort);
+  const positionsKnown = state === "holdings" || state === "stale" || state === "empty" ||
+    query.data?.positionsStatus === "fresh" || query.data?.positionsStatus === "stale";
+  const performance = useWalletPerformance(query.data?.positions ?? [], positionsKnown, now);
+  const rows = portfolioRows.map(row => ({ ...row, performance: row.asset.mint ? performance.view?.tokens.get(row.asset.mint) : undefined,
+    performanceStale: performance.stale }));
+  const sortedRows = sortFinancialRows(rows, sort);
   const columns = createPortfolioColumns(query.data?.cluster);
+  const refreshAll = () => { refresh(); performance.refresh(); };
 
   return (
     <>
@@ -48,7 +55,7 @@ export default function PortfolioTable() {
           className="portfolio-refresh"
           aria-busy={query.isFetching}
           disabled={query.isFetching || state === "disabled"}
-          onClick={refresh}
+          onClick={refreshAll}
         />
       </header>
 
@@ -65,7 +72,11 @@ export default function PortfolioTable() {
       {state !== "loading" ? (
         <>
           <div className="portfolio-upper" data-has-allocation={allocation ? "true" : undefined}>
-            <InvestedAssetsPanel mainnet={mainnet} view={invested} onRefresh={refresh} />
+            <InvestedAssetsPanel mainnet={mainnet} view={invested} onRefresh={refreshAll}
+              performance={positionsKnown ? performance.view : null}
+              performanceStale={performance.stale}
+              performanceUnavailable={performance.query.isError && performance.query.data === undefined &&
+                (state === "holdings" || state === "stale" || state === "empty")} />
             {allocation ? <AllocationPanel segments={allocation} /> : null}
           </div>
         </>
@@ -178,9 +189,10 @@ export default function PortfolioTable() {
                   </div>
 
                   <footer className="portfolio-holdings__footer">
-                    <Disclosure label={t("portfolio.disclosure.label")} className="portfolio-disclosure">
+                    <Disclosure label={t(mainnet ? "portfolio.disclosure.mainnetLabel" : "portfolio.disclosure.label")} className="portfolio-disclosure">
                       <p>{t(mainnet ? "broker.portfolio.mainnetScope" : "broker.portfolio.scope")}</p>
                       <p>{t(mainnet ? "broker.portfolio.mainnetValuation" : "broker.portfolio.valuation")}</p>
+                      {mainnet ? <p>{t("portfolio.performance.methodology")}</p> : null}
                     </Disclosure>
                   </footer>
                 </>

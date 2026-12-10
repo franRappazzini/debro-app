@@ -37,6 +37,9 @@ function load(name) {
       if (id === "./token-account-links") return { __esModule: true, default: () => null };
       if (id === "./market-change") return load("market-change");
       if (id === "./financial-change") return load("financial-change");
+      if (id === "./performance-value") return { __esModule: true,
+        PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
+        AverageBuyValue: ({ value, labelled = true }) => value === null ? null : jsx("span", { children: labelled ? `Avg ${value}` : value }) };
       if (id === "./market-presentation.mts") return { __esModule: true, ...marketPresentation };
       throw new Error(`Unresolved module in Portfolio price render test: ${id}`);
     },
@@ -76,10 +79,26 @@ test("Portfolio price keeps missing values as muted em dashes, never a fabricate
   assert.doesNotMatch(missingPrice, /\+1\.00%/u);
 });
 
-test("Portfolio columns keep their existing geometry and add no standalone change column", () => {
+test("Portfolio keeps its geometry, adds P&L only on Mainnet and no standalone change column", () => {
   const columns = load("portfolio-columns").createPortfolioColumns("mainnet");
-  assert.deepEqual(Array.from(columns, (column) => column.key), ["asset", "quantity", "price", "value", "explorer"]);
-  assert.equal(columns.find((column) => column.key === "price").width, "18%");
+  assert.deepEqual(Array.from(columns, (column) => column.key), ["asset", "quantity", "price", "value", "performance", "explorer"]);
+  assert.equal(columns.find((column) => column.key === "price").width, "16%");
+  const devnet = load("portfolio-columns").createPortfolioColumns("devnet");
+  assert.deepEqual(Array.from(devnet, (column) => column.key), ["asset", "quantity", "price", "value", "explorer"]);
+  assert.equal(devnet.find((column) => column.key === "price").width, "18%");
+});
+
+test("Portfolio P&L cell shows only reconciled values and a verified average buy", () => {
+  const column = load("portfolio-columns").createPortfolioColumns("mainnet").find((candidate) => candidate.key === "performance");
+  const html = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "-0.25", averageBuyPriceUsd: "350.29", reason: null } }));
+  assert.match(html, /-0\.25/u);
+  assert.match(html, /Avg/u);
+  assert.match(html, /350\.29/u);
+  const withheld = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: null, unrealizedPnlUsd: null, averageBuyPriceUsd: null, reason: "transferred" } }));
+  assert.match(withheld, /P&amp;L unavailable/u);
+  assert.doesNotMatch(withheld, /Avg/u);
+  const stale = renderToStaticMarkup(column.render({ asset: {}, performanceStale: true, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "0.5", averageBuyPriceUsd: "350.29", reason: null } }));
+  assert.match(stale, /Last known/u);
 });
 
 test("Devnet Portfolio price stays exactly as before, without a Mainnet change line", () => {
@@ -93,10 +112,14 @@ test("Portfolio mobile meta keeps quantity and unit price with the 24h change", 
   const meta = load("portfolio-columns").portfolioMobileMeta({
     asset: { priceUsd: 150 }, quantity: "12.5", network: "mainnet",
     change: { value: "-1", reference: true, aggregate: false, stale: false },
+    performance: { mint: "mint", averageBuyPriceUsd: "350.29", unrealizedPnlUsd: "-0.25", realizedPnlUsd: null, reason: null },
   });
   const html = renderToStaticMarkup(meta);
   assert.match(html, /12\.5 units/u);
   assert.match(html, /\$150\.00\/unit/u);
   assert.match(html, /data-tone="negative">-1\.00%/u);
   assert.match(html, /24-hour market change/u);
+  assert.match(html, /-0\.25/u);
+  assert.match(html, /Avg buy/u);
+  assert.match(html, /350\.29/u);
 });

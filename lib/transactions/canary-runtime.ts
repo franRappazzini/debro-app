@@ -7,6 +7,7 @@ import { createPortfolioReader } from "../portfolio/holdings.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import type { Asset } from "../xstocks/catalog.mts";
+import { createCoinGeckoWalletPnlReader } from "../portfolio/coingecko-pnl.mts";
 import { createJupiterCoordinator } from "./jupiter-request-coordinator.mts";
 import { postgresJupiterQuota } from "./jupiter-postgres-quota.mts";
 import { createJupiterDiagnosticOrderGet, createJupiterQuoteTransport } from "./jupiter-quote-transport.mts";
@@ -41,6 +42,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
       orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter) });
     const readRpcPortfolio = createPortfolioReader(rpc, walletNetworks.mainnet);
     const readPortfolio = async (wallet: string, minSlot?: bigint, scopeMint?: string) => readRpcPortfolio([wallet], mainnetCatalog, minSlot, scopeMint);
+    const readPnl = createCoinGeckoWalletPnlReader();
     const investment = createCanaryInvestment(config, reader, storage, rpc);
     const { canConfirm } = investment;
     const resolveWallets = createWalletResolver({ appId: config.appId, appSecret: config.appSecret });
@@ -58,7 +60,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
           mintEvidence: { ...mint, clock: { ...clock, slot: String(clock.slot), unixTimestamp: String(clock.unixTimestamp) } } },
       };
     }
-    return { rpc, storage, reader, portfolio, resolveWallets, investmentBalances, investment, quoteTransport };
+    return { rpc, storage, reader, portfolio, resolveWallets, investmentBalances, investment, quoteTransport, readPnl };
   } catch {
     await sql.end({ timeout: 1 });
     throw new Error("canary-runtime-verification-failed");
