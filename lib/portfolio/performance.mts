@@ -167,9 +167,6 @@ export function walletPerformance(
     if (position) {
       if (outcome.unrealized === null) unrealizedComplete = false;
       else unrealized = addDec(unrealized, parseDec(outcome.unrealized));
-    } else if (outcome.reason !== null) {
-      // An untrusted closed-position row leaves the open-position total unproven.
-      unrealizedComplete = false;
     }
   }
   for (const position of byMint.values()) {

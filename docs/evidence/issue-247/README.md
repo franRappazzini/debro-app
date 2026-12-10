@@ -18,6 +18,7 @@ On 2026-12-10 the documented endpoint `GET /onchain/wallets/{address}/pnl?networ
 | `unrealized_pnl_usd` | String or `null`; `null` is not zero |
 | Zero values | Observed as both decimal strings and, for an empty wallet, JSON number `0` |
 | Pagination | `per_page` is bounded to 1–300; `total_tokens` is the complete population and repeats on each page; a page past the end returns zero rows |
+| Network aggregate | `networks[].tokens` is the full Solana token population on every page (checked with one-row pages), not the page row count |
 | Network mixing | EVM and Solana networks in one request return HTTP 400; DeBro always requests Solana only |
 | Methodology article | The support article cited by the issue returned HTTP 403 to an unauthenticated fetch. Its documented limitations were not bypassed; the issue summary and provider reference are the basis for the gas/transfer caveats. |
 
@@ -40,7 +41,7 @@ Executed in this worktree:
 - `npm run lint` passed.
 - `npm run typecheck` passed.
 - `npm run build` passed; `/api/portfolio/pnl` is a dynamic route.
-- `npm test` passed: 712 tests, 676 passed, 36 skipped, 0 failed. The skips are pre-existing environment-dependent suites.
+- `npm test` passed: 713 tests, 677 passed, 36 skipped, 0 failed. The skips are pre-existing environment-dependent suites.
 
 New regression coverage includes complete, partial, empty, null, negative and zero values; non-xStock exclusion; closed positions; transfer-in/out; missing rows; changed multiplier; pagination and truncation; wallet/network/mint/decimal mismatches; duplicate or partial network aggregates; rate limits; last-good stale presentation; unreadable positions; settlement invalidation; and wallet/session cache partitioning.
 

@@ -111,6 +111,17 @@ test("a traded balance that differs from the on-chain holding withholds P&L", ()
   assert.equal(result.summary.unrealizedPnlUsd, null);
 });
 
+test("a closed transferred token withholds realized but not the known-zero unrealized total", () => {
+  const closed = token({ totalBuyCount: 0, totalBuyTokenAmount: "0", totalBuyUsd: "0", averageBuyPriceUsd: "0",
+    totalSellCount: 2, totalSellTokenAmount: "0.01", totalSellUsd: "3.5", averageSellPriceUsd: "350",
+    realizedPnlUsd: "3.5", unrealizedPnlUsd: null });
+  const result = view([closed], [])!;
+  assert.equal(result.tokens.get(mint)!.reason, "transferred");
+  assert.equal(result.summary.realizedPnlUsd, null);
+  assert.equal(result.summary.unrealizedPnlUsd, "0");
+  assert.equal(result.summary.partial, true);
+});
+
 test("a holding with no provider row keeps unrealized and realized unproven", () => {
   const result = view([], [position()])!;
   assert.equal(result.tokens.get(mint)!.reason, "missing");
