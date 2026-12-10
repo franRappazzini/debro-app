@@ -31,7 +31,7 @@ The dedicated `gecko-mainnet` CoinGecko credential, an Owner-authorized test wal
 - Authenticated wallet-scoped route (`/api/portfolio/pnl`) using the verified Privy session, session scope and the current server-verified associated wallet set. It returns only exact verified xStock mints, drops precision mismatches and marks coverage incomplete; provider errors never reach the client.
 - One session-owned React Query per wallet (`lib/data/wallet-pnl.mts`), invalidated after settlement or user refresh, never polled per asset.
 - Portfolio Holdings adds a Mainnet-only P&L column with unrealized USD and a reconciled average buy price. The Portfolio summary shows realized and unrealized xStock P&L separately with scope, retrieval time and a methodology disclosure.
-- Withheld cases: net trade balance differs from the on-chain holding (transfer in/out), zero-cost sell history, missing provider row, scaled display units (`multiplier !== 1`), inconsistent averages/counts/decimals, incomplete coverage or unavailable provider. A withheld metric is an em dash, never zero.
+- Withheld cases: net trade balance differs from the on-chain holding (transfer in/out), zero-cost sell history, missing provider row, scaled display units (`multiplier !== 1`), inconsistent averages/counts/decimals, incomplete coverage, unreadable positions or unavailable provider. The all-history average buy is shown only before any sell, because after a sell it is not the remaining holding's basis. A withheld metric is an em dash, never zero; null optional provider fields are handled as unavailable rather than rejecting the whole wallet.
 
 ## Verification
 
@@ -40,9 +40,9 @@ Executed in this worktree:
 - `npm run lint` passed.
 - `npm run typecheck` passed.
 - `npm run build` passed; `/api/portfolio/pnl` is a dynamic route.
-- `npm test` passed: 707 tests, 671 passed, 36 skipped, 0 failed. The skips are pre-existing environment-dependent suites.
+- `npm test` passed: 712 tests, 676 passed, 36 skipped, 0 failed. The skips are pre-existing environment-dependent suites.
 
-New regression coverage includes complete, partial, empty, null, negative and zero values; non-xStock exclusion; closed positions; transfer-in/out; missing rows; changed multiplier; pagination and truncation; wallet/network/mint/decimal mismatches; rate limits; settlement invalidation; and wallet/session cache partitioning.
+New regression coverage includes complete, partial, empty, null, negative and zero values; non-xStock exclusion; closed positions; transfer-in/out; missing rows; changed multiplier; pagination and truncation; wallet/network/mint/decimal mismatches; duplicate or partial network aggregates; rate limits; last-good stale presentation; unreadable positions; settlement invalidation; and wallet/session cache partitioning.
 
 ## Remaining acceptance
 

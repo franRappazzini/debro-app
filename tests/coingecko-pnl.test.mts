@@ -23,7 +23,7 @@ function row(overrides: Record<string, unknown> = {}) {
     total_buy_usd: "4.003474109694113", total_sell_usd: "3.0031572166640617", ...overrides };
 }
 
-function response(tokens: unknown[], { total = tokens.length, networkRows = total ? [network] : [],
+function response(tokens: unknown[], { total = tokens.length, networkRows = total ? [{ ...network, tokens: total }] : [],
   address = wallet, id = wallet, type = "wallet_pnl", realized = "0", unrealized = "0" }: {
   total?: number; networkRows?: unknown[]; address?: string; id?: string; type?: string; realized?: unknown; unrealized?: unknown;
 } = {}) {
@@ -99,11 +99,25 @@ test("rejects malformed decimals, counts and amounts", async () => {
   const invalid = [
     { decimals: 8.5 }, { decimals: -1 }, { decimals: 256 }, { decimals: "8" },
     { realized_pnl_usd: "NaN" }, { realized_pnl_usd: "1e-9" }, { realized_pnl_usd: 0 },
-    { unrealized_pnl_usd: undefined }, { average_buy_price_usd: "-1" },
+    { unrealized_pnl_usd: "n/a" }, { average_buy_price_usd: "-1" },
     { total_buy_count: -1 }, { total_buy_count: 1.5 }, { total_sell_token_amount: "-0.1" },
     { total_buy_usd: "" }, { total_sell_usd: "0x10" },
   ];
   for (const overrides of invalid) await assert.rejects(reader([response([row(overrides)])]).read(wallet), `accepted ${JSON.stringify(overrides)}`);
+});
+
+test("accepts null optional averages and keeps null distinct from zero", async () => {
+  const snapshot = await reader([response([row({ average_buy_price_usd: null, average_sell_price_usd: null, unrealized_pnl_usd: null })])]).read(wallet);
+  assert.equal(snapshot.tokens[0].averageBuyPriceUsd, null);
+  assert.equal(snapshot.tokens[0].averageSellPriceUsd, null);
+  assert.equal(snapshot.tokens[0].unrealizedPnlUsd, null);
+  const nullNetwork = await reader([response([row()], { networkRows: [{ network: "solana", realized_pnl_usd: null, unrealized_pnl_usd: null, tokens: 1 }] })]).read(wallet);
+  assert.equal(nullNetwork.tokens.length, 1);
+});
+
+test("rejects duplicate or partial network aggregates", async () => {
+  await assert.rejects(reader([response([row()], { networkRows: [{ ...network, tokens: 1 }, { ...network, tokens: 1 }] })]).read(wallet), /inconsistent-pnl-network/u);
+  await assert.rejects(reader([response([row()], { networkRows: [{ ...network, tokens: 2 }] })]).read(wallet), /inconsistent-pnl-network/u);
 });
 
 test("keeps page order stable by rejecting a repeated mint", async () => {

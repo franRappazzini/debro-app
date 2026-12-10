@@ -16,8 +16,8 @@ export type WalletPnlToken = {
   decimals: number;
   realizedPnlUsd: string;
   unrealizedPnlUsd: string | null;
-  averageBuyPriceUsd: string;
-  averageSellPriceUsd: string;
+  averageBuyPriceUsd: string | null;
+  averageSellPriceUsd: string | null;
   totalBuyCount: number;
   totalSellCount: number;
   totalBuyTokenAmount: string;
@@ -46,9 +46,13 @@ function count(value: unknown, field: string): number {
   if (!Number.isSafeInteger(value) || (value as number) < 0) throw new Error(`invalid-pnl-${field}`);
   return value as number;
 }
+function optionalDecimal(value: unknown, field: string): string | null {
+  return value == null ? null : decimal(value, field);
+}
 // An empty wallet returned JSON numbers for its zero totals while populated
 // rows use decimal strings. Only the exact zero is accepted as a number.
-function walletTotal(value: unknown, field: string): string {
+function walletTotal(value: unknown, field: string): string | null {
+  if (value == null) return null;
   return value === 0 ? "0" : decimal(value, field);
 }
 
@@ -70,14 +74,15 @@ export function createCoinGeckoWalletPnlReader(get = cgGet, now = Date.now) {
       walletTotal(attributes.total_unrealized_pnl_usd, "total-unrealized");
       if (!Array.isArray(attributes.networks) || !Array.isArray(attributes.token_stats)) throw new Error("invalid-pnl-response");
       const networks = attributes.networks.map(network => object(network));
-      for (const network of networks) {
+      const networkTokens = networks.map(network => {
         if (network.network !== "solana") throw new Error("invalid-pnl-network");
-        decimal(network.realized_pnl_usd, "network-realized");
-        decimal(network.unrealized_pnl_usd, "network-unrealized");
-        count(network.tokens, "network-tokens");
-      }
-      // A positive total without a Solana observation cannot be attributed.
-      if (totalTokens > 0 && networks.length === 0) throw new Error("invalid-pnl-network");
+        optionalDecimal(network.realized_pnl_usd, "network-realized");
+        optionalDecimal(network.unrealized_pnl_usd, "network-unrealized");
+        return count(network.tokens, "network-tokens");
+      });
+      // A positive population needs exactly one Solana aggregate that accounts
+      // for every token; duplicates or a partial count are inconsistent.
+      if (totalTokens > 0 && (networks.length !== 1 || networkTokens[0] !== totalTokens)) throw new Error("inconsistent-pnl-network");
       const rows = attributes.token_stats.map(row => object(row));
       if (rows.length !== Math.min(pnlPageSize, totalTokens - tokens.size)) throw new Error("incomplete-pnl-pages");
       for (const row of rows) {
@@ -89,9 +94,9 @@ export function createCoinGeckoWalletPnlReader(get = cgGet, now = Date.now) {
         tokens.set(mint, {
           network: "solana", mint, decimals,
           realizedPnlUsd: decimal(row.realized_pnl_usd, "realized"),
-          unrealizedPnlUsd: row.unrealized_pnl_usd === null ? null : decimal(row.unrealized_pnl_usd, "unrealized"),
-          averageBuyPriceUsd: unsignedDecimal(row.average_buy_price_usd, "average-buy"),
-          averageSellPriceUsd: unsignedDecimal(row.average_sell_price_usd, "average-sell"),
+          unrealizedPnlUsd: row.unrealized_pnl_usd == null ? null : decimal(row.unrealized_pnl_usd, "unrealized"),
+          averageBuyPriceUsd: row.average_buy_price_usd == null ? null : unsignedDecimal(row.average_buy_price_usd, "average-buy"),
+          averageSellPriceUsd: row.average_sell_price_usd == null ? null : unsignedDecimal(row.average_sell_price_usd, "average-sell"),
           totalBuyCount: count(row.total_buy_count, "buy-count"),
           totalSellCount: count(row.total_sell_count, "sell-count"),
           totalBuyTokenAmount: unsignedDecimal(row.total_buy_token_amount, "buy-amount"),

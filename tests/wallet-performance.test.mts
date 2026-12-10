@@ -3,7 +3,7 @@ import test from "node:test";
 import { tokenPrograms, type Asset } from "../lib/xstocks/catalog.mts";
 import type { WalletPnlToken } from "../lib/portfolio/coingecko-pnl.mts";
 import type { Position } from "../lib/portfolio/holdings.mts";
-import { performanceTone, walletPerformance } from "../lib/portfolio/performance.mts";
+import { performanceTone, walletPerformance, walletPerformancePresentation } from "../lib/portfolio/performance.mts";
 
 const wallet = "11111111111111111111111111111111";
 const mint = "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp";
@@ -27,19 +27,29 @@ function token(overrides: Partial<WalletPnlToken> = {}): WalletPnlToken {
     totalBuyUsd: "4.003474109694113", totalSellUsd: "3.0031572166640617", ...overrides };
 }
 const snapshot = (tokens: WalletPnlToken[]) => ({ wallet, retrievedAt: 111, tokens });
-const view = (tokens: WalletPnlToken[], positions: Position[], isXStock?: (mint: string) => boolean, complete = true) =>
-  walletPerformance(snapshot(tokens), positions, isXStock, complete);
+const view = (tokens: WalletPnlToken[], positions: Position[], isXStock?: (mint: string) => boolean, complete = true, known = true) =>
+  walletPerformance(snapshot(tokens), positions, isXStock, complete, known);
 
-test("a complete verified basis shows average buy, unrealized and realized", () => {
+test("a complete verified basis shows unrealized and realized", () => {
   const result = view([token()], [position()])!;
   const row = result.tokens.get(mint)!;
-  assert.equal(row.averageBuyPriceUsd, "350.290848691408959664012599528");
+  // The fixture has sells, so the all-history average is not this holding's basis.
+  assert.equal(row.averageBuyPriceUsd, null);
   assert.equal(row.unrealizedPnlUsd, "-0.013728565653060875626738997288978");
   assert.equal(row.realizedPnlUsd, "-0.000635851583586926373261002720277");
   assert.equal(row.reason, null);
   assert.equal(result.summary.realizedPnlUsd, "-0.000635851583586926373261002720277");
   assert.equal(result.summary.unrealizedPnlUsd, "-0.013728565653060875626738997288978");
   assert.equal(result.summary.partial, false);
+});
+
+test("average buy is shown only before a sell makes it incompatible with the holding", () => {
+  const bought = token({ totalBuyCount: 1, totalSellCount: 0, totalBuyTokenAmount: "0.01", totalBuyUsd: "3.5",
+    averageBuyPriceUsd: "350", totalSellTokenAmount: "0", totalSellUsd: "0", averageSellPriceUsd: "0",
+    unrealizedPnlUsd: "0.5", realizedPnlUsd: "0" });
+  const result = view([bought], [position({ baseAmount: "0.01", rawAmount: "1000000", uiAmount: "0.01" })])!;
+  assert.equal(result.tokens.get(mint)!.averageBuyPriceUsd, "350");
+  assert.equal(result.summary.unrealizedPnlUsd, "0.5");
 });
 
 test("only exact xStock mints contribute; unrelated crypto is never summed", () => {
@@ -101,10 +111,10 @@ test("a traded balance that differs from the on-chain holding withholds P&L", ()
   assert.equal(result.summary.unrealizedPnlUsd, null);
 });
 
-test("a holding with no provider row keeps realized at zero and withholds unrealized", () => {
+test("a holding with no provider row keeps unrealized and realized unproven", () => {
   const result = view([], [position()])!;
   assert.equal(result.tokens.get(mint)!.reason, "missing");
-  assert.equal(result.summary.realizedPnlUsd, "0");
+  assert.equal(result.summary.realizedPnlUsd, null);
   assert.equal(result.summary.unrealizedPnlUsd, null);
   assert.equal(result.summary.partial, true);
 });
@@ -135,10 +145,26 @@ test("a zero-cost sell history cannot present realized P&L", () => {
 
 test("incomplete xStock coverage withholds the summary but not verified rows", () => {
   const result = view([token()], [position()], undefined, false)!;
-  assert.equal(result.tokens.get(mint)!.averageBuyPriceUsd, "350.290848691408959664012599528");
+  assert.equal(result.tokens.get(mint)!.unrealizedPnlUsd, "-0.013728565653060875626738997288978");
   assert.equal(result.summary.realizedPnlUsd, null);
   assert.equal(result.summary.unrealizedPnlUsd, null);
   assert.equal(result.summary.partial, true);
+});
+
+test("unknown positions never present a zero summary as complete", () => {
+  const result = view([token()], [], undefined, true, false)!;
+  assert.equal(result.summary.realizedPnlUsd, null);
+  assert.equal(result.summary.unrealizedPnlUsd, null);
+  assert.equal(result.summary.partial, true);
+});
+
+test("last-good presentation marks a failed refetch stale and never fabricates data", () => {
+  const stale = walletPerformancePresentation({ data: { retrievedAt: 1, tokens: [token()] }, failed: true, positions: [position()], positionsKnown: true });
+  assert.equal(stale.stale, true);
+  assert.equal(stale.view!.summary.unrealizedPnlUsd, "-0.013728565653060875626738997288978");
+  const failed = walletPerformancePresentation({ failed: true, positions: [], positionsKnown: false });
+  assert.equal(failed.stale, false);
+  assert.equal(failed.view, null);
 });
 
 test("provider floating-point noise still reconciles the exact holding", () => {

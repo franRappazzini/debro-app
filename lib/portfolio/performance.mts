@@ -98,8 +98,8 @@ function evaluate(token: WalletPnlToken, position: Position | undefined): TokenO
     // Counts and amounts must describe the same trades before any figure is used.
     if (token.totalBuyCount === 0 ? buyAmount.n !== BigInt(0) || buyUsd.n !== BigInt(0) : buyAmount.n <= BigInt(0) || buyUsd.n <= BigInt(0)) return unavailable("inconsistent");
     if (token.totalSellCount === 0 ? sellAmount.n !== BigInt(0) || sellUsd.n !== BigInt(0) : sellAmount.n <= BigInt(0) || sellUsd.n <= BigInt(0)) return unavailable("inconsistent");
-    if (token.totalBuyCount > 0 && !consistentAverage(token.totalBuyUsd, token.totalBuyTokenAmount, token.averageBuyPriceUsd)) return unavailable("inconsistent");
-    if (token.totalSellCount > 0 && !consistentAverage(token.totalSellUsd, token.totalSellTokenAmount, token.averageSellPriceUsd)) return unavailable("inconsistent");
+    if (token.totalBuyCount > 0 && (token.averageBuyPriceUsd === null || !consistentAverage(token.totalBuyUsd, token.totalBuyTokenAmount, token.averageBuyPriceUsd))) return unavailable("inconsistent");
+    if (token.totalSellCount > 0 && (token.averageSellPriceUsd === null || !consistentAverage(token.totalSellUsd, token.totalSellTokenAmount, token.averageSellPriceUsd))) return unavailable("inconsistent");
     if (token.unrealizedPnlUsd !== null && finite(token.unrealizedPnlUsd) === null) return unavailable("inconsistent");
     const net = subDec(buyAmount, sellAmount);
     if (position && token.decimals !== position.decimals) return unavailable("inconsistent");
@@ -117,7 +117,9 @@ function evaluate(token: WalletPnlToken, position: Position | undefined): TokenO
       const unrealized = token.unrealizedPnlUsd === null ? null : token.unrealizedPnlUsd;
       return {
         realized: token.realizedPnlUsd,
-        averageBuy: compatibleUnit ? token.averageBuyPriceUsd : null,
+        // The all-history average is the remaining holding's basis only when
+        // nothing was sold; otherwise it describes past buys, not this position.
+        averageBuy: compatibleUnit && token.totalSellCount === 0 ? token.averageBuyPriceUsd : null,
         unrealized: compatibleUnit ? unrealized : null,
         reason: compatibleUnit ? (unrealized === null ? "cost-basis" : null) : "scaled",
       };
@@ -137,6 +139,7 @@ export function walletPerformance(
   positions: readonly Position[],
   isXStock: (mint: string) => boolean = () => true,
   coverageComplete = true,
+  positionsKnown = true,
 ): WalletPerformance | null {
   if (!snapshot) return null;
   const byMint = new Map<string, Position>();
@@ -164,18 +167,22 @@ export function walletPerformance(
     if (position) {
       if (outcome.unrealized === null) unrealizedComplete = false;
       else unrealized = addDec(unrealized, parseDec(outcome.unrealized));
+    } else if (outcome.reason !== null) {
+      // An untrusted closed-position row leaves the open-position total unproven.
+      unrealizedComplete = false;
     }
   }
   for (const position of byMint.values()) {
     if (!position.asset.mint || seen.has(position.asset.mint)) continue;
-    // No provider row means no observed trades for this mint. Realized is
-    // zero for that population, but the unrealized basis is unknown.
+    // No provider row means no observed trades for this mint. Neither the
+    // realized nor unrealized population can be called complete without one.
     tokens.set(position.asset.mint, { mint: position.asset.mint, averageBuyPriceUsd: null,
       unrealizedPnlUsd: null, realizedPnlUsd: null, reason: "missing" });
+    realizedComplete = false;
     unrealizedComplete = false;
   }
   if (tokens.size === 0 && positions.length === 0) return null;
-  if (!coverageComplete) { realizedComplete = false; unrealizedComplete = false; }
+  if (!coverageComplete || !positionsKnown) { realizedComplete = false; unrealizedComplete = false; }
   return {
     tokens,
     retrievedAt: snapshot.retrievedAt,
@@ -190,6 +197,20 @@ export function walletPerformance(
 export function performanceTone(value: string | null): "neutral" | "positive" | "negative" {
   const direction = value === null ? 0 : sign(value);
   return direction > 0 ? "positive" : direction < 0 ? "negative" : "neutral";
+}
+
+/** Last-good presentation: a failed refetch keeps the previous snapshot, marked stale. */
+export function walletPerformancePresentation(input: {
+  data?: (Pick<WalletPnlSnapshot, "retrievedAt" | "tokens"> & { complete?: boolean });
+  failed: boolean;
+  positions: readonly Position[];
+  positionsKnown: boolean;
+  isXStock?: (mint: string) => boolean;
+}) {
+  return {
+    view: walletPerformance(input.data, input.positions, input.isXStock, input.data?.complete ?? true, input.positionsKnown),
+    stale: input.failed && input.data !== undefined,
+  };
 }
 
 /** Exact decimal USD text for display; the caller owns locale formatting. */
