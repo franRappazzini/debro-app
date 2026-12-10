@@ -93,7 +93,10 @@ No trading, Privy, wallet or signing secret is exposed to this workflow.
 
 Each invocation is bounded to 10 minutes by default and the job to 45 minutes. An `incomplete` pass
 is resumed up to three times in the same job; each invocation resumes the same slot's durable
-`refresh_passes` work set, so no work is repeated and no new pass is created. Targeted runs stop
+`refresh_passes` work set, so no work is repeated and no new pass is created. Before each resume the
+workflow waits a short fixed two-second interval: the coordinator persists `next_allowed_at = now +
+1 second` when a pass ends, and a real SEC cooldown or `Retry-After` remains authoritative in the
+worker, which returns `deferred` instead of making requests while one is active. Targeted runs stop
 after one invocation because they have no durable pass to resume.
 
 | Result | Workflow behaviour |

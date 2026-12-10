@@ -83,6 +83,10 @@ jobs:
       # pass is resumed a fixed number of times before the job fails.
       EDGAR_MAX_INVOCATIONS: '3'
       EDGAR_DEFAULT_MAX_DURATION_MS: '600000'
+      # The coordinator persists next_allowed_at = now + 1s when a pass ends.
+      # A short bounded wait keeps a resume from tripping edgar_cooldown while
+      # never shortening a real SEC cooldown or Retry-After.
+      EDGAR_RESUME_DELAY_SECONDS: '2'
       DEBRO_ENVIRONMENT: gecko-mainnet
       DEBRO_CANARY_NETWORK: mainnet
     steps:
@@ -322,6 +326,12 @@ jobs:
 
           outcome=incomplete
           for attempt in $(seq 1 "$max_invocations"); do
+            if [ "$attempt" -gt 1 ]; then
+              # Respect the coordinator's persisted one-second next_allowed_at
+              # from the previous invocation. Real cooldowns and Retry-After
+              # remain authoritative in the worker, which defers if still set.
+              sleep "$EDGAR_RESUME_DELAY_SECONDS"
+            fi
             args=(scripts/refresh-edgar.mts)
             # An explicit mode is a manual request and may re-open a completed
             # slot. Later invocations resume the pass without re-opening it.
