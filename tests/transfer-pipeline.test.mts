@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS, findAssociatedTokenPda } from "@solana-program/token";
 import { address } from "@solana/kit";
-import { associatedTokenAddress, validateTransferPacket, type TransferPacket, type TransferPlan } from "../lib/transactions/transfer-pipeline.mts";
+import { associatedTokenAddress, sameTransferPacket, validateTransferPacket, type TransferPacket, type TransferPlan } from "../lib/transactions/transfer-pipeline.mts";
 
 const wallet = "SysvarC1ock11111111111111111111111111111111";
 const destination = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
@@ -123,6 +123,18 @@ test("a native transfer is one exact system transfer", () => {
     instructions: [transferSol(wallet, destination, 499)] }, plan).reason, "changed-amount");
   assert.equal(validateTransferPacket({ feePayer: wallet, signers: [wallet],
     instructions: [transferSol(wallet, destination, 500), transferSol(wallet, destination, 1)] }, plan).reason, "extra-instruction");
+});
+
+test("history matching tolerates wallet-added ComputeBudget but not changed transfer", () => {
+  const blockhash = "GfVcyD5fWFJ6hRm8bsy7CoVPsLSoJhtJKRJYk8T2VVFN";
+  const packet = (instructions: ReturnType<typeof transferChecked>[]) => ({ feePayer: wallet, signers: [wallet], recentBlockhash: blockhash, instructions });
+  const transfer = transferChecked(source1, mint, source1, wallet, 200);
+  const base = packet([transfer]);
+  const withBudget = packet([instruction(computeBudget, [], [2, 0x40, 0x42, 0x0f, 0x00]), transfer]);
+  assert.equal(sameTransferPacket(base, withBudget), true);
+  assert.equal(sameTransferPacket(base, packet([transferChecked(source1, mint, source1, wallet, 199)])), false);
+  assert.equal(sameTransferPacket(base, { ...base, feePayer: destination }), false);
+  assert.equal(sameTransferPacket(base, { ...base, recentBlockhash: "11111111111111111111111111111111" }), false);
 });
 
 test("a packet with no transfer is rejected", async () => {

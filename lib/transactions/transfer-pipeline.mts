@@ -36,6 +36,30 @@ export type TransferPlan = {
   readonly createDestinationAta: boolean;
 };
 
+/** Minimal resolved-wire shape shared with `resolveV0Transaction` output. */
+export type ResolvedPacket = {
+  readonly feePayer: string;
+  readonly signers: readonly string[];
+  readonly recentBlockhash: string;
+  readonly instructions: readonly PacketInstruction[];
+};
+
+/**
+ * Same reviewed packet modulo wallet-added ComputeBudget instructions. Used
+ * only to recognize our own landed transaction after a lost wallet response;
+ * the blockhash and signer set must still be identical.
+ */
+export function sameTransferPacket(prepared: ResolvedPacket, candidate: ResolvedPacket): boolean {
+  if (prepared.feePayer !== candidate.feePayer || prepared.recentBlockhash !== candidate.recentBlockhash ||
+      prepared.signers.length !== candidate.signers.length ||
+      prepared.signers.some((signer, index) => signer !== candidate.signers[index])) return false;
+  const core = (packet: ResolvedPacket) => packet.instructions
+    .filter(instruction => instruction.program !== COMPUTE_BUDGET_PROGRAM)
+    .map(instruction => [instruction.program, instruction.accounts.map(account => [account.address, account.signer, account.writable]),
+      [...instruction.data]]);
+  return JSON.stringify(core(prepared)) === JSON.stringify(core(candidate));
+}
+
 export type TransferPacketReject =
   | "changed-fee-payer" | "changed-signers" | "extra-instruction" | "changed-create-account"
   | "changed-source" | "changed-destination" | "changed-mint" | "changed-authority"

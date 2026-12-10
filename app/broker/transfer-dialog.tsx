@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
+import { getBase58Decoder } from "@solana/kit";
 import { useTransfer, useWalletActions } from "@privy-io/react-auth";
 import { useSignTransaction, type ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
 import { Button, CompactControl, CompactControlGroup, Icon, IconButton, Input, StateMessage } from "@/components/ui";
@@ -45,6 +46,16 @@ async function transferRequest(body: Record<string, unknown>): Promise<Record<st
 function isByteArray(value: unknown): value is Uint8Array {
   return value instanceof Uint8Array ||
     ArrayBuffer.isView(value) && (value as { BYTES_PER_ELEMENT?: number }).BYTES_PER_ELEMENT === 1;
+}
+
+/**
+ * The fee payer is the only signer and occupies the first signature slot, so a
+ * signed packet's identity is known before any server response. Persisting it
+ * lets a lost submit response reconcile by signature instead of history scan.
+ */
+function packetSignature(bytes: Uint8Array): string | null {
+  if (bytes.length < 65 || bytes[0] !== 1) return null;
+  return getBase58Decoder().decode(bytes.subarray(1, 65));
 }
 
 function bytesToBase64(bytes: Uint8Array): string {
@@ -328,13 +339,17 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
       } finally { resumeDialog(); }
       const bytes = signed?.signedTransaction;
       if (!isByteArray(bytes)) throw new TransferRequestError("failed");
+      const localSignature = packetSignature(bytes);
+      if (!localSignature) throw new TransferRequestError("failed");
+      const signedAttempt: TransferAttempt = { ...packetAttempt, signature: localSignature };
+      writeAttempt(signedAttempt);
+      setAttempt(signedAttempt);
       setFinalizing(true);
       const submitted = await transferRequest({ action: "submit", wallet: address, assetKey: asset.key, amount,
         destination: requestBase.destination, signedTransaction: bytesToBase64(bytes) });
-      if (typeof submitted.signature !== "string") throw new TransferRequestError("unavailable");
-      const next: TransferAttempt = { ...packetAttempt, signature: submitted.signature };
-      writeAttempt(next);
-      setAttempt(next);
+      if (typeof submitted.signature !== "string" || submitted.signature !== localSignature) {
+        throw new TransferRequestError("changed_transfer");
+      }
       setOutcome({ kind: "pending", timedOut: false });
       setPolling(true);
     } catch (error) {

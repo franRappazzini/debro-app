@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import * as transferPreview from "../lib/portfolio/transfer-preview.mts";
+import { getBase58Decoder } from "@solana/kit";
 
 const source = ts.transpileModule(readFileSync(new URL("../app/broker/transfer-dialog.tsx", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -11,6 +12,9 @@ const source = ts.transpileModule(readFileSync(new URL("../app/broker/transfer-d
 const wallet = "SysvarC1ock11111111111111111111111111111111";
 const destination = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const mint = "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v";
+// A structurally plausible signed packet: one 64-byte signature then a message.
+const signedPacket = Uint8Array.of(1, ...new Uint8Array(64).fill(5), ...new Uint8Array(80).fill(1));
+const signedSignature = getBase58Decoder().decode(new Uint8Array(64).fill(5));
 
 function find(node, predicate) {
   if (!node || typeof node !== "object") return null;
@@ -33,7 +37,7 @@ function memoryStorage() {
 function harness({ recheck = async () => "ok", getAction = async () => ({ status: "pending" }),
   listActions = async () => ({ data: [] }), storage = memoryStorage(), connected = true, walletId = "privy-wallet-id",
   assets = transferPreview.withdrawAssets({ solLamports: "1500000000", usdcAvailableAtoms: "2500000", now: 0, positions: [] }),
-  responses = [], signTransaction = async () => ({ signedTransaction: Uint8Array.of(1, 2, 3) }),
+  responses = [], signTransaction = async () => ({ signedTransaction: signedPacket }),
   settle = () => {}, exits = [], transfer = undefined } = {}) {
   const hooks = [];
   const effectIndices = new Set();
@@ -76,6 +80,7 @@ function harness({ recheck = async () => "ok", getAction = async () => ({ status
     },
     require: id => {
       if (id === "react") return react;
+      if (id === "@solana/kit") return { getBase58Decoder };
       if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: "fragment" };
       if (id === "@privy-io/react-auth") return { useTransfer: () => ({ transfer: transferFn }), useWalletActions: () => ({ getAction, listActions }) };
       if (id === "@privy-io/react-auth/solana") return { useSignTransaction: () => ({ signTransaction: async input => { signCalls.push(input); return signTransaction(input); } }) };
@@ -332,8 +337,8 @@ test("a standard-wallet transfer prepares, signs the exact packet and confirms i
       { action: "prepare", handle: async () => ({ body: { transfer: { transaction: unsigned, messageCommitment: "a".repeat(64),
         blockhash: "11111111111111111111111111111111", lastValidBlockHeight: "123", firstSlot: "100", feeLamports: "5000",
         rentLamports: "2039280", createDestinationAta: true } } }) },
-      { action: "submit", handle: async () => ({ body: { signature: "5".repeat(88), submitted: true } }) },
-      { action: "status", handle: async () => ({ body: { status: "succeeded", signature: "5".repeat(88), slot: "101", finalized: true } }) },
+      { action: "submit", handle: async () => ({ body: { signature: signedSignature, submitted: true } }) },
+      { action: "status", handle: async () => ({ body: { status: "succeeded", signature: signedSignature, slot: "101", finalized: true } }) },
     ] });
   h.prepare("0.5");
   h.submit();
@@ -348,6 +353,33 @@ test("a standard-wallet transfer prepares, signs the exact packet and confirms i
   await h.settle(); await h.settle();
   assert.match(h.text(), /wallet\.withdrawSucceeded/u);
   assert.match(h.text(), /wallet\.withdrawExplorer/u);
+});
+
+test("a lost submit response keeps the locally derived signature for status reconciliation", async () => {
+  const position = {
+    asset: { id: "aaplx", issuerId: "aaplx", ticker: "AAPLx", name: "Apple xStock", underlying: "", exchange: null,
+      type: "stock", logo: null, priceUsd: null, change: null, tokenIsin: "", underlyingIsin: null, description: "",
+      mint, decimals: 8, tokenProgram: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb", verification: "verified", halted: false },
+    rawAmount: "100000000", decimals: 8, baseAmount: "1", uiAmount: "1", multiplier: 1, scaled: false, accounts: 1,
+  };
+  const assets = transferPreview.withdrawAssets({ now: 0, solLamports: "1500000000", positions: [position] });
+  const unsigned = btoa(String.fromCharCode(...new Uint8Array(200).fill(1)));
+  const storage = memoryStorage();
+  const h = harness({ walletId: null, assets, storage, responses: [
+    { action: "prepare", handle: async () => ({ body: { transfer: { transaction: unsigned, messageCommitment: "a".repeat(64),
+      blockhash: "GfVcyD5fWFJ6hRm8bsy7CoVPsLSoJhtJKRJYk8T2VVFN", lastValidBlockHeight: "123", firstSlot: "100", feeLamports: "5000",
+      rentLamports: "2039280", createDestinationAta: true } } }) },
+    { action: "submit", handle: async () => ({ ok: false, body: { error: "unavailable" } }) },
+    { action: "status", handle: async () => ({ body: { status: "succeeded", signature: signedSignature, slot: "101", finalized: true } }) },
+  ] });
+  h.prepare("0.5");
+  h.submit();
+  await h.settle(); await h.settle(); await h.settle();
+  assert.match(h.text(), /wallet\.withdrawUnresolved/u);
+  assert.equal(JSON.parse([...storage.values.values()][0]).signature, signedSignature);
+  h.checkAgain();
+  await h.settle(); await h.settle();
+  assert.match(h.text(), /wallet\.withdrawSucceeded/u);
 });
 
 test("a standard-wallet launch without a connected wallet offers reconnect only", () => {

@@ -10,7 +10,7 @@ import { clockAddress, decimalAmount, rawAtomsToScaledUi, readMintAmountEvidence
 import { object, tokenPrograms } from "../xstocks/catalog.mts";
 import { walletNetworks } from "../portfolio/networks.mts";
 import type { Portfolio } from "../portfolio/holdings.mts";
-import { associatedTokenAddress, validateTransferPacket, type TransferPlan } from "./transfer-pipeline.mts";
+import { associatedTokenAddress, sameTransferPacket, validateTransferPacket, type TransferPlan } from "./transfer-pipeline.mts";
 
 const network = walletNetworks.mainnet;
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
@@ -386,10 +386,16 @@ export async function readTransferStatus(runtime: TransferRuntime, input: { sign
 export async function findTransferSignature(runtime: TransferRuntime, input: {
   wallet: string; transaction: string; firstSlot: string;
 }): Promise<{ signature?: string; scanned: boolean; expired: boolean }> {
-  const { decodeV0Transaction } = await import("./wire.mts");
+  const { decodeV0Transaction, resolveV0Transaction } = await import("./wire.mts");
   let original;
   try { original = decodeV0Transaction(input.transaction); } catch { throw new TransferFailure("invalid_request"); }
   if (!isAddress(input.wallet) || !/^(?:0|[1-9]\d{0,19})$/u.test(input.firstSlot)) throw new TransferFailure("invalid_request");
+  const packetOf = (wire: Awaited<ReturnType<typeof resolveV0Transaction>>) => ({ feePayer: wire.feePayer,
+    signers: wire.signers, recentBlockhash: wire.recentBlockhash,
+    instructions: wire.instructions.map(instruction => ({ program: instruction.program, accounts: instruction.accounts,
+      data: Uint8Array.from(instruction.data ?? []) })) });
+  let prepared;
+  try { prepared = packetOf(await resolveV0Transaction(original)); } catch { throw new TransferFailure("invalid_request"); }
   const first = BigInt(input.firstSlot);
   const pageSize = 25;
   let before: string | undefined;
@@ -407,8 +413,10 @@ export async function findTransferSignature(runtime: TransferRuntime, input: {
         maxSupportedTransactionVersion: 0 }).send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
       if (!packet || packet.transaction?.[1] !== "base64") continue;
       let candidate;
-      try { candidate = decodeV0Transaction(packet.transaction[0]); } catch { continue; }
-      if (Buffer.from(candidate.messageBytes).equals(Buffer.from(original.messageBytes))) {
+      try { candidate = packetOf(await resolveV0Transaction(decodeV0Transaction(packet.transaction[0]))); } catch { continue; }
+      // Wallet-added ComputeBudget instructions are allowed, so compare the
+      // core packet rather than raw message bytes.
+      if (sameTransferPacket(prepared, candidate)) {
         return { signature: row.signature, scanned: true, expired: false };
       }
     }
