@@ -35,6 +35,8 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     // instances and keys. Use an Owner-provisioned organization allocation when known.
     const capacity = process.env.DEBRO_CANARY_JUPITER_REQUESTS_PER_MINUTE ?? "30";
     if (!/^\d{1,4}$/u.test(capacity)) throw new Error("invalid-jupiter-capacity");
+    // The coordinator also honors a provider-advertised organisation limit
+    // recorded in the shared state when it is below this configured allowance.
     const coordinator = createJupiterCoordinator(postgresJupiterQuota(sql, config.environment + ":main"), Number(capacity));
     const jupiter = { apiKey: () => config.jupiterApiKey, coordinator };
     const quoteTransport = createJupiterQuoteTransport(jupiter);

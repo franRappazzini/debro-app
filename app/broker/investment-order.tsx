@@ -179,6 +179,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [updated, setUpdated] = useState(false);
   const [diagnostic, setDiagnostic] = useState<CanaryReviewDiagnostic>();
   const [issue, setIssue] = useState<QuoteIssue>();
+  const [retryAfterMs, setRetryAfterMs] = useState<number>();
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
   const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & {
@@ -315,6 +316,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const activeSlippage = slippageOverride ?? slippage;
     setPending(true);
     setIssue(undefined);
+    setRetryAfterMs(undefined);
     setDiagnostic(undefined);
     const sellMint = verifiedSell?.mintEvidence;
     const plannedInput = "inputAtoms" in request.input ? request.input.inputAtoms : sellMint
@@ -329,6 +331,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setNow(time);
     if ("issue" in result) {
       setIssue(result.issue);
+      setRetryAfterMs("retryAfterMs" in result && typeof result.retryAfterMs === "number" ? result.retryAfterMs : undefined);
       if ("diagnostic" in result) setDiagnostic(result.diagnostic);
       if (result.issue === "sessionExpired") {
         executableTarget.current = null;
@@ -397,6 +400,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setReview(undefined);
     setUpdated(false);
     setIssue(undefined);
+    setRetryAfterMs(undefined);
     setDiagnostic(undefined);
     setPending(false);
     setNow(currentTime());
@@ -692,6 +696,12 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     focusNext.current = "input";
   }
 
+  function retryLabel() {
+    if (retryAfterMs === undefined) return undefined;
+    const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+    return plural("investment.retryIn", seconds);
+  }
+
   const diagnosticDetails = canary && planningAvailable && wallet && diagnostic && (
     <details className="ds-ticket__message">
       <summary>{t("investment.previewDiagnostics")}</summary>
@@ -819,7 +829,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         {pending && <p className="ds-ticket__message" role="status">{t("investment.loading")}</p>}
         {statusIssue && <StateMessage kind={statusIssue === "expired" ? "stale" : "unavailable"}
           title={t(`investment.${statusIssue}`)}
-          action={retry && <Button variant="secondary" size="sm" loading={pending} onClick={refresh}>{t("investment.refresh")}</Button>} />}
+          action={retry && <Button variant="secondary" size="sm" loading={pending} onClick={refresh}>{retryLabel() ?? t("investment.refresh")}</Button>} />}
         {review.slippageBps !== undefined && review.slippageBps > slippageLimits.warningAboveBps &&
           <p className="ds-ticket__warning" role="alert">{t("investment.slippageHigherWarning")}</p>}
         {adverseImpact && priceImpact && <p className={(review.priceImpactBps ?? 0) > 100 ? "ds-ticket__warning" : "ds-ticket__message"} role="status">

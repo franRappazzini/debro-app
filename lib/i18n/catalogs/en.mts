@@ -211,6 +211,7 @@ export const en = {
   "investment.refresh": "Refresh price",
   "investment.updated": "Price updated. Review the new terms.",
   "investment.validFor": { one: "Price valid for {count}s", other: "Price valid for {count}s" },
+  "investment.retryIn": { one: "Retry in {count}s", other: "Retry in {count}s" },
   "investment.quoteUnavailable": "An estimated price is unavailable.",
   "investment.previewDiagnostics": "Mainnet Preview diagnostics",
   "investment.planDiagnostics": "Mainnet Preview investment plan",

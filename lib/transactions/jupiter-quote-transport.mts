@@ -57,7 +57,10 @@ function createOrderGet({
 
   async function exchange(url: URL, key: string, optional: boolean, signal: AbortSignal): Promise<OrderResult> {
     const id = randomUUID();
-    const acquired = await coordinator.acquire(id, optional, signal).catch(() => ({ retryAt: now() + 1000 }));
+    // A shared-store failure is coordination unavailability, not provider
+    // throttling: report it distinctly so callers can show a truthful state.
+    const acquired = await coordinator.acquire(id, optional, signal).catch(error => ({ failure: error }));
+    if (acquired && "failure" in acquired) return { kind: "provider-failure", retryAt: now() + 1000 };
     if (acquired) return { kind: "rate-limited", retryAt: acquired.retryAt };
     let response: Response | undefined;
     try {
