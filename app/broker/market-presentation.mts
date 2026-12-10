@@ -10,7 +10,9 @@ export function numeric(value: string | null): number | null {
 export function marketView(asset: MarketAsset): DemoAsset {
   return { id: asset.assetId, ticker: asset.symbol, name: asset.name, underlying: "", exchange: "Solana",
     type: asset.classification === "stock" || asset.classification === "etf" ? asset.classification : null,
-    logo: asset.imageUrl, priceScope: asset.priceScope, priceUsd: numeric(asset.indicativePriceUsd), change: numeric(asset.change24hPercent) };
+    logo: asset.imageUrl, priceScope: asset.priceScope, priceUsd: numeric(asset.indicativePriceUsd), change: numeric(asset.change24hPercent),
+    returns: asset.returns ?? null, sparkline7d: asset.sparkline7d ?? null,
+    volume24hUsd: asset.volume24hUsd, marketCapUsd: asset.marketCapUsd, liquidityUsd: asset.liquidityUsd };
 }
 export function marketPrice(value: string | null): string {
   const n = numeric(value); if (n === null || n < 0) return "—";

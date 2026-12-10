@@ -5,30 +5,62 @@ import type { SortDirection } from "@/components/ui/SortableColumnHeader";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetIdentity from "./asset-identity";
 import FinancialChange from "./financial-change";
+import Sparkline from "./sparkline";
 import type { DemoAsset } from "./broker-data.mts";
-import { marketPrice, researchHref } from "./market-presentation.mts";
-import type { DiscoverState } from "./table-data.mts";
+import { marketCompact, marketPercent, marketPrice, researchHref } from "./market-presentation.mts";
+import { defaultDiscoverMetrics, discoverColumnKeys, discoverMetricKeys, discoverSortKeyOrder, type DiscoverColumnKey, type DiscoverMetricKey } from "./discover-metrics.mts";
+import type { DiscoverSortKey, DiscoverState } from "./table-data.mts";
 
 export type DiscoverRow = { asset: DemoAsset };
 
 /** Column order and geometry shared by the desktop table and mobile sort. */
 export const discoverColumnSpecs = [
-  { key: "asset", width: "46%", align: "left", sortable: true },
-  { key: "type", width: "16%", align: "left", sortable: true },
-  { key: "market", width: "22%", align: "left", sortable: true },
-  { key: "price", width: "16%", align: "right", sortable: true },
+  { key: "asset", width: "auto", align: "left", sortable: true },
+  { key: "price", width: "14%", align: "right", sortable: true },
+  { key: "change", width: "9%", align: "right", sortable: true },
+  { key: "change7d", width: "9%", align: "right", sortable: true },
+  { key: "change30d", width: "9%", align: "right", sortable: true },
+  { key: "change1y", width: "9%", align: "right", sortable: true },
+  { key: "volume", width: "9%", align: "right", sortable: true },
+  { key: "cap", width: "9%", align: "right", sortable: true },
+  { key: "liquidity", width: "9%", align: "right", sortable: true },
+  { key: "sparkline", width: "12%", align: "right", sortable: false },
 ] as const;
 
-export const discoverSortOptions = [
-  { value: "asset:ascending", key: "asset", direction: "ascending", label: "discover.sort.assetAsc" },
-  { value: "asset:descending", key: "asset", direction: "descending", label: "discover.sort.assetDesc" },
-  { value: "type:ascending", key: "type", direction: "ascending", label: "discover.sort.typeAsc" },
-  { value: "type:descending", key: "type", direction: "descending", label: "discover.sort.typeDesc" },
-  { value: "market:ascending", key: "market", direction: "ascending", label: "discover.sort.marketAsc" },
-  { value: "market:descending", key: "market", direction: "descending", label: "discover.sort.marketDesc" },
-  { value: "price:ascending", key: "price", direction: "ascending", label: "market.priceAsc" },
-  { value: "price:descending", key: "price", direction: "descending", label: "market.priceDesc" },
-] as const;
+const metricLabels = {
+  change: "broker.table.change",
+  change7d: "market.change7d",
+  change30d: "market.change30d",
+  change1y: "market.change1y",
+  volume: "market.volume",
+  cap: "market.cap",
+  liquidity: "market.liquidity",
+} as const satisfies Record<DiscoverMetricKey, string>;
+
+const sortLabelKeys: Record<DiscoverSortKey, { ascending: string; descending: string }> = {
+  asset: { ascending: "discover.sort.assetAsc", descending: "discover.sort.assetDesc" },
+  type: { ascending: "discover.sort.typeAsc", descending: "discover.sort.typeDesc" },
+  market: { ascending: "discover.sort.marketAsc", descending: "discover.sort.marketDesc" },
+  price: { ascending: "market.priceAsc", descending: "market.priceDesc" },
+  change: { ascending: "market.changeAsc", descending: "market.changeDesc" },
+  change7d: { ascending: "market.change7dAsc", descending: "market.change7dDesc" },
+  change30d: { ascending: "market.change30dAsc", descending: "market.change30dDesc" },
+  change1y: { ascending: "market.change1yAsc", descending: "market.change1yDesc" },
+  volume: { ascending: "market.volumeAsc", descending: "market.volumeDesc" },
+  cap: { ascending: "market.capAsc", descending: "market.capDesc" },
+  liquidity: { ascending: "market.liquidityAsc", descending: "market.liquidityDesc" },
+};
+
+export function discoverSortOptions(t: ReturnType<typeof getI18n>["t"]) {
+  return discoverSortKeyOrder.flatMap((key) =>
+    (["ascending", "descending"] as const).map((direction) => ({
+      value: `${key}:${direction}`,
+      key,
+      direction,
+      label: t(sortLabelKeys[key][direction] as Parameters<typeof t>[0]),
+    })),
+  );
+}
 
 export function discoverAssetHref(id: string) {
   return researchHref(id);
@@ -39,8 +71,9 @@ export function discoverSortValue(sort: DiscoverState["sort"]) {
 }
 
 export function parseDiscoverSort(value: string): DiscoverState["sort"] {
-  const option = discoverSortOptions.find((item) => item.value === value);
-  return option ? { key: option.key, direction: option.direction } : { key: "asset", direction: "ascending" };
+  const [key, direction] = value.split(":");
+  const match = discoverSortKeyOrder.find((item) => item === key);
+  return match ? { key: match, direction: direction === "descending" ? "descending" : "ascending" } : { key: "asset", direction: "ascending" };
 }
 
 /** Muted em dash with a visually-hidden description; never a fabricated zero. */
@@ -72,14 +105,37 @@ function sortLabel(t: ReturnType<typeof getI18n>["t"], name: string, direction: 
   return `${t("broker.table.sort")} ${name}, ${order}`;
 }
 
-type DiscoverColumnKey = (typeof discoverColumnSpecs)[number]["key"];
-type DiscoverColumnContent = Pick<
-  FinancialTableColumn<DiscoverRow>,
-  "header" | "rowHeader" | "sortAriaLabel" | "render"
->;
+/** Period return for the row, or an unavailable marker. Zero stays a real value. */
+function PeriodChange({ value, description }: { value: string | null | undefined; description: string }) {
+  return value == null ? <DiscoverUnavailable description={description} /> : <FinancialChange value={value} />;
+}
+
+function metricValue(row: DiscoverRow, key: DiscoverMetricKey): string | null {
+  const asset = row.asset;
+  if (key === "change") return asset.change == null ? null : String(asset.change);
+  if (key === "change7d") return asset.returns?.change7dPercent ?? null;
+  if (key === "change30d") return asset.returns?.change30dPercent ?? null;
+  if (key === "change1y") return asset.returns?.change1yPercent ?? null;
+  if (key === "volume") return asset.volume24hUsd ?? null;
+  if (key === "cap") return asset.marketCapUsd ?? null;
+  return asset.liquidityUsd ?? null;
+}
+
+function isReturnMetric(metric: DiscoverMetricKey) {
+  return metric === "change" || metric === "change7d" || metric === "change30d" || metric === "change1y";
+}
+
+function MetricCell({ row, metric }: { row: DiscoverRow; metric: DiscoverMetricKey }) {
+  const { t } = getI18n();
+  const value = metricValue(row, metric);
+  if (isReturnMetric(metric)) return <PeriodChange value={value} description={t("market.periodUnavailable")} />;
+  return value == null ? <DiscoverUnavailable description={t("broker.table.unavailable")} /> : <span className="discover-metric">{marketCompact(value)}</span>;
+}
+
+type DiscoverColumnContent = Pick<FinancialTableColumn<DiscoverRow>, "header" | "rowHeader" | "sortAriaLabel" | "render">;
 
 /** Discover column definitions; formatting and navigation stay in this module. */
-export function createDiscoverColumns(): FinancialTableColumn<DiscoverRow>[] {
+export function createDiscoverColumns(metrics: readonly DiscoverMetricKey[] = defaultDiscoverMetrics): FinancialTableColumn<DiscoverRow>[] {
   const { t } = getI18n();
   const content: Record<DiscoverColumnKey, DiscoverColumnContent> = {
     asset: {
@@ -89,30 +145,9 @@ export function createDiscoverColumns(): FinancialTableColumn<DiscoverRow>[] {
       render: (row) => (
         <Link href={discoverAssetHref(row.asset.id)}>
           <AssetIdentity asset={row.asset} />
+          <span className="discover-asset-meta">{typeLabel(t, row.asset.type)}</span>
         </Link>
       ),
-    },
-    type: {
-      header: t("broker.table.type"),
-      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.type"), direction),
-      render: (row) => {
-        const label = typeLabel(t, row.asset.type);
-        return label === null ? (
-          <DiscoverUnavailable description={t("discover.typeUnavailable")} />
-        ) : (
-          <span className="discover-muted">{label}</span>
-        );
-      },
-    },
-    market: {
-      header: t("broker.table.market"),
-      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.market"), direction),
-      render: (row) =>
-        row.asset.exchange ? (
-          <span className="discover-muted">{row.asset.exchange}</span>
-        ) : (
-          <DiscoverUnavailable description={t("discover.marketUnavailable")} />
-        ),
     },
     price: {
       header: t("broker.table.price"),
@@ -124,27 +159,72 @@ export function createDiscoverColumns(): FinancialTableColumn<DiscoverRow>[] {
           <span className="discover-price">{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small><PriceScopeNote scope={row.asset.priceScope} /></span>
         ),
     },
+    change: {
+      header: t("broker.table.change"),
+      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.change"), direction),
+      render: (row) => <MetricCell row={row} metric="change" />,
+    },
+    sparkline: {
+      header: t("market.sparkline"),
+      render: (row) => <Sparkline points={row.asset.sparkline7d} />,
+    },
+    change7d: {
+      header: t("market.change7d"),
+      sortAriaLabel: (direction) => sortLabel(t, t("market.change7d"), direction),
+      render: (row) => <MetricCell row={row} metric="change7d" />,
+    },
+    change30d: {
+      header: t("market.change30d"),
+      sortAriaLabel: (direction) => sortLabel(t, t("market.change30d"), direction),
+      render: (row) => <MetricCell row={row} metric="change30d" />,
+    },
+    change1y: {
+      header: t("market.change1y"),
+      sortAriaLabel: (direction) => sortLabel(t, t("market.change1y"), direction),
+      render: (row) => <MetricCell row={row} metric="change1y" />,
+    },
+    volume: {
+      header: t("market.volume"),
+      sortAriaLabel: (direction) => sortLabel(t, t("market.volume"), direction),
+      render: (row) => <MetricCell row={row} metric="volume" />,
+    },
+    cap: {
+      header: t("market.cap"),
+      sortAriaLabel: (direction) => sortLabel(t, t("market.cap"), direction),
+      render: (row) => <MetricCell row={row} metric="cap" />,
+    },
+    liquidity: {
+      header: t("market.liquidity"),
+      sortAriaLabel: (direction) => sortLabel(t, t("market.liquidity"), direction),
+      render: (row) => <MetricCell row={row} metric="liquidity" />,
+    },
   };
-  return discoverColumnSpecs.map((spec) => ({
-    ...content[spec.key],
-    key: spec.key,
-    width: spec.width,
-    align: spec.align,
-    sortable: spec.sortable,
-  }));
+  return discoverColumnKeys(metrics).map((key) => {
+    const spec = discoverColumnSpecs.find((item) => item.key === key)!;
+    return {
+      ...content[key],
+      key: spec.key,
+      ...(spec.width === "auto" ? {} : { width: spec.width }),
+      align: spec.align,
+      sortable: spec.sortable,
+    };
+  });
 }
 
-/** Mobile secondary line: type and market joined by a middle dot when both exist. */
+/**
+ * Mobile secondary line: the asset type only. The previous Market value was
+ * the same "Solana" network for every catalog row, so it is redundant beside
+ * the venue-neutral price and returns.
+ */
 export function discoverMobileMeta(row: DiscoverRow): ReactNode {
   const { t } = getI18n();
   const type = typeLabel(t, row.asset.type);
-  const market = row.asset.exchange || null;
-  if (!type && !market) {
+  if (!type) {
     // No visible metadata line and no reserved vertical space; keep the
     // unavailable description for assistive technology only.
-    return <span className="ds-visually-hidden">{t("discover.typeMarketUnavailable")}</span>;
+    return <span className="ds-visually-hidden">{t("discover.typeUnavailable")}</span>;
   }
-  return <span className="discover-mobile-meta">{[type, market].filter(Boolean).join(" · ")}</span>;
+  return <span className="discover-mobile-meta">{type}</span>;
 }
 
 export function discoverMobilePrice(row: DiscoverRow): ReactNode {
@@ -153,5 +233,45 @@ export function discoverMobilePrice(row: DiscoverRow): ReactNode {
     <DiscoverUnavailable description={t("home.market.priceUnavailable")} />
   ) : (
     <>{marketPrice(String(row.asset.priceUsd))}<small className="discover-price-meta"><FinancialChange value={row.asset.change} /></small><PriceScopeNote scope={row.asset.priceScope} /></>
+  );
+}
+
+/**
+ * Mobile metric strip: selected returns and statistics stay reachable in the
+ * row. 24h change already sits under the price and 7d change beside the chart,
+ * so they are not repeated here.
+ */
+export function discoverMobileMetrics(row: DiscoverRow, metrics: readonly DiscoverMetricKey[]): ReactNode {
+  const { t } = getI18n();
+  const selected = discoverMetricKeys.filter((key) => metrics.includes(key) && key !== "change" && key !== "change7d");
+  if (!selected.length) return null;
+  return (
+    <span className="discover-mobile-metrics">
+      {selected.map((key) => {
+        const value = metricValue(row, key);
+        return (
+          <span className="discover-mobile-metric" key={key}>
+            <span className="discover-mobile-metric__label">{t(metricLabels[key] as Parameters<typeof t>[0])}</span>
+            {isReturnMetric(key)
+              ? <PeriodChange value={value} description={t("market.periodUnavailable")} />
+              : value == null ? <DiscoverUnavailable description={t("broker.table.unavailable")} /> : <span>{marketCompact(value)}</span>}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+/** Compact 7-day chart with its percentage kept visually and semantically separate. */
+export function discoverMobileSparkline(row: DiscoverRow): ReactNode {
+  const { t } = getI18n();
+  const change = row.asset.returns?.change7dPercent ?? null;
+  return (
+    <span className="discover-mobile-sparkline">
+      <Sparkline points={row.asset.sparkline7d} />
+      <span className="discover-mobile-sparkline__value">
+        {change == null ? <span className="ds-visually-hidden">{t("market.periodUnavailable")}</span> : marketPercent(change)}
+      </span>
+    </span>
   );
 }

@@ -14,7 +14,7 @@ export default function FinancialTable({ rows, mode, sort, onSort }: {
 }) {
   const { t, currency, number } = getI18n();
   const router = useRouter();
-  const keys: SortKey[] = mode === "discover" ? ["asset", "type", "market", "price", "change"] : ["asset", "quantity", "price", "change", "value"];
+  const keys: (keyof typeof columns)[] = mode === "discover" ? ["asset", "type", "market", "price", "change"] : ["asset", "quantity", "price", "change", "value"];
   const unavailable = <span className="broker-secondary" aria-label={t("broker.table.unavailable")}>—</span>;
   function cell(row: FinancialRow, key: SortKey) {
     switch (key) {
@@ -25,6 +25,9 @@ export default function FinancialTable({ rows, mode, sort, onSort }: {
       case "quantity": return row.quantity == null ? unavailable : typeof row.quantity === "string" ? exactQuantity(row.quantity) : number(row.quantity, { maximumFractionDigits: 8 });
       case "value": return row.value == null ? unavailable : currency(row.value);
       case "change": return row.asset.change === null ? unavailable : <span className={row.asset.change >= 0 ? "broker-positive" : "broker-negative"}>{number(row.asset.change, { style: "percent", signDisplay: "always", minimumFractionDigits: 2, maximumFractionDigits: 2 })}</span>;
+      // Period and statistic sorts share the Discover metric keys; this legacy
+      // table only renders the columns listed in `keys` above.
+      default: return unavailable;
     }
   }
   return <>

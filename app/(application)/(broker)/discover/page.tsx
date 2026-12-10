@@ -11,7 +11,7 @@ export default function Discover(props: PageProps<"/discover">) {
 async function DiscoverEntry(props: PageProps<"/discover">) {
   const params = await props.searchParams;
   const queryParams = new URLSearchParams();
-  for (const key of ["q", "category", "sort", "direction", "page"] as const) {
+  for (const key of ["q", "category", "sort", "direction", "metrics", "page"] as const) {
     const value = params[key];
     if (typeof value === "string") queryParams.set(key, value);
   }

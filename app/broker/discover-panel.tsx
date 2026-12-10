@@ -1,8 +1,5 @@
 "use client";
 
-import Link from "next/link";
-import type { DemoAsset } from "./broker-data.mts";
-import { getI18n } from "@/lib/i18n/index.mts";
 import Button from "@/components/ui/Button";
 import CompactControl, { CompactControlGroup } from "@/components/ui/CompactControl";
 import Disclosure from "@/components/ui/Disclosure";
@@ -13,18 +10,23 @@ import Input from "@/components/ui/Input";
 import Pagination from "@/components/ui/Pagination";
 import StateMessage from "@/components/ui/StateMessage";
 import Surface from "@/components/ui/Surface";
+import { getI18n } from "@/lib/i18n/index.mts";
+import Link from "next/link";
 import AssetIdentity from "./asset-identity";
 import {
   createDiscoverColumns,
   discoverAssetHref,
   discoverMobileMeta,
+  discoverMobileMetrics,
   discoverMobilePrice,
+  discoverMobileSparkline,
   discoverSortOptions,
   discoverSortValue,
   parseDiscoverSort,
   type DiscoverRow,
 } from "./discover-columns";
-import { pageSize, type DiscoverSortKey, type DiscoverState } from "./table-data.mts";
+import { discoverMetricKeys, parseDiscoverMetrics, type DiscoverMetricKey } from "./discover-metrics.mts";
+import { discoverTableSortKeys, pageSize, type DiscoverSortKey, type DiscoverState } from "./table-data.mts";
 import { discoverRange, discoverViewState } from "./discover-view.mts";
 
 export interface DiscoverPageResult {
@@ -35,7 +37,7 @@ export interface DiscoverPageResult {
 }
 
 export interface DiscoverPanelProps {
-  catalog: { assets: readonly DemoAsset[]; fetchedAt: number | null };
+  catalog: { assets: readonly AssetIdentityValue[] };
   status: "fresh" | "stale" | "error";
   state: DiscoverState;
   result: DiscoverPageResult;
@@ -47,6 +49,22 @@ export interface DiscoverPanelProps {
   onNavigate: (id: string) => void;
 }
 
+type AssetIdentityValue = Parameters<typeof AssetIdentity>[0]["asset"];
+
+const metricLabelKeys = {
+  change: "broker.table.change",
+  change7d: "market.change7d",
+  change30d: "market.change30d",
+  change1y: "market.change1y",
+  volume: "market.volume",
+  cap: "market.cap",
+  liquidity: "market.liquidity",
+} as const satisfies Record<DiscoverMetricKey, string>;
+
+function metricLabel(metric: DiscoverMetricKey): Parameters<ReturnType<typeof getI18n>["t"]>[0] {
+  return metricLabelKeys[metric] as Parameters<ReturnType<typeof getI18n>["t"]>[0];
+}
+
 const categories = [
   { value: "all", label: "broker.category.all" },
   { value: "stock", label: "broker.category.stocks" },
@@ -54,7 +72,7 @@ const categories = [
 ] as const;
 
 function nextSort(sort: DiscoverState["sort"], key: string): DiscoverState["sort"] {
-  const sortKey: DiscoverSortKey = key === "type" || key === "market" || key === "price" ? key : "asset";
+  const sortKey: DiscoverSortKey = discoverTableSortKeys.includes(key as DiscoverSortKey) ? key as DiscoverSortKey : "asset";
   const descending = sort.key === sortKey && sort.direction === "ascending";
   return { key: sortKey, direction: descending ? "descending" : "ascending" };
 }
@@ -72,11 +90,20 @@ export default function DiscoverPanel({
   onNavigate,
 }: DiscoverPanelProps) {
   const { t, number, plural } = getI18n();
-  const columns = createDiscoverColumns();
+  const metrics = parseDiscoverMetrics(state.metrics);
+  const columns = createDiscoverColumns(metrics);
+  const sortOptions = discoverSortOptions(t);
 
   function resetFilters() {
     onUpdate({ query: "", category: "all" });
     window.requestAnimationFrame(() => document.getElementById("discover-search")?.focus());
+  }
+
+  function toggleMetric(metric: DiscoverMetricKey) {
+    const selected = discoverMetricKeys.filter((key) => metrics.includes(key));
+    const next = metrics.includes(metric) ? selected.filter((key) => key !== metric) : [...selected, metric];
+    // Identity and price columns are fixed; an empty selection is valid.
+    onUpdate({ metrics: next.join(",") });
   }
 
   const view = discoverViewState({
@@ -169,6 +196,24 @@ export default function DiscoverPanel({
 
       {showTable ? (
         <>
+          <div className="discover-sort">
+            <label className="ds-visually-hidden" htmlFor="discover-sort">
+              {t("discover.sort.label")}
+            </label>
+            <select
+              id="discover-sort"
+              className="discover-sort__select"
+              value={discoverSortValue(state.sort)}
+              onChange={(event) => onUpdate({ sort: parseDiscoverSort(event.target.value) })}
+            >
+              {sortOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
           <div className="discover-desktop">
             <FinancialTable
               label={t("discover.table.caption")}
@@ -183,23 +228,6 @@ export default function DiscoverPanel({
           </div>
 
           <div className="discover-mobile">
-            <div className="discover-sort">
-              <label className="ds-visually-hidden" htmlFor="discover-sort">
-                {t("discover.sort.label")}
-              </label>
-              <select
-                id="discover-sort"
-                className="discover-sort__select"
-                value={discoverSortValue(state.sort)}
-                onChange={(event) => onUpdate({ sort: parseDiscoverSort(event.target.value) })}
-              >
-                {discoverSortOptions.map((option) => (
-                  <option key={option.value} value={option.value}>
-                    {t(option.label)}
-                  </option>
-                ))}
-              </select>
-            </div>
             <ul className="discover-mobile-list">
               {rows.map((row) => (
                 <li key={row.asset.id}>
@@ -209,11 +237,30 @@ export default function DiscoverPanel({
                       {discoverMobileMeta(row)}
                     </span>
                     <span className="discover-mobile-price">{discoverMobilePrice(row)}</span>
+                    <span className="discover-mobile-extra">
+                      {discoverMobileMetrics(row, metrics)}
+                      {discoverMobileSparkline(row)}
+                    </span>
                   </Link>
                 </li>
               ))}
             </ul>
           </div>
+
+          <Disclosure label={t("market.moreMetrics")} className="discover-metrics">
+            <p className="discover-muted">{t("market.columnsHint")}</p>
+            <div className="discover-metrics__options" role="group" aria-label={t("market.columns")}>
+              {discoverMetricKeys.map((metric) => (
+                <CompactControl
+                  key={metric}
+                  selected={metrics.includes(metric)}
+                  onClick={() => toggleMetric(metric)}
+                >
+                  {t(metricLabel(metric))}
+                </CompactControl>
+              ))}
+            </div>
+          </Disclosure>
 
           <footer className="discover-footer">
             <Pagination
@@ -247,6 +294,7 @@ export default function DiscoverPanel({
 
       <Disclosure label={t("discover.disclosure.label")} className="discover-disclosure">
         <p>{t("market.note")}</p>
+        <p>{t("market.periodSourceNote")}</p>
       </Disclosure>
       <a className="discover-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
     </Surface>

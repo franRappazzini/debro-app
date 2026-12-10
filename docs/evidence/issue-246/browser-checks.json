@@ -1,0 +1,63 @@
+{
+  "capturedAt": "2026-12-10T14:41:00.000Z",
+  "environment": "Synthetic local fixture route (/preview-246, removed after capture) rendering the real DiscoverPanel with 108 fixture MarketAsset rows through marketView; headless Chrome driven over the DevTools Protocol at exact viewport sizes; no credentials, wallet data or live services involved",
+  "results": [
+    {
+      "name": "small-mobile",
+      "width": 320,
+      "height": 1000,
+      "url": "/preview-246",
+      "overflow": false,
+      "documentScrollWidth": 320,
+      "documentClientWidth": 320,
+      "desktopDisplay": "none",
+      "mobileDisplay": "block",
+      "desktopHeaders": ["Asset↑", "Price", "7-day change", "30-day change", "7-day price trend"],
+      "rowCount": 25,
+      "rowsOverflowing": 0,
+      "firstRow": { "x": 28, "y": 193, "width": 264, "height": 109 },
+      "firstRowExtra": { "x": 36, "y": 262, "width": 248, "height": 32 },
+      "firstMobileSparkline": { "x": 176, "y": 262, "width": 104, "height": 32 },
+      "visibleSparklineWidths": [104],
+      "sortOptionCount": 22,
+      "selectedMetrics": ["7-day change", "30-day change"]
+    },
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 1000,
+      "url": "/preview-246",
+      "overflow": false,
+      "documentScrollWidth": 390,
+      "documentClientWidth": 390,
+      "desktopDisplay": "none",
+      "mobileDisplay": "block",
+      "desktopHeaders": ["Asset↑", "Price", "7-day change", "30-day change", "7-day price trend"],
+      "rowCount": 25,
+      "rowsOverflowing": 0,
+      "firstRow": { "x": 28, "y": 193, "width": 334, "height": 109 },
+      "firstRowExtra": { "x": 36, "y": 262, "width": 318, "height": 32 },
+      "firstMobileSparkline": { "x": 246, "y": 262, "width": 104, "height": 32 },
+      "visibleSparklineWidths": [104],
+      "sortOptionCount": 22,
+      "selectedMetrics": ["7-day change", "30-day change"]
+    },
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 1000,
+      "url": "/preview-246",
+      "overflow": false,
+      "documentScrollWidth": 1440,
+      "documentClientWidth": 1440,
+      "desktopDisplay": "block",
+      "mobileDisplay": "none",
+      "desktopHeaders": ["Asset↑", "Price", "7-day change", "30-day change", "7-day price trend"],
+      "rowCount": 25,
+      "rowsOverflowing": 0,
+      "visibleSparklineWidths": [104],
+      "sortOptionCount": 22,
+      "selectedMetrics": ["7-day change", "30-day change"]
+    }
+  ]
+}

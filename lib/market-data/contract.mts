@@ -2,10 +2,17 @@ export type AssetClass = "stock" | "etf" | "unknown";
 export type Availability = "available" | "partial" | "unavailable";
 export type Freshness = "fresh" | "stale" | "unavailable";
 export type PriceUnitCompatibility = "unverified";
+/** Multi-period percentage returns from the same observation as the headline price. */
+export type MarketReturns = {
+  change7dPercent: string | null; change30dPercent: string | null; change1yPercent: string | null;
+};
+/** Validated 7-day price series, in provider order, from the same observation as the headline price. */
+export type MarketSparkline = readonly number[];
 export type MarketAsset = {
   assetId: string; symbol: string; name: string; classification: AssetClass;
   network: "solana-mainnet"; mint: string; imageUrl: string | null;
   indicativePriceUsd: string | null; change24hPercent: string | null;
+  returns?: MarketReturns | null; sparkline7d?: MarketSparkline | null;
   volume24hUsd: string | null; marketCapUsd: string | null;
   liquidityUsd: string | null; fullyDilutedValuationUsd: string | null;
   retrievedAt: number | null; providerTimestamp: string | null;
@@ -58,6 +65,7 @@ export function mergeMarketAsset(previous: MarketAsset | undefined, next: Market
   return { ...next,
     name: metadata.name, imageUrl: metadata.imageUrl, metadataRetrievedAt: metadata.metadataRetrievedAt, metadataFreshness: metadata.metadataFreshness,
     indicativePriceUsd: price.indicativePriceUsd, change24hPercent: price.change24hPercent,
+    returns: price.returns ?? null, sparkline7d: price.sparkline7d ?? null,
     priceRetrievedAt: price.priceRetrievedAt, priceScope: price.priceScope, priceFreshness: price.priceFreshness,
     providerTimestamp: price.providerTimestamp, providerTimestampSource: price.providerTimestampSource,
     volume24hUsd: stats.volume24hUsd, marketCapUsd: stats.marketCapUsd, liquidityUsd: stats.liquidityUsd,
