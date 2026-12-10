@@ -25,6 +25,7 @@ import {
   parsePortfolioSort,
   portfolioAssetHref,
   portfolioMobileMeta,
+  portfolioMobileReasons,
   portfolioSortOptions,
   portfolioSortValue,
 } from "./portfolio-columns";
@@ -38,7 +39,8 @@ export default function PortfolioTable() {
   const allocation = invested.kind === "value" ? invested.allocation : null;
   const positionsKnown = state === "holdings" || state === "stale" || state === "empty" ||
     query.data?.positionsStatus === "fresh" || query.data?.positionsStatus === "stale";
-  const performance = useWalletPerformance(query.data?.positions ?? [], positionsKnown, now);
+  const positionsStale = state === "stale" || query.data?.positionsStatus === "stale";
+  const performance = useWalletPerformance(query.data?.positions ?? [], positionsKnown, now, positionsStale);
   const rows = portfolioRows.map(row => ({ ...row, performance: row.asset.mint ? performance.view?.tokens.get(row.asset.mint) : undefined,
     performanceStale: performance.stale }));
   const sortedRows = sortFinancialRows(rows, sort);
@@ -164,22 +166,25 @@ export default function PortfolioTable() {
                     <ul className="portfolio-mobile-list">
                       {sortedRows.map((row) => (
                         <li key={row.asset.id} className="portfolio-mobile-item">
-                          <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id, query.data?.cluster)}>
-                            <span className="portfolio-mobile-main">
-                              <AssetIdentity asset={row.asset} />
-                              {portfolioMobileMeta(row)}
-                            </span>
-                            <span className="portfolio-mobile-value">
-                              {row.value == null ? (
-                                <span className="portfolio-muted">
-                                  <span aria-hidden="true">—</span>
-                                  <span className="ds-visually-hidden">{t("broker.unavailable")}</span>
-                                </span>
-                              ) : (
-                                currency(row.value)
-                              )}
-                            </span>
-                          </Link>
+                          <div className="portfolio-mobile-content">
+                            <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id, query.data?.cluster)}>
+                              <span className="portfolio-mobile-main">
+                                <AssetIdentity asset={row.asset} />
+                                {portfolioMobileMeta(row)}
+                              </span>
+                              <span className="portfolio-mobile-value">
+                                {row.value == null ? (
+                                  <span className="portfolio-muted">
+                                    <span aria-hidden="true">—</span>
+                                    <span className="ds-visually-hidden">{t("broker.unavailable")}</span>
+                                  </span>
+                                ) : (
+                                  currency(row.value)
+                                )}
+                              </span>
+                            </Link>
+                            {portfolioMobileReasons(row)}
+                          </div>
                           <span className="portfolio-mobile-explorer">
                             <TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} />
                           </span>
@@ -192,7 +197,6 @@ export default function PortfolioTable() {
                     <Disclosure label={t(mainnet ? "portfolio.disclosure.mainnetLabel" : "portfolio.disclosure.label")} className="portfolio-disclosure">
                       <p>{t(mainnet ? "broker.portfolio.mainnetScope" : "broker.portfolio.scope")}</p>
                       <p>{t(mainnet ? "broker.portfolio.mainnetValuation" : "broker.portfolio.valuation")}</p>
-                      {mainnet ? <p>{t("portfolio.performance.methodology")}</p> : null}
                     </Disclosure>
                   </footer>
                 </>
