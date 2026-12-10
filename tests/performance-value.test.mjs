@@ -75,7 +75,7 @@ test("summary coverage keeps partial sums, unknown history and known zero distin
   const zero = render(PerformanceCoverage, { kind: "unrealized", metric: { value: "0", known: 0, expected: 0, complete: true } });
   assert.match(zero, /No open holdings/u);
   const unverifiedZero = render(PerformanceCoverage, { kind: "unrealized", metric: { value: null, known: 0, expected: 0, complete: false } });
-  assert.match(unverifiedZero, /Open holdings not verified/u);
+  assert.match(unverifiedZero, /Open holdings coverage incomplete/u);
   const singular = render(PerformanceCoverage, { kind: "unrealized", metric: { value: "1", known: 1, expected: 1, complete: true } });
   assert.match(singular, /1 of 1 holding(?!s)/u);
 });

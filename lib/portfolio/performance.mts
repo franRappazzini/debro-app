@@ -213,7 +213,7 @@ function evaluate(token: WalletPnlToken, position: Position | undefined, positio
     let realized: MetricOutcome;
     if (!identity || !buyCoherent || !sellCoherent) realized = unavailable("inconsistent");
     else if (quantityMatches === false) realized = unavailable(quantityReason);
-    else if (quantityMatches === null && net.n !== BigInt(0)) realized = unavailable("holdings-unknown");
+    else if (quantityMatches === null && !sameQuantity(net, parseDec("0"))) realized = unavailable("holdings-unknown");
     else if (token.totalBuyCount === 0 && token.totalSellCount > 0) realized = unavailable("cost-basis");
     else if (!averageBuyConsistent) realized = unavailable("cost-basis");
     else { parseDec(token.realizedPnlUsd); realized = { value: token.realizedPnlUsd, reason: null }; }

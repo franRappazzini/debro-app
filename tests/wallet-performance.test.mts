@@ -275,6 +275,9 @@ test("a zero trade balance stays a closed row even when holdings are unknown", (
   assert.equal(row(result).realizedPnlUsd, "1.25");
   assert.equal(result.summary.realized.value, "1.25");
   assert.equal(result.summary.unrealized.value, null);
+  // Provider floating-point noise around a closed balance uses the same bounded comparison.
+  const noisy = token({ ...closed, totalBuyTokenAmount: "0.010000000001", averageBuyPriceUsd: "350" });
+  assert.equal(view([noisy], [], undefined, true, false)!.summary.realized.value, "1.25");
 });
 
 test("last-good presentation marks a failed refetch stale and never fabricates data", () => {

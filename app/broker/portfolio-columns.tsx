@@ -196,5 +196,7 @@ export function portfolioMobileMeta(row: PortfolioRow): ReactNode {
 
 /** Row-level reasons stay outside the mobile row link, which must remain one navigation target. */
 export function portfolioMobileReasons(row: PortfolioRow): ReactNode {
-  return <PerformanceReasonHint reasons={performanceReasons(row.performance)} />;
+  const reasons = performanceReasons(row.performance);
+  if (reasons.length === 0) return null;
+  return <div className="portfolio-mobile-reasons"><PerformanceReasonHint reasons={reasons} /></div>;
 }
