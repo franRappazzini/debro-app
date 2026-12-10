@@ -24,7 +24,8 @@ BEGIN
     GRANT USAGE ON SCHEMA debro_edgar TO debro_canary_runtime;
     GRANT SELECT, INSERT, UPDATE ON debro_edgar.security_mapping,
       debro_edgar.issuer_snapshots, debro_edgar.ingestion_progress,
-      debro_edgar.provider_control, debro_edgar.refresh_passes TO debro_canary_runtime;
+      debro_edgar.refresh_passes TO debro_canary_runtime;
+    GRANT SELECT, UPDATE ON debro_edgar.provider_control TO debro_canary_runtime;
   END IF;
 END $$;
 COMMIT;

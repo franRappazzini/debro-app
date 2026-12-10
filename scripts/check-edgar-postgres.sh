@@ -8,6 +8,8 @@ cleanup() { pg_ctl -D "$cluster_dir/data" -m immediate -w stop >/dev/null 2>&1 |
 trap cleanup EXIT
 initdb --no-locale -A trust -U debro_fixture -D "$cluster_dir/data" >/dev/null
 pg_ctl -D "$cluster_dir/data" -l "$cluster_dir/postgres.log" -o "-h '' -k $cluster_dir -p 5432" -w start >/dev/null
+# Exercise the documented least-privilege runtime role grants from migration 0010.
+psql -X -q -h "$cluster_dir" -p 5432 -U debro_fixture -d postgres -c "CREATE ROLE debro_canary_runtime"
 run_suite() {
   local suite=$1 database=$2
   createdb -h "$cluster_dir" -p 5432 -U debro_fixture "$database"

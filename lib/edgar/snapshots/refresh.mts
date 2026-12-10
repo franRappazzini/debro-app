@@ -5,7 +5,7 @@ import type { RegistryRow } from '../schema.mts';
 import type { PassContext } from './coordinator.mts';
 import { freshnessConfig } from './read.mts';
 import { coverageFor } from './ingest.mts';
-import { groupByRegistrant, processRegistrant, terminalFactReasons, type BuildSnapshot, type ProcessResult } from './process.mts';
+import { groupByRegistrant, preflightCatalogIdentity, processRegistrant, terminalFactReasons, type BuildSnapshot, type ProcessResult } from './process.mts';
 import { writeMapping } from './write.mts';
 import { FULL_REFRESH_INTERVAL_MS, latestRefreshSlot, prioritizeRegistrants } from './selection.mts';
 
@@ -65,7 +65,7 @@ async function providerReadiness(control: postgres.Sql): Promise<{ ready: boolea
   return { ready: !!row?.ready, nextSafeRun: row?.indefinite ? 'indefinite' : row?.retry_at?.toISOString() ?? null };
 }
 
-async function ensurePass(tx: postgres.TransactionSql, input: { requestedMode: RefreshMode; now: Date; groups: Map<string, Security[]> }): Promise<{ pass: PassRow; alreadyComplete: boolean; resumed: boolean }> {
+async function ensurePass(tx: postgres.TransactionSql, input: { requestedMode: RefreshMode; now: Date; groups: Map<string, Security[]>; force?: boolean }): Promise<{ pass: PassRow; alreadyComplete: boolean; resumed: boolean }> {
   const at = input.now.toISOString(), slot = latestRefreshSlot(input.now).slot;
   // Each scheduled slot owns its pass. An unfinished pass from an earlier slot
   // must not consume the current slot's bounded invocation; its work set is
@@ -73,8 +73,19 @@ async function ensurePass(tx: postgres.TransactionSql, input: { requestedMode: R
   await tx`UPDATE debro_edgar.refresh_passes SET status='incomplete',reason='superseded',updated_at=${at}::timestamptz
     WHERE status IN ('running','incomplete','deferred') AND slot<${slot.toISOString()}::timestamptz`;
   const [existing] = await tx<PassRow[]>`SELECT * FROM debro_edgar.refresh_passes WHERE slot=${slot.toISOString()}::timestamptz`;
-  if (existing?.status === 'complete') return { pass: existing, alreadyComplete: true, resumed: false };
+  if (existing?.status === 'complete' && !input.force) return { pass: existing, alreadyComplete: true, resumed: false };
   if (existing) {
+    if (existing.status === 'complete') {
+      // An explicit manual mode may re-open a completed slot. Scheduled runs
+      // (no explicit mode) remain idempotent and return the completed pass.
+      const progress = await tx<{ cik: string; state: string | null; attempted_at: Date | null }[]>`SELECT cik,state,attempted_at FROM debro_edgar.ingestion_progress`;
+      const states = new Map(progress.map(row => [row.cik, { state: row.state, attemptedAt: row.attempted_at }]));
+      const work = prioritizeRegistrants([...input.groups.keys()], states);
+      const remaining = work.map(cik => ({ cik, attempts: 0 }));
+      const summary: StoredSummary = { mode: input.requestedMode, requestedMode: input.requestedMode, registrants: { ...emptyCounts(), workSet: work.length, remaining: remaining.length }, assets: {}, reason: 'manual_refresh', invocations: 0, elapsedMs: 0, secCalls: 0 };
+      const [reopened] = await tx<PassRow[]>`UPDATE debro_edgar.refresh_passes SET mode=${input.requestedMode},requested_mode=${input.requestedMode},status='running',reason='manual_refresh',work=${json(tx, work)},remaining=${json(tx, remaining)},summary=${json(tx, summary)},completed_at=NULL,updated_at=${at}::timestamptz WHERE slot=${existing.slot} RETURNING *`;
+      return { pass: reopened, alreadyComplete: false, resumed: true };
+    }
     // A changed catalog identity is revalidated in this pass even though the
     // work set is otherwise fixed; a genuinely new asset still waits.
     const reconciled = await reconcileIdentityWork(tx, existing, input.groups, at);
@@ -173,21 +184,28 @@ async function processNextBatch(tx: postgres.TransactionSql, input: { client: Pa
   return { complete, retryBlockedOnly, stalled, nextRetry: nextRetry === null ? null : new Date(nextRetry).toISOString(), processed, pass: updated };
 }
 
-// Classify the remaining work after a bounded invocation stops: persisted
-// failure backoff (not a display TTL) decides whether it is deferred.
+// Classify persisted retry state for a set of registrants: a failure backoff
+// (not a display TTL) blocks only retryable checkpoints.
+async function retryState(tx: postgres.TransactionSql, ciks: readonly string[], now: Date): Promise<{ blocked: Set<string>; nextRetry: string | null; unresolved: number }> {
+  const ids = [...new Set(ciks)];
+  if (!ids.length) return { blocked: new Set(), nextRetry: null, unresolved: 0 };
+  const rows = await tx<{ cik: string; state: string | null; reason: string | null; retry_after: Date | null }[]>`SELECT cik,state,reason,retry_after FROM debro_edgar.ingestion_progress WHERE cik IN ${tx(ids)}`;
+  const blocked = new Set<string>();
+  let unresolved = 0, next: number | null = null;
+  for (const row of rows) {
+    const retryable = retryableProgress(row.state, row.reason);
+    if (retryable) unresolved++;
+    const retry = retryTime(row.retry_after);
+    if (retryable && retry !== null && retry > now.getTime()) { blocked.add(row.cik); if (next === null || retry < next) next = retry; }
+  }
+  return { blocked, nextRetry: next === null ? null : new Date(next).toISOString(), unresolved };
+}
+
+// Classify the remaining work after a bounded invocation stops.
 async function pendingRetry(tx: postgres.TransactionSql, pass: PassRow, now: Date): Promise<{ blockedOnly: boolean; nextRetry: string | null; unresolved: number }> {
   if (!pass.remaining.length) return { blockedOnly: false, nextRetry: null, unresolved: 0 };
-  const rows = await tx<{ cik: string; state: string | null; reason: string | null; retry_after: Date | null }[]>`SELECT cik,state,reason,retry_after FROM debro_edgar.ingestion_progress WHERE cik IN ${tx(pass.remaining.map(entry => entry.cik))}`;
-  const byCik = new Map(rows.map(row => [row.cik, row]));
-  let blocked = 0, unresolved = 0, next: number | null = null;
-  for (const entry of pass.remaining) {
-    const row = byCik.get(entry.cik);
-    const retryable = retryableProgress(row?.state, row?.reason);
-    if (retryable) unresolved++;
-    const retry = retryTime(row?.retry_after);
-    if (retryable && retry !== null && retry > now.getTime()) { blocked++; if (next === null || retry < next) next = retry; }
-  }
-  return { blockedOnly: blocked === pass.remaining.length, nextRetry: next === null ? null : new Date(next).toISOString(), unresolved };
+  const result = await retryState(tx, pass.remaining.map(entry => entry.cik), now);
+  return { blockedOnly: result.blocked.size === new Set(pass.remaining.map(entry => entry.cik)).size, nextRetry: result.nextRetry, unresolved: result.unresolved };
 }
 
 export async function runRefreshPass(context: PassContext, request: RefreshRequest): Promise<RefreshSummary> {
@@ -198,8 +216,9 @@ export async function runRefreshPass(context: PassContext, request: RefreshReque
   if (!Number.isInteger(batchSize) || batchSize < 1 || batchSize > 10) throw Error('Invalid batch size');
   if (request.maxBatches !== undefined && (!Number.isInteger(request.maxBatches) || request.maxBatches < 1 || request.maxBatches > 500)) throw Error('Invalid max batches');
   if (!Number.isInteger(maxDurationMs) || maxDurationMs < 1000 || maxDurationMs > 3600000) throw Error('Invalid max duration');
-  if (!request.assets?.length) {
-    // A repeated job for an already completed slot must not spend an SEC call.
+  if (!request.assets?.length && request.mode === undefined) {
+    // A repeated scheduled job for an already completed slot must not spend an
+    // SEC call. An explicit manual mode intentionally re-opens the slot below.
     const cached = await context.runBatch(tx => tx<PassRow[]>`SELECT * FROM debro_edgar.refresh_passes p WHERE p.slot=${latestRefreshSlot(request.now).slot.toISOString()}::timestamptz AND p.status='complete'
       AND NOT EXISTS (SELECT 1 FROM debro_edgar.refresh_passes active WHERE active.status IN ('running','incomplete','deferred')) LIMIT 1`);
     if (cached[0]) return publicSummary(cached[0], storedSummary(cached[0]), { alreadyComplete: true, secCalls: 0, elapsedMs: Date.now() - started });
@@ -223,11 +242,17 @@ export async function runRefreshPass(context: PassContext, request: RefreshReque
     const queue = prioritizeRegistrants([...targeted.keys()], new Map());
     const counts = emptyCounts();
     counts.workSet = queue.length;
-    let batches = 0, diagnostics = false;
+    let batches = 0, diagnostics = false, nextRetry: number | null = null;
     while (queue.length && batches < maxBatches && counts.processed < maxRegistrants && Date.now() - started < maxDurationMs) {
       const readiness = await providerReadiness(context.control);
       if (!readiness.ready) return { status: 'deferred', mode, requestedMode: mode, slot: null, reason: 'provider_cooldown', nextSafeRun: readiness.nextSafeRun, resumed: false, alreadyComplete: false, registrants: { ...counts, remaining: queue.length }, assets: {}, secCalls: context.secCalls(), elapsedMs: Date.now() - started };
-      const batch = queue.splice(0, batchSize);
+      const capacity = Math.min(batchSize, maxRegistrants - counts.processed);
+      const retry = await context.runBatch(tx => retryState(tx, queue, now));
+      if (retry.nextRetry) { const time = Date.parse(retry.nextRetry); if (Number.isFinite(time) && (nextRetry === null || time < nextRetry)) nextRetry = time; }
+      const batch = queue.filter(id => !retry.blocked.has(id)).slice(0, capacity);
+      if (!batch.length) break;
+      const selectedBatch = new Set(batch);
+      queue.splice(0, queue.length, ...queue.filter(id => !selectedBatch.has(id)));
       await context.runBatch(async tx => {
         if (!diagnostics) {
           for (const security of request.securities.filter(item => selected.has(item.assetId))) {
@@ -244,23 +269,36 @@ export async function runRefreshPass(context: PassContext, request: RefreshReque
           else if (result.outcome === 'unchanged') counts.unchanged++;
           else if (result.outcome === 'failed') counts.failed++;
           else if (result.outcome === 'pending') counts.deferred++;
+          if (result.retryAt) { const time = result.retryAt.getTime(); if (nextRetry === null || time < nextRetry) nextRetry = time; }
         }
       });
       batches++;
     }
     counts.remaining = queue.length;
+    let blockedOnly = false;
+    if (queue.length) {
+      const remaining = await context.runBatch(tx => retryState(tx, queue, now));
+      blockedOnly = remaining.blocked.size > 0 && remaining.blocked.size === new Set(queue).size;
+      if (remaining.nextRetry) { const time = Date.parse(remaining.nextRetry); if (Number.isFinite(time) && (nextRetry === null || time < nextRetry)) nextRetry = time; }
+    }
+    const nextSafeRun = nextRetry === null ? null : new Date(nextRetry).toISOString();
     const unfinished = queue.length > 0 || counts.failed > 0 || counts.deferred > 0;
-    return { status: unfinished ? 'incomplete' : 'complete', mode, requestedMode: mode, slot: null, reason: queue.length ? 'budget_exhausted' : counts.failed || counts.deferred ? 'registrant_retry' : null, nextSafeRun: null, resumed: false, alreadyComplete: false, registrants: counts, assets: {}, secCalls: context.secCalls(), elapsedMs: Date.now() - started };
+    const status = blockedOnly ? 'deferred' : unfinished ? 'incomplete' : 'complete';
+    const reason = blockedOnly ? 'retry_backoff' : queue.length ? 'budget_exhausted' : counts.failed || counts.deferred ? 'registrant_retry' : null;
+    return { status, mode, requestedMode: mode, slot: null, reason, nextSafeRun, resumed: false, alreadyComplete: false, registrants: counts, assets: {}, secCalls: context.secCalls(), elapsedMs: Date.now() - started };
   }
 
   const requestedMode = request.mode ?? latestRefreshSlot(now).mode;
   const maxRegistrants = request.maxRegistrants ?? Math.max(1, groups.size);
   const maxBatches = request.maxBatches ?? Math.max(1, Math.ceil(maxRegistrants / batchSize));
-  const ensured = await context.runBatch(tx => ensurePass(tx, { requestedMode, now, groups }));
+  const ensured = await context.runBatch(tx => ensurePass(tx, { requestedMode, now, groups, force: request.mode !== undefined }));
   if (ensured.alreadyComplete) {
     const summary = storedSummary(ensured.pass);
     return publicSummary(ensured.pass, summary, { alreadyComplete: true, secCalls: context.secCalls(), elapsedMs: Date.now() - started });
   }
+  // Identity diagnostics are shared with the manual batch path and cover every
+  // catalog security, including ones that no longer belong to a registrant group.
+  await context.runBatch(tx => preflightCatalogIdentity(tx, request.securities, registry.data, now.toISOString()));
   let current = ensured.pass;
   let batches = 0, processed = 0, stop: 'complete' | 'incomplete' | 'deferred' = 'incomplete', reason: string | null = null, nextSafeRun: string | null = null;
   while (batches < maxBatches && processed < maxRegistrants && Date.now() - started < maxDurationMs) {

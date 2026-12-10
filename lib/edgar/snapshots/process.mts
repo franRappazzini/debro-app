@@ -69,6 +69,28 @@ export function groupByRegistrant(securities: readonly Security[], registry: rea
   return groups;
 }
 
+// Shared catalog identity preflight for both the manual batch and scheduled
+// pass paths. Changed registrants and genuine ambiguity are persisted, an
+// unresolved security fails closed, and a transient no-match keeps an unchanged
+// verified mapping instead of erasing it.
+export async function preflightCatalogIdentity(tx: postgres.TransactionSql, securities: readonly Security[], registry: readonly RegistryRow[], at: string): Promise<void> {
+  const stored = new Map((await tx<{ asset_id: string; status: string; cik: string | null; security: { mint?: string; underlyingSymbol?: string; underlyingIsin?: string; classification?: string } }[]>`SELECT asset_id,status,cik,security FROM debro_edgar.security_mapping`).map(row => [row.asset_id, row]));
+  for (const security of securities) {
+    const asset = verifiedAssets.find(a => a.assetId === security.assetId); if (!asset) continue;
+    const candidate = resolve(security, registry), previous = stored.get(asset.assetId);
+    if (hasUnresolvedSecurityIdentity(asset) || hasUnresolvedSecurityIdentity(security)) { await writeMapping(tx, asset, { security, status: 'unavailable', reason: 'Security identity requires corporate-action verification', eligible: false }, at); continue; }
+    if (candidate.candidateCik && security.exchange) {
+      // A changed registrant must not keep serving the previous issuer's data.
+      if (previous?.cik && previous.cik !== candidate.candidateCik) await writeMapping(tx, asset, candidate, at);
+    } else if (candidate.status === 'unsupported' || candidate.status === 'unmapped' || candidate.status === 'ambiguous') {
+      // A transient registry gap (no match) must not erase a verified mapping for an
+      // unchanged security. Genuine ambiguity stays fail-closed (multiple registrants).
+      const sameIdentity = !!previous && previous.status === 'verified' && previous.security.mint === asset.mint && previous.security.underlyingSymbol === asset.underlyingSymbol && previous.security.underlyingIsin === asset.underlyingIsin && previous.security.classification === asset.classification;
+      if (!(sameIdentity && candidate.status === 'unmapped')) await writeMapping(tx, asset, candidate, at);
+    }
+  }
+}
+
 function unavailableReason(facts: CompanyFacts, data: ReturnType<typeof compactFundamentals> | null) {
   const gaap = facts.facts['us-gaap'];
   if (!gaap || !Object.keys(gaap).length) return facts.facts['ifrs-full'] ? 'unsupported_taxonomy' : 'no_supported_facts';

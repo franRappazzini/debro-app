@@ -428,3 +428,120 @@ test('a terminal unsupported checkpoint is not retried as failure backoff',{skip
     assert.equal(factsCalls(h.calls),factsBefore);
   } finally {await sql.end();}
 });
+
+test('scheduled refresh reuses the catalog identity preflight and preserves transient gaps',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const registryRows:RegistryRow[]=[{cik:'0000320193',name:'Apple Inc.',ticker:'AAPL',exchange:'Nasdaq'}];
+    const h=harness({'0000320193':{...fixtures.aapl}},registryRows);
+    const securities=[security('aaplx')];
+    h.setClock('2026-12-07T04:00:00Z');
+    assert.equal((await run(sql,h,securities)).status,'complete');
+    let [mapping]=await sql<{status:string;cik:string|null}[]>`SELECT status,cik FROM debro_edgar.security_mapping WHERE asset_id='aaplx'`;
+    assert.equal(mapping.status,'verified');assert.equal(mapping.cik,'0000320193');
+
+    // A transient registry gap keeps the unchanged verified mapping.
+    registryRows.splice(0,registryRows.length);
+    h.setClock('2026-12-10T04:00:00Z');
+    assert.equal((await run(sql,h,securities)).status,'complete');
+    [mapping]=await sql<{status:string;cik:string|null}[]>`SELECT status,cik FROM debro_edgar.security_mapping WHERE asset_id='aaplx'`;
+    assert.equal(mapping.status,'verified');assert.equal(mapping.cik,'0000320193');
+
+    // A changed CIK is persisted and the old registrant is not fetched again.
+    const changed='0000000009';
+    h.companies.set(changed,{submissions:{...fixtures.aapl.submissions,cik:changed},facts:{...fixtures.aapl.facts,cik:changed}});
+    registryRows.push({cik:changed,name:'Apple Reorganized',ticker:'AAPL',exchange:'Nasdaq'});
+    h.setClock('2026-12-14T04:00:00Z');
+    assert.equal((await run(sql,h,securities)).status,'complete');
+    [mapping]=await sql<{status:string;cik:string|null}[]>`SELECT status,cik FROM debro_edgar.security_mapping WHERE asset_id='aaplx'`;
+    assert.equal(mapping.cik,changed);
+    assert.equal(countCik(h.calls,'0000320193','submissions'),1);
+    assert.equal(countCik(h.calls,changed,'submissions'),1);
+
+    // Ambiguity is fail-closed and covers an asset that no longer has a group.
+    registryRows.push({cik:'0000000010',name:'Other Apple',ticker:'AAPL',exchange:'Nasdaq'});
+    h.setClock('2026-12-17T04:00:00Z');
+    const ambiguous=await run(sql,h,securities);
+    assert.equal(ambiguous.status,'complete');
+    [mapping]=await sql<{status:string;cik:string|null}[]>`SELECT status,cik FROM debro_edgar.security_mapping WHERE asset_id='aaplx'`;
+    assert.equal(mapping.status,'ambiguous');assert.equal(mapping.cik,null);
+    const [pass]=await sql<{summary:{registrants:{workSet:number}}}[]>`SELECT summary FROM debro_edgar.refresh_passes WHERE slot='2026-12-17T04:00:00Z'`;
+    assert.equal(pass.summary.registrants.workSet,0);
+  } finally {await sql.end();}
+});
+
+test('explicit manual modes re-open a completed slot while scheduled runs stay idempotent',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl}});
+    const securities=[security('aaplx')];
+    h.setClock('2026-12-07T04:00:00Z');
+    assert.equal((await run(sql,h,securities)).status,'complete');
+    const scheduledCalls=h.calls.length;
+    const repeat=await run(sql,h,securities);
+    assert.equal(repeat.alreadyComplete,true);assert.equal(repeat.secCalls,0);assert.equal(h.calls.length,scheduledCalls);
+
+    const factsAfterScheduled=factsCalls(h.calls),submissionsAfterScheduled=submissionsCalls(h.calls);
+    const manualFull=await run(sql,h,securities,{mode:'full'});
+    assert.equal(manualFull.status,'complete');assert.equal(manualFull.alreadyComplete,false);assert.equal(manualFull.resumed,true);
+    assert.equal(factsCalls(h.calls),factsAfterScheduled+1);
+    const afterFull=await run(sql,h,securities);
+    assert.equal(afterFull.alreadyComplete,true);assert.equal(afterFull.secCalls,0);
+
+    const factsAfterFull=factsCalls(h.calls);
+    const manualIncremental=await run(sql,h,securities,{mode:'incremental'});
+    assert.equal(manualIncremental.status,'complete');assert.equal(manualIncremental.resumed,true);
+    assert.equal(submissionsCalls(h.calls),submissionsAfterScheduled+2);
+    assert.equal(factsCalls(h.calls),factsAfterFull);
+    const [pass]=await sql<{mode:string;requested_mode:string;status:string}[]>`SELECT mode,requested_mode,status FROM debro_edgar.refresh_passes ORDER BY slot DESC LIMIT 1`;
+    assert.equal(pass.mode,'incremental');assert.equal(pass.requested_mode,'incremental');assert.equal(pass.status,'complete');
+    const finalRepeat=await run(sql,h,securities);
+    assert.equal(finalRepeat.alreadyComplete,true);assert.equal(finalRepeat.secCalls,0);
+  } finally {await sql.end();}
+});
+
+test('targeted refresh honors failure backoff and explicit registrant bounds',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    await reset(sql);
+    const h=harness({'0000320193':{...fixtures.aapl},'0001045810':{...fixtures.nvda}});
+    const securities=[security('aaplx'),security('nvdax')];
+    h.setClock('2026-12-07T04:00:00Z');
+    const bounded=await run(sql,h,securities,{assets:['aaplx','nvdax'],maxRegistrants:1,batchSize:3,maxBatches:5});
+    assert.equal(bounded.status,'incomplete');assert.equal(bounded.registrants.processed,1);assert.equal(bounded.registrants.remaining,1);
+    assert.equal(submissionsCalls(h.calls),1);
+
+    const retryAt=new Date(h.clock+3600000).toISOString();
+    await sql`INSERT INTO debro_edgar.ingestion_progress (cik,state,retry_after) VALUES ('0001045810','failed',${retryAt}::timestamptz) ON CONFLICT (cik) DO UPDATE SET state=EXCLUDED.state,retry_after=EXCLUDED.retry_after`;
+    const backedOff=await run(sql,h,securities,{assets:['aaplx','nvdax'],maxRegistrants:1,batchSize:1,maxBatches:1});
+    assert.equal(backedOff.status,'deferred');assert.equal(backedOff.nextSafeRun,retryAt);assert.equal(backedOff.registrants.processed,1);assert.equal(backedOff.registrants.remaining,1);
+    assert.equal(countCik(h.calls,'0001045810','submissions'),0);
+
+    h.setClock('2026-12-07T06:00:00Z');
+    const recovered=await run(sql,h,securities,{assets:['aaplx','nvdax'],maxRegistrants:2,batchSize:1,maxBatches:3});
+    assert.equal(recovered.status,'complete');assert.equal(recovered.registrants.remaining,0);
+    assert.equal(countCik(h.calls,'0001045810','submissions'),1);
+  } finally {await sql.end();}
+});
+
+test('runtime role keeps least-privilege EDGAR grants',{skip:!socket},async()=>{
+  const sql=connect();
+  try{
+    const [role]=await sql<{present:boolean}[]>`SELECT EXISTS(SELECT 1 FROM pg_roles WHERE rolname='debro_canary_runtime') AS present`;
+    if(!role.present)return;
+    const [control]=await sql<{select:boolean;insert:boolean;update:boolean;delete:boolean}[]>`SELECT has_table_privilege('debro_canary_runtime','debro_edgar.provider_control','SELECT') AS select,
+      has_table_privilege('debro_canary_runtime','debro_edgar.provider_control','INSERT') AS insert,
+      has_table_privilege('debro_canary_runtime','debro_edgar.provider_control','UPDATE') AS update,
+      has_table_privilege('debro_canary_runtime','debro_edgar.provider_control','DELETE') AS delete`;
+    assert.equal(control.select,true);assert.equal(control.update,true);assert.equal(control.insert,false);assert.equal(control.delete,false);
+    for(const table of ['security_mapping','issuer_snapshots','ingestion_progress','refresh_passes']) {
+      const [row]=await sql<{select:boolean;insert:boolean;update:boolean;delete:boolean}[]>`SELECT has_table_privilege('debro_canary_runtime',${`debro_edgar.${table}`},'SELECT') AS select,
+        has_table_privilege('debro_canary_runtime',${`debro_edgar.${table}`},'INSERT') AS insert,
+        has_table_privilege('debro_canary_runtime',${`debro_edgar.${table}`},'UPDATE') AS update,
+        has_table_privilege('debro_canary_runtime',${`debro_edgar.${table}`},'DELETE') AS delete`;
+      assert.equal(row.select,true,table);assert.equal(row.insert,true,table);assert.equal(row.update,true,table);assert.equal(row.delete,false,table);
+    }
+  } finally {await sql.end();}
+});
