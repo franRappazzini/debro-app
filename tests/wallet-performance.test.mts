@@ -27,8 +27,8 @@ function token(overrides: Partial<WalletPnlToken> = {}): WalletPnlToken {
     totalBuyUsd: "4.003474109694113", totalSellUsd: "3.0031572166640617", ...overrides };
 }
 const snapshot = (tokens: WalletPnlToken[]) => ({ wallet, retrievedAt: 111, tokens });
-const view = (tokens: WalletPnlToken[], positions: Position[], isXStock?: (mint: string) => boolean, complete = true, known = true) =>
-  walletPerformance(snapshot(tokens), positions, isXStock, complete, known);
+const view = (tokens: WalletPnlToken[], positions: Position[], isXStock?: (mint: string) => boolean, complete = true, known = true, now?: number) =>
+  walletPerformance(snapshot(tokens), positions, isXStock, complete, known, now);
 
 test("a complete verified basis shows unrealized and realized", () => {
   const result = view([token()], [position()])!;
@@ -148,6 +148,30 @@ test("a multiplier in exponent notation is expanded before conversion", () => {
     unrealizedPnlUsd: "0", realizedPnlUsd: "0" });
   const result = view([bought], [position({ baseAmount: "0.01", rawAmount: "1000000", uiAmount: "0.000000001", multiplier: 1e-7, scaled: true })])!;
   assert.equal(result.tokens.get(mint)!.averageBuyPriceUsd, "3500000000");
+});
+
+test("expired multiplier evidence withholds the converted average but keeps USD P&L", () => {
+  const bought = token({ totalBuyCount: 1, totalSellCount: 0, totalBuyTokenAmount: "0.01", totalBuyUsd: "3.5",
+    averageBuyPriceUsd: "350", totalSellTokenAmount: "0", totalSellUsd: "0", averageSellPriceUsd: "0",
+    unrealizedPnlUsd: "0.5", realizedPnlUsd: "0" });
+  const scaled = position({ baseAmount: "0.01", rawAmount: "1000000", uiAmount: "0.02", multiplier: 2,
+    scaled: true, quantityValidUntil: 2_000, multiplierChangeAt: 5_000 });
+  const at = (now: number, target = scaled) => view([bought], [target], undefined, true, true, now)!;
+  assert.equal(at(1_999).tokens.get(mint)!.averageBuyPriceUsd, "175");
+  assert.equal(at(1_999).tokens.get(mint)!.unrealizedPnlUsd, "0.5");
+  for (const now of [2_000, 5_000]) {
+    assert.equal(at(now).tokens.get(mint)!.averageBuyPriceUsd, null);
+    assert.equal(at(now).tokens.get(mint)!.unrealizedPnlUsd, "0.5");
+    assert.equal(at(now).summary.unrealizedPnlUsd, "0.5");
+  }
+  // The scheduled multiplier change is guarded independently of mint-evidence expiry.
+  const scheduled = { ...scaled, quantityValidUntil: 10_000 };
+  assert.equal(at(4_999, scheduled).tokens.get(mint)!.averageBuyPriceUsd, "175");
+  assert.equal(at(5_000, scheduled).tokens.get(mint)!.averageBuyPriceUsd, null);
+  assert.equal(at(5_000, scheduled).tokens.get(mint)!.unrealizedPnlUsd, "0.5");
+  // No conversion is applied to an unscaled position, so no multiplier guard is needed.
+  const plain = position({ baseAmount: "0.01", rawAmount: "1000000", uiAmount: "0.01", multiplier: 1, scaled: false, quantityValidUntil: 1_000 });
+  assert.equal(at(2_000, plain).tokens.get(mint)!.averageBuyPriceUsd, "350");
 });
 
 test("a scaled holding with sells keeps USD P&L and withholds the all-history average", () => {

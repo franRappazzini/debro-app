@@ -31,7 +31,7 @@ DeBro's verified mint evidence supplies the effective multiplier, decimals, exac
 - compares quantities in base units (`position.baseAmount`), never against the scaled display quantity;
 - checks that the provider average buy price equals total buy USD / total buy token amount, then converts it to DeBro's displayed unit by dividing by the verified effective multiplier (a unit conversion, not a cost-basis calculation; `average_base * baseAmount = average_ui * uiAmount`);
 - never rescales USD P&L, because the multiplier changes display units, not the dollar amount;
-- withholds the converted average if the multiplier is not finite and positive.
+- withholds the converted average if the multiplier is not finite and positive, or if the position's mint evidence has expired (`quantityValidUntil`) or a scheduled multiplier change is due (`multiplierChangeAt`), matching Portfolio's existing Scaled UI Amount guards; provider USD P&L remains independently valid.
 
 No custom basis or average-cost engine is introduced.
 
@@ -56,9 +56,9 @@ Executed in this worktree:
 - `npm run lint` passed.
 - `npm run typecheck` passed.
 - `npm run build` passed; `/api/portfolio/pnl` is a dynamic route.
-- `npm test` passed: 716 tests, 680 passed, 36 skipped, 0 failed. The skips are pre-existing environment-dependent suites.
+- `npm test` passed: 717 tests, 681 passed, 36 skipped, 0 failed. The skips are pre-existing environment-dependent suites.
 
-New regression coverage includes complete, partial, empty, null, negative and zero values; non-xStock exclusion; closed positions; transfer-in/out; missing rows; Scaled UI Amount normalization; pagination and truncation; wallet/network/mint/decimal mismatches; duplicate or partial network aggregates; rate limits; last-good and age-based stale presentation; unreadable positions; settlement invalidation; and wallet/session cache partitioning.
+New regression coverage includes complete, partial, empty, null, negative and zero values; non-xStock exclusion; closed positions; transfer-in/out; missing rows; Scaled UI Amount normalization and multiplier-expiry guards; pagination and truncation; wallet/network/mint/decimal mismatches; duplicate or partial network aggregates; rate limits; last-good and age-based stale presentation; unreadable positions; settlement invalidation; and wallet/session cache partitioning.
 
 ## Remaining acceptance
 

@@ -130,7 +130,7 @@ function sign(value: string): -1 | 0 | 1 {
 
 type TokenOutcome = { realized: string | null; averageBuy: string | null; unrealized: string | null; reason: TokenPerformance["reason"] };
 
-function evaluate(token: WalletPnlToken, position: Position | undefined): TokenOutcome {
+function evaluate(token: WalletPnlToken, position: Position | undefined, now: number): TokenOutcome {
   const unavailable = (reason: TokenPerformance["reason"]): TokenOutcome => ({ realized: null, averageBuy: null, unrealized: null, reason });
   try {
     const buyAmount = parseDec(token.totalBuyTokenAmount), sellAmount = parseDec(token.totalSellTokenAmount);
@@ -147,12 +147,18 @@ function evaluate(token: WalletPnlToken, position: Position | undefined): TokenO
       // The provider's calculated trade balance must equal the exact on-chain
       // base holding; a transfer in or out makes its basis unattributable.
       if (!sameQuantity(net, parseDec(position.baseAmount))) return unavailable("transferred");
+      // A converted average is only as current as the multiplier evidence.
+      // Expired mint evidence or a due scheduled change withholds the price
+      // conversion, while the independent provider USD P&L remains valid.
+      const multiplierCurrent = !(position.scaled || position.multiplier !== 1) ||
+        !((position.quantityValidUntil !== undefined && now >= position.quantityValidUntil) ||
+          (position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt));
       const unrealized = token.unrealizedPnlUsd;
       return {
         realized: token.realizedPnlUsd,
         // The all-history average is the remaining holding's basis only when
         // nothing was sold; otherwise it describes past buys, not this position.
-        averageBuy: token.totalSellCount === 0 ? normalizedAverage(token.averageBuyPriceUsd, position.multiplier) : null,
+        averageBuy: multiplierCurrent && token.totalSellCount === 0 ? normalizedAverage(token.averageBuyPriceUsd, position.multiplier) : null,
         // USD P&L is unit-invariant: the base quantity was reconciled above and
         // the verified multiplier changes display units, not the dollar amount.
         unrealized,
@@ -175,6 +181,7 @@ export function walletPerformance(
   isXStock: (mint: string) => boolean = () => true,
   coverageComplete = true,
   positionsKnown = true,
+  now = Date.now(),
 ): WalletPerformance | null {
   if (!snapshot) return null;
   const byMint = new Map<string, Position>();
@@ -188,7 +195,7 @@ export function walletPerformance(
     if (!isXStock(token.mint)) continue;
     seen.add(token.mint);
     const position = byMint.get(token.mint);
-    const outcome = evaluate(token, position);
+    const outcome = evaluate(token, position, now);
     const tokenPerformance: TokenPerformance = {
       mint: token.mint,
       averageBuyPriceUsd: outcome.averageBuy,
@@ -249,8 +256,8 @@ export function walletPerformancePresentation(input: {
   /** Client receipt time; avoids server/client clock skew for age. */
   receivedAt?: number;
 }) {
-  const view = walletPerformance(input.data, input.positions, input.isXStock, input.data?.complete ?? true, input.positionsKnown);
   const now = input.now ?? Date.now();
+  const view = walletPerformance(input.data, input.positions, input.isXStock, input.data?.complete ?? true, input.positionsKnown, now);
   const freshMs = input.freshMs ?? walletPnlFreshMs;
   const observedAt = input.receivedAt ?? input.data?.retrievedAt;
   const aged = observedAt === undefined ? false :
