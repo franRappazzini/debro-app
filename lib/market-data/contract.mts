@@ -6,13 +6,19 @@ export type PriceUnitCompatibility = "unverified";
 export type MarketReturns = {
   change7dPercent: string | null; change30dPercent: string | null; change1yPercent: string | null;
 };
-/** Validated 7-day price series, in provider order, from the same observation as the headline price. */
+/**
+ * Validated 7-day price series in provider order. `undefined` means the
+ * provider response omitted the series (for example `sparkline=false`), `null`
+ * means it was explicitly unavailable or incompatible with the headline price.
+ */
 export type MarketSparkline = readonly number[];
 export type MarketAsset = {
   assetId: string; symbol: string; name: string; classification: AssetClass;
   network: "solana-mainnet"; mint: string; imageUrl: string | null;
   indicativePriceUsd: string | null; change24hPercent: string | null;
   returns?: MarketReturns | null; sparkline7d?: MarketSparkline | null;
+  /** Retrieval time of the series observation, kept independently of price refreshes. */
+  sparklineRetrievedAt?: number | null;
   volume24hUsd: string | null; marketCapUsd: string | null;
   liquidityUsd: string | null; fullyDilutedValuationUsd: string | null;
   retrievedAt: number | null; providerTimestamp: string | null;
@@ -55,17 +61,41 @@ export function hasNewerMarketPrice(candidate: MarketAsset | undefined, current:
   return candidate.priceRetrievedAt > current.priceRetrievedAt;
 }
 
-/** Keep each independently observed dataset when another request cannot refresh it. */
+type SeriesState = "present" | "omitted" | "unavailable";
+
+function seriesState(asset: MarketAsset): SeriesState {
+  if (asset.sparkline7d === undefined) return "omitted";
+  return asset.sparkline7d !== null && asset.sparkline7d.length >= 2 ? "present" : "unavailable";
+}
+
+/**
+ * Keep each independently observed dataset when another request cannot refresh
+ * it. The 7-day series is merged on its own: a newer targeted refresh that
+ * omits it (sparkline=false) keeps the last compatible series and its retrieval
+ * time, while an explicitly unavailable series or an incompatible headline
+ * basis clears it. Out-of-order responses never replace newer series evidence.
+ */
 export function mergeMarketAsset(previous: MarketAsset | undefined, next: MarketAsset): MarketAsset {
   if (!previous || !sameMarketAsset(previous, next)) return next;
   const newer = (before: number | null, after: number | null) => before !== null && (after === null || before > after);
   const price = hasNewerMarketPrice(previous, next) ? previous : next;
+  const nextIsNewer = price === next;
   const stats = newer(previous.statisticsRetrievedAt, next.statisticsRetrievedAt) ? previous : next;
   const metadata = newer(previous.metadataRetrievedAt, next.metadataRetrievedAt) ? previous : next;
+  const previousSeries = seriesState(previous) === "present" ? previous : null;
+  const nextSeries = seriesState(next);
+  // An aggregated RWA headline price has no compatible individual-token series.
+  const incompatible = price.priceScope === "aggregated_rwa";
+  const series = incompatible ? null
+    : nextSeries === "omitted" ? previousSeries ?? next
+    : nextSeries === "unavailable" ? nextIsNewer || !previousSeries ? next : previousSeries
+    : nextIsNewer || !previousSeries ? next : previousSeries;
   return { ...next,
     name: metadata.name, imageUrl: metadata.imageUrl, metadataRetrievedAt: metadata.metadataRetrievedAt, metadataFreshness: metadata.metadataFreshness,
     indicativePriceUsd: price.indicativePriceUsd, change24hPercent: price.change24hPercent,
-    returns: price.returns ?? null, sparkline7d: price.sparkline7d ?? null,
+    returns: price.returns ?? null,
+    sparkline7d: incompatible ? null : series?.sparkline7d,
+    sparklineRetrievedAt: incompatible ? null : series?.sparklineRetrievedAt ?? null,
     priceRetrievedAt: price.priceRetrievedAt, priceScope: price.priceScope, priceFreshness: price.priceFreshness,
     providerTimestamp: price.providerTimestamp, providerTimestampSource: price.providerTimestampSource,
     volume24hUsd: stats.volume24hUsd, marketCapUsd: stats.marketCapUsd, liquidityUsd: stats.liquidityUsd,

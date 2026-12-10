@@ -125,9 +125,11 @@ test("a targeted lookup cannot replace a newer observation with a later-retrieve
   assert.equal(updated.priceRetrievedAt, clock);
   assert.equal(updated.providerTimestamp, observedAt);
   assert.equal(updated.returns?.change7dPercent, "9");
-  // A newer observation without a series keeps the slot empty rather than
-  // showing an older chart as if it described the new price.
-  assert.equal(updated.sparkline7d, null);
+  // A newer targeted observation omits the series (sparkline=false): the last
+  // compatible series and its retrieval time are preserved independently of the
+  // refreshed headline price.
+  assert.deepEqual(updated.sparkline7d, [10, 11, 12]);
+  assert.equal(updated.sparklineRetrievedAt, at);
 });
 
 test("multi-period returns and the sparkline stay with the individual xStock price observation", async () => {
@@ -147,6 +149,35 @@ test("multi-period returns and the sparkline stay with the individual xStock pri
   assert.equal(abbv.priceScope, "aggregated_rwa");
   assert.equal(abbv.returns, null);
   assert.equal(abbv.sparkline7d, null);
+});
+
+test("an omitted series stays distinct from an explicitly unavailable or incompatible one", async () => {
+  process.env.COINGECKO_API_KEY = "fixture-secret";
+  const apple = fixtureAssets[0];
+  const run = async (row: Record<string, unknown>) => {
+    const adapter = createCoinGeckoAdapter({ assets: [apple], now: () => 1000, fetcher: async input => {
+      const url = String(input);
+      if (url.includes("coins/markets")) return Response.json([{ id: apple.coinGeckoId, name: apple.name,
+        current_price: "12", price_change_percentage_24h: "1", last_updated: "2026-12-01T00:00:00Z", ...row }]);
+      return response(url);
+    } });
+    return (await adapter.getMarketData()).assets[0];
+  };
+  // Not requested/returned: unknown, so a shared cache may keep an older series.
+  const omitted = await run({});
+  assert.equal(omitted.sparkline7d, undefined);
+  assert.equal(omitted.sparklineRetrievedAt, null);
+  // Requested but empty or malformed: explicitly unavailable at a known time.
+  for (const series of [{ price: [] }, { price: [1, "2"] }, { price: [1, -2] }, {}]) {
+    const value = await run({ sparkline_in_7d: series });
+    assert.equal(value.sparkline7d, null, JSON.stringify(series));
+    assert.equal(value.sparklineRetrievedAt, 1000);
+  }
+  // The aggregated RWA headline has no compatible individual-token series.
+  const aggregate = await run({ current_price: null, sparkline_in_7d: { price: [1, 2] } });
+  assert.equal(aggregate.priceScope, "aggregated_rwa");
+  assert.equal(aggregate.sparkline7d, null);
+  assert.equal(aggregate.sparklineRetrievedAt, null);
 });
 
 test("malformed, empty or nonpositive sparklines are rejected without affecting the price", async () => {

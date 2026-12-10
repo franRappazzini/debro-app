@@ -12,6 +12,9 @@ export function marketAtElapsed(data:MarketDataResult,elapsed:number):MarketData
   const metadataFreshness=ageState(asset.metadataRetrievedAt,data.retrievedAt,elapsed,marketMetadataMs,Infinity);
   const priceFreshness=ageState(asset.priceRetrievedAt,data.retrievedAt,elapsed,marketPriceMs);
   const statisticsFreshness=ageState(asset.statisticsRetrievedAt,data.retrievedAt,elapsed,marketStatisticsMs);
+  // The series has its own retrieval time: it can outlive a price refresh that
+  // could not provide it, and expires on its own retention window.
+  const seriesFreshness=ageState(asset.sparklineRetrievedAt??null,data.retrievedAt,elapsed,marketPriceMs);
   const price=priceFreshness==="unavailable"?null:asset.indicativePriceUsd;
   const volume=statisticsFreshness==="unavailable"?null:asset.volume24hUsd;
   const cap=statisticsFreshness==="unavailable"?null:asset.marketCapUsd;
@@ -19,6 +22,6 @@ export function marketAtElapsed(data:MarketDataResult,elapsed:number):MarketData
   const fdv=statisticsFreshness==="unavailable"?null:asset.fullyDilutedValuationUsd;
   const availability=price===null&&volume===null&&cap===null&&liquidity===null&&fdv===null?"unavailable":asset.availability==="available"&&price!==null&&statisticsFreshness!=="unavailable"?"available":"partial";
   const stale=[metadataFreshness,priceFreshness,statisticsFreshness].includes("stale");
-  return {...asset,name:metadataFreshness==="unavailable"?names.get(asset.assetId)??asset.name:asset.name,imageUrl:metadataFreshness==="unavailable"?null:asset.imageUrl,indicativePriceUsd:price,change24hPercent:priceFreshness==="unavailable"?null:asset.change24hPercent,returns:priceFreshness==="unavailable"?null:asset.returns??null,sparkline7d:priceFreshness==="unavailable"?null:asset.sparkline7d??null,priceScope:priceFreshness==="unavailable"?null:asset.priceScope,providerTimestamp:priceFreshness==="unavailable"?null:asset.providerTimestamp,providerTimestampSource:priceFreshness==="unavailable"?null:asset.providerTimestampSource,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:liquidity,fullyDilutedValuationUsd:fdv,onchainValuation:statisticsFreshness==="unavailable"?null:asset.onchainValuation,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh"};
+  return {...asset,name:metadataFreshness==="unavailable"?names.get(asset.assetId)??asset.name:asset.name,imageUrl:metadataFreshness==="unavailable"?null:asset.imageUrl,indicativePriceUsd:price,change24hPercent:priceFreshness==="unavailable"?null:asset.change24hPercent,returns:priceFreshness==="unavailable"?null:asset.returns??null,sparkline7d:seriesFreshness==="unavailable"?null:asset.sparkline7d,sparklineRetrievedAt:seriesFreshness==="unavailable"?null:asset.sparklineRetrievedAt??null,priceScope:priceFreshness==="unavailable"?null:asset.priceScope,providerTimestamp:priceFreshness==="unavailable"?null:asset.providerTimestamp,providerTimestampSource:priceFreshness==="unavailable"?null:asset.providerTimestampSource,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:liquidity,fullyDilutedValuationUsd:fdv,onchainValuation:statisticsFreshness==="unavailable"?null:asset.onchainValuation,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh"};
  })};
 }
