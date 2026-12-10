@@ -1,6 +1,6 @@
 import { readCanaryConfiguration } from "@/lib/transactions/mainnet-canary.mts";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import { authenticationConfigured, verifyIdentity } from "@/lib/auth/server";
 import { sessionCacheScope } from "@/lib/auth/identity.mts";
 import { getCatalog } from "@/lib/xstocks/server";
@@ -21,6 +21,7 @@ const allowAssociation = createRequestLimit();
 const allowCanary = createRequestLimit();
 const handle = createPortfolioHandler({ verify: verifyIdentity, load });
 export async function GET(request: NextRequest) {
+  await connection();
   if (!authenticationConfigured()) return NextResponse.json({ error: "authentication_unavailable" }, { status: 503, headers: privateHeaders });
   const token = request.cookies.get("privy-token")?.value;
   const config = readCanaryConfiguration(process.env);

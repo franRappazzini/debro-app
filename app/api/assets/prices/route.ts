@@ -1,8 +1,9 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import { authenticationConfigured, verifyIdentity } from "@/lib/auth/server";
 import { getCatalog, getReferencePrices } from "@/lib/xstocks/server";
 import { readPriceIds } from "@/lib/xstocks/prices.mts";
 export async function GET(request: NextRequest) {
+  await connection();
   const headers = { "Cache-Control": "private, no-store, max-age=0", Vary: "Cookie, Authorization" };
   if (!authenticationConfigured()) return NextResponse.json({ error: "authentication_unavailable" }, { status: 503, headers });
   const authorization = request.headers.get("authorization");

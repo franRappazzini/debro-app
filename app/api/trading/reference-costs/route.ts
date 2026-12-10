@@ -1,4 +1,4 @@
-import { type NextRequest } from "next/server";
+import { type NextRequest, connection } from "next/server";
 import { cgGet } from "@/lib/market-data/coingecko/client.mts";
 import { object } from "@/lib/xstocks/catalog.mts";
 import { createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
@@ -7,6 +7,7 @@ import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
 
 const allow = createRequestLimit();
 export async function GET(request: NextRequest) {
+  await connection();
   const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
   if (request.nextUrl.search) return json({ error: "invalid_request" }, 400);
   const token = request.cookies.get("privy-token")?.value;
