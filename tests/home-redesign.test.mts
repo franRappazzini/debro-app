@@ -115,6 +115,17 @@ test("allocation keeps both classes present when a share rounds to a boundary", 
   ]);
 });
 
+test("positions preview carries the market change without changing value ordering", () => {
+  const change = { value: "1.5", reference: false, aggregate: false, stale: false };
+  const rows = [row({ asset: { id: "a", ticker: "A" }, value: 5 }), { ...row({ asset: { id: "b", ticker: "B" }, value: 9 }), change }];
+  const view = positionsView("holdings", rows);
+  assert.equal(view.kind, "rows");
+  if (view.kind !== "rows") return;
+  assert.equal(view.rows[0].asset.id, "b");
+  assert.deepEqual(view.rows[0].change, change);
+  assert.equal(view.rows[1].change, undefined);
+});
+
 test("the invested total counts every position while the preview shows five", () => {
   const rows = Array.from({ length: 6 }, (_, index) =>
     row({ asset: { id: `a${index}`, ticker: `T${index}` }, value: 10 }),

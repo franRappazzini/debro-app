@@ -46,7 +46,7 @@ export const en = {
   "wallet.copySuccess": "Address copied",
   "wallet.copyError": "Could not copy address",
   "market.holdingsNote": "Your wallet and holdings are on Devnet and are separate from this Mainnet research asset.",
-  "market.stale": "Some market data may be stale.", "market.change": "24-hour change", "market.volume": "24-hour volume", "market.cap": "Token market capitalization", "market.liquidity": "Token liquidity", "market.fdv": "Token fully diluted valuation", "market.statsNote": "Statistics describe the tokenized asset, not the underlying company's total equity.",
+  "market.stale": "Some market data may be stale.", "market.change": "24-hour change", "market.referenceChange": "24-hour market change", "market.changeUnavailable": "24-hour change unavailable", "market.volume": "24-hour volume", "market.cap": "Token market capitalization", "market.liquidity": "Token liquidity", "market.fdv": "Token fully diluted valuation", "market.statsNote": "Statistics describe the tokenized asset, not the underlying company's total equity.",
 
   "detail.research": "Asset research", "detail.chart": "Chart", "detail.about": "About",
   "detail.chartSource": "Chart source", "detail.xstock": "xStock", "detail.underlying": "Underlying",
@@ -308,7 +308,7 @@ export const en = {
   "broker.table.quantity": "Quantity",
   "broker.table.value": "Market Value",
   "broker.table.discover": "Official xStocks assets with indicative USD reference prices. Market identifies the underlying exchange. Price changes are unavailable.",
-  "broker.table.portfolio": "On-chain xStock holdings, quantities and indicative USD estimates. Price changes are unavailable.",
+  "broker.table.portfolio": "On-chain xStock holdings, quantities and indicative USD estimates. 24-hour changes are market references, not personal performance.",
   "broker.table.scroll": "Scroll horizontally to view all columns",
   "broker.table.unavailable": "Unavailable",
   "broker.table.sort": "Sort by",

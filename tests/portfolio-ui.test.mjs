@@ -6,7 +6,7 @@ import ts from "typescript";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
-import { compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState } from "../lib/portfolio/view.mts";
+import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState, positionMarketChange } from "../lib/portfolio/view.mts";
 import * as explorer from "../lib/portfolio/explorer.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
@@ -28,7 +28,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name.includes("i18n")) return { getI18n };
         if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); } };
         if (name.includes("data/portfolio")) return { selectedPortfolioOptions: () => portfolioOptions };
-        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState };
+        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState, positionMarketChange };
         if (name === "./activity-tabs") return { default: ({ primary }) => primary };
         if (name === "./investment-history") return { default: () => null };
         if (name === "./portfolio-query" || name === "../app/broker/portfolio-query") return load("portfolio-query");
@@ -203,6 +203,23 @@ test("normally cached Home and Portfolio show the observation time, holdings, va
     assert.doesNotMatch(stale, /Allocation/u);
     assert.match(stale, /out of date/u);
   }
+});
+
+test("Mainnet holdings reuse the shared market logo and 24h change by exact identity", () => {
+  const position = { asset: { id: "aaplx", mint: "mint", verification: "verified", ticker: "AAPLx", name: "Apple", type: "stock", priceUsd: null, change: null },
+    rawAmount: "200", baseAmount: "2", uiAmount: "2", multiplier: 1, scaled: false, indicativePriceUsd: 150, indicativeValueUsd: 300 };
+  const data = { ...empty, cluster: "mainnet", fetchedAt: 1000, indexedAt: 1000, positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
+  const market = { assetId: "aaplx", mint: "mint", network: "solana-mainnet", imageUrl: "https://coin-images.coingecko.com/aaplx.png",
+    indicativePriceUsd: "10", change24hPercent: "1.5", priceScope: "individual_xstock", priceFreshness: "fresh" };
+  const row = render({ data }, new Map(), "portfolio-table", { now: 2000, mainnet: true, marketAssets: [market] }).tables[0].rows[0];
+  assert.equal(row.asset.logo, market.imageUrl);
+  assert.equal(row.asset.priceUsd, 10);
+  assert.equal(row.change.value, "1.5");
+  assert.equal(row.change.reference, false);
+  const mismatched = render({ data }, new Map(), "portfolio-table", { now: 2000, mainnet: true, marketAssets: [{ ...market, mint: "other" }] }).tables[0].rows[0];
+  assert.equal(mismatched.asset.logo, null);
+  assert.equal(mismatched.change, null);
+  assert.equal(mismatched.asset.priceUsd, 150);
 });
 
 const explorerWallet = "11111111111111111111111111111111";

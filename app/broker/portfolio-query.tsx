@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { selectedPortfolioOptions, refreshPortfolio } from "@/lib/data/portfolio.mts";
-import { compatibleMarketValuation, estimatedTotal, estimatedValue, portfolioState } from "@/lib/portfolio/view.mts";
+import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, portfolioState, positionMarketChange } from "@/lib/portfolio/view.mts";
 import { positionAccounts } from "@/lib/portfolio/explorer.mts";
 import { useWalletSession } from "./wallet-session";
 import { useReferencePrices } from "./reference-prices";
@@ -32,11 +32,15 @@ export function usePortfolio() {
   const readWallets = wallet ? [wallet] : query.data?.associatedWallets ?? [];
   const rows = positions.map(position => {
     const multiplierExpired = mainnet && position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt;
-    const compatible = !multiplierExpired && mainnet ? compatibleMarketValuation(position,
-      market.data?.assets.find(asset => asset.assetId === position.asset.id)) : null;
+    // One exact-identity market observation feeds valuation, logos and the
+    // 24h reference change; no position issues its own market request.
+    const marketAsset = mainnet ? compatibleMarketAsset(position,
+      market.data?.assets.find(asset => asset.assetId === position.asset.id)) : undefined;
+    const compatible = !multiplierExpired && mainnet ? compatibleMarketValuation(position, marketAsset) : null;
     const price = mainnet ? multiplierExpired ? null : compatible?.price ?? position.indicativePriceUsd ?? null : prices.get(position.asset.id) ?? null;
     const network = query.data?.cluster ?? "devnet";
-    return { asset: { ...position.asset, priceUsd: price, change: null }, quantity: position.uiAmount, network,
+    return { asset: { ...position.asset, logo: marketAsset?.imageUrl ?? position.asset.logo ?? null, priceUsd: price, change: null },
+      change: positionMarketChange(position, marketAsset, compatible), quantity: position.uiAmount, network,
       value: mainnet ? multiplierExpired ? null : compatible?.value ?? position.indicativeValueUsd ?? null : holdingsState === "stale" ? null : estimatedValue(position, price),
       tokenAccounts: positionAccounts(query.data?.tokenAccounts, readWallets, position.asset.mint) };
   });
