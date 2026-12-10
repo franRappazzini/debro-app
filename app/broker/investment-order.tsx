@@ -116,8 +116,21 @@ export default function InvestmentOrder(props: Props) {
     queryKey: ["private", "investment-balances", selectedWallet, props.asset.assetId],
     queryFn: ({ signal }): Promise<InvestmentBalances> => privateJson(`/api/trading/canary-balance?${new URLSearchParams({ wallet: selectedWallet ?? "", assetId: props.asset.assetId })}`, signal),
     enabled: process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" && !!selectedWallet,
-    staleTime: 15_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
+    staleTime: 15_000, retry: false, refetchOnWindowFocus: true, refetchOnReconnect: true,
   });
+  // Entering the ticket after idle must not leave an expired balance on screen:
+  // the existing verified balance endpoint is re-read once per mount/wallet,
+  // while the ticket continues to refuse any stale evidence for an order.
+  const balanceChecked = useRef(false);
+  const balanceData = balancesQuery.data, balanceFetching = balancesQuery.isFetching, refetchBalance = balancesQuery.refetch;
+  useEffect(() => {
+    if (balanceChecked.current || !selectedWallet || balanceFetching) return;
+    balanceChecked.current = true;
+    const now = Date.now(), data = balanceData;
+    const expired = !data || [data.buy.validUntil, data.sell.validUntil, data.sell.mintEvidence?.validUntil]
+      .some(until => until !== undefined && until <= now);
+    if (expired) void refetchBalance();
+  }, [selectedWallet, balanceData, balanceFetching, refetchBalance]);
   const wireBalances = balancesQuery.isError ? undefined : balancesQuery.data;
   const canaryBalances = wireBalances?.assetId === props.asset.assetId ? wireBalances : undefined;
   const stock = canaryBalances?.sell.mintEvidence;

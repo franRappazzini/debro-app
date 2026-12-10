@@ -1,42 +1,87 @@
 "use client";
 import { useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { marketAssetOptions, marketDataOptions } from "@/lib/data/queries.mts";
-import { hasNewerMarketPrice } from "@/lib/market-data/contract.mts";
+import { marketAssetOptions, marketDataOptions, refreshMarketData, RequestRateLimited } from "@/lib/data/queries.mts";
+import { hasNewerMarketPrice, marketPriceMs, type MarketDataResult } from "@/lib/market-data/contract.mts";
+import { createRefreshLoop } from "@/lib/data/refresh-loop.mts";
 import { marketAtElapsed } from "./market-freshness.mts";
 let clock=0;
 const listeners=new Set<()=>void>();
 const subscribe=(listener:()=>void)=>{listeners.add(listener);return()=>listeners.delete(listener)};
 const tick=()=>{clock=Date.now();for(const listener of listeners)listener()};
-function useMarketView(query: Pick<UseQueryResult<import("@/lib/market-data/contract.mts").MarketDataResult>,
- "data" | "dataUpdatedAt" | "isPending" | "isError" | "isFetching" | "refetch">) {
- const now=useSyncExternalStore(subscribe,()=>clock,()=>0);
- const elapsed=now&&query.dataUpdatedAt?Math.max(0,now-query.dataUpdatedAt):0;
- const data = query.data ? marketAtElapsed(query.data, elapsed) : undefined;
- const viewState = !data ? query.isPending ? "loading" : "error"
-  : data.assets.length && data.assets.every(asset => asset.availability === "unavailable") ? "error"
-  : query.isError || data.assets.some(asset => asset.freshness === "stale") ? "stale" : "fresh";
- return {...query, data, viewState} as const;
+function useMarketView(query: Pick<UseQueryResult<MarketDataResult>,
+  "data" | "dataUpdatedAt" | "isPending" | "isError" | "isFetching" | "refetch">) {
+  const now=useSyncExternalStore(subscribe,()=>clock,()=>0);
+  const elapsed=now&&query.dataUpdatedAt?Math.max(0,now-query.dataUpdatedAt):0;
+  const data = query.data ? marketAtElapsed(query.data, elapsed) : undefined;
+  const viewState = !data ? query.isPending ? "loading" : "error"
+   : data.assets.length && data.assets.every(asset => asset.availability === "unavailable") ? "error"
+   : query.isError || data.assets.some(asset => asset.freshness === "stale") ? "stale" : "fresh";
+  // `raw` is the unaged observation: valuation display may keep a compatible
+  // last-known price longer than the market panels' normal retention.
+  return {...query, data, raw: query.data, elapsed, viewState} as const;
 }
 export function useMarketData(enabled = true) {
- return useMarketView(useQuery({ ...marketDataOptions, enabled }));
+  return useMarketView(useQuery({ ...marketDataOptions, enabled }));
 }
 
 export function useMarketAsset(id: string) {
- const client = useQueryClient();
- const catalog = useQuery({ ...marketDataOptions, enabled: false });
- const options = marketAssetOptions(client, id);
- const query = useQuery(options);
- const fromCatalog = catalog.data?.assets.find(asset => asset.assetId === id);
- const asset = query.data?.assets[0];
- const newer = hasNewerMarketPrice(fromCatalog, asset);
- return useMarketView(newer && catalog.data && fromCatalog ? {
-  ...query, data: { ...catalog.data, assets: [fromCatalog] }, dataUpdatedAt: catalog.dataUpdatedAt,
- } : query);
+  const client = useQueryClient();
+  const catalog = useQuery({ ...marketDataOptions, enabled: false });
+  const options = marketAssetOptions(client, id);
+  const query = useQuery(options);
+  const fromCatalog = catalog.data?.assets.find(asset => asset.assetId === id);
+  const asset = query.data?.assets[0];
+  const newer = hasNewerMarketPrice(fromCatalog, asset);
+  return useMarketView(newer && catalog.data && fromCatalog ? {
+   ...query, data: { ...catalog.data, assets: [fromCatalog] }, dataUpdatedAt: catalog.dataUpdatedAt,
+  } : query);
 }
 
-/** One shared display clock, with no network refresh callback. */
+/**
+ * The single display and refresh clock for authenticated broker sessions.
+ * The refresh loop is foreground-only, refreshes the shared catalog only
+ * while an enabled consumer exists, and backs off on failure or Retry-After.
+ */
 export function MarketDataClock() {
- useEffect(()=>{tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer)},[]);
- return null;
+  const client = useQueryClient();
+  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
+  useEffect(()=>{tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer)},[]);
+  useEffect(() => {
+    // The Mainnet broker session owns the automatic cadence; Devnet keeps its
+    // existing on-demand refresh behavior.
+    if (!mainnet) return;
+    const loop = createRefreshLoop({
+      now: Date.now,
+      visible: () => document.visibilityState === "visible",
+      // Any enabled market consumer (shared catalog or one targeted asset
+      // observation) keeps the shared catalog warm; there is never one timer
+      // per component or per asset.
+      active: () => client.getQueryCache().findAll({ predicate: query => query.isActive() &&
+        query.queryKey[0] === "private" && (query.queryKey[1] === "market-data" || query.queryKey[1] === "market-asset") }).length > 0,
+      dataUpdatedAt: () => client.getQueryState(marketDataOptions.queryKey)?.dataUpdatedAt ?? 0,
+      refresh: () => refreshMarketData(client),
+      retryAfterMs: error => error instanceof RequestRateLimited ? Math.max(0, error.until - Date.now()) : undefined,
+      policy: { intervalMs: marketPriceMs, minBackoffMs: marketPriceMs, maxBackoffMs: 5 * 60_000 },
+      setTimer: (callback, delay) => window.setTimeout(callback, delay),
+      clearTimer: handle => window.clearTimeout(handle as number),
+    });
+    const wake = () => loop.wake();
+    document.addEventListener("visibilitychange", wake);
+    window.addEventListener("focus", wake);
+    window.addEventListener("online", wake);
+    const unsubscribe = client.getQueryCache().subscribe(event => {
+      if ((event.type === "observerAdded" || event.type === "observerRemoved") &&
+          event.query.queryKey[0] === "private" && (event.query.queryKey[1] === "market-data" || event.query.queryKey[1] === "market-asset")) wake();
+    });
+    loop.start();
+    return () => {
+      loop.stop();
+      unsubscribe();
+      document.removeEventListener("visibilitychange", wake);
+      window.removeEventListener("focus", wake);
+      window.removeEventListener("online", wake);
+    };
+  }, [client, mainnet]);
+  return null;
 }

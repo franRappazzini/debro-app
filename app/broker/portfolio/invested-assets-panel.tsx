@@ -20,6 +20,12 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh, 
     view.kind === "empty" || view.kind === "value" || view.kind === "partial" || view.kind === "stale"
       ? view.checkedAt
       : null;
+  const lastKnown = view.kind === "value" || view.kind === "stale" ? view.lastKnown : undefined;
+  const statusNote = [
+    total === undefined ? null : t("broker.portfolio.estimated"),
+    lastKnown ? [t("home.invested.lastKnown"), t("market.source"),
+      lastKnown.at === null ? null : `${date(new Date(lastKnown.at), { dateStyle: "short", timeStyle: "short" })} UTC`].filter(Boolean).join(" · ") : null,
+  ].filter(Boolean).join(" · ");
   const issue = view.kind === "partial" ? t("home.invested.partial")
     : view.kind === "stale" ? t("home.invested.stale")
     : view.kind === "unavailable" ? t("home.invested.unavailableNote") : null;
@@ -94,7 +100,7 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh, 
         </div>
       ) : null}
       <WalletFunds />
-      <DataStatus checkedAt={checkedAt} note={total === undefined ? undefined : t("broker.portfolio.estimated")}>
+      <DataStatus checkedAt={checkedAt} note={statusNote || undefined}>
         {performance ? <>
           <p>
             {t("portfolio.performance.retrieved")}:{" "}

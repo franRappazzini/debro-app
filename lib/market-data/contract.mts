@@ -35,6 +35,13 @@ export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number };
 export const marketPriceMs = 60_000;
 export const marketMetadataMs = 24 * 60 * 60_000;
 export const marketStatisticsMs = 5 * 60_000;
+/**
+ * Display-only retention for the last compatible indicative valuation. It is
+ * deliberately longer than the market panel's 15-minute window so an idle or
+ * offline session can keep an honestly labelled last-known value instead of
+ * blanking. It never extends execution or trading evidence.
+ */
+export const marketValuationRetentionMs = 24 * 60 * 60_000;
 
 function sameMarketAsset(left: MarketAsset, right: MarketAsset) {
   return left.assetId === right.assetId && left.mint === right.mint && left.network === right.network;

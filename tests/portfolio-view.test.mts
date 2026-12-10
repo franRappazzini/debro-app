@@ -42,11 +42,13 @@ test("indicative valuations require compatible units and a complete finite portf
 test("CoinGecko price values current RPC quantities only when price units are provably compatible", () => {
   const position = { asset: { id: "asset", mint: "mint", verification: "verified" }, rawAmount: "200", baseAmount: "2", uiAmount: "2", multiplier: 1, scaled: true } as Position;
   const market = { assetId: "asset", mint: "mint", network: "solana-mainnet", priceScope: "individual_xstock", priceFreshness: "fresh", indicativePriceUsd: "10" } as const;
-  assert.deepEqual(compatibleMarketValuation(position, market as never), { price: 10, value: 20 });
-  assert.deepEqual(compatibleMarketValuation({ ...position, rawAmount: "300", baseAmount: "3", uiAmount: "3" }, market as never), { price: 10, value: 30 });
+  assert.deepEqual(compatibleMarketValuation(position, market as never), { price: 10, value: 20, stale: false });
+  assert.deepEqual(compatibleMarketValuation({ ...position, rawAmount: "300", baseAmount: "3", uiAmount: "3" }, market as never), { price: 10, value: 30, stale: false });
+  // An aged observation stays an honestly marked last-known valuation.
+  assert.deepEqual(compatibleMarketValuation(position, { ...market, priceFreshness: "stale" } as never), { price: 10, value: 20, stale: true });
   for (const changed of [{ multiplier: 2 }, { uiAmount: "4" }, { rawAmount: "9007199254740993" }])
     assert.equal(compatibleMarketValuation({ ...position, ...changed }, market as never), null);
-  for (const changed of [{ mint: "other" }, { priceScope: "aggregated_rwa" }, { priceFreshness: "stale" }, { indicativePriceUsd: "NaN" }])
+  for (const changed of [{ mint: "other" }, { priceScope: "aggregated_rwa" }, { priceFreshness: "unavailable" }, { indicativePriceUsd: "NaN" }])
     assert.equal(compatibleMarketValuation(position, { ...market, ...changed } as never), null);
 });
 test("on-chain CoinGecko supply and FDV establish base-token pricing for scaled RPC quantities", () => {
@@ -59,12 +61,15 @@ test("on-chain CoinGecko supply and FDV establish base-token pricing for scaled 
       priceUsd: "350.7646616487", fdvUsd: "53933635.5792434" } } as unknown as MarketAsset;
   const value = compatibleMarketValuation(position, market)!;
   assert.equal(value.value, 350.7646616487);
+  assert.equal(value.stale, false);
   assert.ok(Math.abs(value.price - 349.436) < 0.001);
   const quote = market.onchainValuation!;
   for (const change of [{ rawSupply: "15376017448777.0" }, { normalizedSupply: "153760.18" }, { fdvUsd: "1" }, { priceUsd: "0" }])
     assert.equal(compatibleMarketValuation(position, { ...market, onchainValuation: { ...quote, ...change } } as never), null);
   assert.equal(compatibleMarketValuation({ ...position, baseAmount: "2" }, market), null);
-  assert.equal(compatibleMarketValuation(position, { ...market, statisticsFreshness: "stale" } as never), null);
+  // An aged but internally consistent supply/FDV quote remains last known, never fresh.
+  assert.deepEqual(compatibleMarketValuation(position, { ...market, statisticsFreshness: "stale" } as never), { ...value, stale: true });
+  assert.equal(compatibleMarketValuation(position, { ...market, statisticsFreshness: "unavailable" } as never), null);
 });
 test("quantity display/sorting preserves exact digits beyond safe integers", () => {
   assert.equal(exactQuantity("9007199254740993.00000001"), "9,007,199,254,740,993.00000001");

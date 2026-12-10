@@ -32,10 +32,10 @@ import {
 
 export default function PortfolioTable() {
   const { t, currency, plural } = getI18n();
-  const { query, state, mainnet, rows: portfolioRows, refresh, total, now } = usePortfolio();
+  const { query, state, mainnet, rows: portfolioRows, refresh, total, lastKnown, now } = usePortfolio();
   const [sort, setSort] = useState<SortState>({ key: "value", direction: "descending" });
   const checkedAt = query.data?.positionsFetchedAt ?? query.data?.fetchedAt ?? null;
-  const invested = investedView(state, total, portfolioRows, checkedAt);
+  const invested = investedView(state, total, portfolioRows, checkedAt, lastKnown);
   const allocation = invested.kind === "value" ? invested.allocation : null;
   const positionsKnown = state === "holdings" || state === "stale" || state === "empty" ||
     query.data?.positionsStatus === "fresh" || query.data?.positionsStatus === "stale";

@@ -2,11 +2,14 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { selectedPortfolioOptions, refreshPortfolio } from "@/lib/data/portfolio.mts";
+import { refreshMarketData } from "@/lib/data/queries.mts";
+import { marketValuationRetentionMs, type MarketDataResult } from "@/lib/market-data/contract.mts";
 import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, portfolioState, positionMarketChange } from "@/lib/portfolio/view.mts";
 import { positionAccounts } from "@/lib/portfolio/explorer.mts";
 import { useWalletSession } from "./wallet-session";
 import { useReferencePrices } from "./reference-prices";
 import { useMarketData } from "./market-query";
+import { marketAtElapsed } from "./market-freshness.mts";
 
 // Home and Portfolio observe the same session-owned query and presentation rules.
 export function usePortfolio() {
@@ -27,6 +30,11 @@ export function usePortfolio() {
   const prices = useReferencePrices(query.data?.cluster === "mainnet" ? [] : positions.map(position => position.asset));
   const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || query.data?.cluster === "mainnet";
   const market = useMarketData(mainnet && positions.length > 0);
+  // The market panels expire an observation after 15 minutes. Valuation display
+  // keeps the same compatible observation longer, honestly marked last known,
+  // while every identity/unit/multiplier check below still applies.
+  const retainedMarket = mainnet && market.raw ? marketAtElapsed(market.raw, market.elapsed, marketValuationRetentionMs) : undefined;
+  const observation = (data: MarketDataResult | undefined, assetId: string) => data?.assets.find(asset => asset.assetId === assetId);
   // A Mainnet snapshot reads exactly the selected wallet; a Devnet snapshot
   // reads the verified associated set. Explorer links never cross that set.
   const readWallets = wallet ? [wallet] : query.data?.associatedWallets ?? [];
@@ -34,17 +42,27 @@ export function usePortfolio() {
     const multiplierExpired = mainnet && position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt;
     // One exact-identity market observation feeds valuation, logos and the
     // 24h reference change; no position issues its own market request.
-    const marketAsset = mainnet ? compatibleMarketAsset(position,
-      market.data?.assets.find(asset => asset.assetId === position.asset.id)) : undefined;
-    const compatible = !multiplierExpired && mainnet ? compatibleMarketValuation(position, marketAsset) : null;
-    const price = mainnet ? multiplierExpired ? null : compatible?.price ?? position.indicativePriceUsd ?? null : prices.get(position.asset.id) ?? null;
+    const current = mainnet ? compatibleMarketAsset(position, observation(market.data, position.asset.id)) : undefined;
+    const retained = mainnet ? compatibleMarketAsset(position, observation(retainedMarket, position.asset.id)) : undefined;
+    const currentValuation = multiplierExpired ? null : compatibleMarketValuation(position, current);
+    const retainedValuation = multiplierExpired || currentValuation ? null : compatibleMarketValuation(position, retained);
+    const valuation = currentValuation ?? retainedValuation;
+    const marketAsset = currentValuation ? current : retainedValuation ? retained : current ?? retained;
+    const price = mainnet ? multiplierExpired ? null : valuation?.price ?? position.indicativePriceUsd ?? null : prices.get(position.asset.id) ?? null;
     const network = query.data?.cluster ?? "devnet";
     return { asset: { ...position.asset, logo: marketAsset?.imageUrl ?? position.asset.logo ?? null, priceUsd: price, change: null },
-      change: positionMarketChange(position, marketAsset, compatible), quantity: position.uiAmount, network,
-      value: mainnet ? multiplierExpired ? null : compatible?.value ?? position.indicativeValueUsd ?? null : holdingsState === "stale" ? null : estimatedValue(position, price),
+      change: positionMarketChange(position, marketAsset, valuation), quantity: position.uiAmount, network,
+      value: mainnet ? multiplierExpired ? null : valuation?.value ?? position.indicativeValueUsd ?? null : holdingsState === "stale" ? null : estimatedValue(position, price),
+      valuationStale: valuation?.stale ?? false,
+      valuationAt: marketAsset?.priceRetrievedAt ?? marketAsset?.statisticsRetrievedAt ?? null,
       tokenAccounts: positionAccounts(query.data?.tokenAccounts, readWallets, position.asset.mint) };
   });
   const state = mainnet && holdingsState === "holdings" && positions.some(position => position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt) ? "stale" : holdingsState;
-  function refresh() { void refreshPortfolio(client, wallet).catch(() => undefined); }
-  return { query, state, mainnet, rows, refresh, total: estimatedTotal(rows.map(row => row.value)), now } as const;
+  const staleTimes = rows.filter(row => row.valuationStale).map(row => row.valuationAt).filter((at): at is number => at !== null);
+  const lastKnown = rows.some(row => row.valuationStale) ? { at: staleTimes.length ? Math.min(...staleTimes) : null } : undefined;
+  function refresh() {
+    void refreshPortfolio(client, wallet).catch(() => undefined);
+    if (mainnet && positions.length > 0) void refreshMarketData(client).catch(() => undefined);
+  }
+  return { query, state, mainnet, rows, refresh, total: estimatedTotal(rows.map(row => row.value)), lastKnown, now } as const;
 }

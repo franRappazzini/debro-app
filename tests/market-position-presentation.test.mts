@@ -27,7 +27,7 @@ test("market metadata is reused only for the exact verified asset, mint and netw
 
 test("24h change is a separate market reference unless the displayed price uses the same exact observation", () => {
   const valued = compatibleMarketValuation(position(), market());
-  assert.deepEqual(valued, { price: 10, value: 20 });
+  assert.deepEqual(valued, { price: 10, value: 20, stale: false });
   assert.deepEqual(positionMarketChange(position(), market(), valued), { value: "1.5", reference: false, aggregate: false, stale: false });
 
   // Scaled/multiplied quantities use the on-chain quote: the same market
@@ -35,14 +35,16 @@ test("24h change is a separate market reference unless the displayed price uses 
   const scaled = position({ multiplier: 2, uiAmount: "4", decimals: 8, rawAmount: "200000000" });
   const quote = market({ statisticsFreshness: "fresh", onchainValuation: { rawSupply: "1000000000.0", normalizedSupply: "10", priceUsd: "10", fdvUsd: "100" } });
   const quoted = compatibleMarketValuation(scaled, quote);
-  assert.deepEqual(quoted, { price: 5, value: 20 });
+  assert.deepEqual(quoted, { price: 5, value: 20, stale: false });
   assert.equal(positionMarketChange(scaled, quote, quoted)?.reference, true);
 
-  // The provider's own indicative price may remain while the compatible price
-  // is unavailable (e.g. an expired multiplier): it is a different observation.
-  assert.equal(compatibleMarketValuation(position(), market({ priceFreshness: "stale" })), null);
-  assert.deepEqual(positionMarketChange(position(), market({ priceFreshness: "stale" }), null),
+  // An aged but compatible observation keeps the last-known valuation and is
+  // never presented as a fresh basis for the 24h change.
+  const aged = compatibleMarketValuation(position(), market({ priceFreshness: "stale" }));
+  assert.deepEqual(aged, { price: 10, value: 20, stale: true });
+  assert.deepEqual(positionMarketChange(position(), market({ priceFreshness: "stale" }), aged),
     { value: "1.5", reference: true, aggregate: false, stale: true });
+  assert.equal(compatibleMarketValuation(position(), market({ priceFreshness: "unavailable" })), null);
   assert.equal(positionMarketChange(position(), market(), null)?.reference, true);
 });
 

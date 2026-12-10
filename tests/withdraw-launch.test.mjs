@@ -97,6 +97,7 @@ function harness({ withdraw = true, embedded = true, mainnet = true, sessionVali
       if (id.includes("funds-view")) return helpers;
       if (id.includes("data/portfolio")) return {
         associationValidityMs: 120_000, associationOptions: { queryKey: ["association"] },
+        portfolioRefreshOptions: () => ({}),
         selectedPortfolioOptions: wallet => ({ queryKey: ["portfolio", wallet] }), portfolioOptions: { queryKey: ["portfolio"] },
         refreshPortfolio: async (_client, wallet) => { refreshCalls.push(wallet); },
       };

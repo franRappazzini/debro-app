@@ -26,7 +26,9 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "react/jsx-runtime") return { jsx, jsxs, Fragment };
         if (name === "@tanstack/react-query") return { useQueryClient: () => ({ invalidateQueries: () => {} }), useQueries: ({ queries }) => queries.map(() => ({})), useQuery: options => { assert.equal(options.queryKey, portfolioOptions.queryKey); return { refetch: () => refreshes.push(true), ...query }; } };
         if (name.includes("i18n")) return { getI18n };
-        if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); } };
+        if (name === "@/lib/market-data/contract.mts") return { marketValuationRetentionMs: 86_400_000 };
+        if (name === "./market-freshness.mts") return { marketAtElapsed: data => data };
+        if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); }, refreshMarketData: async () => undefined };
         if (name.includes("data/portfolio")) return { selectedPortfolioOptions: () => portfolioOptions };
         if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState, positionMarketChange };
         if (name === "./activity-tabs") return { default: ({ primary }) => primary };

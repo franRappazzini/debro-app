@@ -52,6 +52,14 @@ export const marketDataOptions = queryOptions({
   staleTime: marketPriceMs, gcTime: Infinity, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false,
 });
 
+/**
+ * Force the shared catalog observation. Concurrent callers join the same
+ * in-flight request, and a caller never cancels another consumer's refresh.
+ */
+export function refreshMarketData(client: QueryClient) {
+  return client.fetchQuery({ ...marketDataOptions, staleTime: 0 });
+}
+
 type AssetRequest = { id: string; signal: AbortSignal; resolve: (value: MarketDataResult) => void; reject: (error: unknown) => void };
 const assetRequests = new WeakMap<QueryClient, AssetRequest[]>();
 

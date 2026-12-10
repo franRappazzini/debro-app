@@ -193,6 +193,22 @@ test("Invested assets renders a reliable total with a labelled allocation bar", 
   assert.match(html, /USD · Indicative estimate/u);
 });
 
+test("Invested assets keeps a last-known total without a normal-state banner and discloses its age", () => {
+  const html = render("invested-assets-panel", {
+    view: {
+      kind: "value",
+      total: 123.45,
+      checkedAt: 1_000,
+      allocation: [{ category: "stock", percentage: 100 }],
+      lastKnown: { at: 1_000 },
+    },
+  });
+  assert.match(html, /\$123\.45/u);
+  assert.match(html, /Last known valuation · Market data by CoinGecko · 1\/1\/70, 12:00 AM UTC/u);
+  assert.doesNotMatch(html, /Showing the last successful snapshot/u);
+  assert.doesNotMatch(html, /Invested value unavailable/u);
+});
+
 test("Invested assets omits allocation when it is not reliable and never shows a partial total", () => {
   for (const view of [
     { kind: "partial", checkedAt: 1_000 },

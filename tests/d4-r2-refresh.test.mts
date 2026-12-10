@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { associationOptions, portfolioOptions, refreshAfterSettlement, refreshPortfolio, selectedPortfolioOptions } from "../lib/data/portfolio.mts";
-import { clearPrivateQueries, marketAssetOptions, marketDataOptions } from "../lib/data/queries.mts";
+import { clearPrivateQueries, marketAssetOptions, marketDataOptions, refreshMarketData } from "../lib/data/queries.mts";
 import { portfolioState } from "../lib/portfolio/view.mts";
 import type { Portfolio } from "../lib/portfolio/holdings.mts";
 import type { MarketAsset, MarketDataResult } from "../lib/market-data/contract.mts";
@@ -111,6 +111,22 @@ test("a late fallback cannot write into a new private session", async t => {
   finish(Response.json({ ...snapshot, fetchedAt: 500 }));
   await pending;
   assert.equal(client.getQueryData(key), replacement);
+});
+
+test("the coordinated market refresh joins in-flight work across mounted consumers", async t => {
+  const client = new QueryClient();
+  t.after(() => clearPrivateQueries(client));
+  let requests = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    requests++;
+    await new Promise(resolve => setTimeout(resolve, 5));
+    return Response.json({ assets: [], retrievedAt: 1 });
+  });
+  const observers = [new QueryObserver(client, marketDataOptions), new QueryObserver(client, marketDataOptions)];
+  const stops = observers.map(observer => observer.subscribe(() => {}));
+  await Promise.all([refreshMarketData(client), refreshMarketData(client)]);
+  assert.equal(requests, 1);
+  for (const stop of stops) stop();
 });
 
 test("catalog cache is shared across mounts and targeted prices batch and update the catalog in place", async t => {

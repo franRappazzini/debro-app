@@ -56,7 +56,18 @@ export function positionMarketChange(position: Position, market: MarketAsset | u
 }
 
 /** Validate the on-chain quote's supply unit and FDV relationship before using it for RPC quantities. */
-export function compatibleMarketValuation(position: Position, market: MarketAsset | undefined) {
+export type MarketValuation = {
+  price: number;
+  value: number;
+  /** The observation is past its freshness TTL but still inside display retention. */
+  stale: boolean;
+};
+/**
+ * Indicative display valuation. A compatible observation that merely aged is
+ * kept and marked stale instead of being blanked; it never becomes fresh, and
+ * every identity, unit, multiplier and supply/FDV check still applies.
+ */
+export function compatibleMarketValuation(position: Position, market: MarketAsset | undefined): MarketValuation | null {
   const matched = compatibleMarketAsset(position, market);
   if (!matched || !/^(0|[1-9]\d*)$/u.test(position.rawAmount) ||
       BigInt(position.rawAmount) > BigInt(Number.MAX_SAFE_INTEGER)) return null;
@@ -64,12 +75,12 @@ export function compatibleMarketValuation(position: Position, market: MarketAsse
   const quantity = number(position.baseAmount), ui = number(position.uiAmount);
   if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(ui) || ui <= 0) return null;
   if (position.multiplier === 1 && position.uiAmount === position.baseAmount && matched.priceScope === "individual_xstock" &&
-      matched.priceFreshness === "fresh" && matched.indicativePriceUsd !== null) {
+      matched.priceFreshness !== "unavailable" && matched.indicativePriceUsd !== null) {
     const price = number(matched.indicativePriceUsd), value = quantity * price;
-    return Number.isFinite(price) && price >= 0 && Number.isFinite(value) ? { price, value } : null;
+    return Number.isFinite(price) && price >= 0 && Number.isFinite(value) ? { price, value, stale: matched.priceFreshness === "stale" } : null;
   }
   const quote = matched.onchainValuation;
-  if (!quote || matched.statisticsFreshness !== "fresh" || !Number.isInteger(position.decimals) || position.decimals < 0 || position.decimals > 255 ||
+  if (!quote || matched.statisticsFreshness === "unavailable" || !Number.isInteger(position.decimals) || position.decimals < 0 || position.decimals > 255 ||
       !/^(0|[1-9]\d{0,19})(?:\.0+)?$/u.test(quote.rawSupply) || !/^\d+(?:\.\d+)?$/u.test(quote.normalizedSupply)) return null;
   const rawSupply = quote.rawSupply.split(".")[0];
   if (BigInt(rawSupply) === BigInt(0) || BigInt(rawSupply) > BigInt("18446744073709551615")) return null;
@@ -81,7 +92,7 @@ export function compatibleMarketValuation(position: Position, market: MarketAsse
   if (!Number.isFinite(expected) || expected <= 0 || !Number.isFinite(fdv) || fdv <= 0 ||
       Math.abs(expected - fdv) > Math.max(expected, fdv) * 0.000001) return null;
   const value = quantity * basePrice, price = value / ui;
-  return Number.isFinite(value) && Number.isFinite(price) ? { price, value } : null;
+  return Number.isFinite(value) && Number.isFinite(price) ? { price, value, stale: matched.statisticsFreshness === "stale" } : null;
 }
 export function estimatedTotal(values: readonly (number | null)[]) {
   if (!values.length || values.some(value => value === null)) return null;

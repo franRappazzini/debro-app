@@ -12,9 +12,12 @@ export type InvestedView =
   | { kind: "loading" }
   | { kind: "disabled" | "unavailable" }
   | { kind: "empty"; checkedAt: number | null }
-  | { kind: "value"; total: number; allocation: readonly AllocationSegment[] | null; checkedAt: number | null }
+  | { kind: "value"; total: number; allocation: readonly AllocationSegment[] | null; checkedAt: number | null; lastKnown?: LastKnownValuation }
   | { kind: "partial"; checkedAt: number | null }
-  | { kind: "stale"; checkedAt: number | null; total?: number };
+  | { kind: "stale"; checkedAt: number | null; total?: number; lastKnown?: LastKnownValuation };
+
+/** A compatible but aged valuation observation kept for display, never as current. */
+export type LastKnownValuation = { at: number | null };
 
 export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quantity: string; value: number | null; change?: MarketChange | null };
 
@@ -59,6 +62,7 @@ export function investedView(
   total: number | null,
   rows: readonly AllocationInput[],
   checkedAt: number | null,
+  lastKnown?: LastKnownValuation,
 ): InvestedView {
   if (state === "loading") return { kind: "loading" };
   if (state === "disabled" || state === "unavailable") return { kind: state };
@@ -66,9 +70,9 @@ export function investedView(
   // wallet means holdings could not be read, so the total is unavailable, not 0.
   if (state === "noWallet") return { kind: "unavailable" };
   if (state === "empty") return { kind: "empty", checkedAt };
-  if (state === "stale") return { kind: "stale", checkedAt, ...(total === null ? {} : { total }) };
+  if (state === "stale") return { kind: "stale", checkedAt, ...(total === null ? {} : { total }), ...(lastKnown ? { lastKnown } : {}) };
   if (total === null || !Number.isFinite(total) || total < 0) return { kind: "partial", checkedAt };
-  return { kind: "value", total, allocation: allocationSegments(rows, total), checkedAt };
+  return { kind: "value", total, allocation: allocationSegments(rows, total), checkedAt, ...(lastKnown ? { lastKnown } : {}) };
 }
 
 export function positionsView(state: PortfolioViewState, rows: readonly PositionRow[]): PositionsView {

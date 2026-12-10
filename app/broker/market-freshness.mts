@@ -7,14 +7,14 @@ const ageState=(at:number|null,serverNow:number,elapsed:number,ttl:number,retent
  return age>retention?"unavailable":age<ttl?"fresh":"stale";
 };
 /** Advance dataset age after delivery without assuming client and server clocks match. */
-export function marketAtElapsed(data:MarketDataResult,elapsed:number):MarketDataResult {
+export function marketAtElapsed(data:MarketDataResult,elapsed:number,retentionMs=900_000):MarketDataResult {
  return {...data,assets:data.assets.map((asset):MarketAsset=>{
   const metadataFreshness=ageState(asset.metadataRetrievedAt,data.retrievedAt,elapsed,marketMetadataMs,Infinity);
-  const priceFreshness=ageState(asset.priceRetrievedAt,data.retrievedAt,elapsed,marketPriceMs);
-  const statisticsFreshness=ageState(asset.statisticsRetrievedAt,data.retrievedAt,elapsed,marketStatisticsMs);
+  const priceFreshness=ageState(asset.priceRetrievedAt,data.retrievedAt,elapsed,marketPriceMs,retentionMs);
+  const statisticsFreshness=ageState(asset.statisticsRetrievedAt,data.retrievedAt,elapsed,marketStatisticsMs,retentionMs);
   // The series has its own retrieval time: it can outlive a price refresh that
   // could not provide it, and expires on its own retention window.
-  const seriesFreshness=ageState(asset.sparklineRetrievedAt??null,data.retrievedAt,elapsed,marketPriceMs);
+  const seriesFreshness=ageState(asset.sparklineRetrievedAt??null,data.retrievedAt,elapsed,marketPriceMs,retentionMs);
   const price=priceFreshness==="unavailable"?null:asset.indicativePriceUsd;
   const volume=statisticsFreshness==="unavailable"?null:asset.volume24hUsd;
   const cap=statisticsFreshness==="unavailable"?null:asset.marketCapUsd;

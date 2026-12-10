@@ -33,6 +33,13 @@ export const associationOptions = queryOptions({
 });
 
 const limitedUntil = new WeakMap<QueryClient, number>();
+/** Refresh before the five-minute display staleness boundary, not after it. */
+export const portfolioRefreshIntervalMs = portfolioRefreshMs - 30_000;
+/** Foreground refresh is enabled for the Mainnet wallet session only; Devnet keeps its existing cadence. */
+export function portfolioRefreshOptions(mainnet: boolean) {
+  return mainnet ? { refetchInterval: portfolioRefreshIntervalMs, refetchIntervalInBackground: false,
+    refetchOnWindowFocus: true, refetchOnReconnect: true } as const : {};
+}
 export const selectedPortfolioOptions = (wallet?: string) => queryOptions({
   queryKey: wallet ? ["private", "portfolio", wallet] : ["private", "portfolio"],
   queryFn: async ({ signal, client, queryKey }): Promise<Portfolio> => {
