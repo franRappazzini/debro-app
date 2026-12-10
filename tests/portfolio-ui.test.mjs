@@ -12,7 +12,7 @@ import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView, positionsView } from "../app/broker/home/home-view.mts";
 
-function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null } = {}) {
+function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null, performance = null } = {}) {
   const tables = [], refreshes = [];
   function load(component) {
     const path = component === "home/home-view" ? "../app/broker/home/home-view.mts" : `../app/broker/${component}.tsx`;
@@ -50,6 +50,11 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./portfolio-columns") return { createPortfolioColumns: () => [], portfolioMobileMeta: () => null, portfolioSortOptions: [], portfolioSortValue: s => `${s.key}:${s.direction}`, parsePortfolioSort: () => ({ key: "value", direction: "descending" }), portfolioAssetHref: id => `/assets/${id}`, PortfolioUnavailable: ({ description }) => jsx("span", { children: description }) };
         if (name === "next/link") return { default: props => jsx("a", props) };
         if (name === "./asset-identity") return { default: ({ asset }) => jsx("span", { children: asset.ticker }) };
+        if (name === "./performance-value" || name === "../performance-value") return {
+          PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
+          AverageBuyValue: ({ value, labelled = true }) => value === null ? null : jsx("span", { children: labelled ? `Avg ${value}` : value }),
+        };
+        if (name === "./performance-query") return { useWalletPerformance: () => ({ view: performance, stale: false, refresh: () => {}, query: { isError: false, data: undefined } }) };
         if (name === "./table-data.mts") return { sortFinancialRows, toggleSort: (s, k) => ({ key: k, direction: s.key === k && s.direction === "ascending" ? "descending" : "ascending" }) };
         if (name === "./reference-prices") return { useReferencePrices: () => quotes };
         if (name === "@/components/ui/FinancialTable") return { default: props => { tables.push(props); return jsx("table", { children: (props.rows || []).map(row => jsx("tr", { children: jsx("td", { children: row.quantity }) }, row.asset.id)) }); } };
@@ -222,6 +227,19 @@ test("Mainnet holdings reuse the shared market logo and 24h change by exact iden
   assert.equal(mismatched.asset.logo, null);
   assert.equal(mismatched.change, null);
   assert.equal(mismatched.asset.priceUsd, 150);
+});
+
+test("Mainnet Portfolio presents the xStock P&L summary with its scope and partial note", () => {
+  const position = { asset: { id: "aaplx", mint: "mint", verification: "verified", ticker: "AAPLx", name: "Apple", type: "stock", priceUsd: null, change: null },
+    rawAmount: "200", baseAmount: "2", uiAmount: "2", multiplier: 1, scaled: false, indicativePriceUsd: 150, indicativeValueUsd: 300 };
+  const data = { ...empty, cluster: "mainnet", fetchedAt: Date.now(), positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
+  const performance = { retrievedAt: 1000, summary: { realizedPnlUsd: "1.25", unrealizedPnlUsd: "-0.5", partial: true },
+    tokens: new Map([["mint", { mint: "mint", averageBuyPriceUsd: "350.29", unrealizedPnlUsd: "-0.5", realizedPnlUsd: "1.25", reason: null }]]) };
+  const html = render({ data }, new Map(), "portfolio-table", { mainnet: true, performance }).html;
+  assert.match(html, /Realized/u); assert.match(html, /1\.25/u);
+  assert.match(html, /Unrealized/u); assert.match(html, /-0\.5/u);
+  assert.match(html, /xStocks only/u);
+  assert.match(html, /Some xStocks have incomplete cost basis/u);
 });
 
 const explorerWallet = "11111111111111111111111111111111";
