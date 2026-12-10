@@ -352,7 +352,7 @@
 
 /* Personal P&L: one compact provider estimate per holding. */
 .portfolio-performance {
-  display: inline-grid;
+  display: grid;
   justify-items: end;
   gap: 1px;
   max-width: 100%;
@@ -396,6 +396,12 @@
 
 .portfolio-performance__why-label {
   font-weight: 500;
+}
+
+.portfolio-performance__stale {
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-font-size-auxiliary);
+  line-height: 1.35;
 }
 
 .portfolio-performance-summary {
@@ -535,6 +541,17 @@
   gap: var(--ds-space-1);
   min-width: 0;
   padding-inline-end: var(--ds-space-2);
+}
+
+.portfolio-mobile-content {
+  display: grid;
+  flex: 1 1 auto;
+  min-width: 0;
+}
+
+.portfolio-mobile-reasons {
+  padding-inline: calc(32px + var(--ds-space-2)) var(--ds-space-2);
+  padding-block-end: var(--ds-space-1);
 }
 
 .portfolio-mobile-item .portfolio-mobile-row {

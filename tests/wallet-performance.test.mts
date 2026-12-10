@@ -270,6 +270,10 @@ test("last-good presentation marks a failed refetch stale and never fabricates d
   const stale = walletPerformancePresentation({ data: { retrievedAt: 1, tokens: [token()] }, failed: true, positions: [position()], positionsKnown: true });
   assert.equal(stale.stale, true);
   assert.equal(stale.view!.summary.unrealized.value, "-0.013728565653060875626738997288978");
+  const holdings = walletPerformancePresentation({ data: { retrievedAt: 1, tokens: [token()] }, failed: false, positions: [position()], positionsKnown: true, positionsStale: true, now: 2 });
+  assert.equal(holdings.stale, false);
+  assert.equal(holdings.view!.holdingsStale, true);
+  assert.equal(holdings.view!.summary.unrealized.complete, false);
   const failed = walletPerformancePresentation({ failed: true, positions: [], positionsKnown: false });
   assert.equal(failed.stale, false);
   assert.equal(failed.view, null);

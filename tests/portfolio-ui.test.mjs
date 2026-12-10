@@ -47,7 +47,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./home/market-panel") return { MarketPanelLoading: () => null };
         if (name === "./home/positions-panel") return { default: ({ view }) => jsx("div", { children: view.rows?.map(row => row.asset.ticker).join(",") }) };
         if (name === "./portfolio/allocation-panel") return { default: () => jsx("div", { children: "Allocation" }) };
-        if (name === "./portfolio-columns") return { createPortfolioColumns: () => [], portfolioMobileMeta: () => null, portfolioSortOptions: [], portfolioSortValue: s => `${s.key}:${s.direction}`, parsePortfolioSort: () => ({ key: "value", direction: "descending" }), portfolioAssetHref: id => `/assets/${id}`, PortfolioUnavailable: ({ description }) => jsx("span", { children: description }) };
+        if (name === "./portfolio-columns") return { createPortfolioColumns: () => [], portfolioMobileMeta: () => null, portfolioMobileReasons: () => null, portfolioSortOptions: [], portfolioSortValue: s => `${s.key}:${s.direction}`, parsePortfolioSort: () => ({ key: "value", direction: "descending" }), portfolioAssetHref: id => `/assets/${id}`, PortfolioUnavailable: ({ description }) => jsx("span", { children: description }) };
         if (name === "next/link") return { default: props => jsx("a", props) };
         if (name === "./asset-identity") return { default: ({ asset }) => jsx("span", { children: asset.ticker }) };
         if (name === "./performance-value" || name === "../performance-value") return {
@@ -266,7 +266,7 @@ test("Portfolio mobile rows keep row navigation and place explorer links outside
   const html = render({ data: explorerPortfolio() }, new Map([["fixture", 10]])).html;
   assert.match(html, /<a class="portfolio-mobile-row" href="\/assets\/fixture">/u);
   // The row anchor closes before the explorer links, so links never nest.
-  assert.match(html, /<\/a><span class="portfolio-mobile-explorer"><a href="https:\/\/explorer\.solana\.com\/account\//u);
+  assert.match(html, /<\/a><\/div><span class="portfolio-mobile-explorer"><a href="https:\/\/explorer\.solana\.com\/account\//u);
   assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerAta}`, "u"));
   // Every backing account is exposed, not only the ATA.
   assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerNonAta}`, "u"));

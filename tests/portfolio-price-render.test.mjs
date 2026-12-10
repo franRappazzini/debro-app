@@ -129,3 +129,15 @@ test("Portfolio mobile meta keeps quantity and unit price with the 24h change", 
   assert.match(html, /Avg buy/u);
   assert.match(html, /350\.29/u);
 });
+
+test("mobile reasons render outside the row link so the link stays one navigation target", () => {
+  const columns = load("portfolio-columns");
+  const row = { asset: { priceUsd: 150 }, quantity: "1", network: "mainnet", change: null,
+    performance: { mint: "mint", averageBuyPriceUsd: null, unrealizedPnlUsd: "-0.25", realizedPnlUsd: null,
+      averageBuyReason: "after-sell", unrealizedReason: null, realizedReason: null } };
+  const meta = renderToStaticMarkup(columns.portfolioMobileMeta(row));
+  assert.doesNotMatch(meta, /<details/u);
+  const reasons = renderToStaticMarkup(columns.portfolioMobileReasons(row));
+  assert.match(reasons, /<details/u);
+  assert.match(reasons, /Why\?/u);
+});

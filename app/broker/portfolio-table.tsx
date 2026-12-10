@@ -25,6 +25,7 @@ import {
   parsePortfolioSort,
   portfolioAssetHref,
   portfolioMobileMeta,
+  portfolioMobileReasons,
   portfolioSortOptions,
   portfolioSortValue,
 } from "./portfolio-columns";
@@ -165,22 +166,25 @@ export default function PortfolioTable() {
                     <ul className="portfolio-mobile-list">
                       {sortedRows.map((row) => (
                         <li key={row.asset.id} className="portfolio-mobile-item">
-                          <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id, query.data?.cluster)}>
-                            <span className="portfolio-mobile-main">
-                              <AssetIdentity asset={row.asset} />
-                              {portfolioMobileMeta(row)}
-                            </span>
-                            <span className="portfolio-mobile-value">
-                              {row.value == null ? (
-                                <span className="portfolio-muted">
-                                  <span aria-hidden="true">—</span>
-                                  <span className="ds-visually-hidden">{t("broker.unavailable")}</span>
-                                </span>
-                              ) : (
-                                currency(row.value)
-                              )}
-                            </span>
-                          </Link>
+                          <div className="portfolio-mobile-content">
+                            <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id, query.data?.cluster)}>
+                              <span className="portfolio-mobile-main">
+                                <AssetIdentity asset={row.asset} />
+                                {portfolioMobileMeta(row)}
+                              </span>
+                              <span className="portfolio-mobile-value">
+                                {row.value == null ? (
+                                  <span className="portfolio-muted">
+                                    <span aria-hidden="true">—</span>
+                                    <span className="ds-visually-hidden">{t("broker.unavailable")}</span>
+                                  </span>
+                                ) : (
+                                  currency(row.value)
+                                )}
+                              </span>
+                            </Link>
+                            {portfolioMobileReasons(row)}
+                          </div>
                           <span className="portfolio-mobile-explorer">
                             <TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} />
                           </span>

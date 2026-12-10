@@ -135,7 +135,7 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
       render: (row) => {
         const performance = row.performance;
         return (
-          <span className="portfolio-performance">
+          <div className="portfolio-performance">
             <PerformanceValue value={performance?.unrealizedPnlUsd ?? null} label={t("portfolio.performance.unrealized")} />
             {performance?.averageBuyPriceUsd == null ? null : (
               <span className="portfolio-performance__basis">
@@ -143,8 +143,8 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
               </span>
             )}
             <PerformanceReasonHint reasons={performanceReasons(performance)} />
-            {row.performance && row.performanceStale ? <span className="ds-visually-hidden">{t("portfolio.performance.stale")}</span> : null}
-          </span>
+            {row.performance && row.performanceStale ? <span className="portfolio-performance__stale">{t("portfolio.performance.stale")}</span> : null}
+          </div>
         );
       },
     },
@@ -186,11 +186,15 @@ export function portfolioMobileMeta(row: PortfolioRow): ReactNode {
             {row.performance.averageBuyPriceUsd === null ? null : (
               <> · {t("portfolio.performance.averageBuy")} <AverageBuyValue value={row.performance.averageBuyPriceUsd} labelled={false} /></>
             )}
-            <PerformanceReasonHint reasons={performanceReasons(row.performance)} />
           </span>
           {row.performanceStale ? <> · {t("portfolio.performance.stale")}</> : null}
         </>
       ) : null}
     </span>
   );
+}
+
+/** Row-level reasons stay outside the mobile row link, which must remain one navigation target. */
+export function portfolioMobileReasons(row: PortfolioRow): ReactNode {
+  return <PerformanceReasonHint reasons={performanceReasons(row.performance)} />;
 }
