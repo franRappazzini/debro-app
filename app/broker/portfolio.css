@@ -318,6 +318,29 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* Price keeps the valuation figure and shows the 24h market reference change
+   directly beneath it, in the same column. */
+.portfolio-price {
+  display: inline-grid;
+  justify-items: end;
+  gap: 1px;
+  max-width: 100%;
+}
+
+.portfolio-price__change,
+.portfolio-mobile-change {
+  font-size: var(--ds-font-size-auxiliary);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.portfolio-mobile-price {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--ds-space-2);
+}
+
 .portfolio-value {
   display: inline-block;
   max-width: 100%;
