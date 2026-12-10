@@ -259,11 +259,22 @@ test("incomplete provider coverage keeps verified values but never marks the sum
 test("unknown holdings are never mistaken for closed positions", () => {
   const result = view([token()], [], undefined, true, false)!;
   assert.equal(row(result).unrealizedReason, "holdings-unknown");
+  assert.equal(row(result).realizedReason, "holdings-unknown");
   assert.equal(result.summary.unrealized.value, null);
   assert.equal(result.summary.unrealized.expected, null);
   assert.equal(result.summary.unrealized.complete, false);
-  assert.equal(result.summary.realized.value, "-0.000635851583586926373261002720277");
+  assert.equal(result.summary.realized.value, null);
   assert.equal(result.summary.realized.expected, null);
+});
+
+test("a zero trade balance stays a closed row even when holdings are unknown", () => {
+  const closed = token({ totalBuyCount: 1, totalSellCount: 1, totalBuyTokenAmount: "0.01", totalSellTokenAmount: "0.01",
+    totalBuyUsd: "3.5", totalSellUsd: "3.5", averageBuyPriceUsd: "350", averageSellPriceUsd: "350",
+    realizedPnlUsd: "1.25", unrealizedPnlUsd: null });
+  const result = view([closed], [], undefined, true, false)!;
+  assert.equal(row(result).realizedPnlUsd, "1.25");
+  assert.equal(result.summary.realized.value, "1.25");
+  assert.equal(result.summary.unrealized.value, null);
 });
 
 test("last-good presentation marks a failed refetch stale and never fabricates data", () => {
@@ -311,7 +322,18 @@ test("stale holdings keep their values but never claim complete unrealized cover
   assert.equal(walletPerformance(snapshot([token()]), [position()])!.holdingsStale, false);
 });
 
+test("a stale empty holdings list never presents a zero unrealized total as verified", () => {
+  const closed = token({ totalBuyCount: 1, totalSellCount: 1, totalBuyTokenAmount: "0.01", totalSellTokenAmount: "0.01",
+    totalBuyUsd: "3.5", totalSellUsd: "3.5", averageBuyPriceUsd: "350", averageSellPriceUsd: "350",
+    realizedPnlUsd: "1.25", unrealizedPnlUsd: null });
+  const result = walletPerformance(snapshot([closed]), [], undefined, true, true, undefined, true)!;
+  assert.equal(result.summary.unrealized.expected, 0);
+  assert.equal(result.summary.unrealized.value, null);
+  assert.equal(result.summary.unrealized.complete, false);
+});
+
 test("no snapshot or no xStock evidence yields no performance view", () => {
   assert.equal(walletPerformance(undefined, []), null);
   assert.equal(walletPerformance(snapshot([]), []), null);
+  assert.equal(walletPerformance(snapshot([]), [position()], () => false), null);
 });

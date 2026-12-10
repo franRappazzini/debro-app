@@ -193,7 +193,7 @@ function evaluate(token: WalletPnlToken, position: Position | undefined, positio
     let averageBuy: MetricOutcome;
     if (!identity || !buyCoherent || !averageBuyConsistent) averageBuy = unavailable("inconsistent");
     else if (token.totalBuyCount === 0) averageBuy = unavailable("cost-basis");
-    else if (!position) averageBuy = unavailable("missing");
+    else if (!position) averageBuy = { value: null, reason: null };
     else if (!quantityMatches) averageBuy = unavailable(quantityReason);
     else if (token.totalSellCount > 0) averageBuy = unavailable("after-sell");
     else if (!multiplierCurrent) averageBuy = unavailable("multiplier-stale");
@@ -213,6 +213,7 @@ function evaluate(token: WalletPnlToken, position: Position | undefined, positio
     let realized: MetricOutcome;
     if (!identity || !buyCoherent || !sellCoherent) realized = unavailable("inconsistent");
     else if (quantityMatches === false) realized = unavailable(quantityReason);
+    else if (quantityMatches === null && net.n !== BigInt(0)) realized = unavailable("holdings-unknown");
     else if (token.totalBuyCount === 0 && token.totalSellCount > 0) realized = unavailable("cost-basis");
     else if (!averageBuyConsistent) realized = unavailable("cost-basis");
     else { parseDec(token.realizedPnlUsd); realized = { value: token.realizedPnlUsd, reason: null }; }
@@ -271,7 +272,7 @@ export function walletPerformance(
     // realized nor unrealized population can be called complete without one.
     tokens.set(position.asset.mint, missing(position.asset.mint));
   }
-  if (tokens.size === 0 && positions.length === 0) return null;
+  if (tokens.size === 0 && byMint.size === 0) return null;
 
   // Unrealized has a demonstrable denominator: current verified open xStock
   // holdings. Realized includes closed history the provider may omit entirely,
@@ -285,7 +286,7 @@ export function walletPerformance(
     complete: false,
   };
   const unrealizedSummary: PerformanceMetricSummary = {
-    value: unrealizedKnown > 0 ? decToString(unrealized) : expectedUnrealized === 0 && positionsKnown ? "0" : null,
+    value: unrealizedKnown > 0 ? decToString(unrealized) : unrealizedComplete ? "0" : null,
     known: unrealizedKnown,
     expected: expectedUnrealized,
     complete: unrealizedComplete,

@@ -197,7 +197,6 @@ export default function PortfolioTable() {
                     <Disclosure label={t(mainnet ? "portfolio.disclosure.mainnetLabel" : "portfolio.disclosure.label")} className="portfolio-disclosure">
                       <p>{t(mainnet ? "broker.portfolio.mainnetScope" : "broker.portfolio.scope")}</p>
                       <p>{t(mainnet ? "broker.portfolio.mainnetValuation" : "broker.portfolio.valuation")}</p>
-                      {mainnet ? <p>{t("portfolio.performance.methodology")}</p> : null}
                     </Disclosure>
                   </footer>
                 </>

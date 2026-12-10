@@ -63,7 +63,8 @@ export function PerformanceReasonHint({ reasons }: { reasons: readonly { label: 
   </details>;
 }
 
-function coverageText(metric: PerformanceMetricSummary, kind: "realized" | "unrealized", t: ReturnType<typeof getI18n>["t"]) {
+function coverageText(metric: PerformanceMetricSummary, kind: "realized" | "unrealized", i18n: ReturnType<typeof getI18n>) {
+  const { t, plural } = i18n;
   const { value, known, expected, complete } = metric;
   if (kind === "realized") {
     return known > 0
@@ -75,8 +76,8 @@ function coverageText(metric: PerformanceMetricSummary, kind: "realized" | "unre
       ? `${t("portfolio.performance.partialLabel")} · ${t("portfolio.performance.coverageUnknown")} (${known} ${t("portfolio.performance.coverageKnown")})`
       : `${t("portfolio.performance.unavailableShort")} · ${t("portfolio.performance.coverageUnknown")}`;
   }
-  if (expected === 0) return t("portfolio.performance.noOpenHoldings");
-  const population = `${known} ${t("portfolio.performance.coverageOf")} ${expected} ${t("portfolio.performance.coverageHoldings")}`;
+  if (expected === 0) return complete ? t("portfolio.performance.noOpenHoldings") : t("portfolio.performance.noVerifiedHoldings");
+  const population = `${known} ${t("portfolio.performance.coverageOf")} ${plural("portfolio.performance.holdingsCount", expected)}`;
   if (value === null) return `${t("portfolio.performance.unavailableShort")} · ${population}`;
   return complete ? population : `${t("portfolio.performance.partialLabel")} · ${population}`;
 }
@@ -86,6 +87,6 @@ export function PerformanceCoverage({ metric, kind }: {
   metric: PerformanceMetricSummary;
   kind: "realized" | "unrealized";
 }) {
-  const { t } = getI18n();
-  return <span className="portfolio-performance-summary__coverage">{coverageText(metric, kind, t)}</span>;
+  const i18n = getI18n();
+  return <span className="portfolio-performance-summary__coverage">{coverageText(metric, kind, i18n)}</span>;
 }

@@ -79,7 +79,7 @@ The per-row reason text added here is the minimal read-only diagnostic: after th
 ### Corrections and presentation
 
 - A missing or rounded `average_sell_price_usd` no longer hides the independently valid buy-side average, unrealized USD P&L or realized USD P&L. It was never displayed and does not validate a displayed metric.
-- Reasons are now per metric (`Avg buy`, `Unrealized`, `Realized`) instead of one blanket row rejection. A quantity mismatch is labelled as such, not as proof of a transfer; a mismatch equal to the scaled display amount is reported as an unresolved provider unit rather than silently accepted.
+- Reasons are now tracked per metric instead of one blanket row rejection. The row hint surfaces `Avg buy` and `Unrealized`; realized coverage is reported with the summary. A quantity mismatch is labelled as such, not as proof of a transfer; a mismatch equal to the scaled display amount is reported as an unresolved provider unit rather than silently accepted. When holdings are unknown, a non-zero trade balance withholds realized P&L instead of treating the row as closed.
 - Summary realized and unrealized values are separate partial sums with known counts. Unrealized uses the demonstrable denominator of current verified open xStock holdings; realized history has no enumerable denominator and is always labelled coverage-unknown rather than claiming full history from returned rows.
 - A known value of zero stays distinct from an unavailable value. No known value renders an em dash, never zero.
 - Unknown holdings are no longer treated as closed positions, and stale holdings retain values but never claim complete coverage.
