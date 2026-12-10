@@ -66,6 +66,7 @@ function AssetLogo({ name }) {
 
 const files = {
   "financial-change": "../app/broker/financial-change.tsx",
+  "market-change": "../app/broker/market-change.tsx",
   "home-layout": "../app/broker/home/home-layout.tsx",
   "allocation-bar": "../app/broker/home/allocation-bar.tsx",
   "asset-row": "../app/broker/home/asset-row.tsx",
@@ -104,6 +105,7 @@ function load(name) {
       if (id === "./allocation-bar") return load("allocation-bar");
       if (id === "./asset-row") return load("asset-row");
       if (id === "../asset-identity") return load("asset-identity");
+      if (id === "../market-change") return load("market-change");
       if (id === "./asset-logo") return { __esModule: true, default: AssetLogo };
       if (id === "../sorting.mts") return { __esModule: true, ...sorting };
       throw new Error(`Unresolved module in Home render test: ${id}`);
@@ -271,6 +273,42 @@ test("Positions unavailable and loading states never masquerade as empty", () =>
     render("positions-panel", { view: { kind: "loading" }, portfolioHref: "/p", discoverHref: "/d" }),
     /Loading your overview/u,
   );
+});
+
+test("Positions rows show a distinct price column with the 24h market change beneath it", () => {
+  const rows = [
+    { asset: asset({ priceUsd: 150 }), quantity: "12.5", value: 262.5,
+      change: { value: "1.5", reference: false, aggregate: false, stale: false } },
+    { asset: asset({ id: "spyx", ticker: "SPYx", name: "S&P 500 xStock", type: "etf", priceUsd: 500 }), quantity: "2", value: null,
+      change: { value: "-2", reference: true, aggregate: true, stale: true } },
+    { asset: asset({ id: "nvdax", ticker: "NVDAx", name: "NVIDIA xStock", priceUsd: 42 }), quantity: "1", value: 42, change: null },
+    { asset: asset({ id: "tslax", ticker: "TSLAx", name: "Tesla xStock", priceUsd: null }), quantity: "1", value: 1, change: null },
+  ];
+  const html = render("positions-panel", {
+    view: { kind: "rows", rows },
+    mainnet: true,
+    portfolioHref: "/portfolio",
+    discoverHref: "/discover",
+  });
+  // The price is its own column; quantity and market value are retained.
+  assert.match(html, /data-variant="position"/u);
+  assert.match(html, /\$150\.00/u);
+  assert.match(html, /data-tone="positive">\+1\.50%/u);
+  assert.match(html, /12\.5/u);
+  assert.match(html, /\$262\.50/u);
+  // Separate-basis, aggregate and stale changes are identified, never
+  // presented as personal performance.
+  assert.match(html, /data-tone="negative">-2\.00%/u);
+  assert.match(html, /24-hour market change/u);
+  assert.match(html, /RWA aggregate/u);
+  assert.match(html, /Some market data may be stale/u);
+  // Missing price/change is a muted em dash, never a fabricated zero.
+  assert.match(html, /data-state="unavailable"/u);
+  assert.match(html, /market-change-unavailable/u);
+  assert.doesNotMatch(html, /0\.00%/u);
+  // Devnet presentation is unchanged: no Mainnet price/change column.
+  const devnet = render("positions-panel", { view: { kind: "rows", rows }, portfolioHref: "/p", discoverHref: "/d" });
+  assert.doesNotMatch(devnet, /home-row__price|data-variant="position"/u);
 });
 
 test("Market panel renders deterministic rows, links, footer and the reference-price disclosure", () => {

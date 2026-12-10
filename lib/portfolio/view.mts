@@ -21,22 +21,55 @@ export function estimatedValue(position: Position, price: number | null | undefi
   return Number.isFinite(value) ? value : null;
 }
 
+/** Reuse a market observation only for the exact verified instrument identity. */
+export function compatibleMarketAsset(position: Position, market: MarketAsset | undefined) {
+  if (!market || market.network !== "solana-mainnet" || market.assetId !== position.asset.id ||
+      position.asset.verification !== "verified" || !position.asset.mint || market.mint !== position.asset.mint) return undefined;
+  return market;
+}
+
+export type MarketChange = {
+  value: string;
+  /** The change describes the market, not the basis of the displayed position price. */
+  reference: boolean;
+  /** The observation is aggregated RWA data, not this exact mint's market. */
+  aggregate: boolean;
+  /** The underlying market price observation is stale. */
+  stale: boolean;
+};
+
+/**
+ * 24h market-reference change for presentation. It never values, sizes or
+ * sorts a position, and it is null rather than zero when unavailable.
+ */
+export function positionMarketChange(position: Position, market: MarketAsset | undefined,
+  compatible: { price: number } | null): MarketChange | null {
+  const matched = compatibleMarketAsset(position, market);
+  const value = matched?.change24hPercent;
+  if (value == null || !/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(value) || !Number.isFinite(Number(value))) return null;
+  // Only the individual xStock price path values the position at this exact
+  // market observation; provider, on-chain-quote and aggregate figures are
+  // separate references.
+  const sameBasis = compatible !== null && matched!.priceScope === "individual_xstock" &&
+    matched!.priceFreshness === "fresh" && position.multiplier === 1 && position.uiAmount === position.baseAmount;
+  return { value, reference: !sameBasis, aggregate: matched!.priceScope === "aggregated_rwa", stale: matched!.priceFreshness === "stale" };
+}
+
 /** Validate the on-chain quote's supply unit and FDV relationship before using it for RPC quantities. */
 export function compatibleMarketValuation(position: Position, market: MarketAsset | undefined) {
-  if (!market || market.network !== "solana-mainnet" || market.assetId !== position.asset.id ||
-      position.asset.verification !== "verified" || !position.asset.mint || market.mint !== position.asset.mint ||
-      !/^(0|[1-9]\d*)$/u.test(position.rawAmount) ||
+  const matched = compatibleMarketAsset(position, market);
+  if (!matched || !/^(0|[1-9]\d*)$/u.test(position.rawAmount) ||
       BigInt(position.rawAmount) > BigInt(Number.MAX_SAFE_INTEGER)) return null;
   const number = (value: string) => /^(?:\d+)(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(value) ? Number(value) : NaN;
   const quantity = number(position.baseAmount), ui = number(position.uiAmount);
   if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(ui) || ui <= 0) return null;
-  if (position.multiplier === 1 && position.uiAmount === position.baseAmount && market.priceScope === "individual_xstock" &&
-      market.priceFreshness === "fresh" && market.indicativePriceUsd !== null) {
-    const price = number(market.indicativePriceUsd), value = quantity * price;
+  if (position.multiplier === 1 && position.uiAmount === position.baseAmount && matched.priceScope === "individual_xstock" &&
+      matched.priceFreshness === "fresh" && matched.indicativePriceUsd !== null) {
+    const price = number(matched.indicativePriceUsd), value = quantity * price;
     return Number.isFinite(price) && price >= 0 && Number.isFinite(value) ? { price, value } : null;
   }
-  const quote = market.onchainValuation;
-  if (!quote || market.statisticsFreshness !== "fresh" || !Number.isInteger(position.decimals) || position.decimals < 0 || position.decimals > 255 ||
+  const quote = matched.onchainValuation;
+  if (!quote || matched.statisticsFreshness !== "fresh" || !Number.isInteger(position.decimals) || position.decimals < 0 || position.decimals > 255 ||
       !/^(0|[1-9]\d{0,19})(?:\.0+)?$/u.test(quote.rawSupply) || !/^\d+(?:\.\d+)?$/u.test(quote.normalizedSupply)) return null;
   const rawSupply = quote.rawSupply.split(".")[0];
   if (BigInt(rawSupply) === BigInt(0) || BigInt(rawSupply) > BigInt("18446744073709551615")) return null;

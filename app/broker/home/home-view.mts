@@ -1,4 +1,5 @@
 import type { Asset } from "@/lib/xstocks/catalog.mts";
+import type { MarketChange } from "@/lib/portfolio/view.mts";
 import { sortFinancialRows } from "../sorting.mts";
 
 export type PortfolioViewState = "loading" | "disabled" | "unavailable" | "stale" | "noWallet" | "holdings" | "empty";
@@ -15,7 +16,7 @@ export type InvestedView =
   | { kind: "partial"; checkedAt: number | null }
   | { kind: "stale"; checkedAt: number | null; total?: number };
 
-export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quantity: string; value: number | null };
+export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quantity: string; value: number | null; change?: MarketChange | null };
 
 export type PositionsView =
   | { kind: "loading" }

@@ -4,13 +4,14 @@ import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import type { SortDirection } from "@/components/ui/SortableColumnHeader";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetIdentity from "./asset-identity";
-import { exactQuantity } from "@/lib/portfolio/view.mts";
+import { exactQuantity, type MarketChange } from "@/lib/portfolio/view.mts";
 import type { ExplorerAccount } from "@/lib/portfolio/explorer.mts";
 import type { Asset } from "@/lib/xstocks/catalog.mts";
 import type { SortKey, SortState } from "./table-data.mts";
 import TokenAccountLinks from "./token-account-links";
+import MarketChangeValue from "./market-change";
 
-export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[] };
+export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[]; change: MarketChange | null };
 
 export const portfolioColumnSpecs = [
   { key: "asset", width: "35%", align: "left", sortable: true },
@@ -91,7 +92,10 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
         row.asset.priceUsd == null ? (
           <PortfolioUnavailable description={t("home.market.priceUnavailable")} />
         ) : (
-          <span className="portfolio-numeric">{currency(row.asset.priceUsd)}</span>
+          <span className="portfolio-price">
+            <span className="portfolio-numeric">{currency(row.asset.priceUsd)}</span>
+            {network === "mainnet" ? <MarketChangeValue change={row.change} className="portfolio-price__change" /> : null}
+          </span>
         ),
     },
     value: {
@@ -129,7 +133,10 @@ export function portfolioMobileMeta(row: PortfolioRow): ReactNode {
           <span className="ds-visually-hidden">{t("home.market.priceUnavailable")}</span>
         </span>
       ) : (
-        `${currency(row.asset.priceUsd)}/unit`
+        <span className="portfolio-mobile-price">
+          <span>{currency(row.asset.priceUsd)}/unit</span>
+          {row.network === "mainnet" ? <MarketChangeValue change={row.change} className="portfolio-mobile-change" /> : null}
+        </span>
       )}
     </span>
   );
