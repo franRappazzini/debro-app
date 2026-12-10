@@ -14,7 +14,7 @@
 | `development` | Existing CI auto-merges eligible internal non-draft PRs (non-dev3 heads). |
 | `dev3` | Existing CI auto-merges eligible internal non-draft `dev3/*` PRs. Keep hackathon isolated. |
 | `gecko` | Ordinary code PRs may be merged by the agent after passing CI for the exact head, if repository permissions allow. |
-| `gecko-mainnet` | Ordinary code PRs may be merged by the agent after passing CI for the exact head and functional acceptance. Vercel automatically deploys the integrated branch to the private Mainnet test Preview, without a per-SHA pin. |
+| `gecko-mainnet` | Ordinary code PRs may be merged by the agent after passing CI for the exact head and functional acceptance. Vercel automatically deploys the integrated branch to the Privy-authenticated Mainnet test Preview, without a per-SHA pin. |
 | `staging`, `main` | Manual Owner integration, promotion and deployment. Agents may prepare PRs and evidence only. |
 
 No direct pushes to integration branches, force pushes, cross-environment merges or unapproved synchronization. The Owner controls branch settings and releases. Code merge never grants permission to use real money.
@@ -23,7 +23,7 @@ No direct pushes to integration branches, force pushes, cross-environment merges
 
 Governance, security policy, CI controls and material financial policy changes require explicit Owner scope and manual merge. This includes `AGENTS.md`, `.factory/`, Brain policy, `docs/GITHUB_WORKFLOW.md`, `.github/workflows/`, and security rules/checks. Keep governance PRs draft where the current auto-merge workflow does not recognize every such path; do not use an agent merge to bypass this rule. The existing CI YAML is unchanged and its automated sensitive-file filter is not a comprehensive policy enforcement mechanism.
 
-The [private Mainnet testing runbook](security/GECKO_MAINNET_RUNBOOK.md) governs `gecko-mainnet`. Persistent private user-initiated buy/sell is already approved under the implemented policy and protected access boundary; routine automatic branch deployments and subsequent supported user trades do not require another approval. Agents do not independently activate new financial capabilities, use production secrets, sign/submit Mainnet transactions, mutate real financial data, change access protection, set public domains, or deploy protected release environments. Safe local tests and disposable databases do not require separate approval.
+The [Mainnet testing runbook](security/GECKO_MAINNET_RUNBOOK.md) governs `gecko-mainnet`. Persistent user-initiated buy/sell by all authenticated Privy users is approved under the implemented policy and Owner-authorized Privy-only access boundary (no Vercel login or additional allowlist); routine automatic branch deployments and subsequent supported user trades do not require another approval. Agents do not independently activate new financial capabilities, use production secrets, sign/submit Mainnet transactions, mutate real financial data, change access protection, set public domains, or deploy protected release environments. Safe local tests and disposable databases do not require separate approval.
 
 ## Checks
 
