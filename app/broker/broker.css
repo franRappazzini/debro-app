@@ -232,7 +232,25 @@
 .detail-container { container: detail / inline-size; min-width:0; }
 .detail-layout { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start; }
 .detail-layout > * { min-width:0; }
+.detail-side-root { display:contents; }
 .detail-side-column { display:contents; }
+.detail-market-below { min-width:0; }
+/* Compact access to the same Buy/Sell ticket while the stacked layout is
+   scrolled away from it. It only navigates and focuses; it never owns trading
+   state or a second execution action. */
+.detail-quick-trade {
+  display:none; position:fixed; left:50%; bottom:calc(env(safe-area-inset-bottom) + 12px); z-index:5;
+  transform:translateX(-50%); align-items:center; gap:8px; min-height:44px; max-width:calc(100vw - 24px);
+  padding:0 18px; border:1px solid var(--ds-color-border); border-radius:999px;
+  background:var(--ds-color-surface); color:var(--ds-color-text);
+  box-shadow:0 6px 20px rgb(20 27 61 / 16%); font-size:14px; font-weight:600; white-space:nowrap;
+}
+.detail-quick-trade[data-visible="true"] { display:inline-flex; }
+.detail-quick-trade svg { flex:none; }
+.detail-quick-trade:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; }
+@media (max-width:900px) {
+  .detail-quick-trade { bottom:calc(64px + env(safe-area-inset-bottom) + 12px); }
+}
 .detail-research { display:flex; flex-direction:column; gap:12px; }
 .detail-research-tabs, .detail-research-tabs > [role="tabpanel"] { min-width:0; max-width:100%; }
 .detail-identity > .broker-backLink { flex:none; min-width:32px; justify-content:flex-start; }
@@ -257,13 +275,26 @@
 .detail-about p { white-space:pre-wrap; overflow-wrap:anywhere; }
 .detail-about a, .detail-link { font-size:13px; }
 .detail-holdings-mobile { display:none; }
+@container detail (max-width:959px) {
+  /* Leave room for the compact trade action above the mobile navigation. */
+  .detail-layout:has(> .detail-quick-trade) { padding-bottom:64px; }
+  .ds-ticket { scroll-margin-top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); }
+}
 @container detail (min-width:960px) {
   .detail-layout { grid-template-columns:minmax(0,1fr) 340px; }
   .detail-side-column { display:flex; flex-direction:column; gap:12px; min-width:0; grid-column:2; grid-row:1 / span 2; }
-  .detail-side-column[data-sticky="column"] { position:sticky; top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); }
-  .detail-side-column[data-sticky="ticket"] { position:sticky; top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); max-height:calc(100dvh - var(--shell-header-height, 56px) - env(safe-area-inset-top) - 24px); }
+  .detail-side-column[data-sticky="column"],
+  .detail-side-column[data-sticky="ticket"],
+  .detail-side-column[data-sticky="pinned"] { position:sticky; top:calc(var(--shell-header-height, 56px) + env(safe-area-inset-top) + 12px); }
+  .detail-side-column[data-sticky="ticket"],
+  .detail-side-column[data-sticky="pinned"] { max-height:var(--detail-available, calc(100dvh - var(--shell-header-height, 56px) - env(safe-area-inset-top) - 36px)); }
   .detail-side-column[data-sticky="ticket"] > .ds-ticket { flex:none; }
-  .detail-side-column[data-sticky="ticket"] > .detail-market { min-height:0; overflow-y:auto; overscroll-behavior:contain; }
+  .detail-side-column[data-sticky="ticket"] > .detail-market { flex:1 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+  .detail-side-column[data-sticky="pinned"] > .ds-ticket { flex:0 1 auto; min-height:0; overflow-y:auto; overscroll-behavior:contain; scrollbar-gutter:stable; }
+  /* Keep the primary consent/action reachable while the ticket body scrolls. */
+  .detail-side-column[data-sticky="pinned"] > .ds-ticket[data-ticket-kind="edit"] > .ds-button,
+  .detail-side-column[data-sticky="pinned"] > .ds-ticket[data-ticket-kind="review"] > .ds-button { position:sticky; bottom:0; z-index:1; }
+  .detail-market-below { grid-column:1 / -1; }
   .detail-research { grid-column:1; grid-row:1; }
   .detail-activity { grid-column:1; grid-row:2; }
   .detail-financials { grid-column:1; }

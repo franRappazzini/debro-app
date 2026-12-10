@@ -60,7 +60,7 @@ export default function InvestmentTicket(props: InvestmentTicketProps) {
     {props.logo}<span><strong>{props.ticker}</strong><span>{props.name}</span></span>
   </div>;
 
-  return <Surface padding="md" className="ds-ticket">
+  return <Surface padding="md" className="ds-ticket" data-ticket-kind={props.kind}>
     {props.kind === "review" ? <>
       <div className="ds-ticket__reviewHeader">
         <h2 id={props.headingId} tabIndex={-1}>{props.title}</h2>
