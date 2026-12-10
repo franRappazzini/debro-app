@@ -374,6 +374,32 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     },
     investmentHistory: (owner: Pick<Owner, "userId" | "wallet">, mint: string | null, before: Parameters<typeof readInvestmentHistory>[3]) =>
       readInvestmentHistory(sql, owner, mint, before),
+    /**
+     * Whether the wallet still has an unresolved reservation. Releases only
+     * provably unclaimed expired rows first; a submitted or pending action keeps
+     * the reservation and blocks an independent outgoing transfer.
+     */
+    async hasHeldReservations(wallet: string) {
+      const at = now();
+      return sql.begin(async tx => {
+        const candidates = await tx<{ id: string }[]>`
+          SELECT id FROM debro_transactions.intents
+          WHERE network = 'mainnet' AND wallet = ${wallet} AND canary_policy IS NOT NULL
+            AND status IN ('prepared', 'signing') AND reservation = 'held' AND expires_at_ms <= ${at}
+            AND attempt_id IS NULL AND signature IS NULL AND submission_at_ms IS NULL
+          FOR UPDATE
+        `;
+        await releaseUnclaimed(tx, candidates.map(row => row.id), at);
+        const [row] = await tx<{ held: boolean }[]>`
+          SELECT EXISTS (
+            SELECT 1 FROM debro_transactions.intents
+            WHERE network = 'mainnet' AND wallet = ${wallet} AND canary_policy IS NOT NULL
+              AND reservation = 'held'
+          ) AS held
+        `;
+        return row?.held === true;
+      });
+    },
     async heldAtoms(scope: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) {
       if (scope.environment !== environment || scope.network !== "mainnet") throw new Error("wrong-reservation-environment");
       const at = now();

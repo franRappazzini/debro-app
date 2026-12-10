@@ -19,8 +19,12 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
     if (id === "react") return react;
     if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
     if (id === "@tanstack/react-query") return { useQuery: options => { queries.push(options); return mainnet && options.refetchInterval ? associationQuery : query; }, useQueryClient: () => ({ fetchQuery: async options => { calls.push({ recheck: options.staleTime }); return rechecked ? rechecked(associationQuery.data) : associationQuery.data; }, invalidateQueries: value => { invalidations.push(value); return Promise.resolve(); } }) };
-    if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }) };
+    if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }), usePrivy: () => ({ user: { linkedAccounts: [] } }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
     if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => { callback = options?.onUserExited; return { fundWallet: async request => { calls.push(request); if (rejectFunding) throw Error(rejectFunding); } }; } };
+    if (id === "./withdraw-dialog") return { default: () => null };
+    if (id.includes("transfer-preview")) return { withdrawAssets: () => [], withdrawAssociationValid: () => false };
+    if (id.includes("data/queries")) return { privateJson: async () => ({}) };
+    if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };
     if (id.includes("funding-preview")) return funding;
     if (id.includes("funds-view")) return helpers;
     if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, selectedPortfolioOptions: () => ({ queryKey: ["private", "portfolio"] }), portfolioOptions: { queryKey: ["private", "portfolio"] }, refreshPortfolio: async (_client, wallet) => { calls.push({ refresh: wallet }); } };

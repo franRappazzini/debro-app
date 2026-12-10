@@ -19,7 +19,7 @@ function load(path, overrides) {
     if (id === "next/navigation") return {};
   if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (id in overrides) return overrides[id];
-    if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }) };
+    if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }), usePrivy: () => ({ user: { linkedAccounts: [] } }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
     if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
     if (id.includes("Button") || id.includes("Icon") || id === "./icons") return { default: "button" };
     throw Error(id);
@@ -28,12 +28,17 @@ function load(path, overrides) {
 }
 test("Home/Portfolio funds and account menu call the same shared handler; menu closes first", () => {
   const order = [];
-  const wallet = { canFund: true, state: "fresh", selected: { address: "owned", solLamports: "0", usdcAvailableAtoms: "0" }, wallets: [], openFunding: async () => { order.push("fund"); } };
+  const wallet = { canFund: true, canWithdraw: true, state: "fresh", selected: { address: "owned", solLamports: "0", usdcAvailableAtoms: "0" }, wallets: [],
+    openFunding: async () => { order.push("fund"); }, openWithdraw: async () => { order.push("withdraw"); } };
   const react = { createContext: () => ({}), useContext: () => wallet, useEffect: () => {}, useRef: () => ({ current: null }), useCallback: callback => callback, useMemo: factory => factory(), useState: value => [value === false ? true : value, next => { if (next === false) order.push("close"); }] };
-  const funds = load("../app/broker/wallet-session.tsx", { react, "@tanstack/react-query": {}, "@privy-io/react-auth/solana": {}, "@/lib/portfolio/funds-view.mts": { formatAtoms: () => "0" }, "@/lib/portfolio/funding-preview.mts": {}, "@/lib/data/portfolio.mts": {} });
+  const funds = load("../app/broker/wallet-session.tsx", { react, "@tanstack/react-query": {}, "@privy-io/react-auth/solana": {}, "@/lib/portfolio/funds-view.mts": { formatAtoms: () => "0" }, "@/lib/portfolio/funding-preview.mts": {}, "@/lib/portfolio/transfer-preview.mts": {}, "@/lib/data/portfolio.mts": {}, "@/lib/data/queries.mts": {}, "@/lib/data/wallet-pnl.mts": { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] }, "./withdraw-dialog": {} });
   const fundAction = find(funds.WalletFunds(), node => node.props?.onClick && node.props.children === "wallet.deposit.title");
   assert.ok(fundAction); fundAction.props.onClick(); assert.equal(order.pop(), "fund");
+  const withdrawAction = find(funds.WalletFunds(), node => node.props?.onClick && node.props.children === "wallet.withdraw.title");
+  assert.ok(withdrawAction); withdrawAction.props.onClick(); assert.equal(order.pop(), "withdraw");
   const account = load("../app/broker/account.tsx", { react, "react-dom": { flushSync: callback => callback() }, "../auth/broker-session": { useBrokerAccount: () => ({ logout() {}, busy: false }) }, "./wallet-session": { useWalletSession: () => wallet } });
   const accountAction = find(account.default(), node => node.props?.className === "account-menu-action" && node.props.children?.[1]?.props?.children === "wallet.deposit.title");
   assert.ok(accountAction); accountAction.props.onClick(); assert.equal(order.join(","), "close,fund");
+  const accountWithdraw = find(account.default(), node => node.props?.className === "account-menu-action" && node.props.children?.[1]?.props?.children === "wallet.withdraw.title");
+  assert.ok(accountWithdraw); accountWithdraw.props.onClick(); assert.equal(order.join(","), "close,fund,close,withdraw");
 });

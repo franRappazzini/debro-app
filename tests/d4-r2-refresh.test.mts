@@ -54,7 +54,7 @@ test("the uncached Mainnet association request measures freshness from its start
     assert.equal(options.credentials, "same-origin");
     assert.equal(options.cache, "no-store");
     now += 200;
-    return Response.json({ network: "mainnet", sessionScope: "fixture", mainnetFunding: true,
+    return Response.json({ network: "mainnet", sessionScope: "fixture", mainnetFunding: true, mainnetWithdraw: false,
       associatedWallets: ["fixture-wallet"], associationVerifiedAt: 31_000, expiresAt: 32 });
   });
   const association = await client.fetchQuery({ ...associationOptions, staleTime: 0 });

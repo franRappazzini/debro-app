@@ -69,11 +69,15 @@ function harness() {
           invalidateQueries: async () => {}, resetQueries: async () => {},
         }),
       };
-      if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: modal.isOpen }) };
+      if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: modal.isOpen }), usePrivy: () => ({ user: { linkedAccounts: [] } }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
       if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => {
         exitCallback = options?.onUserExited;
         return { fundWallet: async request => { fundingCalls.push(request); modal.isOpen = true; flush(); } };
       } };
+      if (id === "./withdraw-dialog") return { default: () => null };
+      if (id.includes("transfer-preview")) return { withdrawAssets: () => [], withdrawAssociationValid: () => false };
+      if (id.includes("data/queries")) return { privateJson: async () => ({}) };
+      if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };
       if (id.includes("funding-preview")) return { mainnetAssociationFresh, mainnetFundingOptions: { chain: "solana:mainnet" } };
       if (id.includes("funds-view")) return { selectedAddress: list => list[0]?.address ?? null, fundsFresh: () => true,
         portfolioDisplayFreshness: () => "fresh", formatAtoms: () => "0", copyAddress: async () => "copied" };
