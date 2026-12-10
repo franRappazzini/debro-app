@@ -45,7 +45,7 @@ on:
         required: false
         default: ''
       max_duration_ms:
-        description: Optional wall-clock bound 1000-3600000 (empty uses the workflow default)
+        description: Optional wall-clock bound 1000-600000 (empty uses the workflow default)
         type: string
         required: false
         default: ''
@@ -154,7 +154,7 @@ jobs:
           max_registrants="$(bound max_registrants "${INPUT_MAX_REGISTRANTS:-}" 1 500)"
           batch_size="$(bound batch_size "${INPUT_BATCH_SIZE:-}" 1 10)"
           max_batches="$(bound max_batches "${INPUT_MAX_BATCHES:-}" 1 500)"
-          max_duration_ms="$(bound max_duration_ms "${INPUT_MAX_DURATION_MS:-}" 1000 3600000)"
+          max_duration_ms="$(bound max_duration_ms "${INPUT_MAX_DURATION_MS:-}" 1000 600000)"
 
           mode=''
           assets=''
@@ -180,6 +180,9 @@ jobs:
               if [ "$mode" = targeted ]; then
                 assets="${INPUT_ASSETS:-}"
                 [ -n "$assets" ] || fail "Targeted mode requires assets"
+                # Validate the raw string, not only the split elements: a
+                # newline would otherwise reach GITHUB_ENV and inject entries.
+                [[ "$assets" =~ ^[a-z0-9][a-z0-9._-]{0,63}(,[a-z0-9][a-z0-9._-]{0,63})*$ ]] || fail "Invalid asset ID list"
                 IFS=',' read -r -a ids <<< "$assets"
                 (( ${#ids[@]} <= 50 )) || fail "At most 50 asset IDs are allowed"
                 seen=' '
@@ -270,7 +273,14 @@ jobs:
               process.exitCode = 1;
             }
           } catch (error) {
-            console.error(`EDGAR database preflight could not connect (${error?.code ?? 'unavailable'}).`);
+            const code = error?.code;
+            const reason = code === '42P01' ? 'missing table; apply migration 0010'
+              : code === '3F000' ? 'missing debro_edgar schema'
+              : code === '42501' ? 'insufficient privilege'
+              : code === '28P01' ? 'authentication failed'
+              : code === '3D000' ? 'database does not exist'
+              : 'unavailable';
+            console.error(`EDGAR database preflight failed (${reason}${code ? `: ${code}` : ''}).`);
             process.exitCode = 1;
           } finally {
             await sql.end();

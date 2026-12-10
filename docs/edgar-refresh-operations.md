@@ -21,8 +21,10 @@ on `gecko-mainnet`.
 
 Scheduled runs deliberately do **not** pass `--mode`. The worker derives the mode from the current
 Monday/Thursday slot, and a repeated scheduled run for an already completed slot returns the stored
-result without another SEC call. An explicit manual `--mode` is a request to re-open a completed slot;
-that is intentional for manual refreshes but must never happen on a schedule.
+pass instead of redoing it (normally with no SEC call; if an older pass is still active, the worker
+may perform one registry read before returning the completed slot). An explicit manual `--mode` is a
+request to re-open a completed slot; that is intentional for manual refreshes but must never happen
+on a schedule.
 
 ## Worker pin and update process
 
@@ -85,15 +87,16 @@ No trading, Privy, wallet or signing secret is exposed to this workflow.
 - **Manual live run**: uncheck `dry_run` while `EDGAR_REFRESH_ENABLED=true`. Choose `full`,
   `incremental` or `targeted` (with comma-separated asset IDs, maximum 50). Optional bounds:
   `max_registrants` 1–500, `batch_size` 1–10, `max_batches` 1–500, `max_duration_ms`
-  1000–3600000.
+  1000–600000. The workflow caps `max_duration_ms` at 10 minutes so three bounded invocations
+  stay inside the 45-minute job timeout; the underlying CLI itself accepts up to 60 minutes.
 - Inputs are passed through environment variables and validated as integers, enums or strict asset
   IDs before use; they are never interpolated into a shell command.
 
 ## Bounded continuation and outcomes
 
 Each invocation is bounded to 10 minutes by default and the job to 45 minutes. An `incomplete` pass
-is resumed up to three times in the same job; each invocation resumes the same slot's durable
-`refresh_passes` work set, so no work is repeated and no new pass is created. Before each resume the
+is resumed up to twice (three bounded invocations in total) in the same job; each invocation resumes
+the same slot's durable `refresh_passes` work set, so no work is repeated and no new pass is created. Before each resume the
 workflow waits a short fixed two-second interval: the coordinator persists `next_allowed_at = now +
 1 second` when a pass ends, and a real SEC cooldown or `Retry-After` remains authoritative in the
 worker, which returns `deferred` instead of making requests while one is active. Targeted runs stop
@@ -107,9 +110,10 @@ after one invocation because they have no durable pass to resume.
 | `incomplete` after all bounded invocations | Failure. Remaining work is preserved in the pass for a later run. |
 | Migration/role/connection/provider failure | Failure with a sanitized diagnostic; no raw payload or credential is printed. |
 
-A successful process exit is not a claim of complete catalog coverage. The workflow summary and the
-uploaded artifact report per-invocation registrant counts (processed, checked, updated, unchanged,
-failed, deferred, remaining), asset coverage, reason, `nextSafeRun`, elapsed time and SEC call count.
+A successful process exit is not a claim of complete catalog coverage. The workflow summary reports
+per-invocation registrant counts (processed, checked, updated, unchanged, failed, deferred,
+remaining), reason, `nextSafeRun`, elapsed time and SEC call count. The uploaded sanitized JSON
+artifact additionally contains per-pass asset coverage.
 
 ## Inspecting coverage and recovering
 
