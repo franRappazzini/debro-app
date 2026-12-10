@@ -12,7 +12,7 @@ import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView, positionsView } from "../app/broker/home/home-view.mts";
 
-function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null, performance = null } = {}) {
+function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null, performance = null, performanceStale = false } = {}) {
   const tables = [], refreshes = [];
   function load(component) {
     const path = component === "home/home-view" ? "../app/broker/home/home-view.mts" : `../app/broker/${component}.tsx`;
@@ -54,7 +54,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
           PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
           AverageBuyValue: ({ value, labelled = true }) => value === null ? null : jsx("span", { children: labelled ? `Avg ${value}` : value }),
         };
-        if (name === "./performance-query") return { useWalletPerformance: () => ({ view: performance, stale: false, refresh: () => {}, query: { isError: false, data: undefined } }) };
+        if (name === "./performance-query") return { useWalletPerformance: () => ({ view: performance, stale: performanceStale, refresh: () => {}, query: { isError: false, data: undefined } }) };
         if (name === "./table-data.mts") return { sortFinancialRows, toggleSort: (s, k) => ({ key: k, direction: s.key === k && s.direction === "ascending" ? "descending" : "ascending" }) };
         if (name === "./reference-prices") return { useReferencePrices: () => quotes };
         if (name === "@/components/ui/FinancialTable") return { default: props => { tables.push(props); return jsx("table", { children: (props.rows || []).map(row => jsx("tr", { children: jsx("td", { children: row.quantity }) }, row.asset.id)) }); } };
@@ -240,6 +240,7 @@ test("Mainnet Portfolio presents the xStock P&L summary with its scope and parti
   assert.match(html, /Unrealized/u); assert.match(html, /-0\.5/u);
   assert.match(html, /xStocks only/u);
   assert.match(html, /Some xStocks have incomplete cost basis/u);
+  assert.match(render({ data }, new Map(), "portfolio-table", { mainnet: true, performance, performanceStale: true }).html, /Last known/u);
 });
 
 const explorerWallet = "11111111111111111111111111111111";

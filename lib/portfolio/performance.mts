@@ -12,7 +12,7 @@ export type TokenPerformance = {
   averageBuyPriceUsd: string | null;
   unrealizedPnlUsd: string | null;
   realizedPnlUsd: string | null;
-  reason: "transferred" | "cost-basis" | "scaled" | "missing" | "inconsistent" | null;
+  reason: "transferred" | "cost-basis" | "missing" | "inconsistent" | null;
 };
 
 export type PerformanceSummary = {
@@ -54,6 +54,35 @@ function addDec(a: Dec, b: Dec): Dec {
 function subDec(a: Dec, b: Dec): Dec {
   const [x, y] = aligned(a, b);
   return normalize({ n: x - y, scale: Math.max(a.scale, b.scale) });
+}
+function multiplyDec(a: Dec, b: Dec): Dec {
+  return normalize({ n: a.n * b.n, scale: a.scale + b.scale });
+}
+/** Plain decimal text for a finite JS number, including exponent notation. */
+function plainDecimal(value: number): string | null {
+  if (!Number.isFinite(value) || value <= 0) return null;
+  const text = String(value);
+  if (!/[eE]/u.test(text)) return text;
+  const [mantissa, exponent] = text.toLowerCase().split("e");
+  const power = Number(exponent);
+  if (!Number.isInteger(power)) return null;
+  const [whole, fraction = ""] = mantissa.split(".");
+  const digits = whole + fraction;
+  const point = whole.length + power;
+  if (point <= 0) return `0.${"0".repeat(-point)}${digits}`;
+  if (point >= digits.length) return digits + "0".repeat(point - digits.length);
+  return `${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+/**
+ * Provider quantities and average prices are per base token unit. DeBro shows
+ * Scaled UI Amount units, so convert the average with the verified on-chain
+ * multiplier. USD P&L is already a dollar amount and is never rescaled.
+ */
+function normalizedAverage(average: string | null, multiplier: number) {
+  if (average === null) return null;
+  const unit = plainDecimal(multiplier);
+  if (unit === null) return null;
+  try { return decToString(multiplyDec(parseDec(average), parseDec(unit))); } catch { return null; }
 }
 function decToString(value: Dec) {
   const negative = value.n < BigInt(0);
@@ -107,21 +136,16 @@ function evaluate(token: WalletPnlToken, position: Position | undefined): TokenO
       // The provider's calculated trade balance must equal the exact on-chain
       // base holding; a transfer in or out makes its basis unattributable.
       if (!sameQuantity(net, parseDec(position.baseAmount))) return unavailable("transferred");
-      if (token.totalBuyCount === 0) {
-        // A transfer-in has no verified cost basis. It contributes no realized
-        // loss or gain until something is sold, but its unrealized value is unknown.
-        const realized = token.totalSellCount === 0 && isZero(token.realizedPnlUsd) ? "0" : null;
-        return { realized, averageBuy: null, unrealized: null, reason: "cost-basis" };
-      }
-      const compatibleUnit = position.multiplier === 1 && position.uiAmount === position.baseAmount;
-      const unrealized = token.unrealizedPnlUsd === null ? null : token.unrealizedPnlUsd;
+      const unrealized = token.unrealizedPnlUsd;
       return {
         realized: token.realizedPnlUsd,
         // The all-history average is the remaining holding's basis only when
         // nothing was sold; otherwise it describes past buys, not this position.
-        averageBuy: compatibleUnit && token.totalSellCount === 0 ? token.averageBuyPriceUsd : null,
-        unrealized: compatibleUnit ? unrealized : null,
-        reason: compatibleUnit ? (unrealized === null ? "cost-basis" : null) : "scaled",
+        averageBuy: token.totalSellCount === 0 ? normalizedAverage(token.averageBuyPriceUsd, position.multiplier) : null,
+        // USD P&L is unit-invariant: the base quantity was reconciled above and
+        // the verified multiplier changes display units, not the dollar amount.
+        unrealized,
+        reason: unrealized === null ? "cost-basis" : null,
       };
     }
     // A closed position must have no trade balance left. A negative balance
@@ -196,18 +220,31 @@ export function performanceTone(value: string | null): "neutral" | "positive" | 
   return direction > 0 ? "positive" : direction < 0 ? "negative" : "neutral";
 }
 
-/** Last-good presentation: a failed refetch keeps the previous snapshot, marked stale. */
+export const walletPnlFreshMs = 5 * 60_000;
+
+/**
+ * Last-good presentation. Data is stale after a failed refetch or once it is
+ * older than the refresh window; the provider publishes no observation time,
+ * so `retrievedAt` is the only defensible age.
+ */
 export function walletPerformancePresentation(input: {
   data?: (Pick<WalletPnlSnapshot, "retrievedAt" | "tokens"> & { complete?: boolean });
   failed: boolean;
   positions: readonly Position[];
   positionsKnown: boolean;
   isXStock?: (mint: string) => boolean;
+  now?: number;
+  freshMs?: number;
+  /** Client receipt time; avoids server/client clock skew for age. */
+  receivedAt?: number;
 }) {
-  return {
-    view: walletPerformance(input.data, input.positions, input.isXStock, input.data?.complete ?? true, input.positionsKnown),
-    stale: input.failed && input.data !== undefined,
-  };
+  const view = walletPerformance(input.data, input.positions, input.isXStock, input.data?.complete ?? true, input.positionsKnown);
+  const now = input.now ?? Date.now();
+  const freshMs = input.freshMs ?? walletPnlFreshMs;
+  const observedAt = input.receivedAt ?? input.data?.retrievedAt;
+  const aged = observedAt === undefined ? false :
+    !Number.isSafeInteger(observedAt) || observedAt <= 0 || now - observedAt > freshMs;
+  return { view, stale: input.data !== undefined && (input.failed || aged) };
 }
 
 /** Exact decimal USD text for display; the caller owns locale formatting. */

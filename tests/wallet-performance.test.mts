@@ -3,7 +3,7 @@ import test from "node:test";
 import { tokenPrograms, type Asset } from "../lib/xstocks/catalog.mts";
 import type { WalletPnlToken } from "../lib/portfolio/coingecko-pnl.mts";
 import type { Position } from "../lib/portfolio/holdings.mts";
-import { performanceTone, walletPerformance, walletPerformancePresentation } from "../lib/portfolio/performance.mts";
+import { performanceTone, walletPerformance, walletPerformancePresentation, walletPnlFreshMs } from "../lib/portfolio/performance.mts";
 
 const wallet = "11111111111111111111111111111111";
 const mint = "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp";
@@ -130,15 +130,26 @@ test("a holding with no provider row keeps unrealized and realized unproven", ()
   assert.equal(result.summary.partial, true);
 });
 
-test("a changed scaled multiplier withholds average buy and unrealized but keeps realized", () => {
+test("a scaled multiplier normalizes average buy into displayed units without rescaling USD P&L", () => {
+  const bought = token({ totalBuyCount: 1, totalSellCount: 0, totalBuyTokenAmount: "0.01", totalBuyUsd: "3.5",
+    averageBuyPriceUsd: "350", totalSellTokenAmount: "0", totalSellUsd: "0", averageSellPriceUsd: "0",
+    unrealizedPnlUsd: "0.5", realizedPnlUsd: "0" });
+  const result = view([bought], [position({ baseAmount: "0.01", rawAmount: "1000000", uiAmount: "0.02", multiplier: 2, scaled: true })])!;
+  const row = result.tokens.get(mint)!;
+  assert.equal(row.averageBuyPriceUsd, "700");
+  assert.equal(row.unrealizedPnlUsd, "0.5");
+  assert.equal(row.realizedPnlUsd, "0");
+  assert.equal(result.summary.unrealizedPnlUsd, "0.5");
+});
+
+test("a scaled holding with sells keeps USD P&L and withholds the all-history average", () => {
   const result = view([token()], [position({ multiplier: 2, scaled: true, uiAmount: "0.00570772" })])!;
   const row = result.tokens.get(mint)!;
-  assert.equal(row.reason, "scaled");
   assert.equal(row.averageBuyPriceUsd, null);
-  assert.equal(row.unrealizedPnlUsd, null);
+  assert.equal(row.unrealizedPnlUsd, "-0.013728565653060875626738997288978");
   assert.equal(row.realizedPnlUsd, "-0.000635851583586926373261002720277");
   assert.equal(result.summary.realizedPnlUsd, "-0.000635851583586926373261002720277");
-  assert.equal(result.summary.unrealizedPnlUsd, null);
+  assert.equal(result.summary.unrealizedPnlUsd, "-0.013728565653060875626738997288978");
 });
 
 test("inconsistent provider averages or decimals are withheld", () => {
@@ -176,6 +187,17 @@ test("last-good presentation marks a failed refetch stale and never fabricates d
   const failed = walletPerformancePresentation({ failed: true, positions: [], positionsKnown: false });
   assert.equal(failed.stale, false);
   assert.equal(failed.view, null);
+});
+
+test("an old observation is stale without any failed request", () => {
+  const data = { retrievedAt: 1_000, tokens: [token()] };
+  const atBoundary = walletPerformancePresentation({ data, failed: false, positions: [position()], positionsKnown: true, now: 1_000 + walletPnlFreshMs });
+  assert.equal(atBoundary.stale, false);
+  const aged = walletPerformancePresentation({ data, failed: false, positions: [position()], positionsKnown: true, now: 1_000 + walletPnlFreshMs + 1 });
+  assert.equal(aged.stale, true);
+  assert.equal(aged.view!.summary.unrealizedPnlUsd, "-0.013728565653060875626738997288978");
+  const invalid = walletPerformancePresentation({ data: { ...data, retrievedAt: 0 }, failed: false, positions: [position()], positionsKnown: true, now: 2_000 });
+  assert.equal(invalid.stale, true);
 });
 
 test("provider floating-point noise still reconciles the exact holding", () => {

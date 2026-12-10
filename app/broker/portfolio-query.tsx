@@ -46,5 +46,5 @@ export function usePortfolio() {
   });
   const state = mainnet && holdingsState === "holdings" && positions.some(position => position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt) ? "stale" : holdingsState;
   function refresh() { void refreshPortfolio(client, wallet).catch(() => undefined); }
-  return { query, state, mainnet, rows, refresh, total: estimatedTotal(rows.map(row => row.value)) } as const;
+  return { query, state, mainnet, rows, refresh, total: estimatedTotal(rows.map(row => row.value)), now } as const;
 }

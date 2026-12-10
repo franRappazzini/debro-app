@@ -31,15 +31,16 @@ import {
 
 export default function PortfolioTable() {
   const { t, currency, plural } = getI18n();
-  const { query, state, mainnet, rows: portfolioRows, refresh, total } = usePortfolio();
+  const { query, state, mainnet, rows: portfolioRows, refresh, total, now } = usePortfolio();
   const [sort, setSort] = useState<SortState>({ key: "value", direction: "descending" });
   const checkedAt = query.data?.positionsFetchedAt ?? query.data?.fetchedAt ?? null;
   const invested = investedView(state, total, portfolioRows, checkedAt);
   const allocation = invested.kind === "value" ? invested.allocation : null;
   const positionsKnown = state === "holdings" || state === "stale" || state === "empty" ||
     query.data?.positionsStatus === "fresh" || query.data?.positionsStatus === "stale";
-  const performance = useWalletPerformance(query.data?.positions ?? [], positionsKnown);
-  const rows = portfolioRows.map(row => ({ ...row, performance: row.asset.mint ? performance.view?.tokens.get(row.asset.mint) : undefined }));
+  const performance = useWalletPerformance(query.data?.positions ?? [], positionsKnown, now);
+  const rows = portfolioRows.map(row => ({ ...row, performance: row.asset.mint ? performance.view?.tokens.get(row.asset.mint) : undefined,
+    performanceStale: performance.stale }));
   const sortedRows = sortFinancialRows(rows, sort);
   const columns = createPortfolioColumns(query.data?.cluster);
   const refreshAll = () => { refresh(); performance.refresh(); };

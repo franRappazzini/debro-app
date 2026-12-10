@@ -13,7 +13,7 @@ import TokenAccountLinks from "./token-account-links";
 import MarketChangeValue from "./market-change";
 import { AverageBuyValue, PerformanceValue } from "./performance-value";
 
-export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[]; change: MarketChange | null; performance?: TokenPerformance };
+export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[]; change: MarketChange | null; performance?: TokenPerformance; performanceStale?: boolean };
 
 export const portfolioColumnSpecs = [
   { key: "asset", width: "35%", align: "left", sortable: true },
@@ -77,7 +77,6 @@ type PortfolioColumnContent = Pick<FinancialTableColumn<PortfolioRow>, "header" 
 function performanceReason(t: ReturnType<typeof getI18n>["t"], reason: NonNullable<TokenPerformance["reason"]>) {
   switch (reason) {
     case "transferred": return t("portfolio.performance.reasonTransferred");
-    case "scaled": return t("portfolio.performance.reasonScaled");
     case "missing": return t("portfolio.performance.reasonMissing");
     case "inconsistent": return t("portfolio.performance.reasonInconsistent");
     case "cost-basis": return t("portfolio.performance.reasonCostBasis");
@@ -144,6 +143,7 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
               </span>
             )}
             {reason ? <span className="ds-visually-hidden">{performanceReason(t, reason)}</span> : null}
+            {row.performance && row.performanceStale ? <span className="ds-visually-hidden">{t("portfolio.performance.stale")}</span> : null}
           </span>
         );
       },
@@ -187,6 +187,7 @@ export function portfolioMobileMeta(row: PortfolioRow): ReactNode {
               <> · {t("portfolio.performance.averageBuy")} <AverageBuyValue value={row.performance.averageBuyPriceUsd} labelled={false} /></>
             )}
           </span>
+          {row.performanceStale ? <> · {t("portfolio.performance.stale")}</> : null}
         </>
       ) : null}
     </span>

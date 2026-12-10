@@ -97,6 +97,8 @@ test("Portfolio P&L cell shows only reconciled values and a verified average buy
   const withheld = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: null, unrealizedPnlUsd: null, averageBuyPriceUsd: null, reason: "transferred" } }));
   assert.match(withheld, /P&amp;L unavailable/u);
   assert.doesNotMatch(withheld, /Avg/u);
+  const stale = renderToStaticMarkup(column.render({ asset: {}, performanceStale: true, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "0.5", averageBuyPriceUsd: "350.29", reason: null } }));
+  assert.match(stale, /Last known/u);
 });
 
 test("Devnet Portfolio price stays exactly as before, without a Mainnet change line", () => {
