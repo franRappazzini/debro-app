@@ -55,8 +55,17 @@ function subDec(a: Dec, b: Dec): Dec {
   const [x, y] = aligned(a, b);
   return normalize({ n: x - y, scale: Math.max(a.scale, b.scale) });
 }
-function multiplyDec(a: Dec, b: Dec): Dec {
-  return normalize({ n: a.n * b.n, scale: a.scale + b.scale });
+/** Bounded decimal division for a display-unit conversion; 18 places is far below cent precision. */
+function divideDec(a: Dec, b: Dec, scale = 18): Dec {
+  if (b.n === BigInt(0)) throw new Error("division-by-zero");
+  const numerator = a.n * BigInt(10) ** BigInt(b.scale + scale);
+  const denominator = b.n * BigInt(10) ** BigInt(a.scale);
+  let quotient = numerator / denominator;
+  const remainder = numerator % denominator;
+  const twice = (remainder < BigInt(0) ? -remainder : remainder) * BigInt(2);
+  const divisor = denominator < BigInt(0) ? -denominator : denominator;
+  if (twice >= divisor) quotient += (numerator < BigInt(0)) === (denominator < BigInt(0)) ? BigInt(1) : -BigInt(1);
+  return normalize({ n: quotient, scale });
 }
 /** Plain decimal text for a finite JS number, including exponent notation. */
 function plainDecimal(value: number): string | null {
@@ -75,14 +84,16 @@ function plainDecimal(value: number): string | null {
 }
 /**
  * Provider quantities and average prices are per base token unit. DeBro shows
- * Scaled UI Amount units, so convert the average with the verified on-chain
- * multiplier. USD P&L is already a dollar amount and is never rescaled.
+ * Scaled UI Amount units, where `uiAmount = baseAmount * multiplier`, so the
+ * price per displayed unit is `average_base / multiplier` (value is conserved:
+ * `average_base * baseAmount = average_ui * uiAmount`). USD P&L is already a
+ * dollar amount and is never rescaled.
  */
 function normalizedAverage(average: string | null, multiplier: number) {
   if (average === null) return null;
   const unit = plainDecimal(multiplier);
   if (unit === null) return null;
-  try { return decToString(multiplyDec(parseDec(average), parseDec(unit))); } catch { return null; }
+  try { return decToString(divideDec(parseDec(average), parseDec(unit))); } catch { return null; }
 }
 function decToString(value: Dec) {
   const negative = value.n < BigInt(0);

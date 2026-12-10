@@ -136,10 +136,18 @@ test("a scaled multiplier normalizes average buy into displayed units without re
     unrealizedPnlUsd: "0.5", realizedPnlUsd: "0" });
   const result = view([bought], [position({ baseAmount: "0.01", rawAmount: "1000000", uiAmount: "0.02", multiplier: 2, scaled: true })])!;
   const row = result.tokens.get(mint)!;
-  assert.equal(row.averageBuyPriceUsd, "700");
+  assert.equal(row.averageBuyPriceUsd, "175");
   assert.equal(row.unrealizedPnlUsd, "0.5");
   assert.equal(row.realizedPnlUsd, "0");
   assert.equal(result.summary.unrealizedPnlUsd, "0.5");
+});
+
+test("a multiplier in exponent notation is expanded before conversion", () => {
+  const bought = token({ totalBuyCount: 1, totalSellCount: 0, totalBuyTokenAmount: "0.01", totalBuyUsd: "3.5",
+    averageBuyPriceUsd: "350", totalSellTokenAmount: "0", totalSellUsd: "0", averageSellPriceUsd: "0",
+    unrealizedPnlUsd: "0", realizedPnlUsd: "0" });
+  const result = view([bought], [position({ baseAmount: "0.01", rawAmount: "1000000", uiAmount: "0.000000001", multiplier: 1e-7, scaled: true })])!;
+  assert.equal(result.tokens.get(mint)!.averageBuyPriceUsd, "3500000000");
 });
 
 test("a scaled holding with sells keeps USD P&L and withholds the all-history average", () => {
