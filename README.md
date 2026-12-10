@@ -11,11 +11,11 @@ Start with [AGENTS.md](AGENTS.md), then read the relevant [Brain topic](docs/bra
 | development | Devnet and offline trading fixtures |
 | dev3 | Isolated hackathon branch; do not synchronize automatically |
 | gecko | Mainnet market research/indicative pricing; read-only trading |
-| gecko-mainnet | Protected private Mainnet Preview; persistent supported user-authorized Buy/Sell |
+| gecko-mainnet | Privy-authenticated Mainnet MVP Preview; persistent supported user-authorized Buy/Sell |
 | staging | Owner-controlled Mainnet release candidates; trading disabled by default |
 | main | Owner-controlled production releases |
 
-See the [private Mainnet runbook](docs/security/GECKO_MAINNET_RUNBOOK.md) for current configuration, testing and recovery. Vercel automatically deploys eligible integrated branches according to repository/project configuration. Staging and production remain manual Owner releases. No agents sign or move live funds.
+See the [Mainnet testing runbook](docs/security/GECKO_MAINNET_RUNBOOK.md) for current configuration, testing and recovery. Vercel automatically deploys eligible integrated branches according to repository/project configuration. Staging and production remain manual Owner releases. No agents sign or move live funds.
 
 ## Local development
 
