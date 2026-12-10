@@ -3,18 +3,21 @@ export type ShellIconName =
   | "discover"
   | "portfolio"
   | "watchlist"
+  | "futures"
   | "search"
   | "account"
   | "chevron-left"
   | "chevron-right";
 
-export type ShellNavigationId = "home" | "discover" | "portfolio" | "watchlist";
+export type ShellNavigationId = "home" | "discover" | "portfolio" | "watchlist" | "futures";
 
 type ShellMessageKey =
   | "broker.nav.home"
   | "broker.nav.discover"
   | "broker.nav.portfolio"
-  | "broker.nav.watchlist";
+  | "broker.nav.watchlist"
+  | "broker.nav.futures"
+  | "broker.comingSoon";
 
 /**
  * One typed navigation configuration shared by the desktop sidebar and the
@@ -28,13 +31,26 @@ export interface ShellNavigationItem {
   /** i18n message key resolved by the consumer. */
   readonly label: ShellMessageKey;
   readonly icon: ShellIconName;
+  /** Why an unavailable destination cannot be opened yet. */
+  readonly status?: "coming-soon";
+  /** Sidebar-only destination; the mobile bottom bar keeps its current slots. */
+  readonly desktopOnly?: boolean;
 }
 
 export const shellNavigation: readonly ShellNavigationItem[] = [
   { id: "home", href: "/", label: "broker.nav.home", icon: "home" },
   { id: "discover", href: "/discover", label: "broker.nav.discover", icon: "discover" },
   { id: "portfolio", href: "/portfolio", label: "broker.nav.portfolio", icon: "portfolio" },
-  { id: "watchlist", href: null, label: "broker.nav.watchlist", icon: "watchlist" },
+  { id: "watchlist", href: null, label: "broker.nav.watchlist", icon: "watchlist", status: "coming-soon" },
+  // Placeholder only: no route, link or trading surface exists for Futures.
+  {
+    id: "futures",
+    href: null,
+    label: "broker.nav.futures",
+    icon: "futures",
+    status: "coming-soon",
+    desktopOnly: true,
+  },
 ];
 
 /** Localized entry ready for rendering; produced once by the shell. */
@@ -43,6 +59,9 @@ export interface ShellNavigationEntry {
   readonly href: string | null;
   readonly label: string;
   readonly icon: ShellIconName;
+  /** Localized explanation for an unavailable destination. */
+  readonly status?: string;
+  readonly desktopOnly?: boolean;
 }
 
 export function localizeNavigation(t: (key: ShellMessageKey) => string): readonly ShellNavigationEntry[] {
@@ -51,7 +70,14 @@ export function localizeNavigation(t: (key: ShellMessageKey) => string): readonl
     href: item.href,
     label: t(item.label),
     icon: item.icon,
+    status: item.status ? t("broker.comingSoon") : undefined,
+    desktopOnly: item.desktopOnly,
   }));
+}
+
+/** The mobile bottom bar keeps its existing destinations and geometry. */
+export function mobileNavigation(entries: readonly ShellNavigationEntry[]): readonly ShellNavigationEntry[] {
+  return entries.filter((entry) => entry.desktopOnly !== true);
 }
 
 /**

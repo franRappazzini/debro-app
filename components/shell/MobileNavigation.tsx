@@ -32,7 +32,7 @@ export default function MobileNavigation({ navigation, active }: MobileNavigatio
           return (
             <li key={entry.id}>
               {entry.href === null ? (
-                <button type="button" disabled title={t("broker.disabled")}>
+                <button type="button" disabled title={entry.status ? `${entry.label} · ${entry.status}` : entry.label}>
                   {content}
                 </button>
               ) : (

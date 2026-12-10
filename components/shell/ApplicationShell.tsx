@@ -11,6 +11,7 @@ import {
   breakpointForWidth,
   defaultCollapsed,
   localizeNavigation,
+  mobileNavigation,
   readSidebarPreference,
   restoredOverride,
   retainedOverride,
@@ -118,6 +119,7 @@ export default function ApplicationShell({ search, account, badge, notice, child
   }, [collapsed, breakpoint]);
 
   const navigation = localizeNavigation(t);
+  const mobile = mobileNavigation(navigation);
 
   return (
     <div className="broker-shell shell" data-sidebar={sidebarAttribute(manual)}>
@@ -132,7 +134,7 @@ export default function ApplicationShell({ search, account, badge, notice, child
           {children}
         </div>
       </div>
-      <MobileNavigation navigation={navigation} active={active} />
+      <MobileNavigation navigation={mobile} active={active} />
     </div>
   );
 }

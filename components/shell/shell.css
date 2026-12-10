@@ -254,12 +254,13 @@
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.shell-sidebar .shell-nav__item:not([data-active]):not(:disabled):hover {
+.shell-sidebar .shell-nav__item:not([data-active]):not(:disabled):not([aria-disabled="true"]):hover {
   background: var(--ds-color-surface-secondary);
   color: var(--ds-color-text);
 }
 
-.shell-sidebar .shell-nav__item:disabled {
+.shell-sidebar .shell-nav__item:disabled,
+.shell-sidebar .shell-nav__item[aria-disabled="true"] {
   color: var(--ds-color-text-muted);
   cursor: not-allowed;
   opacity: 0.55;
@@ -297,6 +298,33 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Unavailable destinations keep an accessible explanation instead of a dead
+   control. The trigger stays focusable (aria-disabled, not disabled) and the
+   tooltip is fixed-positioned, so neither the scrollable rail nor its collapsed
+   width can clip it. Opacity (not visibility) hides it visually while keeping
+   the description in the accessibility tree. */
+.shell-nav__tooltip {
+  position: fixed;
+  z-index: 9;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-color-brand);
+  color: var(--ds-color-action-fg);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;
+}
+
+.shell-nav__tooltip[data-visible="true"] {
+  opacity: 1;
 }
 
 /* Scoped under `.shell-sidebar` so it outranks the broker sheet's
@@ -620,7 +648,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .shell-sidebar,
-  .shell-nav__item {
+  .shell-nav__item,
+  .shell-nav__tooltip {
     transition: none;
   }
 }
