@@ -11,7 +11,7 @@ import type { Asset } from "@/lib/xstocks/catalog.mts";
 import type { SortKey, SortState } from "./table-data.mts";
 import TokenAccountLinks from "./token-account-links";
 import MarketChangeValue from "./market-change";
-import { AverageBuyValue, PerformanceValue } from "./performance-value";
+import { AverageBuyValue, PerformanceReasonHint, PerformanceValue } from "./performance-value";
 
 export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[]; change: MarketChange | null; performance?: TokenPerformance; performanceStale?: boolean };
 
@@ -74,13 +74,14 @@ function sortLabel(t: ReturnType<typeof getI18n>["t"], name: string, direction: 
 
 type PortfolioColumnContent = Pick<FinancialTableColumn<PortfolioRow>, "header" | "rowHeader" | "sortAriaLabel" | "render">;
 
-function performanceReason(t: ReturnType<typeof getI18n>["t"], reason: NonNullable<TokenPerformance["reason"]>) {
-  switch (reason) {
-    case "transferred": return t("portfolio.performance.reasonTransferred");
-    case "missing": return t("portfolio.performance.reasonMissing");
-    case "inconsistent": return t("portfolio.performance.reasonInconsistent");
-    case "cost-basis": return t("portfolio.performance.reasonCostBasis");
-  }
+function performanceReasons(performance: TokenPerformance | undefined) {
+  if (!performance) return [];
+  const { t } = getI18n();
+  return [
+    ...(performance.unrealizedReason ? [{ label: t("portfolio.performance.unrealized"), reason: performance.unrealizedReason }] : []),
+    ...(performance.averageBuyPriceUsd === null && performance.averageBuyReason
+      ? [{ label: t("portfolio.performance.averageBuy"), reason: performance.averageBuyReason }] : []),
+  ];
 }
 
 export function createPortfolioColumns(network?: "mainnet" | "devnet"): FinancialTableColumn<PortfolioRow>[] {
@@ -133,7 +134,6 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
       header: t("portfolio.performance.column"),
       render: (row) => {
         const performance = row.performance;
-        const reason = performance?.reason;
         return (
           <span className="portfolio-performance">
             <PerformanceValue value={performance?.unrealizedPnlUsd ?? null} label={t("portfolio.performance.unrealized")} />
@@ -142,7 +142,7 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
                 {t("portfolio.performance.averageBuyShort")} <AverageBuyValue value={performance.averageBuyPriceUsd} labelled={false} />
               </span>
             )}
-            {reason ? <span className="ds-visually-hidden">{performanceReason(t, reason)}</span> : null}
+            <PerformanceReasonHint reasons={performanceReasons(performance)} />
             {row.performance && row.performanceStale ? <span className="ds-visually-hidden">{t("portfolio.performance.stale")}</span> : null}
           </span>
         );
@@ -186,6 +186,7 @@ export function portfolioMobileMeta(row: PortfolioRow): ReactNode {
             {row.performance.averageBuyPriceUsd === null ? null : (
               <> · {t("portfolio.performance.averageBuy")} <AverageBuyValue value={row.performance.averageBuyPriceUsd} labelled={false} /></>
             )}
+            <PerformanceReasonHint reasons={performanceReasons(row.performance)} />
           </span>
           {row.performanceStale ? <> · {t("portfolio.performance.stale")}</> : null}
         </>

@@ -366,6 +366,38 @@
   white-space: nowrap;
 }
 
+.portfolio-performance__why {
+  max-width: 100%;
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-font-size-auxiliary);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.portfolio-performance__why summary {
+  width: fit-content;
+  margin-inline-start: auto;
+  cursor: pointer;
+}
+
+.portfolio-performance__why summary:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+  border-radius: var(--ds-radius-compact);
+}
+
+.portfolio-performance__why-list {
+  display: grid;
+  gap: 2px;
+  margin: 2px 0 0;
+  padding-inline-start: 16px;
+}
+
+.portfolio-performance__why-label {
+  font-weight: 500;
+}
+
 .portfolio-performance-summary {
   display: grid;
   gap: 4px;
@@ -373,16 +405,14 @@
 }
 
 .portfolio-performance-summary__values {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
   gap: 2px var(--ds-space-3);
   margin: 0;
 }
 
 .portfolio-performance-summary__values > div {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
+  display: grid;
+  gap: 1px;
 }
 
 .portfolio-performance-summary__values dt {
@@ -392,9 +422,20 @@
 }
 
 .portfolio-performance-summary__values dd {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px var(--ds-space-2);
   margin: 0;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
+}
+
+.portfolio-performance-summary__coverage {
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-font-size-auxiliary);
+  font-weight: 400;
+  overflow-wrap: anywhere;
 }
 
 .portfolio-performance-summary__scope {

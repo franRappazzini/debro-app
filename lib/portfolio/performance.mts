@@ -7,25 +7,50 @@ import type { Position } from "./holdings.mts";
  * never derives a new basis and withholds a metric when the provider's trade
  * balance, averages or coverage cannot be trusted.
  */
+export type PerformanceReason =
+  | "missing"
+  | "quantity-mismatch"
+  | "unit-mismatch"
+  | "cost-basis"
+  | "inconsistent"
+  | "multiplier-stale"
+  | "after-sell"
+  | "holdings-unknown";
+
+/** Each metric carries its own reason so one bad field does not hide the rest. */
 export type TokenPerformance = {
   mint: string;
   averageBuyPriceUsd: string | null;
+  averageBuyReason: PerformanceReason | null;
   unrealizedPnlUsd: string | null;
+  unrealizedReason: PerformanceReason | null;
   realizedPnlUsd: string | null;
-  reason: "transferred" | "cost-basis" | "missing" | "inconsistent" | null;
+  realizedReason: PerformanceReason | null;
+};
+
+/**
+ * One summary metric. `expected` is null when the population cannot be
+ * demonstrated (closed history is not enumerable); it is never inferred from
+ * the rows that happen to be present.
+ */
+export type PerformanceMetricSummary = {
+  value: string | null;
+  known: number;
+  expected: number | null;
+  complete: boolean;
 };
 
 export type PerformanceSummary = {
-  realizedPnlUsd: string | null;
-  unrealizedPnlUsd: string | null;
-  /** At least one xStock metric was withheld or unavailable. */
-  partial: boolean;
+  realized: PerformanceMetricSummary;
+  unrealized: PerformanceMetricSummary;
 };
 
 export type WalletPerformance = {
   tokens: ReadonlyMap<string, TokenPerformance>;
   summary: PerformanceSummary;
   retrievedAt: number;
+  /** Current holdings are the last known snapshot, not a fresh observation. */
+  holdingsStale: boolean;
 };
 
 type Dec = { n: bigint; scale: number };
@@ -128,51 +153,79 @@ function sign(value: string): -1 | 0 | 1 {
   return n === null || n === 0 ? 0 : n < 0 ? -1 : 1;
 }
 
-type TokenOutcome = { realized: string | null; averageBuy: string | null; unrealized: string | null; reason: TokenPerformance["reason"] };
+type MetricOutcome = { value: string | null; reason: PerformanceReason | null };
+type TokenOutcome = { realized: MetricOutcome; averageBuy: MetricOutcome; unrealized: MetricOutcome };
 
-function evaluate(token: WalletPnlToken, position: Position | undefined, now: number): TokenOutcome {
-  const unavailable = (reason: TokenPerformance["reason"]): TokenOutcome => ({ realized: null, averageBuy: null, unrealized: null, reason });
+const unavailable = (reason: PerformanceReason): MetricOutcome => ({ value: null, reason });
+
+function evaluate(token: WalletPnlToken, position: Position | undefined, positionsKnown: boolean, now: number): TokenOutcome {
   try {
     const buyAmount = parseDec(token.totalBuyTokenAmount), sellAmount = parseDec(token.totalSellTokenAmount);
     const buyUsd = parseDec(token.totalBuyUsd), sellUsd = parseDec(token.totalSellUsd);
     // Counts and amounts must describe the same trades before any figure is used.
-    if (token.totalBuyCount === 0 ? buyAmount.n !== BigInt(0) || buyUsd.n !== BigInt(0) : buyAmount.n <= BigInt(0) || buyUsd.n <= BigInt(0)) return unavailable("inconsistent");
-    if (token.totalSellCount === 0 ? sellAmount.n !== BigInt(0) || sellUsd.n !== BigInt(0) : sellAmount.n <= BigInt(0) || sellUsd.n <= BigInt(0)) return unavailable("inconsistent");
-    if (token.totalBuyCount > 0 && (token.averageBuyPriceUsd === null || !consistentAverage(token.totalBuyUsd, token.totalBuyTokenAmount, token.averageBuyPriceUsd))) return unavailable("inconsistent");
-    if (token.totalSellCount > 0 && (token.averageSellPriceUsd === null || !consistentAverage(token.totalSellUsd, token.totalSellTokenAmount, token.averageSellPriceUsd))) return unavailable("inconsistent");
-    if (token.unrealizedPnlUsd !== null && finite(token.unrealizedPnlUsd) === null) return unavailable("inconsistent");
+    const buyCoherent = token.totalBuyCount === 0
+      ? buyAmount.n === BigInt(0) && buyUsd.n === BigInt(0)
+      : buyAmount.n > BigInt(0) && buyUsd.n > BigInt(0);
+    const sellCoherent = token.totalSellCount === 0
+      ? sellAmount.n === BigInt(0) && sellUsd.n === BigInt(0)
+      : sellAmount.n > BigInt(0) && sellUsd.n > BigInt(0);
+    const averageBuyConsistent = token.totalBuyCount === 0 ||
+      (token.averageBuyPriceUsd !== null && consistentAverage(token.totalBuyUsd, token.totalBuyTokenAmount, token.averageBuyPriceUsd));
+    // Average sell is never displayed or used to validate a displayed metric,
+    // so a missing or rounded sell average must not hide the buy side.
+    const identity = position === undefined || token.decimals === position.decimals;
     const net = subDec(buyAmount, sellAmount);
-    if (position && token.decimals !== position.decimals) return unavailable("inconsistent");
-    if (position) {
-      // The provider's calculated trade balance must equal the exact on-chain
-      // base holding; a transfer in or out makes its basis unattributable.
-      if (!sameQuantity(net, parseDec(position.baseAmount))) return unavailable("transferred");
-      // A converted average is only as current as the multiplier evidence.
-      // Expired mint evidence or a due scheduled change withholds the price
-      // conversion, while the independent provider USD P&L remains valid.
-      const multiplierCurrent = !(position.scaled || position.multiplier !== 1) ||
-        !((position.quantityValidUntil !== undefined && now >= position.quantityValidUntil) ||
-          (position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt));
-      const unrealized = token.unrealizedPnlUsd;
-      return {
-        realized: token.realizedPnlUsd,
-        // The all-history average is the remaining holding's basis only when
-        // nothing was sold; otherwise it describes past buys, not this position.
-        averageBuy: multiplierCurrent && token.totalSellCount === 0 ? normalizedAverage(token.averageBuyPriceUsd, position.multiplier) : null,
-        // USD P&L is unit-invariant: the base quantity was reconciled above and
-        // the verified multiplier changes display units, not the dollar amount.
-        unrealized,
-        reason: unrealized === null ? "cost-basis" : null,
-      };
+    const quantityMatches = position !== undefined
+      ? sameQuantity(net, parseDec(position.baseAmount))
+      : positionsKnown ? sameQuantity(net, parseDec("0")) : null;
+    // A mismatch that exactly matches the scaled display amount indicates an
+    // unresolved provider unit, not proof of a transfer. Keep withholding the
+    // basis but report the more accurate reason.
+    const quantityReason: PerformanceReason = position !== undefined && quantityMatches === false &&
+      sameQuantity(net, parseDec(position.uiAmount)) ? "unit-mismatch" : "quantity-mismatch";
+    // A converted average is only as current as the multiplier evidence.
+    // Expired mint evidence or a due scheduled change withholds the price
+    // conversion, while the independent provider USD P&L remains valid.
+    const multiplierCurrent = !position || !(position.scaled || position.multiplier !== 1) ||
+      !((position.quantityValidUntil !== undefined && now >= position.quantityValidUntil) ||
+        (position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt));
+
+    let averageBuy: MetricOutcome;
+    if (!identity || !buyCoherent || !averageBuyConsistent) averageBuy = unavailable("inconsistent");
+    else if (token.totalBuyCount === 0) averageBuy = unavailable("cost-basis");
+    else if (!position) averageBuy = unavailable("missing");
+    else if (!quantityMatches) averageBuy = unavailable(quantityReason);
+    else if (token.totalSellCount > 0) averageBuy = unavailable("after-sell");
+    else if (!multiplierCurrent) averageBuy = unavailable("multiplier-stale");
+    else {
+      const value = normalizedAverage(token.averageBuyPriceUsd, position.multiplier);
+      averageBuy = value === null ? unavailable("inconsistent") : { value, reason: null };
     }
-    // A closed position must have no trade balance left. A negative balance
-    // means tokens were transferred out, so realized basis is suspect.
-    if (!sameQuantity(net, parseDec("0"))) return unavailable("transferred");
-    if (token.totalBuyCount === 0 && token.totalSellCount > 0) return unavailable("cost-basis");
-    return { realized: token.realizedPnlUsd, averageBuy: null, unrealized: null, reason: null };
+
+    let unrealized: MetricOutcome;
+    if (!position) unrealized = positionsKnown ? { value: null, reason: null } : unavailable("holdings-unknown");
+    else if (!identity || !buyCoherent || !sellCoherent) unrealized = unavailable("inconsistent");
+    else if (!quantityMatches) unrealized = unavailable(quantityReason);
+    else if (!averageBuyConsistent) unrealized = unavailable("inconsistent");
+    else if (token.unrealizedPnlUsd === null) unrealized = unavailable("cost-basis");
+    else { parseDec(token.unrealizedPnlUsd); unrealized = { value: token.unrealizedPnlUsd, reason: null }; }
+
+    let realized: MetricOutcome;
+    if (!identity || !buyCoherent || !sellCoherent) realized = unavailable("inconsistent");
+    else if (quantityMatches === false) realized = unavailable(quantityReason);
+    else if (token.totalBuyCount === 0 && token.totalSellCount > 0) realized = unavailable("cost-basis");
+    else if (!averageBuyConsistent) realized = unavailable("cost-basis");
+    else { parseDec(token.realizedPnlUsd); realized = { value: token.realizedPnlUsd, reason: null }; }
+
+    return { realized, averageBuy, unrealized };
   } catch {
-    return unavailable("inconsistent");
+    return { realized: unavailable("inconsistent"), averageBuy: unavailable("inconsistent"), unrealized: unavailable("inconsistent") };
   }
+}
+
+function missing(mint: string): TokenPerformance {
+  return { mint, averageBuyPriceUsd: null, averageBuyReason: "missing",
+    unrealizedPnlUsd: null, unrealizedReason: "missing", realizedPnlUsd: null, realizedReason: "missing" };
 }
 
 export function walletPerformance(
@@ -182,54 +235,66 @@ export function walletPerformance(
   coverageComplete = true,
   positionsKnown = true,
   now = Date.now(),
+  positionsStale = false,
 ): WalletPerformance | null {
   if (!snapshot) return null;
   const byMint = new Map<string, Position>();
-  for (const position of positions) if (position.asset.mint) byMint.set(position.asset.mint, position);
+  for (const position of positions) {
+    const mint = position.asset.mint;
+    if (mint && isXStock(mint)) byMint.set(mint, position);
+  }
   const tokens = new Map<string, TokenPerformance>();
   let realized: Dec = { n: BigInt(0), scale: 0 };
   let unrealized: Dec = { n: BigInt(0), scale: 0 };
-  let realizedComplete = true, unrealizedComplete = true;
+  let realizedKnown = 0, unrealizedKnown = 0;
   const seen = new Set<string>();
   for (const token of snapshot.tokens) {
     if (!isXStock(token.mint)) continue;
     seen.add(token.mint);
     const position = byMint.get(token.mint);
-    const outcome = evaluate(token, position, now);
-    const tokenPerformance: TokenPerformance = {
+    const outcome = evaluate(token, position, positionsKnown, now);
+    tokens.set(token.mint, {
       mint: token.mint,
-      averageBuyPriceUsd: outcome.averageBuy,
-      unrealizedPnlUsd: outcome.unrealized,
-      realizedPnlUsd: outcome.realized,
-      reason: outcome.reason,
-    };
-    tokens.set(token.mint, tokenPerformance);
-    if (outcome.realized === null) realizedComplete = false;
-    else realized = addDec(realized, parseDec(outcome.realized));
-    if (position) {
-      if (outcome.unrealized === null) unrealizedComplete = false;
-      else unrealized = addDec(unrealized, parseDec(outcome.unrealized));
-    }
+      averageBuyPriceUsd: outcome.averageBuy.value,
+      averageBuyReason: outcome.averageBuy.reason,
+      unrealizedPnlUsd: outcome.unrealized.value,
+      unrealizedReason: outcome.unrealized.reason,
+      realizedPnlUsd: outcome.realized.value,
+      realizedReason: outcome.realized.reason,
+    });
+    if (outcome.realized.value !== null) { realized = addDec(realized, parseDec(outcome.realized.value)); realizedKnown++; }
+    if (position && outcome.unrealized.value !== null) { unrealized = addDec(unrealized, parseDec(outcome.unrealized.value)); unrealizedKnown++; }
   }
   for (const position of byMint.values()) {
     if (!position.asset.mint || seen.has(position.asset.mint)) continue;
     // No provider row means no observed trades for this mint. Neither the
     // realized nor unrealized population can be called complete without one.
-    tokens.set(position.asset.mint, { mint: position.asset.mint, averageBuyPriceUsd: null,
-      unrealizedPnlUsd: null, realizedPnlUsd: null, reason: "missing" });
-    realizedComplete = false;
-    unrealizedComplete = false;
+    tokens.set(position.asset.mint, missing(position.asset.mint));
   }
   if (tokens.size === 0 && positions.length === 0) return null;
-  if (!coverageComplete || !positionsKnown) { realizedComplete = false; unrealizedComplete = false; }
+
+  // Unrealized has a demonstrable denominator: current verified open xStock
+  // holdings. Realized includes closed history the provider may omit entirely,
+  // so its population stays unknown rather than being inferred from returned rows.
+  const expectedUnrealized = positionsKnown ? byMint.size : null;
+  const unrealizedComplete = expectedUnrealized !== null && unrealizedKnown === expectedUnrealized && coverageComplete && !positionsStale;
+  const realizedSummary: PerformanceMetricSummary = {
+    value: realizedKnown > 0 ? decToString(realized) : null,
+    known: realizedKnown,
+    expected: null,
+    complete: false,
+  };
+  const unrealizedSummary: PerformanceMetricSummary = {
+    value: unrealizedKnown > 0 ? decToString(unrealized) : expectedUnrealized === 0 && positionsKnown ? "0" : null,
+    known: unrealizedKnown,
+    expected: expectedUnrealized,
+    complete: unrealizedComplete,
+  };
   return {
     tokens,
     retrievedAt: snapshot.retrievedAt,
-    summary: {
-      realizedPnlUsd: realizedComplete ? decToString(realized) : null,
-      unrealizedPnlUsd: unrealizedComplete ? decToString(unrealized) : null,
-      partial: !realizedComplete || !unrealizedComplete,
-    },
+    holdingsStale: positionsStale,
+    summary: { realized: realizedSummary, unrealized: unrealizedSummary },
   };
 }
 
@@ -250,6 +315,7 @@ export function walletPerformancePresentation(input: {
   failed: boolean;
   positions: readonly Position[];
   positionsKnown: boolean;
+  positionsStale?: boolean;
   isXStock?: (mint: string) => boolean;
   now?: number;
   freshMs?: number;
@@ -257,7 +323,7 @@ export function walletPerformancePresentation(input: {
   receivedAt?: number;
 }) {
   const now = input.now ?? Date.now();
-  const view = walletPerformance(input.data, input.positions, input.isXStock, input.data?.complete ?? true, input.positionsKnown, now);
+  const view = walletPerformance(input.data, input.positions, input.isXStock, input.data?.complete ?? true, input.positionsKnown, now, input.positionsStale ?? false);
   const freshMs = input.freshMs ?? walletPnlFreshMs;
   const observedAt = input.receivedAt ?? input.data?.retrievedAt;
   const aged = observedAt === undefined ? false :

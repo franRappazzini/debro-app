@@ -38,7 +38,8 @@ export default function PortfolioTable() {
   const allocation = invested.kind === "value" ? invested.allocation : null;
   const positionsKnown = state === "holdings" || state === "stale" || state === "empty" ||
     query.data?.positionsStatus === "fresh" || query.data?.positionsStatus === "stale";
-  const performance = useWalletPerformance(query.data?.positions ?? [], positionsKnown, now);
+  const positionsStale = state === "stale" || query.data?.positionsStatus === "stale";
+  const performance = useWalletPerformance(query.data?.positions ?? [], positionsKnown, now, positionsStale);
   const rows = portfolioRows.map(row => ({ ...row, performance: row.asset.mint ? performance.view?.tokens.get(row.asset.mint) : undefined,
     performanceStale: performance.stale }));
   const sortedRows = sortFinancialRows(rows, sort);

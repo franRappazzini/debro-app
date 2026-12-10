@@ -30,7 +30,7 @@ function load() {
   return compiled.exports;
 }
 
-const { PerformanceValue, AverageBuyValue } = load();
+const { PerformanceValue, AverageBuyValue, PerformanceCoverage, PerformanceReasonHint } = load();
 const render = (Component, props) => renderToStaticMarkup(jsx(Component, props));
 
 test("P&L values keep their sign, tone and a non-zero magnitude", () => {
@@ -59,4 +59,27 @@ test("average buy price is exact enough for small and large prices", () => {
   assert.match(render(AverageBuyValue, { value: "350.290848691408959664012599528" }), /\$350\.29/u);
   assert.match(render(AverageBuyValue, { value: "0.123456789" }), /\$0\.1235/u);
   assert.equal(render(AverageBuyValue, { value: null }), "");
+});
+
+test("summary coverage keeps partial sums, unknown history and known zero distinct", () => {
+  const partial = render(PerformanceCoverage, { kind: "unrealized", metric: { value: "-0.06034", known: 2, expected: 4, complete: false } });
+  assert.match(partial, /Partial/u);
+  assert.match(partial, /2 of 4 holdings/u);
+  const unknown = render(PerformanceCoverage, { kind: "realized", metric: { value: "1.25", known: 1, expected: null, complete: false } });
+  assert.match(unknown, /Partial/u);
+  assert.match(unknown, /coverage unknown/u);
+  assert.match(unknown, /1 known/u);
+  const none = render(PerformanceCoverage, { kind: "unrealized", metric: { value: null, known: 0, expected: 4, complete: false } });
+  assert.match(none, /Unavailable/u);
+  assert.match(none, /0 of 4 holdings/u);
+  const zero = render(PerformanceCoverage, { kind: "unrealized", metric: { value: "0", known: 0, expected: 0, complete: true } });
+  assert.match(zero, /No open holdings/u);
+});
+
+test("a withheld metric exposes its reason through a keyboard and touch accessible disclosure", () => {
+  const html = render(PerformanceReasonHint, { reasons: [{ label: "Unrealized", reason: "quantity-mismatch" }] });
+  assert.match(html, /<details/u);
+  assert.match(html, /Why\?/u);
+  assert.match(html, /Unrealized:/u);
+  assert.match(html, /traded quantity differs/u);
 });
