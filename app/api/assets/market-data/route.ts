@@ -1,4 +1,4 @@
-import { NextRequest, NextResponse } from "next/server";
+import { NextRequest, NextResponse, connection } from "next/server";
 import { authenticationConfigured, verifyIdentity } from "@/lib/auth/server";
 import { getMarketData } from "@/lib/market-data/server";
 import { verifiedAssets } from "@/lib/market-data/verified-assets.mts";
@@ -6,6 +6,7 @@ import { privateHeaders } from "@/lib/portfolio/api.mts";
 
 const knownAssets = new Set(verifiedAssets.map(asset => asset.assetId));
 export async function GET(request: NextRequest) {
+  await connection();
   const json = (body: unknown, status = 200) => NextResponse.json(body, { status, headers: privateHeaders });
   if (!authenticationConfigured()) return json({ error: "authentication_unavailable" }, 503);
   const authorization = request.headers.get("authorization");

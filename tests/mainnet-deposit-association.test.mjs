@@ -20,7 +20,7 @@ async function associationRequest({ protectedAccess = true, mainnet = true, toke
   vm.runInNewContext(route, { exports: compiled.exports, module: compiled, Date: { now: () => now },
     process: { env: { NEXT_PUBLIC_PRIVY_APP_ID: "devnet-privy", DEBRO_CANARY_AUDIT_ACCESS: protectedAccess ? "protected-owner-only" : "" } },
     require: id => {
-      if (id === "next/server") return { NextResponse: Response };
+      if (id === "next/server") return { NextResponse: Response, connection: async () => {} };
       if (id.includes("mainnet-canary")) return { readCanaryConfiguration: () => config };
       if (id.includes("canary-runtime")) return { getCanaryRuntime: () => { throw Error("Trading and portfolio are unavailable"); } };
       if (id.includes("auth/server")) return { authenticationConfigured: () => true,

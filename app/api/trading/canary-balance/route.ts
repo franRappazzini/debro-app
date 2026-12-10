@@ -1,4 +1,4 @@
-import { type NextRequest } from "next/server";
+import { type NextRequest, connection } from "next/server";
 import { createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
 
@@ -6,6 +6,7 @@ import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 
 const allow = createRequestLimit();
 export async function GET(request: NextRequest) {
+  await connection();
   const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
   const token = request.cookies.get("privy-token")?.value;
   if (!token) return json({ error: "unauthorized" }, 401);
