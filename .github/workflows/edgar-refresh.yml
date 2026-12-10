@@ -1,0 +1,448 @@
+name: EDGAR refresh
+
+# Owner-controlled twice-weekly SEC EDGAR refresh (issue #229).
+#
+# This workflow lives on the default branch (main) because GitHub only runs
+# scheduled workflows from the default branch. It checks out an immutable,
+# reviewed worker revision from gecko-mainnet; it never builds or deploys the
+# application and never promotes gecko-mainnet code into main.
+#
+# It is disabled until the Owner creates the protected environment, sets the
+# documented secrets/variable and sets EDGAR_REFRESH_ENABLED=true. No scheduler
+# is active as part of preparing this workflow.
+
+on:
+  schedule:
+    # Monday 04:00 UTC (01:00 Argentina): weekly full reconciliation.
+    - cron: '0 4 * * 1'
+    # Thursday 04:00 UTC: incremental refresh.
+    - cron: '0 4 * * 4'
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: Refresh mode; targeted requires assets
+        type: choice
+        options: [incremental, full, targeted]
+        default: incremental
+      assets:
+        description: Comma-separated catalog asset IDs for targeted mode (max 50)
+        type: string
+        required: false
+        default: ''
+      max_registrants:
+        description: Optional bound 1-500 (empty uses the worker default)
+        type: string
+        required: false
+        default: ''
+      batch_size:
+        description: Optional batch size 1-10 (empty uses the worker default)
+        type: string
+        required: false
+        default: ''
+      max_batches:
+        description: Optional batch bound 1-500 (empty uses the worker default)
+        type: string
+        required: false
+        default: ''
+      max_duration_ms:
+        description: Optional wall-clock bound 1000-600000 (empty uses the workflow default)
+        type: string
+        required: false
+        default: ''
+      dry_run:
+        description: Validate inputs and show the command without touching the database
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+# The database advisory lock is the ultimate coordination with the manual CLI.
+# This group keeps scheduled and manual runs queued instead of overlapping;
+# never cancel an in-flight refresh.
+concurrency:
+  group: edgar-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    name: Bounded EDGAR refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment: edgar-refresh
+    # Disabled by default. Scheduled and live manual runs need the Owner flag;
+    # a manual dry run is always allowed and never touches the database.
+    if: >-
+      vars.EDGAR_REFRESH_ENABLED == 'true' ||
+      (github.event_name == 'workflow_dispatch' && inputs.dry_run)
+    env:
+      # Exact reviewed worker revision from gecko-mainnet. Update only through
+      # a reviewed, Owner-merged change to this file (see the operations doc).
+      EDGAR_WORKER_SHA: c296c5f9fc938870e6ee7d79d5410ca1c03ed120
+      # Bounded continuation: each invocation is capped, and an incomplete
+      # pass is resumed a fixed number of times before the job fails.
+      EDGAR_MAX_INVOCATIONS: '3'
+      EDGAR_DEFAULT_MAX_DURATION_MS: '600000'
+      # The coordinator persists next_allowed_at = now + 1s when a pass ends.
+      # A short bounded wait keeps a resume from tripping edgar_cooldown while
+      # never shortening a real SEC cooldown or Retry-After.
+      EDGAR_RESUME_DELAY_SECONDS: '2'
+      DEBRO_ENVIRONMENT: gecko-mainnet
+      DEBRO_CANARY_NETWORK: mainnet
+    steps:
+      - name: Check out the pinned worker revision
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          ref: ${{ env.EDGAR_WORKER_SHA }}
+          fetch-depth: 1
+          persist-credentials: false
+
+      - name: Verify the pinned worker revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git rev-parse HEAD)"
+          if [ "$actual" != "$EDGAR_WORKER_SHA" ]; then
+            echo "::error::Checked out $actual, expected pinned revision $EDGAR_WORKER_SHA"
+            exit 1
+          fi
+          test -f scripts/refresh-edgar.mts
+          test -f lib/edgar/snapshots/refresh.mts
+          echo "Worker revision $actual verified."
+
+      - name: Set up pinned Node
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install reproducibly
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        run: npm ci --no-audit --no-fund
+
+      - name: Validate dispatch inputs
+        shell: bash
+        env:
+          INPUT_MODE: ${{ inputs.mode }}
+          INPUT_ASSETS: ${{ inputs.assets }}
+          INPUT_MAX_REGISTRANTS: ${{ inputs.max_registrants }}
+          INPUT_BATCH_SIZE: ${{ inputs.batch_size }}
+          INPUT_MAX_BATCHES: ${{ inputs.max_batches }}
+          INPUT_MAX_DURATION_MS: ${{ inputs.max_duration_ms }}
+          EVENT_SCHEDULE: ${{ github.event.schedule }}
+        run: |
+          set -euo pipefail
+
+          fail() { echo "::error::$1" >&2; exit 1; }
+
+          bound() { # name value min max
+            local name="$1" value="$2" min="$3" max="$4" number
+            if [ -z "$value" ]; then
+              printf ''
+              return
+            fi
+            [[ "$value" =~ ^[0-9]{1,9}$ ]] || fail "Invalid $name: expected an integer"
+            number=$((10#$value))
+            if (( number < min || number > max )); then
+              fail "Invalid $name: expected $min-$max"
+            fi
+            printf '%s' "$number"
+          }
+
+          max_registrants="$(bound max_registrants "${INPUT_MAX_REGISTRANTS:-}" 1 500)"
+          batch_size="$(bound batch_size "${INPUT_BATCH_SIZE:-}" 1 10)"
+          max_batches="$(bound max_batches "${INPUT_MAX_BATCHES:-}" 1 500)"
+          max_duration_ms="$(bound max_duration_ms "${INPUT_MAX_DURATION_MS:-}" 1000 600000)"
+
+          mode=''
+          assets=''
+          case "${GITHUB_EVENT_NAME}" in
+            schedule)
+              case "${EVENT_SCHEDULE:-}" in
+                '0 4 * * 1') mode=full ;;
+                '0 4 * * 4') mode=incremental ;;
+                *) fail "Unexpected schedule '${EVENT_SCHEDULE:-}'" ;;
+              esac
+              # Scheduled runs deliberately pass no --mode: the worker derives
+              # the slot mode itself, so a repeated run for a completed slot is
+              # idempotent instead of re-opening it (an explicit mode is a
+              # manual request to re-open a completed slot).
+              echo "EDGAR_EXPECTED_MODE=$mode" >> "$GITHUB_ENV"
+              ;;
+            workflow_dispatch)
+              case "${INPUT_MODE:-}" in
+                full|incremental) mode="$INPUT_MODE" ;;
+                targeted) mode=targeted ;;
+                *) fail "Invalid mode: expected full, incremental or targeted" ;;
+              esac
+              if [ "$mode" = targeted ]; then
+                assets="${INPUT_ASSETS:-}"
+                [ -n "$assets" ] || fail "Targeted mode requires assets"
+                # Validate the raw string, not only the split elements: a
+                # newline would otherwise reach GITHUB_ENV and inject entries.
+                [[ "$assets" =~ ^[a-z0-9][a-z0-9._-]{0,63}(,[a-z0-9][a-z0-9._-]{0,63})*$ ]] || fail "Invalid asset ID list"
+                IFS=',' read -r -a ids <<< "$assets"
+                (( ${#ids[@]} <= 50 )) || fail "At most 50 asset IDs are allowed"
+                seen=' '
+                for id in "${ids[@]}"; do
+                  [[ "$id" =~ ^[a-z0-9][a-z0-9._-]{0,63}$ ]] || fail "Invalid asset ID"
+                  case "$seen" in *" $id "*) fail "Duplicate asset ID" ;; esac
+                  seen="$seen$id "
+                done
+              elif [ -n "${INPUT_ASSETS:-}" ]; then
+                fail "assets is only valid in targeted mode"
+              fi
+              ;;
+            *) fail "Unsupported event ${GITHUB_EVENT_NAME}" ;;
+          esac
+
+          {
+            echo "EDGAR_MODE=$mode"
+            echo "EDGAR_ASSETS=$assets"
+            echo "EDGAR_MAX_REGISTRANTS=$max_registrants"
+            echo "EDGAR_BATCH_SIZE=$batch_size"
+            echo "EDGAR_MAX_BATCHES=$max_batches"
+            echo "EDGAR_MAX_DURATION_MS=$max_duration_ms"
+          } >> "$GITHUB_ENV"
+
+          echo "Validated ${GITHUB_EVENT_NAME} mode ${mode}."
+
+      - name: Database and role preflight
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        shell: bash
+        env:
+          DEBRO_CANARY_DATABASE_URL: ${{ secrets.EDGAR_DATABASE_URL }}
+          SEC_EDGAR_USER_AGENT: ${{ secrets.SEC_EDGAR_USER_AGENT }}
+          SEC_EDGAR_EXPECTED_DATABASE: ${{ vars.EDGAR_EXPECTED_DATABASE }}
+          SEC_EDGAR_EXPECTED_ROLE: debro_canary_runtime
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import postgres from 'postgres';
+
+          const url = process.env.DEBRO_CANARY_DATABASE_URL;
+          const userAgent = process.env.SEC_EDGAR_USER_AGENT;
+          const expectedRole = process.env.SEC_EDGAR_EXPECTED_ROLE || 'debro_canary_runtime';
+          const expectedDatabase = process.env.SEC_EDGAR_EXPECTED_DATABASE || '';
+          if (!url) { console.error('EDGAR database secret is not configured.'); process.exit(1); }
+          if (!userAgent) { console.error('SEC EDGAR user agent secret is not configured.'); process.exit(1); }
+
+          const sql = postgres(url, { max: 1, connect_timeout: 10, idle_timeout: 5, prepare: false });
+          try {
+            const [row] = await sql`SELECT current_database() AS database, current_user AS role,
+              has_schema_privilege(current_user, 'debro_edgar', 'USAGE') AS schema_usage,
+              to_regclass('debro_edgar.refresh_passes') IS NOT NULL AS passes,
+              to_regclass('debro_edgar.ingestion_progress') IS NOT NULL AS progress,
+              (has_table_privilege(current_user, 'debro_edgar.refresh_passes', 'SELECT')
+                AND has_table_privilege(current_user, 'debro_edgar.refresh_passes', 'INSERT')
+                AND has_table_privilege(current_user, 'debro_edgar.refresh_passes', 'UPDATE')) AS passes_dml,
+              (has_table_privilege(current_user, 'debro_edgar.ingestion_progress', 'SELECT')
+                AND has_table_privilege(current_user, 'debro_edgar.ingestion_progress', 'INSERT')
+                AND has_table_privilege(current_user, 'debro_edgar.ingestion_progress', 'UPDATE')) AS progress_dml,
+              (has_table_privilege(current_user, 'debro_edgar.issuer_snapshots', 'SELECT')
+                AND has_table_privilege(current_user, 'debro_edgar.issuer_snapshots', 'INSERT')
+                AND has_table_privilege(current_user, 'debro_edgar.issuer_snapshots', 'UPDATE')) AS snapshots_dml,
+              (has_table_privilege(current_user, 'debro_edgar.security_mapping', 'SELECT')
+                AND has_table_privilege(current_user, 'debro_edgar.security_mapping', 'INSERT')
+                AND has_table_privilege(current_user, 'debro_edgar.security_mapping', 'UPDATE')) AS mapping_dml,
+              (has_table_privilege(current_user, 'debro_edgar.provider_control', 'SELECT')
+                AND has_table_privilege(current_user, 'debro_edgar.provider_control', 'UPDATE')) AS control_dml`;
+            const problems = [];
+            if (row.role === 'neondb_owner') problems.push('owner_role_not_allowed');
+            if (row.role !== expectedRole) problems.push('unexpected_role');
+            if (expectedDatabase && row.database !== expectedDatabase) problems.push('unexpected_database');
+            for (const key of ['schema_usage', 'passes', 'progress', 'passes_dml', 'progress_dml', 'snapshots_dml', 'mapping_dml', 'control_dml']) {
+              if (!row[key]) problems.push(key);
+            }
+            console.log(JSON.stringify({
+              role: row.role,
+              databaseMatches: !expectedDatabase || row.database === expectedDatabase,
+              schemaUsage: row.schema_usage,
+              refreshPasses: row.passes,
+              progress: row.progress,
+              refreshDml: row.passes_dml,
+              progressDml: row.progress_dml,
+              snapshotsDml: row.snapshots_dml,
+              mappingDml: row.mapping_dml,
+              providerControl: row.control_dml
+            }));
+            if (problems.length) {
+              console.error(`EDGAR database preflight failed: ${[...new Set(problems)].join(', ')}`);
+              process.exitCode = 1;
+            }
+          } catch (error) {
+            const code = error?.code;
+            const reason = code === '42P01' ? 'missing table; apply migration 0010'
+              : code === '3F000' ? 'missing debro_edgar schema'
+              : code === '42501' ? 'insufficient privilege'
+              : code === '28P01' ? 'authentication failed'
+              : code === '3D000' ? 'database does not exist'
+              : 'unavailable';
+            console.error(`EDGAR database preflight failed (${reason}${code ? `: ${code}` : ''}).`);
+            process.exitCode = 1;
+          } finally {
+            await sql.end();
+          }
+          NODE
+
+      - name: Show planned command (dry run)
+        if: github.event_name == 'workflow_dispatch' && inputs.dry_run
+        shell: bash
+        run: |
+          set -euo pipefail
+          planned=(scripts/refresh-edgar.mts)
+          if [ "$EDGAR_MODE" = targeted ]; then
+            planned+=("--assets=$EDGAR_ASSETS")
+          else
+            planned+=("--mode=$EDGAR_MODE")
+          fi
+          [ -z "$EDGAR_MAX_REGISTRANTS" ] || planned+=("--max-registrants=$EDGAR_MAX_REGISTRANTS")
+          [ -z "$EDGAR_BATCH_SIZE" ] || planned+=("--batch-size=$EDGAR_BATCH_SIZE")
+          [ -z "$EDGAR_MAX_BATCHES" ] || planned+=("--max-batches=$EDGAR_MAX_BATCHES")
+          planned+=("--max-duration-ms=${EDGAR_MAX_DURATION_MS:-$EDGAR_DEFAULT_MAX_DURATION_MS}")
+          {
+            echo "### EDGAR refresh dry run"
+            echo ""
+            echo "No database connection was made and no data was written."
+            echo ""
+            echo '```'
+            printf '%q ' node "${planned[@]}"
+            echo
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          printf 'Dry run: '
+          printf '%q ' node "${planned[@]}"
+          echo
+
+      - name: Run bounded refresh
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
+        shell: bash
+        env:
+          DEBRO_CANARY_DATABASE_URL: ${{ secrets.EDGAR_DATABASE_URL }}
+          SEC_EDGAR_USER_AGENT: ${{ secrets.SEC_EDGAR_USER_AGENT }}
+          SEC_EDGAR_EXPECTED_DATABASE: ${{ vars.EDGAR_EXPECTED_DATABASE }}
+          SEC_EDGAR_EXPECTED_ROLE: debro_canary_runtime
+        run: |
+          set -euo pipefail
+
+          max_invocations="$EDGAR_MAX_INVOCATIONS"
+          # Targeted runs have no durable pass to resume; one bounded
+          # invocation is enough and avoids repeating the same SEC calls.
+          if [ "${EDGAR_MODE:-}" = targeted ] && [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            max_invocations=1
+          fi
+
+          outcome=incomplete
+          for attempt in $(seq 1 "$max_invocations"); do
+            if [ "$attempt" -gt 1 ]; then
+              # Respect the coordinator's persisted one-second next_allowed_at
+              # from the previous invocation. Real cooldowns and Retry-After
+              # remain authoritative in the worker, which defers if still set.
+              sleep "$EDGAR_RESUME_DELAY_SECONDS"
+            fi
+            args=(scripts/refresh-edgar.mts)
+            # An explicit mode is a manual request and may re-open a completed
+            # slot. Later invocations resume the pass without re-opening it.
+            if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ] && [ "$attempt" -eq 1 ]; then
+              if [ "$EDGAR_MODE" = targeted ]; then
+                args+=("--assets=$EDGAR_ASSETS")
+              else
+                args+=("--mode=$EDGAR_MODE")
+              fi
+            fi
+            [ -z "$EDGAR_MAX_REGISTRANTS" ] || args+=("--max-registrants=$EDGAR_MAX_REGISTRANTS")
+            [ -z "$EDGAR_BATCH_SIZE" ] || args+=("--batch-size=$EDGAR_BATCH_SIZE")
+            [ -z "$EDGAR_MAX_BATCHES" ] || args+=("--max-batches=$EDGAR_MAX_BATCHES")
+            args+=("--max-duration-ms=${EDGAR_MAX_DURATION_MS:-$EDGAR_DEFAULT_MAX_DURATION_MS}")
+
+            summary="$RUNNER_TEMP/edgar-summary-$attempt.json"
+            echo "Invocation $attempt/$max_invocations"
+            set +e
+            node "${args[@]}" > "$summary"
+            rc=$?
+            set -e
+            if [ "$rc" -ne 0 ]; then
+              echo "::error::EDGAR refresh invocation $attempt exited $rc."
+              if jq -e . "$summary" >/dev/null 2>&1; then
+                jq -c '{status,reason,nextSafeRun}' "$summary" || true
+              fi
+              exit "$rc"
+            fi
+            if ! jq -e . "$summary" >/dev/null 2>&1; then
+              echo "::error::EDGAR refresh invocation $attempt produced no valid JSON summary."
+              exit 1
+            fi
+
+            status="$(jq -r '.status // "unknown"' "$summary")"
+            expected="${EDGAR_EXPECTED_MODE:-}"
+            actual="$(jq -r '.mode // empty' "$summary")"
+            if [ -n "$expected" ] && [ -n "$actual" ] && [ "$actual" != "$expected" ]; then
+              if [ "$expected" = incremental ] && [ "$actual" = full ]; then
+                echo "::notice::Incremental slot is running a full reconciliation (overdue weekly catch-up)."
+              else
+                echo "::error::Scheduled slot expected $expected but the worker reported $actual."
+                exit 1
+              fi
+            fi
+            field() { jq -r --arg k "$1" 'if .[$k] == null then "-" else (.[$k]|tostring) end' "$summary" | tr '\n' ' ' | sed 's/|/\\|/g'; }
+            {
+              echo "### EDGAR refresh invocation $attempt"
+              echo ""
+              echo "| Field | Value |"
+              echo "| --- | --- |"
+              for key in status mode requestedMode slot reason nextSafeRun alreadyComplete resumed; do
+                echo "| $key | $(field "$key") |"
+              done
+              for key in workSet processed checked updated unchanged failed skipped deferred remaining; do
+                echo "| registrants.$key | $(jq -r --arg k "$key" '.registrants[$k] // 0' "$summary") |"
+              done
+              echo "| secCalls | $(jq -r '.secCalls // 0' "$summary") |"
+              echo "| elapsedMs | $(jq -r '.elapsedMs // 0' "$summary") |"
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+
+            case "$status" in
+              complete)
+                outcome=complete
+                break
+                ;;
+              deferred)
+                outcome=deferred
+                echo "::warning::EDGAR refresh deferred (reason $(field reason)); next safe run $(field nextSafeRun)."
+                break
+                ;;
+              busy)
+                outcome=busy
+                echo "::warning::Another EDGAR ingestion holds the advisory lock; no work was started."
+                break
+                ;;
+              incomplete)
+                if [ "$attempt" -eq "$max_invocations" ]; then
+                  echo "::error::EDGAR pass is still incomplete after $max_invocations bounded invocations; remaining work is preserved for a later run."
+                  exit 1
+                fi
+                echo "Pass incomplete; resuming within the bounded continuation."
+                ;;
+              *)
+                echo "::error::Unexpected EDGAR refresh status: $status"
+                exit 1
+                ;;
+            esac
+          done
+
+          case "$outcome" in
+            complete) echo "EDGAR refresh completed for this pass." ;;
+            deferred|busy) echo "EDGAR refresh stopped safely (${outcome}); see the summary and nextSafeRun." ;;
+            *) echo "::error::EDGAR refresh ended without a final outcome."; exit 1 ;;
+          esac
+
+      - name: Upload sanitized summaries
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: edgar-refresh-summaries-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/edgar-summary-*.json
+          if-no-files-found: ignore
+          retention-days: 14
