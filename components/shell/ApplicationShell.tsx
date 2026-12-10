@@ -51,6 +51,8 @@ export interface ApplicationShellProps {
   search: React.ReactNode;
   /** Existing account control. */
   account: React.ReactNode;
+  /** Optional environment indicator beside the brand. */
+  badge?: React.ReactNode;
   /** Existing page-level operator notice (demo/workspace scope). */
   notice?: React.ReactNode;
   children: React.ReactNode;
@@ -69,7 +71,7 @@ export interface ApplicationShellProps {
  * Both navigation surfaces remain in the tree and CSS shows exactly one, so
  * resizing never remounts page content or resets page state.
  */
-export default function ApplicationShell({ search, account, notice, children }: ApplicationShellProps) {
+export default function ApplicationShell({ search, account, badge, notice, children }: ApplicationShellProps) {
   const pathname = usePathname();
   const { t } = getI18n();
   const active = activeNavigation(pathname);
@@ -122,7 +124,7 @@ export default function ApplicationShell({ search, account, notice, children }: 
       <a className="skip-link" href="#main-content">
         {t("accessibility.skipToContent")}
       </a>
-      <AppHeader search={search} account={account} />
+      <AppHeader search={search} account={account} badge={badge} />
       <div className="shell-body">
         <AppSidebar navigation={navigation} active={active} expanded={!collapsed} onToggle={onToggle} />
         <div className="shell-content">

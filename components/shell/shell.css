@@ -63,6 +63,79 @@
   color: var(--ds-color-brand);
 }
 
+/* Brand and environment indicator share the leading header column. */
+.shell-header__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  justify-self: start;
+  min-width: 0;
+}
+
+.shell-environment {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.shell-environment__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text-muted);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shell-environment__badge:hover {
+  border-color: var(--ds-color-border-strong);
+  color: var(--ds-color-text);
+}
+
+.shell-environment__badge:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+/* A small amber cue: the environment is real-money Mainnet and still beta. */
+.shell-environment__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-warning);
+}
+
+.shell-environment__popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 8;
+  width: min(280px, calc(100vw - 32px));
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font-family: var(--ds-font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.shell-environment__popover[hidden] {
+  display: none;
+}
+
 /* The two official SVGs are used unchanged, as a color mask. The horizontal
    2521.63 x 470.32 geometry keeps its aspect ratio at 120px wide. */
 .shell-header__logo {
@@ -509,6 +582,39 @@
   .shell .shell-mobile-nav button:focus-visible {
     outline: 2px solid var(--ds-color-focus);
     outline-offset: -2px;
+  }
+}
+
+@media (max-width: 900px) {
+  /* Anchor the explanation to the viewport instead of the badge so it never
+     overflows beside the search/account controls on a narrow header. */
+  .shell-environment__popover {
+    position: fixed;
+    top: calc(var(--shell-header-height) + env(safe-area-inset-top) + 8px);
+    right: var(--ds-space-4);
+    left: var(--ds-space-4);
+    width: auto;
+  }
+}
+
+@media (max-width: 360px) {
+  /* Keep the full environment label without crowding search/account at 320px:
+     stack it under the wordmark inside the leading header column. */
+  .shell-header__lead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .shell-header__lead .shell-header__brand {
+    min-height: 0;
+  }
+
+  .shell-environment__badge {
+    height: 18px;
+    gap: 4px;
+    padding: 0 5px;
+    font-size: 10px;
   }
 }
 

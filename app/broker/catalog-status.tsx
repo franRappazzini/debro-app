@@ -21,7 +21,7 @@ export default function CatalogStatus({ snapshot, status, back }: { snapshot: Sn
   const refresh = <button className="broker-refresh" disabled={pending} aria-busy={pending} onClick={() => { void client.invalidateQueries({ queryKey: catalogOptions.queryKey }); }}><Icon name="refresh" /><span>{t("broker.catalog.refresh")}</span><span className="sr-only" role="status">{pending ? t("broker.catalog.loading") : ""}</span></button>;
   const metadata =
     <p className="broker-secondary" role="status">{t(`broker.catalog.${status}`)} · {t(`broker.catalog.${snapshot.environment}`)}
-      {snapshot.fetchedAt !== null && <> · {t("broker.catalog.checked")}: {date(new Date(snapshot.fetchedAt), { dateStyle: "short", timeStyle: "short" })}</>}
+      {snapshot.fetchedAt !== null && <> · {t("broker.catalog.checked")}: {date(new Date(snapshot.fetchedAt), { dateStyle: "short", timeStyle: "short" })} UTC</>}
     </p>;
   return back ? <div className="broker-detailUtilities"><div className="broker-utilityRow">{back}{refresh}</div>{metadata}</div> : <div className="broker-catalogStatus">{metadata}{refresh}</div>;
 }

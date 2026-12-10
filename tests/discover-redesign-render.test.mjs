@@ -357,6 +357,15 @@ test("stale catalog shows a compact visible warning and keeps the rows", () => {
   assert.match(stale, /role="status"/);
 });
 
+test("aggregate price scope stays accessible without a visible RWA label", () => {
+  const aggregate = asset({ priceScope: "aggregated_rwa" });
+  const html = panel({ assets: [aggregate], rows: [{ asset: aggregate }] });
+  assert.doesNotMatch(html, />RWA aggregate</);
+  assert.match(html, /ds-visually-hidden">Aggregated tokenized RWA reference price, not an individual xStock market price\./);
+  // The note is announced once per projection (desktop cell and mobile row).
+  assert.equal((html.match(/Aggregated tokenized RWA reference price/gu) ?? []).length, 2);
+});
+
 test("refresh exposes loading and disabled state without changing the mechanism", () => {
   const busy = panel({ refreshing: true });
   assert.match(busy, /aria-label="Refresh market data"[^>]*disabled=""/);
@@ -367,8 +376,9 @@ test("market-data disclosure is collapsed, native and explains the source", () =
   const html = panel();
   assert.match(html, /<details class="ds-disclosure discover-disclosure">/);
   assert.match(html, /<summary class="ds-disclosure__summary">Market data information<\/summary>/);
-  assert.match(html, /Solana Mainnet research/);
-  assert.match(html, /Wallets use Devnet/);
+  assert.doesNotMatch(html, /Solana Mainnet research|Indicative market prices/);
+  assert.match(html, /Indicative reference prices/);
+  assert.match(html, /aggregated tokenized RWA references/);
   assert.match(html, /Price units are unverified/);
   assert.match(html, /Market data by CoinGecko/);
 });

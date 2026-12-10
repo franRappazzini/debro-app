@@ -141,3 +141,22 @@ test("AppHeader brands the shell with both official marks and never adds actions
   // Only the two supplied controls; no deposit/notification/settings actions.
   assert.equal((html.match(/<button/g) ?? []).length, 2);
 });
+
+test("AppHeader places an optional environment badge beside the brand", () => {
+  const html = render("AppHeader", { search: null, account: null, badge: jsx("span", { children: "Mainnet · Beta" }) });
+  assert.match(html, /<div class="shell-header__lead">/);
+  assert.match(html, /Mainnet · Beta/);
+  assert.doesNotMatch(render("AppHeader", { search: null, account: null }), /shell-environment/);
+});
+
+test("EnvironmentBadge exposes its label and a hidden explanation controlled by the button", () => {
+  const html = render("EnvironmentBadge", { label: "Mainnet · Beta", description: "DeBro runs on Solana Mainnet." });
+  assert.match(html, /Mainnet · Beta/);
+  const button = html.match(/<button[^>]*>/u)?.[0] ?? "";
+  assert.match(button, /type="button"/);
+  assert.match(button, /aria-expanded="false"/);
+  const controls = button.match(/aria-controls="([^"]+)"/u)?.[1];
+  assert.ok(controls);
+  assert.match(html, new RegExp(`<div id="${controls}"[^>]*role="note"[^>]*hidden=""`));
+  assert.match(html, /DeBro runs on Solana Mainnet\./);
+});

@@ -37,6 +37,8 @@ type Review = {
   primaryLabel: string;
   denomination: string;
   rows: readonly KeyValueItem[];
+  /** Collapsible order/cost detail rendered after the summary rows. */
+  details?: ReactNode;
   validity: ReactNode;
   notice: string;
   instrumentNote: string;
@@ -75,6 +77,7 @@ export default function InvestmentTicket(props: InvestmentTicketProps) {
         </div>
       </div>
       <KeyValueList items={props.rows} />
+      {props.details}
       {props.validity}
       <p className="ds-ticket__message">{props.instrumentNote}</p>
       <Button size="lg" fullWidth disabled={!props.confirmation || props.confirmation.disabled}
