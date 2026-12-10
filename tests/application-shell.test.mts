@@ -7,6 +7,7 @@ import {
   defaultCollapsed,
   formatSidebarPreference,
   localizeNavigation,
+  mobileNavigation,
   parseSidebarPreference,
   readSidebarPreference,
   restoredOverride,
@@ -19,22 +20,43 @@ import {
 } from "../components/shell/navigation.mts";
 
 test("one navigation config drives both surfaces and preserves existing destinations", () => {
-  assert.deepEqual(shellNavigation.map((item) => item.id), ["home", "discover", "portfolio", "watchlist"]);
+  assert.deepEqual(shellNavigation.map((item) => item.id), ["home", "discover", "portfolio", "watchlist", "futures"]);
   assert.deepEqual(shellNavigation.map((item) => item.href), [
     "/",
     "/discover",
     "/portfolio",
     null,
+    null,
   ]);
-  // Watchlist remains explicitly unavailable; no new route is invented.
+  // Watchlist and Futures remain explicitly unavailable; no new route is invented.
   assert.equal(shellNavigation.find((item) => item.id === "watchlist")?.href, null);
+  assert.equal(shellNavigation.find((item) => item.id === "futures")?.href, null);
   for (const item of shellNavigation) assert.ok(item.icon.length > 0 && item.label.startsWith("broker.nav."));
+});
+
+test("Futures is a desktop-only coming-soon placeholder after Watchlist", () => {
+  const ids = shellNavigation.map((item) => item.id);
+  assert.equal(ids.indexOf("futures"), ids.indexOf("watchlist") + 1);
+  const futures = shellNavigation.find((item) => item.id === "futures");
+  assert.equal(futures?.status, "coming-soon");
+  assert.equal(futures?.desktopOnly, true);
+  // No route exists, so it can never become the active destination.
+  assert.equal(activeNavigation("/futures"), null);
+  // The mobile bottom bar keeps exactly its existing four destinations.
+  const localized = localizeNavigation((key) => key);
+  assert.deepEqual(mobileNavigation(localized).map((entry) => entry.id), [
+    "home",
+    "discover",
+    "portfolio",
+    "watchlist",
+  ]);
 });
 
 test("active route indication is exact-path and never marks an asset detail", () => {
   assert.equal(activeNavigation("/"), "home");
   assert.equal(activeNavigation("/discover"), "discover");
   assert.equal(activeNavigation("/portfolio"), "portfolio");
+  assert.equal(activeNavigation("/futures"), null);
   assert.equal(activeNavigation("/assets/apple"), null);
   assert.equal(activeNavigation("/discover/extra"), null);
   assert.equal(activeNavigation("/login"), null);
@@ -86,8 +108,14 @@ test("localized entries resolve labels through the consumer translator", () => {
     "t:broker.nav.discover",
     "t:broker.nav.portfolio",
     "t:broker.nav.watchlist",
+    "t:broker.nav.futures",
   ]);
   assert.equal(translated[3].href, null);
+  assert.equal(translated[3].status, "t:broker.comingSoon");
+  assert.equal(translated[4].href, null);
+  assert.equal(translated[4].status, "t:broker.comingSoon");
+  // Only the sidebar receives the Futures placeholder.
+  assert.equal(mobileNavigation(translated).length, 4);
 });
 
 function memoryStorage(): SidebarPreferenceStorage & { values: Map<string, string> } {

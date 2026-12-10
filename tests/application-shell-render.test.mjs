@@ -63,7 +63,8 @@ function render(name, props) {
 
 const activeEntry = { id: "discover", href: "/discover", label: "Discover", icon: "discover" };
 const inactiveEntry = { id: "home", href: "/", label: "Home", icon: "home" };
-const unavailableEntry = { id: "watchlist", href: null, label: "Watchlist", icon: "watchlist" };
+const unavailableEntry = { id: "watchlist", href: null, label: "Watchlist", icon: "watchlist", status: "Coming soon" };
+const futuresEntry = { id: "futures", href: null, label: "Futures", icon: "futures", status: "Coming soon", desktopOnly: true };
 
 test("NavigationItem keeps a real link, aria-current and the brand indicator", () => {
   const active = render("NavigationItem", { entry: activeEntry, active: true });
@@ -79,15 +80,24 @@ test("NavigationItem keeps a real link, aria-current and the brand indicator", (
   assert.match(inactive, /<a href="\/" class="shell-nav__item" title="Home">/);
 });
 
-test("NavigationItem preserves disabled unavailable destinations as buttons", () => {
+test("NavigationItem keeps unavailable destinations non-navigating but focusable", () => {
   const html = render("NavigationItem", { entry: unavailableEntry, active: false });
-  assert.match(html, /<button type="button" class="shell-nav__item" disabled="" title="Watchlist">/);
-  assert.doesNotMatch(html, /aria-current/);
+  assert.match(html, /<button type="button" class="shell-nav__item" aria-disabled="true" aria-describedby="shell-nav-watchlist-tooltip">/);
+  assert.doesNotMatch(html, /disabled=""/);
+  assert.doesNotMatch(html, /href=|aria-current/);
+  assert.match(html, /<span id="shell-nav-watchlist-tooltip" role="tooltip" class="shell-nav__tooltip">Watchlist · Coming soon<\/span>/);
   assert.match(html, /shell-nav__label">Watchlist<\//);
 });
 
+test("NavigationItem exposes the Futures placeholder with a Coming soon tooltip", () => {
+  const html = render("NavigationItem", { entry: futuresEntry, active: false });
+  assert.match(html, /aria-disabled="true" aria-describedby="shell-nav-futures-tooltip"/);
+  assert.match(html, /role="tooltip"[^>]*>Futures · Coming soon</);
+  assert.doesNotMatch(html, /href=|aria-current|data-active/);
+});
+
 test("NavigationItem labels are always in the DOM so names survive collapsing", () => {
-  for (const entry of [activeEntry, inactiveEntry, unavailableEntry]) {
+  for (const entry of [activeEntry, inactiveEntry, unavailableEntry, futuresEntry]) {
     assert.match(render("NavigationItem", { entry, active: false }), /class="shell-nav__label"/);
   }
 });
@@ -101,19 +111,21 @@ test("MobileNavigation exposes equal-width destinations and an accessible active
   assert.equal((html.match(/<li>/g) ?? []).length, 3);
   assert.match(html, /aria-current="page" data-active="true"/);
   assert.match(html, /shell-mobile-nav__label">Watchlist<\//);
-  assert.match(html, /<button type="button" disabled="" title="broker\.disabled">/);
+  assert.match(html, /<button type="button" disabled="" title="Watchlist · Coming soon">/);
   assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
 });
 
-test("AppSidebar renders the four destinations plus a collapse control", () => {
+test("AppSidebar renders the destinations plus a collapse control", () => {
   const html = render("AppSidebar", {
-    navigation: [activeEntry, inactiveEntry, unavailableEntry],
+    navigation: [activeEntry, inactiveEntry, unavailableEntry, futuresEntry],
     active: "discover",
     expanded: true,
     onToggle: () => {},
   });
   assert.match(html, /<aside class="shell-sidebar">/);
   assert.match(html, /<nav id="shell-navigation" class="shell-sidebar__nav" aria-label="broker\.nav\.label">/);
+  assert.match(html, /shell-nav-watchlist-tooltip/);
+  assert.match(html, /shell-nav-futures-tooltip/);
   assert.match(html, /class="shell-nav__item shell-sidebar__toggle" aria-expanded="true" aria-controls="shell-navigation"/);
   assert.match(html, /shell-sidebar__label-expanded">broker\.nav\.collapse</);
   assert.match(html, /shell-sidebar__label-collapsed">broker\.nav\.expand</);
