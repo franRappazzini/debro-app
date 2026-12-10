@@ -80,8 +80,8 @@ No trading, Privy, wallet or signing secret is exposed to this workflow.
   Actions UI. A run already holding the advisory lock finishes or is bounded by its timeout; the
   concurrency group does not cancel it.
 - **Manual dry run** (default): Actions → EDGAR refresh → Run workflow with `dry_run` checked. It
-  validates mode/assets/bounds, verifies the pinned revision and prints the exact command without
-  connecting to the database.
+  checks out and verifies the pinned revision, validates mode/assets/bounds and prints the exact
+  command without installing dependencies or connecting to the database.
 - **Manual live run**: uncheck `dry_run` while `EDGAR_REFRESH_ENABLED=true`. Choose `full`,
   `incremental` or `targeted` (with comma-separated asset IDs, maximum 50). Optional bounds:
   `max_registrants` 1–500, `batch_size` 1–10, `max_batches` 1–500, `max_duration_ms`

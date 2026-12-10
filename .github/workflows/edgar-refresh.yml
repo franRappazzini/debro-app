@@ -107,6 +107,7 @@ jobs:
           echo "Worker revision $actual verified."
 
       - name: Set up pinned Node
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: 26
@@ -114,6 +115,7 @@ jobs:
           cache-dependency-path: package-lock.json
 
       - name: Install reproducibly
+        if: github.event_name != 'workflow_dispatch' || !inputs.dry_run
         run: npm ci --no-audit --no-fund
 
       - name: Validate dispatch inputs
