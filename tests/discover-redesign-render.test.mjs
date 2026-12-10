@@ -303,7 +303,7 @@ test("table rows keep identity, compact type metadata, tabular price and asset n
   assert.match(html, /<span class="discover-price">\$353\.09/);
   assert.match(html, /class="ds-financial-table__align-right"><span class="discover-price">/);
   // Mobile projection shares the data and offers every sortable metric.
-  assert.match(html, /class="discover-mobile-meta">Stock<\/span>/);
+  assert.match(html, /class="discover-mobile-meta">Stock · NASDAQ<\/span>/);
   assert.match(html, /<span class="discover-mobile-price">\$353\.09/);
   for (const option of ["Asset: A–Z", "Asset: Z–A", "24-hour change: low to high", "7-day change: high to low", "30-day change: low to high", "1-year change: high to low", "Volume: low to high", "Market cap: high to low", "Liquidity: low to high"]) {
     assert.match(html, new RegExp(`>${option}<`));
@@ -330,16 +330,14 @@ test("a valid zero return stays a real value while a missing one stays an em das
   assert.match(html, /ds-visually-hidden">Return unavailable</);
 });
 
-test("mobile rows keep extra metrics reachable without repeating price change or 7d", () => {
+test("mobile rows stay compact: identity, price/change and one sparkline slot", () => {
   const row = asset({ id: "rowx", ticker: "ROWx" });
   const html = panel({ assets: [row], rows: [{ asset: row }], state: { ...defaultState, metrics: "change,change7d,change30d,change1y,volume,cap,liquidity" } });
   const mobile = html.slice(html.indexOf('class="discover-mobile"'));
-  for (const label of ["30-day change", "1-year change", "24-hour volume", "Token market capitalization", "Token liquidity"]) {
-    assert.match(mobile, new RegExp(`discover-mobile-metric__label">${label}<`), label);
-  }
-  // Change % and 7-day change are already shown under the price and by the chart.
-  assert.doesNotMatch(mobile, /discover-mobile-metric__label">Change %</);
-  assert.doesNotMatch(mobile, /discover-mobile-metric__label">7-day change</);
+  assert.doesNotMatch(mobile, /discover-mobile-extra|discover-mobile-metrics|discover-mobile-metric__label/);
+  assert.doesNotMatch(mobile, /discover-sparkline|discover-mobile-spark/);
+  // The column control is desktop-only; mobile keeps the full sort selector.
+  assert.match(html, /id="discover-sort"/);
 });
 
 test("each row has its own sparkline slot with a direction label and empty fallback", () => {
@@ -351,20 +349,20 @@ test("each row has its own sparkline slot with a direction label and empty fallb
   assert.match(html, /aria-label="7-day price trend, unchanged"/);
   assert.match(html, /class="discover-sparkline discover-sparkline--empty"/);
   // One chart slot per projected row (desktop and mobile), never a hover-only chart.
-  assert.equal((html.match(/class="discover-sparkline[^"]*"/gu) ?? []).length, 6);
+  // The sparkline is a desktop column only: one slot per desktop row.
+  assert.equal((html.match(/class="discover-sparkline[^"]*"/gu) ?? []).length, 3);
   assert.match(html, /<path d="M0\.00,30\.00L52\.00,16\.00L104\.00,2\.00"/);
 });
 
-test("mobile metadata shows the asset type without the redundant network", () => {
-  const stock = asset({ id: "stock", ticker: "STKx", name: "Stock", type: "stock", exchange: "Solana", priceUsd: null });
-  const unknown = asset({ id: "unknown", ticker: "UNKx", name: "Unknown", type: null, exchange: "Solana", priceUsd: null });
-  const etf = asset({ id: "etf", ticker: "ETFx", name: "ETF", type: "etf", exchange: "Solana", priceUsd: null });
-  const assets = [stock, unknown, etf];
+test("mobile metadata shows whichever value exists and uses a middle dot for both", () => {
+  const typeOnly = asset({ id: "typeonly", ticker: "TONx", name: "Type only", type: "stock", exchange: null, priceUsd: null });
+  const marketOnly = asset({ id: "marketonly", ticker: "MONx", name: "Market only", type: null, exchange: "NASDAQ", priceUsd: null });
+  const both = asset({ id: "both", ticker: "BOTHx", name: "Both", type: "etf", exchange: "NYSE ARCA", priceUsd: null });
+  const assets = [typeOnly, marketOnly, both];
   const html = panel({ assets, rows: assets.map((item) => ({ asset: item })) });
   assert.match(html, /class="discover-mobile-meta">Stock</);
-  assert.match(html, /class="discover-mobile-meta">Unknown</);
-  assert.match(html, /class="discover-mobile-meta">ETF</);
-  assert.doesNotMatch(html, /class="discover-mobile-meta">[^<]*Solana/);
+  assert.match(html, /class="discover-mobile-meta">Unknown · NASDAQ</);
+  assert.match(html, /class="discover-mobile-meta">ETF · NYSE ARCA</);
 });
 
 test("filtered empty, empty catalog and unavailable states are distinct", () => {
@@ -464,10 +462,10 @@ test("shared FinancialTable stays domain-free and Discover CSS is token-only and
   // extra metrics wrap instead of forcing document horizontal overflow at the
   // 320/390 mobile widths; the desktop table returns above the 799px container.
   assert.match(css, /\.discover-sparkline \{[\s\S]*?width: 104px;[\s\S]*?max-width: 100%;[\s\S]*?height: 32px/u);
-  assert.match(css, /\.discover-mobile-row \{[\s\S]*?grid-template-areas:[\s\S]*?"main price"[\s\S]*?"extra extra"/u);
   assert.match(css, /\.discover-mobile-row \{[\s\S]*?min-width: 0;/u);
-  assert.match(css, /\.discover-mobile-extra \{[\s\S]*?flex-wrap: wrap;/u);
+  assert.doesNotMatch(css, /\.discover-mobile-spark/u);
   assert.match(css, /\.discover-metrics__options \{[\s\S]*?flex-wrap: wrap;/u);
+  assert.match(css, /@container discover \(max-width: 799px\)[\s\S]*?\.discover-metrics \{\s*display: none;/u);
   // New Discover styles must consume semantic tokens, never raw colors.
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/iu);
   const ui = readFileSync(new URL("../components/ui/ui.css", import.meta.url), "utf8");

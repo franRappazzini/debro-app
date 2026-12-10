@@ -7,7 +7,7 @@
 
 ## What this evidence shows
 
-A temporary local fixture route (`/preview-246`, removed after capture) rendered the real
+A temporary local fixture route (`/review-246`, removed after capture) rendered the real
 `DiscoverPanel` with 108 synthetic `MarketAsset` rows projected through the real
 `marketView`, so the desktop table, mobile rows, sort select and metric control were the
 production components. The route only supplied fixture data; it did not override Discover
@@ -17,18 +17,18 @@ Captured with headless Chrome over the DevTools Protocol at exact viewport sizes
 desktop/mobile switch is a container query on the panel, so these are the measured
 results:
 
-| Name | Viewport | Layout | Document overflow | Rows overflowing | Sparkline |
-| --- | --- | --- | --- | --- | --- |
-| `small-mobile.png` | 320×1000 | mobile list | none (320/320) | 0 of 25 | 104×32 |
-| `mobile.png` | 390×1000 | mobile list | none (390/390) | 0 of 25 | 104×32 |
-| `desktop.png` | 1440×1000 | desktop table | none (1440/1440) | 0 of 25 | 104×32 |
+| Name | Viewport | Layout | Document overflow | Rows overflowing | Row height | Sparkline |
+| --- | --- | --- | --- | --- | --- | --- |
+| `small-mobile.png` | 320×1000 | mobile list | none (320/320) | 0 of 25 | 73px | none (desktop column only) |
+| `mobile.png` | 390×1000 | mobile list | none (390/390) | 0 of 25 | 73px | none (desktop column only) |
+| `desktop.png` | 1440×1000 | desktop table | none (1440/1440) | 0 of 25 | table rows | 104×32 per row |
 
 `browser-checks.json` records the full measurements. The default desktop headers are
 `Asset`, `Price` (with 24h change below), `7-day change`, `30-day change` and
 `7-day price trend`; the always-available sort selector offers all 22 key/direction
-choices and the column control exposes 1-year change, volume, market cap and liquidity.
-Each mobile row is 109px high and keeps the identity/price pair, then a wrapping
-metric/chart strip; the chart is present in every row, not only on hover.
+choices and the desktop column control exposes 1-year change, volume, market cap and
+liquidity. Mobile keeps the compact identity/price row requested in Owner visual review
+(type and market line, price and 24h change) without the sparkline or metric strip.
 
 ## Provider evidence (read-only, 2026-12-10)
 

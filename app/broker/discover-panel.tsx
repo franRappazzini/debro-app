@@ -17,9 +17,7 @@ import {
   createDiscoverColumns,
   discoverAssetHref,
   discoverMobileMeta,
-  discoverMobileMetrics,
   discoverMobilePrice,
-  discoverMobileSparkline,
   discoverSortOptions,
   discoverSortValue,
   parseDiscoverSort,
@@ -237,10 +235,6 @@ export default function DiscoverPanel({
                       {discoverMobileMeta(row)}
                     </span>
                     <span className="discover-mobile-price">{discoverMobilePrice(row)}</span>
-                    <span className="discover-mobile-extra">
-                      {discoverMobileMetrics(row, metrics)}
-                      {discoverMobileSparkline(row)}
-                    </span>
                   </Link>
                 </li>
               ))}
