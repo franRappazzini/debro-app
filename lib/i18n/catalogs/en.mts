@@ -20,6 +20,7 @@ export const en = {
   "investment.verifiedFeeRate": "Included in the order price",
 
   "market.priceScope.aggregate": "Aggregated tokenized RWA reference price, not an individual xStock market price.", "market.priceScope.individual": "Individual xStock market price.", "market.priceSource": "Price source",
+  "market.rwaAggregate": "RWA aggregate",
   "market.unknown": "Unknown",
   "market.priceAsc": "Price: low to high", "market.priceDesc": "Price: high to low",
   "market.source": "Market data by CoinGecko", "market.note": "Indicative reference prices. Some are aggregated tokenized RWA references rather than individual xStock markets. Price units are unverified; not for valuation or execution.",
