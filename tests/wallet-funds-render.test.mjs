@@ -16,8 +16,8 @@ vm.runInNewContext(source, { process: { env: {} }, exports: compiled.exports, mo
   if (id === "next/navigation") return {};
   if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
   if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }), usePrivy: () => ({ user: { linkedAccounts: [] } }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
-  if (id === "@privy-io/react-auth/solana") return {};
-  if (id === "./withdraw-dialog") return { default: () => null };
+  if (id === "@privy-io/react-auth/solana") return { useWallets: () => ({ ready: true, wallets: [] }) };
+  if (id === "./transfer-dialog") return { default: () => null };
   if (id.includes("transfer-preview")) return { withdrawAssets: () => [], withdrawAssociationValid: () => false };
   if (id.includes("data/queries")) return { privateJson: async () => ({}) };
   if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };

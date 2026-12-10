@@ -2,16 +2,17 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useModalStatus, usePrivy, type WalletWithMetadata } from "@privy-io/react-auth";
-import { useFundWallet } from "@privy-io/react-auth/solana";
+import { useFundWallet, useWallets } from "@privy-io/react-auth/solana";
 import { fundingPreviewRequest, mainnetAssociationFresh, mainnetFundingOptions } from "@/lib/portfolio/funding-preview.mts";
-import { amountWithin, withdrawAssets, withdrawAssociationValid } from "@/lib/portfolio/transfer-preview.mts";
+import { amountWithin, supportsMainnet, withdrawAssets, withdrawAssociationValid } from "@/lib/portfolio/transfer-preview.mts";
 import { privateJson } from "@/lib/data/queries.mts";
 import { associationOptions, associationValidityMs, portfolioOptions, refreshPortfolio, selectedPortfolioOptions } from "@/lib/data/portfolio.mts";
 import { walletPnlBaseKey } from "@/lib/data/wallet-pnl.mts";
 import { selectedAddress, fundsFresh, portfolioDisplayFreshness, formatAtoms, copyAddress } from "@/lib/portfolio/funds-view.mts";
+import type { Portfolio } from "@/lib/portfolio/holdings.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import Button from "@/components/ui/Button";
-import WithdrawDialog from "./withdraw-dialog";
+import TransferDialog from "./transfer-dialog";
 
 const currentTime = () => Date.now();
 const fundingExitGraceMs = 5_000;
@@ -28,7 +29,7 @@ const withdrawErrors = {
   "pending-orders": "wallet.withdrawPendingOrder",
   "capacity-unavailable": "wallet.withdrawProviderUnavailable",
 } as const;
-type WithdrawLaunch = { address: string; walletLinkKey: string; sessionScope: string; walletId: string };
+type WithdrawLaunch = { address: string; walletLinkKey: string; sessionScope: string; walletId: string | null };
 
 type Wallet = { address: string; solLamports?: string; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
 type WalletContext = { sessionScope: string; associationState: "loading" | "unavailable" | "verified"; wallets: Wallet[]; selected: Wallet | null; select: (address: string) => void; canCopy: boolean; copySelected: () => Promise<"copied" | "error">; canFund: boolean; openFunding: () => Promise<void>; canWithdraw: boolean; openWithdraw: () => Promise<void>; state: "loading" | "disabled" | "unavailable" | "stale" | "noWallet" | "select" | "fresh" | "cached" };
@@ -38,7 +39,8 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const association = useQuery({ ...associationOptions, enabled: sessionValid,
     refetchInterval: associationValidityMs - 10_000, refetchIntervalInBackground: false });
   const queryClient = useQueryClient();
-  const { user } = usePrivy();
+  const { user, connectWallet } = usePrivy();
+  const { wallets: standardWallets } = useWallets();
   const linked = useRef(walletLinkKey);
   useEffect(() => {
     if (linked.current === walletLinkKey || !sessionValid) return;
@@ -171,9 +173,9 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const fundingCallbacks = useMemo(() => ({ onUserExited }), [onUserExited]);
   const { fundWallet } = useFundWallet(fundingCallbacks);
 
-  // Withdrawals: the verified provider subset is a transfer wallet action
-  // signed by the selected embedded wallet. The entry only becomes available
-  // when the deployment advertises the Owner-enabled capability.
+  // Transfers: every associated source wallet is eligible. Embedded wallets
+  // keep Privy's transfer action for supported assets; external wallets and
+  // Token-2022 assets use a connected standard wallet and a reviewed packet.
   const [withdrawError, setWithdrawError] = useState<keyof typeof withdrawErrors | null>(null);
   const [withdraw, setWithdraw] = useState<WithdrawLaunch | null>(null);
   const openingWithdraw = useRef(false);
@@ -183,9 +185,13 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     typeof account.id === "string" && account.id.length > 0 && account.userCanSign !== false) : undefined;
   const withdrawWalletId = withdrawWallet?.id ?? null;
   useEffect(() => { launchState.current = { ...launchState.current, walletId: withdrawWalletId }; }, [withdrawWalletId]);
+  // Exact current address and Mainnet capability, never wallet brand.
+  const connectedWallet = selected === null ? null :
+    standardWallets.find(item => item.address === selected.address &&
+      supportsMainnet([...(item.standardWallet.chains ?? [])].map(String))) ?? null;
   const canWithdrawAt = (time: number) => mainnet && associationFreshAt(time) &&
     association.data?.network === "mainnet" && association.data.mainnetWithdraw === true &&
-    selected !== null && withdrawWalletId !== null;
+    selected !== null;
   const canWithdraw = canWithdrawAt(associationTime);
   const withdrawAssetList = withdrawAssets({ solLamports: selected?.solLamports, usdcAvailableAtoms: selected?.usdcAvailableAtoms,
     positions: snapshot?.positionsStatus === "fresh" ? snapshot.positions : undefined, now: associationTime });
@@ -199,7 +205,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     if (withdraw) { if (withdrawCurrent) return; setWithdraw(null); }
     const time = currentTime();
     const walletId = withdrawWalletId;
-    if (!selected || !walletId || !canWithdrawAt(time)) return;
+    if (!selected || !canWithdrawAt(time)) return;
     openingWithdraw.current = true;
     setWithdrawError(null);
     try {
@@ -303,19 +309,35 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
       return "unavailable";
     }
   }, [queryClient, walletLinkKey, sessionScope, withdraw]);
+  const launchIsCurrent = (launch: WithdrawLaunch) => {
+    const current = launchState.current;
+    return launch.walletLinkKey === current.walletLinkKey && launch.sessionScope === current.sessionScope &&
+      current.address === launch.address && current.sessionValid && associationFreshAt(currentTime()) &&
+      association.data?.network === "mainnet" && association.data.mainnetWithdraw === true &&
+      association.data.associatedWallets.includes(launch.address);
+  };
+  // One scoped refresh plus a bounded catch-up while the finalized indexer
+  // catches the confirmed transfer. Never an unbounded retry loop.
+  const settleTransfer = useCallback((launch: WithdrawLaunch, input: { key: string; atoms: string }) => {
+    void queryClient.invalidateQueries({ queryKey: walletPnlBaseKey(launch.address) });
+    void (async () => {
+      const queryKey = selectedPortfolioOptions(launch.address).queryKey;
+      const before = cachedAssetAtoms(queryClient.getQueryData(queryKey), launch.address, input.key);
+      for (let attempt = 0; attempt < 3; attempt++) {
+        let next;
+        try { next = await refreshPortfolio(queryClient, launch.address); } catch { return; }
+        const after = cachedAssetAtoms(next, launch.address, input.key);
+        // The position may disappear entirely; that is a settled decrease too.
+        if (before === null || after === null || after <= before - BigInt(input.atoms)) return;
+        if (attempt < 2) await new Promise(resolve => window.setTimeout(resolve, 2_000 * 2 ** attempt));
+      }
+    })();
+  }, [queryClient]);
   const exitWithdraw = (launch: WithdrawLaunch, outcome: { refreshPortfolio: boolean }) => {
     setWithdraw(current => current === launch ? null : current);
     setWithdrawError(null);
-    if (!outcome.refreshPortfolio) return;
-    const current = launchState.current;
-    const time = currentTime();
-    const associationNow = association.data;
-    if (launch.walletLinkKey !== current.walletLinkKey || launch.sessionScope !== current.sessionScope ||
-        current.address !== launch.address || !current.sessionValid || !associationFreshAt(time) ||
-        associationNow?.network !== "mainnet" || associationNow.mainnetWithdraw !== true ||
-        !associationNow.associatedWallets.includes(launch.address)) return;
-    // One bounded refresh for the launched wallet; a pending action may settle later.
-    // The wallet P&L evidence is no longer current after the provider action.
+    if (!outcome.refreshPortfolio || !launchIsCurrent(launch)) return;
+    // A submitted-but-unresolved attempt may have moved funds.
     void refreshPortfolio(queryClient, launch.address).catch(() => undefined);
     void queryClient.invalidateQueries({ queryKey: walletPnlBaseKey(launch.address) });
   };
@@ -403,12 +425,27 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const wallet = { sessionScope, associationState, wallets, selected, select, canCopy, copySelected, canFund, openFunding, canWithdraw, openWithdraw, state } satisfies WalletContext;
   return <WalletSessionContext value={wallet}>
     {children}
-    {activeWithdraw && <WithdrawDialog address={activeWithdraw.address} walletId={activeWithdraw.walletId}
+    {activeWithdraw && <TransferDialog address={activeWithdraw.address} walletId={activeWithdraw.walletId}
+      connectedWallet={connectedWallet} reconnect={() => void connectWallet()}
       assets={withdrawAssetList} recheck={recheckTransfer}
+      onSettled={input => settleTransfer(activeWithdraw, input)}
       onExit={outcome => exitWithdraw(activeWithdraw, outcome)} />}
     {fundingError && <p className="wallet-funding-error" role="alert">{getI18n().t(fundingErrors[fundingError])}</p>}
     {withdrawError && <p className="wallet-funding-error" role="alert">{getI18n().t(withdrawErrors[withdrawError])}</p>}
   </WalletSessionContext>;
+}
+
+/** Cached available atoms for one selected-wallet asset; null when evidence is not fresh. */
+function cachedAssetAtoms(data: Portfolio | undefined, wallet: string, key: string): bigint | null {
+  if (!data) return null;
+  if (key === "sol" || key === "usdc") {
+    if (data.fundsStatus !== "fresh") return null;
+    const balance = data.walletBalances?.find(item => item.address === wallet);
+    return balance ? BigInt(key === "sol" ? balance.solLamports : balance.usdcAvailableAtoms) : null;
+  }
+  if (data.positionsStatus !== "fresh") return null;
+  const position = data.positions.find(item => item.asset.mint === key);
+  return position ? BigInt(position.rawAmount) : BigInt(0);
 }
 
 function WalletBalance({ wallet }: { wallet: WalletContext }) {

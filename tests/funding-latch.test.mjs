@@ -70,11 +70,11 @@ function harness() {
         }),
       };
       if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: modal.isOpen }), usePrivy: () => ({ user: { linkedAccounts: [] } }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
-      if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => {
+      if (id === "@privy-io/react-auth/solana") return { useWallets: () => ({ ready: true, wallets: [] }), useFundWallet: options => {
         exitCallback = options?.onUserExited;
         return { fundWallet: async request => { fundingCalls.push(request); modal.isOpen = true; flush(); } };
       } };
-      if (id === "./withdraw-dialog") return { default: () => null };
+      if (id === "./transfer-dialog") return { default: () => null };
       if (id.includes("transfer-preview")) return { withdrawAssets: () => [], withdrawAssociationValid: () => false };
       if (id.includes("data/queries")) return { privateJson: async () => ({}) };
       if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };

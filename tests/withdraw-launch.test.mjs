@@ -24,12 +24,13 @@ function find(node, predicate) {
 
 function harness({ withdraw = true, embedded = true, mainnet = true, sessionValid = true, rejectPortfolio = false,
   rejectCapacity = false, capacity = { pendingOrders: false }, rechecked, portfolio: portfolioPatch = {}, association: associationPatch = {},
+  connected = true,
   } = {}) {
   const now = 100_000;
   const hooks = [];
   const effectIndices = new Set();
   let index = 0, pending = [];
-  const fetchRequests = [], capacityRequests = [], refreshCalls = [], invalidations = [];
+  const fetchRequests = [], capacityRequests = [], refreshCalls = [], invalidations = [], connectCalls = [];
   const depsEqual = (a, b) => !!a && !!b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
   const react = {
     createContext: () => ({}),
@@ -50,7 +51,7 @@ function harness({ withdraw = true, embedded = true, mainnet = true, sessionVali
   };
   const portfolio = {
     associatedWallets: ["owned"], walletCount: 1, fetchedAt: now, associationVerifiedAt: now,
-    fundsStatus: "fresh", fundsFetchedAt: now, positions: [],
+    fundsStatus: "fresh", positionsStatus: "fresh", fundsFetchedAt: now, positions: [], tokenAccounts: [],
     walletBalances: [{ address: "owned", solLamports: "1500000000", usdcTotalAtoms: "2500000", usdcAvailableAtoms: "2500000" }],
     ...portfolioPatch,
   };
@@ -63,7 +64,8 @@ function harness({ withdraw = true, embedded = true, mainnet = true, sessionVali
     process: { env: { NODE_ENV: "production", NEXT_PUBLIC_DEBRO_CANARY: mainnet ? "true" : undefined } },
     navigator: { clipboard: { writeText: async () => {} } },
     window: { location: { hostname: "localhost" }, setInterval: () => 0, clearInterval: () => {},
-      setTimeout: () => 0, clearTimeout: () => {}, addEventListener: () => {}, removeEventListener: () => {} },
+      setTimeout: callback => { queueMicrotask(callback); return 0; }, clearTimeout: () => {},
+      addEventListener: () => {}, removeEventListener: () => {} },
     document: { visibilityState: "visible", addEventListener: () => {}, removeEventListener: () => {} },
     require: id => {
       if (id === "next/navigation") return {};
@@ -74,6 +76,7 @@ function harness({ withdraw = true, embedded = true, mainnet = true, sessionVali
           ? { data: association, isError: false, dataUpdatedAt: now }
           : { data: portfolio, isError: false, dataUpdatedAt: now },
         useQueryClient: () => ({
+          getQueryData: () => portfolio,
           fetchQuery: async options => {
             fetchRequests.push(options.queryKey?.[0]);
             if (options.queryKey?.[0] === "association") return rechecked ? rechecked(association) : association;
@@ -85,20 +88,23 @@ function harness({ withdraw = true, embedded = true, mainnet = true, sessionVali
       };
       if (id === "@privy-io/react-auth") return {
         useModalStatus: () => ({ isOpen: false }),
-        usePrivy: () => ({ user }),
+        usePrivy: () => ({ user, connectWallet: options => connectCalls.push(options) }),
       };
-      if (id === "@privy-io/react-auth/solana") return { useFundWallet: () => ({ fundWallet: async () => {} }) };
-      if (id === "./withdraw-dialog") return { default: props => ({ type: "WithdrawDialog", props }) };
+      if (id === "@privy-io/react-auth/solana") return {
+        useFundWallet: () => ({ fundWallet: async () => {} }),
+        useWallets: () => ({ ready: true, wallets: connected ? [{ address: "owned", standardWallet: { name: "fixture" } }] : [] }),
+      };
+      if (id === "./transfer-dialog") return { default: props => ({ type: "TransferDialog", props }) };
       if (id.includes("funding-preview")) return funding;
       if (id.includes("transfer-preview")) return transfer;
       if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };
-    if (id.includes("data/queries")) return { privateJson: async url => { capacityRequests.push(url);
+      if (id.includes("data/queries")) return { privateJson: async url => { capacityRequests.push(url);
         if (rejectCapacity) throw new Error("synthetic capacity failure"); return capacity; } };
       if (id.includes("funds-view")) return helpers;
       if (id.includes("data/portfolio")) return {
         associationValidityMs: 120_000, associationOptions: { queryKey: ["association"] },
         selectedPortfolioOptions: wallet => ({ queryKey: ["portfolio", wallet] }), portfolioOptions: { queryKey: ["portfolio"] },
-        refreshPortfolio: async (_client, wallet) => { refreshCalls.push(wallet); },
+        refreshPortfolio: async (_client, wallet) => { refreshCalls.push(wallet); return portfolio; },
       };
       if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
       if (id.includes("Button")) return { default: props => ({ type: "Button", props }) };
@@ -121,30 +127,41 @@ function harness({ withdraw = true, embedded = true, mainnet = true, sessionVali
   }
   flush();
   const wallet = () => element.props.value;
-  const dialog = () => find(element, node => typeof node.props?.onExit === "function" && node.props?.walletId !== undefined);
-  return { flush, wallet, dialog, fetchRequests, capacityRequests, refreshCalls, invalidations, association, portfolio, session,
+  const dialog = () => find(element, node => typeof node.props?.onExit === "function" && node.props && "walletId" in node.props);
+  return { flush, wallet, dialog, fetchRequests, capacityRequests, refreshCalls, invalidations, connectCalls, association, portfolio, session,
     exit: outcome => { const props = dialog()?.props; assert.ok(props, "dialog is open"); props.onExit(outcome); flush(); } };
 }
 
-test("withdraw launches only for a fresh Mainnet session with an embedded selected wallet", async () => {
-  const h = harness();
-  assert.equal(h.wallet().canWithdraw, true);
-  await h.wallet().openWithdraw();
-  h.flush();
-  assert.deepEqual(h.fetchRequests, ["association", "portfolio"]);
-  assert.deepEqual(h.capacityRequests, ["/api/trading/transfer-capacity?wallet=owned"]);
-  const props = h.dialog().props;
-  assert.equal(props.address, "owned"); assert.equal(props.walletId, "privy-wallet-id");
-  assert.deepEqual(props.assets.map(asset => asset.symbol), ["USDC", "SOL"]);
-  await h.wallet().openWithdraw();
-  assert.deepEqual(h.fetchRequests, ["association", "portfolio"]);
+test("transfers launch for embedded and external selected wallets after the same server checks", async () => {
+  for (const embedded of [true, false]) {
+    const h = harness({ embedded });
+    assert.equal(h.wallet().canWithdraw, true);
+    await h.wallet().openWithdraw();
+    h.flush();
+    assert.deepEqual(h.fetchRequests, ["association", "portfolio"]);
+    assert.deepEqual(h.capacityRequests, ["/api/trading/transfer-capacity?wallet=owned"]);
+    const props = h.dialog().props;
+    assert.equal(props.address, "owned");
+    assert.equal(props.walletId, embedded ? "privy-wallet-id" : null);
+    assert.deepEqual(props.assets.map(asset => asset.symbol), ["USDC", "SOL"]);
+    await h.wallet().openWithdraw();
+    assert.deepEqual(h.fetchRequests, ["association", "portfolio"]);
+  }
 });
 
-test("withdraw stays unavailable without the enabled capability or an embedded wallet", () => {
-  for (const options of [{ withdraw: false }, { embedded: false }, { mainnet: false }, { sessionValid: false }]) {
+test("transfers stay unavailable without the enabled capability, Mainnet or a valid session", () => {
+  for (const options of [{ withdraw: false }, { mainnet: false }, { sessionValid: false }]) {
     const h = harness(options);
     assert.equal(h.wallet().canWithdraw, false, JSON.stringify(options));
   }
+});
+
+test("a selected external wallet without a connected standard wallet still opens with reconnect", async () => {
+  const h = harness({ embedded: false, connected: false });
+  await h.wallet().openWithdraw(); h.flush();
+  assert.equal(h.dialog().props.connectedWallet, null);
+  h.dialog().props.reconnect();
+  assert.equal(h.connectCalls.length, 1);
 });
 
 test("a stale, rechecked or removed association never opens the dialog", async () => {
@@ -215,7 +232,7 @@ test("the pre-invocation recheck re-verifies association, balance and reservatio
   assert.equal(await recheck(request), "session");
 });
 
-test("exit refreshes once for the launched wallet only when an action was created under the same session", async () => {
+test("exit refreshes once for the launched wallet only when an action may have moved funds", async () => {
   const h = harness();
   await h.wallet().openWithdraw(); h.flush();
   h.exit({ refreshPortfolio: false });
@@ -229,5 +246,17 @@ test("exit refreshes once for the launched wallet only when an action was create
   h.exit({ refreshPortfolio: true });
   assert.deepEqual(h.refreshCalls, ["owned"]);
   assert.equal(h.invalidations.length, 1);
+});
+
+test("a settled transfer refreshes with bounded catch-up and invalidates P&L once", async () => {
+  const h = harness();
+  await h.wallet().openWithdraw(); h.flush();
+  h.dialog().props.onSettled({ key: "usdc", atoms: "1" });
+  // The fixture portfolio never reflects the debit, so catch-up is bounded to
+  // three attempts and then stops instead of polling forever.
+  await new Promise(resolve => setTimeout(resolve, 20));
+  assert.deepEqual(h.refreshCalls, ["owned", "owned", "owned"]);
   assert.deepEqual(JSON.parse(JSON.stringify(h.invalidations)), [{ queryKey: ["private", "wallet-pnl", "owned"] }]);
+  h.exit({ refreshPortfolio: false });
+  assert.equal(h.refreshCalls.length, 3);
 });
