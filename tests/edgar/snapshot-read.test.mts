@@ -24,3 +24,12 @@ test('predecessor XOM security fails closed even with persisted fundamentals and
  assert.equal(readSnapshot(xom,null,now).reason,'security_identity_unverified');
  assert.equal(readSnapshot({...xom,underlyingIsin:'US30233Q1085'},stored,now).reason,'security_identity_changed');
 });
+test('display freshness defaults are 96h filings, 8 days fundamentals and 30 days mapping',()=>{
+ const hour=3600000,at=(hours:number)=>new Date(now-hours*hour).toISOString();
+ const freshFilings=readSnapshot(asset,{...row,filings_checked_at:at(95)},now);assert.ok('filings' in freshFilings&&freshFilings.filings!.status==='available');
+ const oldFilings=readSnapshot(asset,{...row,filings_checked_at:at(97)},now);assert.ok('filings' in oldFilings&&oldFilings.filings!.status==='stale');
+ const freshFundamentals=readSnapshot(asset,{...row,fundamentals_checked_at:at(7*24)},now);assert.ok('fundamentals' in freshFundamentals&&freshFundamentals.fundamentals!.status==='available');
+ const oldFundamentals=readSnapshot(asset,{...row,fundamentals_checked_at:at(9*24)},now);assert.ok('fundamentals' in oldFundamentals&&oldFundamentals.fundamentals!.status==='stale');
+ const freshMapping=readSnapshot(asset,{...row,checked_at:at(29*24)},now);assert.equal(freshMapping.status,'available');
+ const oldMapping=readSnapshot(asset,{...row,checked_at:at(31*24)},now);assert.equal(oldMapping.status,'stale');assert.equal(oldMapping.reason,'mapping_stale');
+});
