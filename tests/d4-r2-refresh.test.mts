@@ -5,7 +5,7 @@ import { associationOptions, portfolioOptions, refreshAfterSettlement, refreshPo
 import { clearPrivateQueries, marketAssetOptions, marketDataOptions } from "../lib/data/queries.mts";
 import { portfolioState } from "../lib/portfolio/view.mts";
 import type { Portfolio } from "../lib/portfolio/holdings.mts";
-import type { MarketDataResult } from "../lib/market-data/contract.mts";
+import type { MarketAsset, MarketDataResult } from "../lib/market-data/contract.mts";
 import { mainnetAssociationFresh } from "../lib/portfolio/funding-preview.mts";
 
 import { createCoinGeckoAdapter } from "../lib/market-data/coingecko/adapter.mts";
@@ -227,4 +227,54 @@ test("catalog and detail caches agree when responses contain out-of-order provid
   catalog = { ...rwa, assets: [{ ...rwa.assets[0], priceScope: "aggregated_rwa", providerTimestampSource: "rwa_tokenized_last_updated" }] };
   assert.equal((await client.fetchQuery(marketDataOptions)).assets[0].priceScope, "aggregated_rwa");
   assert.equal(client.getQueryData(key().queryKey)?.assets[0].indicativePriceUsd, "140");
+});
+
+test("a targeted refresh without a sparkline preserves the Discover series, including out-of-order responses", async t => {
+  const client = new QueryClient();
+  t.after(() => clearPrivateQueries(client));
+  let clock = 100_000;
+  t.mock.method(Date, "now", () => clock);
+  const apple = verifiedAssets.find(asset => asset.assetId === "aaplx")!;
+  const observation = (overrides: Partial<MarketAsset>): MarketAsset => ({
+    assetId: apple.assetId, mint: apple.mint, network: "solana-mainnet", symbol: apple.symbol, name: apple.name,
+    classification: apple.classification, imageUrl: null, indicativePriceUsd: "120", change24hPercent: "1",
+    volume24hUsd: null, marketCapUsd: null, liquidityUsd: null, fullyDilutedValuationUsd: null,
+    retrievedAt: clock, providerTimestamp: new Date(100_000).toISOString(), providerTimestampSource: "coin_last_updated",
+    priceScope: "individual_xstock", metadataRetrievedAt: clock, priceRetrievedAt: clock, statisticsRetrievedAt: null,
+    availability: "partial", freshness: "fresh", priceFreshness: "fresh", metadataFreshness: "fresh",
+    statisticsFreshness: "unavailable", priceUnitCompatibility: "unverified", eligibleForValuation: false,
+    ...overrides,
+  });
+  const result = (asset: MarketAsset): MarketDataResult => ({ retrievedAt: clock, assets: [asset] });
+  // Discover loads the catalog with a valid series.
+  const catalog = result(observation({ sparkline7d: [1, 2, 3], sparklineRetrievedAt: 100_000 }));
+  // A targeted refresh omits the series (sparkline=false) but observes a newer price.
+  let detail = result(observation({ indicativePriceUsd: "121", providerTimestamp: new Date(110_000).toISOString(), sparkline7d: undefined, sparklineRetrievedAt: null }));
+  t.mock.method(globalThis, "fetch", async (url: string) => Response.json(url.includes("?asset=") ? detail : catalog));
+  await client.fetchQuery(marketDataOptions);
+  clock = 110_000;
+  const key = () => marketAssetOptions(client, apple.assetId);
+  await client.fetchQuery({ ...key(), staleTime: 0 });
+  // Returning to Discover reads the shared catalog cache: price refreshed, series kept.
+  const discovered = () => client.getQueryData<MarketDataResult>(marketDataOptions.queryKey)?.assets[0];
+  assert.equal(discovered()?.indicativePriceUsd, "121");
+  assert.deepEqual(discovered()?.sparkline7d, [1, 2, 3]);
+  assert.equal(discovered()?.sparklineRetrievedAt, 100_000);
+
+  // A later-retrieved but older provider observation cannot replace either.
+  clock = 120_000;
+  detail = result(observation({ indicativePriceUsd: "110", providerTimestamp: new Date(90_000).toISOString(), sparkline7d: [9, 9], sparklineRetrievedAt: 120_000 }));
+  await client.fetchQuery({ ...key(), staleTime: 0 });
+  assert.equal(discovered()?.indicativePriceUsd, "121");
+  assert.deepEqual(discovered()?.sparkline7d, [1, 2, 3]);
+  assert.equal(discovered()?.sparklineRetrievedAt, 100_000);
+
+  // An explicitly unavailable series from a newer observation clears it.
+  clock = 130_000;
+  detail = result(observation({ indicativePriceUsd: "122", providerTimestamp: new Date(130_000).toISOString(), sparkline7d: null, sparklineRetrievedAt: 130_000 }));
+  await client.fetchQuery({ ...key(), staleTime: 0 });
+  assert.equal(discovered()?.indicativePriceUsd, "122");
+  assert.equal(discovered()?.sparkline7d, null);
+  // The timestamp records when the unavailability was observed, distinct from omitted.
+  assert.equal(discovered()?.sparklineRetrievedAt, 130_000);
 });

@@ -1,10 +1,18 @@
 import { cgGet } from "./client.mts";
 import { verifiedAssets, type VerifiedAsset } from "../verified-assets.mts";
-import { marketMetadataMs, marketPriceMs, marketStatisticsMs, mergeMarketAsset, type MarketAsset, type Freshness } from "../contract.mts";
+import { marketMetadataMs, marketPriceMs, marketStatisticsMs, mergeMarketAsset, type MarketAsset, type MarketReturns, type Freshness } from "../contract.mts";
+import { normalizeSparkline } from "../returns.mts";
 const cgImageHosts=new Set(["coin-images.coingecko.com","assets.coingecko.com","assets.geckoterminal.com"]);
 function decimal(value:unknown):string|null{if(typeof value!=="string"&&typeof value!=="number")return null;const s=String(value);if(!/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(s)||!Number.isFinite(Number(s)))return null;return s}
 export function money(value:unknown):string|null{const s=decimal(value);return s!==null&&(!s.startsWith("-")||!/[1-9]/u.test(s.split(/[eE]/u)[0]))?s:null}
 function percent(value:unknown):string|null{return decimal(value)}
+// Multi-period percentages are per-currency fields; a missing or malformed
+// period stays null instead of borrowing another period's value.
+function returns(row:Record<string,unknown>):MarketReturns{return{
+ change7dPercent:percent(row.price_change_percentage_7d_in_currency),
+ change30dPercent:percent(row.price_change_percentage_30d_in_currency),
+ change1yPercent:percent(row.price_change_percentage_1y_in_currency),
+}}
 function obj(v:unknown):Record<string,unknown>{return v!==null&&typeof v==="object"&&!Array.isArray(v)?v as Record<string,unknown>: {}}
 function image(value:unknown):string|null{try{const u=new URL(String(value));return u.protocol==="https:"&&cgImageHosts.has(u.hostname)?u.toString():null}catch{return null}}
 type Dataset={data:unknown;at:number};
@@ -51,8 +59,13 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
   const absent={data:null,at:0};
   const ids=selected.map(asset=>asset.coinGeckoId).join(",");
   const catalogPromise=requestedIds
-    ? ids ? dataset(`coins:${ids}`,marketPriceMs,`/coins/markets?vs_currency=usd&ids=${ids}&sparkline=false&price_change_percentage=24h`) : Promise.resolve(absent)
-    : dataset("catalog",marketPriceMs,"/coins/markets?vs_currency=usd&category=xstocks-ecosystem&order=market_cap_desc&per_page=250&page=1&sparkline=false&price_change_percentage=24h");
+    // Same batched request with the optional multi-period return fields, and
+    // the 7-day sparkline only for the complete Discover catalog: no extra
+    // call, endpoint or polling. Targeted per-asset refreshes used by detail
+    // and trading surfaces keep the sparkline off so its payload never delays
+    // them; neither request touches the on-chain statistics path.
+    ? ids ? dataset(`coins:${ids}`,marketPriceMs,`/coins/markets?vs_currency=usd&ids=${ids}&sparkline=false&price_change_percentage=24h%2C7d%2C30d%2C1y`) : Promise.resolve(absent)
+    : dataset("catalog",marketPriceMs,"/coins/markets?vs_currency=usd&category=xstocks-ecosystem&order=market_cap_desc&per_page=250&page=1&sparkline=true&price_change_percentage=24h%2C7d%2C30d%2C1y");
   const statsPromises=batches.map(async batch=>{
    const addresses=batch.map(a=>a.mint).join(",");
    const stats=await dataset(`stats:${addresses}`,marketStatisticsMs,`/onchain/networks/solana/tokens/multi/${addresses}`);
@@ -90,6 +103,18 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
    const price=scope==="individual_xstock"?primary:scope==="aggregated_rwa"?fallback:null;
    const change=scope==="individual_xstock"?(primaryChange??null):scope==="aggregated_rwa"?(fallbackChange??null):null;
    const priceData=scope==="individual_xstock"?catalog:scope==="aggregated_rwa"?rwaDataset:null;
+   // Multi-period returns and the sparkline come from the individual xStock row
+   // only; the aggregated RWA reference has no equivalent series and must not be
+   // combined with the headline price as if they were one observation.
+   const individual=scope==="individual_xstock"&&primary!==null?c:null;
+   const periodReturns=individual?returns(individual):null;
+   // Omitted (sparkline not requested or absent) stays undefined so a shared
+   // cache can keep an existing compatible series; a present but empty or
+   // malformed series is explicitly unavailable, and an aggregated RWA price is
+   // incompatible with an individual-token series.
+   const sparklineField=individual?individual.sparkline_in_7d:undefined;
+   const sparkline=!individual?null:sparklineField===undefined?undefined:normalizeSparkline(obj(sparklineField).price);
+   const sparklineAt=sparkline===undefined||!individual?null:catalog.at||null;
    const timestamp=scope==="individual_xstock"?c.last_updated:scope==="aggregated_rwa"?tokenized.last_updated:null;
    const validTimestamp=typeof timestamp==="string"&&!Number.isNaN(Date.parse(timestamp))?timestamp:null;
    const idMatch=s.address===asset.mint&&(s.coingecko_coin_id==null||s.coingecko_coin_id===asset.coinGeckoId)&&s.decimals===asset.decimals;
@@ -106,7 +131,7 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
    const availability=price!==null&&change!==null&&volume!==null&&cap!==null&&reserve!==null&&fdv!==null&&hasStats&&typeof c.name==="string"&&imageUrl!==null?"available":price!==null||hasStats?"partial":"unavailable";
    const metadataFreshness:Freshness=meta?fresh(meta.at,marketMetadataMs)?"fresh":"stale":"unavailable",priceFreshness=priceData?freshnessOf(priceData,60_000):"unavailable",statisticsFreshness=freshnessOf(stats,300_000);
    const stale=[metadataFreshness,priceFreshness,statisticsFreshness].includes("stale");
-   const observed:MarketAsset={assetId:asset.assetId,symbol:asset.symbol,name,classification:asset.classification,network:"solana-mainnet",mint:asset.mint,imageUrl,indicativePriceUsd:price,change24hPercent:change,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:reserve,fullyDilutedValuationUsd:fdv,onchainValuation,retrievedAt:Math.min(catalog.at||retrievedAt,priceData?.at||retrievedAt,stats.at||retrievedAt),metadataRetrievedAt:meta?.at??null,priceRetrievedAt:priceData?.at||null,statisticsRetrievedAt:idMatch?stats.at||null:null,providerTimestamp:validTimestamp,providerTimestampSource:validTimestamp?(scope==="individual_xstock"?"coin_last_updated":"rwa_tokenized_last_updated"):null,priceScope:scope,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh",priceUnitCompatibility:"unverified",eligibleForValuation:false};
+   const observed:MarketAsset={assetId:asset.assetId,symbol:asset.symbol,name,classification:asset.classification,network:"solana-mainnet",mint:asset.mint,imageUrl,indicativePriceUsd:price,change24hPercent:change,returns:periodReturns,sparkline7d:sparkline,sparklineRetrievedAt:sparklineAt,volume24hUsd:volume,marketCapUsd:cap,liquidityUsd:reserve,fullyDilutedValuationUsd:fdv,onchainValuation,retrievedAt:Math.min(catalog.at||retrievedAt,priceData?.at||retrievedAt,stats.at||retrievedAt),metadataRetrievedAt:meta?.at??null,priceRetrievedAt:priceData?.at||null,statisticsRetrievedAt:idMatch?stats.at||null:null,providerTimestamp:validTimestamp,providerTimestampSource:validTimestamp?(scope==="individual_xstock"?"coin_last_updated":"rwa_tokenized_last_updated"):null,priceScope:scope,metadataFreshness,priceFreshness,statisticsFreshness,availability,freshness:availability==="unavailable"?"unavailable":stale?"stale":"fresh",priceUnitCompatibility:"unverified",eligibleForValuation:false};
    const merged=mergeMarketAsset(latest.get(asset.assetId),observed);
    const priceFreshnessNow=merged.priceRetrievedAt===null?"unavailable":fresh(merged.priceRetrievedAt,marketPriceMs)?"fresh":"stale";
    const statsFreshnessNow=merged.statisticsRetrievedAt===null?"unavailable":fresh(merged.statisticsRetrievedAt,marketStatisticsMs)?"fresh":"stale";
@@ -115,6 +140,8 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
    const value:MarketAsset={...merged,priceFreshness:hasPrice?priceFreshnessNow:"unavailable",
      statisticsFreshness:hasStatistics?statsFreshnessNow:"unavailable",
      indicativePriceUsd:hasPrice?merged.indicativePriceUsd:null,change24hPercent:hasPrice?merged.change24hPercent:null,
+     returns:hasPrice?merged.returns??null:null,sparkline7d:hasPrice?merged.sparkline7d:null,
+     sparklineRetrievedAt:hasPrice?merged.sparklineRetrievedAt??null:null,
      priceScope:hasPrice?merged.priceScope:null,providerTimestamp:hasPrice?merged.providerTimestamp:null,
      providerTimestampSource:hasPrice?merged.providerTimestampSource:null,
      volume24hUsd:hasStatistics?merged.volume24hUsd:null,marketCapUsd:hasStatistics?merged.marketCapUsd:null,

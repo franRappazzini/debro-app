@@ -11,5 +11,5 @@ export default function CatalogDiscover() {
  const assets=(market.data?.assets??[]).map(marketView), result=selectDiscoverPage(state,assets);
  const status=market.viewState;
  function update(patch:Partial<DiscoverState>){const query=discoverQuery({...state,page:1,...patch});window.history.replaceState(null,"",`${location.pathname}${query?`?${query}`:""}`)}
- return <DiscoverPanel catalog={{assets,fetchedAt:market.data?.retrievedAt??null}} status={status} state={state} result={result} rows={result.rows} refreshing={market.isFetching} onUpdate={update} onRefresh={()=>void market.refetch()} onNavigate={id=>router.push(researchHref(id))}/>;
+ return <DiscoverPanel catalog={{assets}} status={status} state={state} result={result} rows={result.rows} refreshing={market.isFetching} onUpdate={update} onRefresh={()=>void market.refetch()} onNavigate={id=>router.push(researchHref(id))}/>;
 }
