@@ -1,0 +1,42 @@
+[
+  {
+    "viewport": "1440x900",
+    "stacked": false,
+    "mode": "ticket"
+  },
+  {
+    "viewport": "1280x720",
+    "stacked": false,
+    "mode": "pinned"
+  },
+  {
+    "viewport": "1440x600",
+    "stacked": false,
+    "mode": "pinned"
+  },
+  {
+    "viewport": "1024x768",
+    "stacked": true,
+    "mode": "none"
+  },
+  {
+    "viewport": "768x900",
+    "stacked": true,
+    "mode": "none"
+  },
+  {
+    "viewport": "844x390",
+    "stacked": true,
+    "mode": "none"
+  },
+  {
+    "viewport": "390x844",
+    "stacked": true,
+    "mode": "none"
+  },
+  {
+    "viewport": "320x844",
+    "stacked": true,
+    "mode": "none"
+  }
+]

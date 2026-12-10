@@ -56,6 +56,7 @@ export const en = {
   "detail.indicativePrice": "Indicative USD price", "detail.priceUnavailable": "Price unavailable", "detail.valueUnavailable": "Value unavailable", "detail.marketData": "Market data information", "detail.referenceNote": "Reference prices only, not executable quotes. Source timestamps are not provided.",
   "detail.side": "Buy or sell", "detail.percentage": "Percentage", "detail.max": "Max", "detail.tradingUnavailable": "Trading unavailable", "detail.availableBalance": "Available balance", "detail.balanceUnavailable": "Balance unavailable",
   "detail.marketInfo": "Market info", "detail.assetType": "Asset type", "detail.underlyingSymbol": "Underlying symbol", "detail.exchange": "Exchange", "detail.issuer": "Issuer", "detail.xstocks": "xStocks",
+  "detail.quickTrade": "Buy/Sell", "detail.quickReview": "View order review", "detail.quickStatus": "View order status",
   "investment.buyAmount": "Amount to invest",
   "investment.sellAmount": "Quantity to sell",
   "investment.availableQuantity": "Available quantity",
