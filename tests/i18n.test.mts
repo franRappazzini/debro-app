@@ -74,6 +74,8 @@ test("new language catalogs work through the same API, including plural categori
   }, "investment.retryIn": {
     one: "Повтор через {count} секунду", few: "Повтор через {count} секунды",
     many: "Повтор через {count} секунд", other: "Повтор через {count} секунды",
+  }, "portfolio.performance.holdingsCount": {
+    one: "{count} позиция", few: "{count} позиции", many: "{count} позиций", other: "{count} позиции",
   } };
   assert.deepEqual(validateCatalog(catalog, "ru"), []);
   const i18n = createI18n("ru", catalog);

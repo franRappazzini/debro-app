@@ -65,3 +65,30 @@ New regression coverage includes complete, partial, empty, null, negative and ze
 - Independent exact-head review of financial presentation and authentication.
 - Owner acceptance against the authenticated Mainnet Preview, including the dedicated credential and a real selected wallet.
 - No live trade was initiated by the agent.
+
+## Owner acceptance follow-up (2026-12-10)
+
+The Owner accepted the merged baseline but asked for coverage and presentation fixes before the issue closes. This follow-up starts from the latest `gecko-mainnet` (including #250's transfer flow) in a new focused branch and PR; it does not change trading, transfers, authentication, valuation, schema or credentials.
+
+### Live Owner evidence
+
+The authenticated Owner Preview session, its selected wallet and the dedicated canary CoinGecko credential were not accessible in this workspace, and no browser tab carried an Owner session. No wallet address, credential or raw provider response was read or recorded. The exact cause of the unavailable TSLAx/KOx rows or the hidden AAPLx average is therefore **not inferred** from the screenshot.
+
+The per-row reason text added here is the minimal read-only diagnostic: after the Preview deploys, expanding **Why?** on a holding reports the sanitized reason category (missing row, quantity mismatch, unit mismatch, inconsistent provider figures, stale multiplier, average hidden after a sell, or unknown holdings) without addresses, tokens or raw responses.
+
+### Corrections and presentation
+
+- A missing or rounded `average_sell_price_usd` no longer hides the independently valid buy-side average, unrealized USD P&L or realized USD P&L. It was never displayed and does not validate a displayed metric.
+- Reasons are now tracked per metric instead of one blanket row rejection. The row hint surfaces `Avg buy` and `Unrealized`; realized coverage is reported with the summary. A quantity mismatch is labelled as such, not as proof of a transfer; a mismatch equal to the scaled display amount is reported as an unresolved provider unit rather than silently accepted. When holdings are unknown, a non-zero trade balance withholds realized P&L instead of treating the row as closed.
+- Summary realized and unrealized values are separate partial sums with known counts. Unrealized uses the demonstrable denominator of current verified open xStock holdings; realized history has no enumerable denominator and is always labelled coverage-unknown rather than claiming full history from returned rows.
+- A known value of zero stays distinct from an unavailable value. No known value renders an em dash, never zero.
+- Unknown holdings are no longer treated as closed positions, and stale holdings retain values but never claim complete coverage.
+- The Invested assets card now shows two labelled metrics with adjacent coverage, a short CoinGecko attribution and a last-known note. Retrieval UTC time, scope, gas/transfer/indexing caveats and methodology moved into the existing Data status disclosure. Per-row missing values expose a keyboard/touch-accessible reason.
+
+### Verification
+
+- `node --test` focused suites for performance, P&L API, cache, summary rendering and Portfolio UI pass.
+- `npm run lint`, `npm run typecheck` and `npm run build` pass in this worktree.
+- Full `npm test` is run before delivery; results and the exact final head are recorded on the PR.
+
+Owner acceptance on the authenticated Mainnet Preview remains required; the issue stays open until that acceptance.

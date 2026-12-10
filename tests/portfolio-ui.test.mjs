@@ -47,12 +47,14 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./home/market-panel") return { MarketPanelLoading: () => null };
         if (name === "./home/positions-panel") return { default: ({ view }) => jsx("div", { children: view.rows?.map(row => row.asset.ticker).join(",") }) };
         if (name === "./portfolio/allocation-panel") return { default: () => jsx("div", { children: "Allocation" }) };
-        if (name === "./portfolio-columns") return { createPortfolioColumns: () => [], portfolioMobileMeta: () => null, portfolioSortOptions: [], portfolioSortValue: s => `${s.key}:${s.direction}`, parsePortfolioSort: () => ({ key: "value", direction: "descending" }), portfolioAssetHref: id => `/assets/${id}`, PortfolioUnavailable: ({ description }) => jsx("span", { children: description }) };
+        if (name === "./portfolio-columns") return { createPortfolioColumns: () => [], portfolioMobileMeta: () => null, portfolioMobileReasons: () => null, portfolioSortOptions: [], portfolioSortValue: s => `${s.key}:${s.direction}`, parsePortfolioSort: () => ({ key: "value", direction: "descending" }), portfolioAssetHref: id => `/assets/${id}`, PortfolioUnavailable: ({ description }) => jsx("span", { children: description }) };
         if (name === "next/link") return { default: props => jsx("a", props) };
         if (name === "./asset-identity") return { default: ({ asset }) => jsx("span", { children: asset.ticker }) };
         if (name === "./performance-value" || name === "../performance-value") return {
           PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
           AverageBuyValue: ({ value, labelled = true }) => value === null ? null : jsx("span", { children: labelled ? `Avg ${value}` : value }),
+          PerformanceCoverage: ({ metric, kind }) => jsx("span", { children: `${kind}:${metric.known}:${metric.expected ?? "unknown"}:${metric.complete}` }),
+          PerformanceReasonHint: () => null,
         };
         if (name === "./performance-query") return { useWalletPerformance: () => ({ view: performance, stale: performanceStale, refresh: () => {}, query: { isError: false, data: undefined } }) };
         if (name === "./table-data.mts") return { sortFinancialRows, toggleSort: (s, k) => ({ key: k, direction: s.key === k && s.direction === "ascending" ? "descending" : "ascending" }) };
@@ -229,17 +231,20 @@ test("Mainnet holdings reuse the shared market logo and 24h change by exact iden
   assert.equal(mismatched.asset.priceUsd, 150);
 });
 
-test("Mainnet Portfolio presents the xStock P&L summary with its scope and partial note", () => {
+test("Mainnet Portfolio presents separate xStock P&L summaries with coverage", () => {
   const position = { asset: { id: "aaplx", mint: "mint", verification: "verified", ticker: "AAPLx", name: "Apple", type: "stock", priceUsd: null, change: null },
     rawAmount: "200", baseAmount: "2", uiAmount: "2", multiplier: 1, scaled: false, indicativePriceUsd: 150, indicativeValueUsd: 300 };
   const data = { ...empty, cluster: "mainnet", fetchedAt: Date.now(), positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
-  const performance = { retrievedAt: 1000, summary: { realizedPnlUsd: "1.25", unrealizedPnlUsd: "-0.5", partial: true },
-    tokens: new Map([["mint", { mint: "mint", averageBuyPriceUsd: "350.29", unrealizedPnlUsd: "-0.5", realizedPnlUsd: "1.25", reason: null }]]) };
+  const performance = { retrievedAt: 1000, summary: {
+    realized: { value: "1.25", known: 1, expected: null, complete: false },
+    unrealized: { value: "-0.5", known: 1, expected: 1, complete: true },
+  }, tokens: new Map([["mint", { mint: "mint", averageBuyPriceUsd: "350.29", averageBuyReason: null, unrealizedPnlUsd: "-0.5", unrealizedReason: null, realizedPnlUsd: "1.25", realizedReason: null }]]) };
   const html = render({ data }, new Map(), "portfolio-table", { mainnet: true, performance }).html;
   assert.match(html, /Realized/u); assert.match(html, /1\.25/u);
   assert.match(html, /Unrealized/u); assert.match(html, /-0\.5/u);
+  assert.match(html, /realized:1:unknown:false/u);
+  assert.match(html, /unrealized:1:1:true/u);
   assert.match(html, /xStocks only/u);
-  assert.match(html, /Some xStocks have incomplete cost basis/u);
   assert.match(render({ data }, new Map(), "portfolio-table", { mainnet: true, performance, performanceStale: true }).html, /Last known/u);
 });
 
@@ -261,7 +266,7 @@ test("Portfolio mobile rows keep row navigation and place explorer links outside
   const html = render({ data: explorerPortfolio() }, new Map([["fixture", 10]])).html;
   assert.match(html, /<a class="portfolio-mobile-row" href="\/assets\/fixture">/u);
   // The row anchor closes before the explorer links, so links never nest.
-  assert.match(html, /<\/a><span class="portfolio-mobile-explorer"><a href="https:\/\/explorer\.solana\.com\/account\//u);
+  assert.match(html, /<\/a><\/div><span class="portfolio-mobile-explorer"><a href="https:\/\/explorer\.solana\.com\/account\//u);
   assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerAta}`, "u"));
   // Every backing account is exposed, not only the ATA.
   assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerNonAta}`, "u"));

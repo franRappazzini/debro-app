@@ -39,7 +39,11 @@ function load(name) {
       if (id === "./financial-change") return load("financial-change");
       if (id === "./performance-value") return { __esModule: true,
         PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
-        AverageBuyValue: ({ value, labelled = true }) => value === null ? null : jsx("span", { children: labelled ? `Avg ${value}` : value }) };
+        AverageBuyValue: ({ value, labelled = true }) => value === null ? null : jsx("span", { children: labelled ? `Avg ${value}` : value }),
+        PerformanceReasonHint: ({ reasons }) => reasons.length === 0 ? null : jsxs("details", { children: [
+          jsx("summary", { children: "Why?" }),
+          jsx("ul", { children: reasons.map(({ label, reason }) => jsx("li", { children: `${label}: ${reason}` }, `${label}:${reason}`)) }),
+        ] }) };
       if (id === "./market-presentation.mts") return { __esModule: true, ...marketPresentation };
       throw new Error(`Unresolved module in Portfolio price render test: ${id}`);
     },
@@ -90,14 +94,16 @@ test("Portfolio keeps its geometry, adds P&L only on Mainnet and no standalone c
 
 test("Portfolio P&L cell shows only reconciled values and a verified average buy", () => {
   const column = load("portfolio-columns").createPortfolioColumns("mainnet").find((candidate) => candidate.key === "performance");
-  const html = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "-0.25", averageBuyPriceUsd: "350.29", reason: null } }));
+  const html = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "-0.25", averageBuyPriceUsd: "350.29", averageBuyReason: null, unrealizedReason: null, realizedReason: null } }));
   assert.match(html, /-0\.25/u);
-  assert.match(html, /Avg/u);
+  assert.match(html, /Avg buy/u);
   assert.match(html, /350\.29/u);
-  const withheld = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: null, unrealizedPnlUsd: null, averageBuyPriceUsd: null, reason: "transferred" } }));
+  const withheld = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: null, unrealizedPnlUsd: null, averageBuyPriceUsd: null, averageBuyReason: "quantity-mismatch", unrealizedReason: "quantity-mismatch", realizedReason: "quantity-mismatch" } }));
   assert.match(withheld, /P&amp;L unavailable/u);
-  assert.doesNotMatch(withheld, /Avg/u);
-  const stale = renderToStaticMarkup(column.render({ asset: {}, performanceStale: true, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "0.5", averageBuyPriceUsd: "350.29", reason: null } }));
+  assert.match(withheld, /Why\?/u);
+  assert.match(withheld, /quantity-mismatch/u);
+  assert.doesNotMatch(withheld, /Avg buy \$/u);
+  const stale = renderToStaticMarkup(column.render({ asset: {}, performanceStale: true, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "0.5", averageBuyPriceUsd: "350.29", averageBuyReason: null, unrealizedReason: null, realizedReason: null } }));
   assert.match(stale, /Last known/u);
 });
 
@@ -112,7 +118,7 @@ test("Portfolio mobile meta keeps quantity and unit price with the 24h change", 
   const meta = load("portfolio-columns").portfolioMobileMeta({
     asset: { priceUsd: 150 }, quantity: "12.5", network: "mainnet",
     change: { value: "-1", reference: true, aggregate: false, stale: false },
-    performance: { mint: "mint", averageBuyPriceUsd: "350.29", unrealizedPnlUsd: "-0.25", realizedPnlUsd: null, reason: null },
+    performance: { mint: "mint", averageBuyPriceUsd: "350.29", unrealizedPnlUsd: "-0.25", realizedPnlUsd: null, averageBuyReason: null, unrealizedReason: null, realizedReason: null },
   });
   const html = renderToStaticMarkup(meta);
   assert.match(html, /12\.5 units/u);
@@ -122,4 +128,16 @@ test("Portfolio mobile meta keeps quantity and unit price with the 24h change", 
   assert.match(html, /-0\.25/u);
   assert.match(html, /Avg buy/u);
   assert.match(html, /350\.29/u);
+});
+
+test("mobile reasons render outside the row link so the link stays one navigation target", () => {
+  const columns = load("portfolio-columns");
+  const row = { asset: { priceUsd: 150 }, quantity: "1", network: "mainnet", change: null,
+    performance: { mint: "mint", averageBuyPriceUsd: null, unrealizedPnlUsd: "-0.25", realizedPnlUsd: null,
+      averageBuyReason: "after-sell", unrealizedReason: null, realizedReason: null } };
+  const meta = renderToStaticMarkup(columns.portfolioMobileMeta(row));
+  assert.doesNotMatch(meta, /<details/u);
+  const reasons = renderToStaticMarkup(columns.portfolioMobileReasons(row));
+  assert.match(reasons, /<details/u);
+  assert.match(reasons, /Why\?/u);
 });
