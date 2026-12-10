@@ -44,6 +44,16 @@ test("Buy and Sell selected styling is a pure presentational mapping", () => {
   assert.match(css, /var\(--ds-color-sell-bg\)/);
 });
 
+test("broker content surfaces share one elevation token while nested surfaces stay flat", () => {
+  const globals = read("../app/globals.css");
+  const broker = read("../app/broker/broker.css");
+  const surface = read("../components/ui/Surface.tsx");
+  assert.match(surface, /data-variant=\{variant\}/);
+  assert.match(globals, /--ds-shadow-surface: [^;]+;/);
+  assert.match(broker, /\.broker-main \.ds-panel:not\(\[data-variant="secondary"\]\) \{ box-shadow: var\(--ds-shadow-surface\); \}/);
+  assert.match(broker, /\.broker-main \.ds-panel \.ds-panel \{ box-shadow: none; \}/);
+});
+
 test("input invalid state associates both hint and error text", () => {
   assert.deepEqual(fieldA11y({ id: "email" }), {
     invalid: false,
