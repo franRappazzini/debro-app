@@ -263,8 +263,7 @@ test("reads all four order contracts and checks exact V0 request and partial wir
       assert.equal(method, "GET");
       assert.equal(uri.pathname, "/swap/v2/order");
       assert.deepEqual(Object.fromEntries(uri.searchParams), {
-        inputMint: usdc, outputMint, amount: "1000000", taker: wallet, swapMode: "ExactIn",
-        maxSupportedTransactionVersion: "0",
+        inputMint: usdc, outputMint, amount: "1000000", taker: wallet,
       });
       assert.equal(headers["x-api-key"], "synthetic-fixture-key");
       return { status: 200, body: { ...raw, router,

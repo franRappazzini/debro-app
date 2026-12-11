@@ -344,8 +344,8 @@ test("diagnostic HTTP GET is pinned to the order route, the supplied taker and e
     assert.equal(method, "GET");
     assert.equal(url.origin + url.pathname, "https://api.jup.ag/swap/v2/order");
     assert.equal(url.searchParams.get("taker"), useTaker ? taker : null);
-    assert.equal(url.searchParams.get("maxSupportedTransactionVersion"), "0");
-    assert.equal(url.searchParams.size, useTaker ? 6 : 5);
+    assert.equal(url.searchParams.get("maxSupportedTransactionVersion"), null);
+    assert.equal(url.searchParams.size, useTaker ? 4 : 3);
   }
 });
 

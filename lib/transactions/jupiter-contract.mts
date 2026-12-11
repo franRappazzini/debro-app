@@ -39,8 +39,6 @@ export function exactInOrderParams({ inputMint, outputMint, inputAtoms }: Jupite
     inputMint,
     outputMint,
     amount: inputAtoms,
-    swapMode: "ExactIn",
-    maxSupportedTransactionVersion: "0",
   });
 }
 

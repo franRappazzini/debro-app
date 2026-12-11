@@ -44,10 +44,9 @@ export function readJupiterRateHeaders(headers: Headers, now: number, status: nu
 
 /**
  * Jupiter applies one fixed limit per organisation over a 60-second sliding
- * window, so both the rolling count and the spacing between requests matter.
+ * window. Admissions are counted atomically across instances.
  * `capacity` is the configured requests-per-minute; admission enforces the
- * stricter of it and any provider-advertised organisation limit, a minimum
- * interval derived from that limit and any provider-reported exhaustion or
+ * stricter of it and any provider-advertised organisation limit, and any provider-reported exhaustion or
  * cooldown, atomically in the shared store.
  */
 export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: number) {
@@ -75,14 +74,8 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         const limit = admittedCapacity - reserve;
         const windowReady = state.started.length >= limit
           ? (state.started[state.started.length - limit] ?? now) + windowMs : now;
-        // A burst of concurrent requests can never exceed the organisation
-        // limit even when the rolling count has room: space admissions by the
-        // interval implied by the effective limit.
-        const interval = pace(admittedCapacity);
-        const last = state.started.at(-1);
-        const spacedReady = last === undefined ? now : Math.max(now, last + interval);
         const providerReady = state.remaining !== null && state.remaining <= reserve ? state.resetAt : now;
-        const retryAt = Math.max(windowReady, spacedReady, providerReady, state.blockedUntil);
+        const retryAt = Math.max(windowReady, providerReady, state.blockedUntil);
         if (signal.aborted || retryAt > now || optional && state.remaining !== null && state.remaining <= reserve) {
           return { retryAt: Math.max(retryAt, now + 25) };
         }
@@ -90,7 +83,7 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         state.active[id] = now + jupiterGetDeadlineMs + 1000;
         if (state.remaining !== null) {
           state.remaining = Math.max(0, state.remaining - 1);
-          if (state.remaining === 0 && state.resetAt <= now) state.resetAt = now + interval;
+          if (state.remaining === 0 && state.resetAt <= now) state.resetAt = now + windowMs;
         }
         return null;
       });
