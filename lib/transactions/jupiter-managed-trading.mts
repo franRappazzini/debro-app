@@ -14,6 +14,8 @@ import type { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.
 import { type ExecuteResult } from "./jupiter-adapter.mts";
 import { slippageRequestBps, type SlippageSetting } from "./slippage-settings.mts";
 
+type JSONValue = Parameters<Sql["json"]>[0];
+
 type Reader = ReturnType<typeof createCanaryReader>;
 type OrderGet = ReturnType<typeof createJupiterDiagnosticOrderGet>;
 type Direction = "buy" | "sell";
@@ -271,8 +273,8 @@ export function createJupiterManagedTrading(input: {
         commitment = $9, status = 'reviewed', updated_at_ms = $10
         WHERE id = $11 AND status = 'ordering' RETURNING ${columnList}`,
       [normalized.outputAtoms, normalized.minimumOutputAtoms, jupiterRequestId(normalized.requestId),
-        normalized.transaction, lastValidBlockHeight, providerExpiresAt, sql.json(economics),
-        sql.json(display), commitment, updatedAt, id]);
+        normalized.transaction, lastValidBlockHeight, providerExpiresAt, sql.json(economics as JSONValue),
+        sql.json(display as JSONValue), commitment, updatedAt, id]);
       if (!saved) throw new Error("Jupiter order review was already completed.");
       return review(saved);
     } catch (error) {
@@ -368,7 +370,7 @@ export function createJupiterManagedTrading(input: {
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = $1, signature = $2,
         execute_result = $3::jsonb, updated_at_ms = $4
         WHERE id = $5 AND submission_id = $6 AND status = 'pending'`,
-      [status, signatureValue, sql.json(result), now(), id, attemptId]);
+      [status, signatureValue, sql.json(result as JSONValue), now(), id, attemptId]);
       persisted = true;
     } catch {
       console.error(JSON.stringify({ event: "jupiter_managed_result_persist_failed", orderId: id }));
