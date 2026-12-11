@@ -65,6 +65,15 @@ test("out of order response cannot overwrite newer quota", async () => {
   assert.equal(await store(s => s.remaining), 2);
 });
 
+test("provider processing can reverse admission order", async () => {
+  const store = localJupiterQuota(() => epoch);
+  const c = createJupiterCoordinator(store, 30);
+  await c.acquire("first", false, signal); await c.acquire("second", false, signal);
+  await c.release("first", 200, new Headers({ "x-ratelimit-remaining": "8", "x-ratelimit-current": "2", "x-ratelimit-reset": reset(2000) }));
+  await c.release("second", 200, new Headers({ "x-ratelimit-remaining": "9", "x-ratelimit-current": "1", "x-ratelimit-reset": reset(2000) }));
+  assert.ok((await store(s => s.remaining))! <= 8);
+});
+
 test("missing probe headers and expired lease permit bounded later recovery", async () => {
   let clock = epoch;
   const store = localJupiterQuota(() => clock), c = createJupiterCoordinator(store, 10);

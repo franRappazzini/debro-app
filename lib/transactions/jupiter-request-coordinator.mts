@@ -68,7 +68,7 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
           ? (state.started[state.started.length - localLimit] ?? now) + windowMs : now;
         const exhausted = state.remaining !== null && state.remaining <= reserve;
         // A reset only permits one recovery probe; it does not refill credit.
-        const probeDue = exhausted && state.resetAt <= now && !state.probe;
+        const probeDue = exhausted && state.resetAt <= now && !state.probe && Object.keys(state.active).length === 0;
         const providerReady = exhausted && !probeDue ? Math.max(state.resetAt, now + 25) : now;
         const retryAt = Math.max(windowReady, providerReady, state.blockedUntil);
         if (signal.aborted || retryAt > now) return { retryAt: Math.max(retryAt, now + 25) };
@@ -100,7 +100,10 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
             state.observed = { limit: advertised, until: now + windowMs };
           }
           const earlierInFlight = Object.values(state.leaseSerial ?? {}).filter(value => value < serial).length;
-          state.remaining = rate.remaining - ((state.serial ?? serial) - serial) - earlierInFlight;
+          const remaining = rate.remaining - ((state.serial ?? serial) - serial) - earlierInFlight;
+          // Responses to overlapping requests can arrive in a different order
+          // from provider processing. Only an isolated probe can raise credit.
+          state.remaining = state.remaining === null || probe ? remaining : Math.min(state.remaining, remaining);
           state.resetAt = Math.max(now + 25, rate.resetAt ?? now + 1000);
         } else if (probe && (!rate || rate.remaining === null)) {
           // Missing headers cannot establish new credit. Retry a single probe
