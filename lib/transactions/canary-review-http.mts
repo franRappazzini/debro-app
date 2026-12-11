@@ -58,7 +58,7 @@ export async function handleCanaryReview(
     const recovery = diagnostic.code === "review_expired" ? { retryAfterMs: 100, newReviewKey: true as const } :
       diagnostic.code === "order_expired" ? { retryAfterMs: 250 } :
       retryAt !== undefined ? { retryAfterMs: Math.max(100, retryAt - Date.now()) } : undefined;
-    const limited = diagnostic.code === "jupiter_rate_limited";
+    const limited = diagnostic.code === "jupiter_rate_limited" || diagnostic.code === "jupiter_local_admission";
     return failure(unauthorized ? "unauthorized" : limited ? "rate_limited" : "order_unavailable",
       unauthorized ? 401 : limited ? 429 : 422, diagnostic, !unauthorized, recovery, attempts);
   };

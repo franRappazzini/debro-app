@@ -237,7 +237,8 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       if (!optional && "retryAt" in response && response.retryAt !== undefined) retryAt = response.retryAt;
       const codes = { "rate-limited": "jupiter_rate_limited", "missing-credentials": "jupiter_missing_credentials",
         timeout: "jupiter_timeout", "provider-failure": "jupiter_provider_failure", "malformed-response": "jupiter_malformed_response" } as const;
-      throw new CanaryReviewFailure(codes[response.kind], { metadata: { httpStatus: "status" in response ? response.status : undefined } });
+      const code = response.kind === "rate-limited" && response.status === undefined ? "jupiter_local_admission" : codes[response.kind];
+      throw new CanaryReviewFailure(code, { metadata: { httpStatus: "status" in response ? response.status : undefined } });
     }
     const raw = response.body;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new CanaryReviewFailure("jupiter_malformed_response");

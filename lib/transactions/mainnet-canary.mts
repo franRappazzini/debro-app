@@ -205,7 +205,8 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input", undefined, undefined, attempts);
       if (plan.reason === "native-funds-required") throw new CanaryReviewFailure("native_funds_required", undefined, undefined, attempts);
       if (plan.reason === "rate-limited") {
-        const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic?.code === "jupiter_rate_limited")?.diagnostic;
+        const diagnostic = lastMeaningfulDiagnostic(plan.attempts) ??
+          plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
         throw new CanaryReviewFailure(diagnostic?.code ?? "jupiter_rate_limited", diagnostic, plan.retryAt, attempts);
       }
       const diagnostic = routeDiagnostic(plan);
