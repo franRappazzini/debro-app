@@ -4,6 +4,9 @@ import { investmentAsset, type createCanaryReader } from "./mainnet-canary.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 import { readSlippageSetting, sameSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
 
+// Bound expensive pre-admission work per instance without imposing a trade
+// count or a time-window quota. Authentication still precedes this guard.
+const reviewsInFlight = new Map<string, number>();
 type ReviewRuntime = {
   reader: Pick<ReturnType<typeof createCanaryReader>, "authorize">;
   storage: Pick<Awaited<ReturnType<typeof openCanaryStorage>>, "getReviewByRequest" | "saveReview">;
@@ -47,6 +50,10 @@ export async function handleCanaryReview(
   } catch (error) {
     return failure("unauthorized", 401, canaryReviewFailure(error, "authentication_failed"));
   }
+  const inFlight = reviewsInFlight.get(identity.userId) ?? 0;
+  if (inFlight >= 2) return failure("unavailable", 503, { code: "review_busy" }, true, { retryAfterMs: 1000 });
+  reviewsInFlight.set(identity.userId, inFlight + 1);
+  try {
   const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet };
   const orderFailure = (diagnostic: CanaryReviewDiagnostic, retryAt?: number, attempts?: readonly unknown[]) => {
     const unauthorized = diagnostic.code === "authentication_failed" || diagnostic.code === "session_expired" ||
@@ -103,4 +110,9 @@ export async function handleCanaryReview(
   if (presentedAt >= review.terms.expiresAt) return orderFailure({ code: "review_expired" });
   return json({ ...review, presentedAt, canConfirm: runtime.investment.canConfirm(),
     ...(attempts?.length ? { attempts } : {}) }, 200);
+  } finally {
+    const remaining = (reviewsInFlight.get(identity.userId) ?? 1) - 1;
+    if (remaining) reviewsInFlight.set(identity.userId, remaining);
+    else reviewsInFlight.delete(identity.userId);
+  }
 }
