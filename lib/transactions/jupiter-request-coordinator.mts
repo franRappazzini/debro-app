@@ -93,10 +93,10 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         const rate = headers && status !== undefined ? readJupiterRateHeaders(headers, now, status) : null;
         // Older responses cannot replace newer observations. Subtract all local
         // admissions since the request began, including completed ones.
-        if (rate && serial >= (state.headerSerial ?? 0) && rate.remaining !== null) {
-          state.headerSerial = serial;
+        if (rate && rate.remaining !== null) {
+          state.headerSerial = Math.max(serial, state.headerSerial ?? 0);
           const advertised = rate.current === null ? null : rate.current + rate.remaining;
-          if (advertised !== null && advertised >= 1 && advertised <= 9_000) {
+          if (advertised !== null && advertised >= 1 && advertised <= 9_000 && serial >= state.headerSerial) {
             state.observed = { limit: advertised, until: now + windowMs };
           }
           const earlierInFlight = Object.values(state.leaseSerial ?? {}).filter(value => value < serial).length;
@@ -104,7 +104,9 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
           // Responses to overlapping requests can arrive in a different order
           // from provider processing. Only an isolated probe can raise credit.
           state.remaining = state.remaining === null || probe ? remaining : Math.min(state.remaining, remaining);
-          state.resetAt = Math.max(now + 25, rate.resetAt ?? now + 1000);
+          if (remaining <= 0 || probe || state.remaining === remaining) {
+            state.resetAt = Math.max(now + 25, rate.resetAt ?? now + 1000);
+          }
         } else if (probe && (!rate || rate.remaining === null)) {
           // Missing headers cannot establish new credit. Retry a single probe
           // after Jupiter's documented default backoff.

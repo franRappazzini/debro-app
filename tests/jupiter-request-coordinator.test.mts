@@ -74,6 +74,16 @@ test("provider processing can reverse admission order", async () => {
   assert.ok((await store(s => s.remaining))! <= 8);
 });
 
+test("a late older admission can reveal external exhaustion", async () => {
+  const store = localJupiterQuota(() => epoch);
+  const c = createJupiterCoordinator(store, 30);
+  await c.acquire("first", false, signal); await c.acquire("second", false, signal);
+  await c.release("second", 200, new Headers({ "x-ratelimit-remaining": "9", "x-ratelimit-current": "1", "x-ratelimit-reset": reset(2000) }));
+  await c.release("first", 429, new Headers({ "x-ratelimit-remaining": "-2", "x-ratelimit-current": "12", "x-ratelimit-reset": reset(5000) }));
+  assert.equal(await store(s => s.remaining), -3);
+  assert.deepEqual(await c.acquire("extra", false, signal), { retryAt: epoch + 5000 });
+});
+
 test("missing probe headers and expired lease permit bounded later recovery", async () => {
   let clock = epoch;
   const store = localJupiterQuota(() => clock), c = createJupiterCoordinator(store, 10);
