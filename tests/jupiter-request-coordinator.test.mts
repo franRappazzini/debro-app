@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createJupiterCoordinator, localJupiterQuota, readJupiterRateHeaders } from "../lib/transactions/jupiter-request-coordinator.mts";
+import { createJupiterCoordinator, localJupiterQuota, readJupiterRateHeaders, type JupiterQuotaStore } from "../lib/transactions/jupiter-request-coordinator.mts";
 import { createJupiterQuoteTransport } from "../lib/transactions/jupiter-quote-transport.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 
@@ -126,10 +126,10 @@ test("an aborted admission starts nothing", async () => {
 test("an admission aborted while the shared store is busy starts nothing", async () => {
   const clock = epoch;
   const base = localJupiterQuota(() => clock);
-  let open;
-  const gate = new Promise(resolve => { open = resolve; });
+  let open!: () => void;
+  const gate = new Promise<void>(resolve => { open = resolve; });
   let calls = 0;
-  const store = change => { calls++; return calls === 1 ? gate.then(() => base(change)) : base(change); };
+  const store: JupiterQuotaStore = change => { calls++; return calls === 1 ? gate.then(() => base(change)) : base(change); };
   const coordinator = createJupiterCoordinator(store, 10);
   const controller = new AbortController();
   const pending = coordinator.acquire("aborted", false, controller.signal);
