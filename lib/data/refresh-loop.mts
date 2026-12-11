@@ -46,6 +46,8 @@ export type RefreshLoopOptions = {
   retryAfterMs?: (error: unknown) => number | undefined;
   /** Bound one attempt so a hung transport cannot wedge the single owner. */
   refreshTimeoutMs?: number;
+  /** Release the underlying request when the attempt is abandoned. */
+  onTimeout?: () => void;
   setTimer: (callback: () => void, delay: number) => unknown;
   clearTimer: (handle: unknown) => void;
   minimumDelayMs?: number;
@@ -54,6 +56,7 @@ export type RefreshLoopOptions = {
 export function createRefreshLoop(options: RefreshLoopOptions) {
   let state = initialRefreshState;
   let timer: unknown;
+  let attemptReject: (() => void) | undefined;
   let stopped = true;
   let running = false;
   const clear = () => {
@@ -76,10 +79,20 @@ export function createRefreshLoop(options: RefreshLoopOptions) {
     const timeout = options.refreshTimeoutMs;
     if (timeout === undefined) return refresh;
     return new Promise<unknown>((resolve, reject) => {
-      const handle = options.setTimer(() => reject(new Error("refresh-timeout")), timeout);
+      const release = () => { attemptReject = undefined; };
+      const handle = options.setTimer(() => {
+        release();
+        options.onTimeout?.();
+        reject(new Error("refresh-timeout"));
+      }, timeout);
+      attemptReject = () => {
+        release();
+        options.clearTimer(handle);
+        reject(new Error("refresh-stopped"));
+      };
       refresh.then(
-        value => { options.clearTimer(handle); resolve(value); },
-        error => { options.clearTimer(handle); reject(error); },
+        value => { release(); options.clearTimer(handle); resolve(value); },
+        error => { release(); options.clearTimer(handle); reject(error); },
       );
     });
   };
@@ -116,6 +129,7 @@ export function createRefreshLoop(options: RefreshLoopOptions) {
     },
     stop() {
       stopped = true;
+      attemptReject?.();
       clear();
     },
     /** Focus, visibility return, reconnect or a new consumer: act only when due. */

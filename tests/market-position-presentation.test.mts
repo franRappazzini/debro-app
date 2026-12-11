@@ -46,6 +46,13 @@ test("24h change is a separate market reference unless the displayed price uses 
     { value: "1.5", reference: true, aggregate: false, stale: true });
   assert.equal(compatibleMarketValuation(position(), market({ priceFreshness: "unavailable" })), null);
   assert.equal(positionMarketChange(position(), market(), null)?.reference, true);
+  // A fresh on-chain basis is still a separate reference from the 24h price change.
+  const onchainPosition = { ...position(), decimals: 2 };
+  const onchain = market({ statisticsRetrievedAt: 10, priceRetrievedAt: 5,
+    onchainValuation: { rawSupply: "1000000000.0", normalizedSupply: "10000000", priceUsd: "10", fdvUsd: "100000000" } });
+  const onchainValuation = compatibleMarketValuation(onchainPosition, onchain);
+  assert.equal(onchainValuation?.basis, "onchain");
+  assert.equal(positionMarketChange(onchainPosition, onchain, onchainValuation)?.reference, true);
 });
 
 test("24h change keeps aggregate scope, neutral zero and missing values without fabricating a zero", () => {

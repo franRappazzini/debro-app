@@ -35,6 +35,8 @@ export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number };
 export const marketPriceMs = 60_000;
 export const marketMetadataMs = 24 * 60 * 60_000;
 export const marketStatisticsMs = 5 * 60_000;
+/** Normal display retention for an aged market observation. */
+export const marketRetentionMs = 15 * 60_000;
 /**
  * Display-only retention for the last compatible indicative valuation. It is
  * deliberately longer than the market panel's 15-minute window so an idle or

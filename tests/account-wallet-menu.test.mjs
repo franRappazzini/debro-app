@@ -37,3 +37,10 @@ test("multiple wallets expose a selector and unverified association disables cop
   assert.match(html, /<select/u); assert.match(html, /class="account-copy" disabled="" aria-label="Copy wallet address"/u);
   assert.match(html, /disabled[^>]*title="Transfers are unavailable/u);
 });
+
+test("the wallet selector is only enabled with a verified association", () => {
+  const base = { wallets: [{ address }, { address: "other" }], selected: null, canCopy: false, state: "select" };
+  assert.doesNotMatch(render({ ...base, associationState: "verified" }), /<select[^>]*disabled/u);
+  assert.match(render({ ...base, associationState: "unavailable" }), /<select[^>]*disabled/u);
+  assert.match(render({ ...base, associationState: "loading" }), /<select[^>]*disabled/u);
+});

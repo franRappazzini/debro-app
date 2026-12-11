@@ -17,6 +17,7 @@ function harness(options: {
   refresh?: () => Promise<unknown>;
   retryAfterMs?: (error: unknown) => number | undefined;
   refreshTimeoutMs?: number;
+  onTimeout?: () => void;
   dataUpdatedAt?: number;
 } = {}) {
   let now = 1_000_000;
@@ -38,6 +39,7 @@ function harness(options: {
     },
     retryAfterMs: options.retryAfterMs,
     refreshTimeoutMs: options.refreshTimeoutMs,
+    onTimeout: options.onTimeout,
     policy,
     setTimer: (run, delay) => {
       const id = ++nextId;
@@ -178,14 +180,27 @@ test("hidden documents and datasets without an enabled consumer never refresh", 
 });
 
 test("a hung refresh times out and backs off instead of wedging the owner", async () => {
-  const clock = harness({ refresh: () => new Promise<void>(() => {}), refreshTimeoutMs: 30_000 });
+  let timeouts = 0;
+  const clock = harness({ refresh: () => new Promise<void>(() => {}), refreshTimeoutMs: 30_000, onTimeout: () => { timeouts++; } });
   clock.loop.start();
   assert.equal(clock.calls, 1);
   await clock.advance(29_999);
   assert.deepEqual(clock.pending, [1]);
   await clock.advance(1);
   assert.deepEqual(clock.pending, [60_000]);
+  assert.equal(timeouts, 1);
   clock.loop.stop();
+});
+
+test("stopping during an in-flight timed attempt clears its timer and releases the loop", async () => {
+  let timeouts = 0;
+  const clock = harness({ refresh: () => new Promise<void>(() => {}), refreshTimeoutMs: 30_000, onTimeout: () => { timeouts++; } });
+  clock.loop.start();
+  assert.equal(clock.calls, 1);
+  clock.loop.stop();
+  await clock.advance(60_000);
+  assert.equal(timeouts, 0);
+  assert.deepEqual(clock.pending, []);
 });
 
 test("stopping the owner clears its timer and no later attempt runs", async () => {

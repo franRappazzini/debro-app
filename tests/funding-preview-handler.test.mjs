@@ -5,14 +5,15 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as helpers from "../lib/portfolio/funds-view.mts";
 import * as funding from "../lib/portfolio/funding-preview.mts";
+import { portfolioRefreshOptions } from "../lib/data/portfolio.mts";
 
 const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-session.tsx", import.meta.url), "utf8"), { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding, portfolio = {}, mainnet = false, association = {}, rechecked, expiresAt = 10 } = {}) {
+function harness({ mode = "development", flag = "true", sessionValid = true, rejectFunding, portfolio = {}, mainnet = false, association = {}, rechecked, expiresAt = 10, associationUnavailable = false } = {}) {
   let callback, calls = [], invalidations = [], state = [], queries = [], diagnostics = [];
   const react = { createContext: () => ({}), useContext: () => null, useEffect: () => {}, useRef: value => ({ current: value }), useCallback: callback => callback, useMemo: factory => factory(), useState: initial => { const value = typeof initial === "function" ? initial() : initial; return [value, next => state.push(next)]; } };
-  const associationQuery = { data: { sessionScope: "scope", ...(mainnet ? { network: "mainnet", mainnetFunding: true } : {}), requestedAt: 990, expiresAt: 10 }, isError: false };
+  const associationQuery = { data: associationUnavailable ? undefined : { sessionScope: "scope", ...(mainnet ? { network: "mainnet", mainnetFunding: true } : {}), requestedAt: 990, expiresAt: 10 }, isError: false };
   const query = { data: { associatedWallets: ["owned"], walletBalances: [{ address: "owned", solLamports: "1", usdcAvailableAtoms: "0" }], walletCount: 1, fetchedAt: 1000, associationVerifiedAt: 1000, ...portfolio }, isError: false };
-  Object.assign(associationQuery.data, { associatedWallets: query.data.associatedWallets, associationVerifiedAt: query.data.associationVerifiedAt }, association);
+  if (associationQuery.data) Object.assign(associationQuery.data, { associatedWallets: query.data.associatedWallets, associationVerifiedAt: query.data.associationVerifiedAt }, association);
   const compiled = { exports: {} };
   vm.runInNewContext(source, { exports: compiled.exports, module: compiled, Error, console: { warn: (...args) => diagnostics.push(args) }, process: { env: { NODE_ENV: mode, NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: flag, NEXT_PUBLIC_DEBRO_CANARY: mainnet ? "true" : undefined } }, Date: { now: () => 1000 }, navigator: { clipboard: { writeText: async value => { calls.push({ copied: value }); } } }, window: { location: { hostname: "localhost" } }, require: id => {
     if (id === "next/navigation") return { usePathname: () => "/" };
@@ -27,7 +28,7 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
     if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };
     if (id.includes("funding-preview")) return funding;
     if (id.includes("funds-view")) return helpers;
-    if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, portfolioRefreshOptions: () => ({}), selectedPortfolioOptions: () => ({ queryKey: ["private", "portfolio"] }), portfolioOptions: { queryKey: ["private", "portfolio"] }, refreshPortfolio: async (_client, wallet) => { calls.push({ refresh: wallet }); } };
+    if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, portfolioRefreshOptions, selectedPortfolioOptions: () => ({ queryKey: ["private", "portfolio"] }), portfolioOptions: { queryKey: ["private", "portfolio"] }, refreshPortfolio: async (_client, wallet) => { calls.push({ refresh: wallet }); } };
     if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
     if (id.includes("Button")) return { default: () => null };
     throw Error(id);
@@ -35,7 +36,18 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
   const element = compiled.exports.WalletSession({ children: null, sessionValid, expiresAt, sessionScope: "scope", walletLinkKey: "links" });
   return { wallet: element.props.value, exit: (params = {}) => callback?.({ address: "owned", chain: mainnet ? "solana:mainnet" : "solana:devnet", fundingMethod: "manual", ...params }), calls, invalidations, state, query, association: associationQuery, queries, diagnostics };
 }
-test("wallet association revalidates while portfolio balances do not poll", () => {
+test("Mainnet waits for association before opening the portfolio query; Devnet reads independently", () => {
+  const mainnet = harness({ mainnet: true, associationUnavailable: true });
+  assert.equal(mainnet.queries[1].enabled, false);
+  assert.equal(mainnet.queries[1].refetchInterval, undefined);
+  const devnet = harness({ associationUnavailable: true });
+  assert.equal(devnet.queries[1].enabled, true);
+  const resolved = harness({ mainnet: true });
+  assert.equal(resolved.queries[1].enabled, true);
+  assert.ok(resolved.queries[1].refetchInterval > 0);
+});
+
+test("wallet association revalidates while Devnet portfolio balances do not poll", () => {
   const { queries } = harness();
   assert.equal(queries[0].refetchInterval, 110_000);
   assert.equal(queries[1].refetchInterval, undefined);
@@ -142,7 +154,7 @@ test("Mainnet native funding opens for unavailable or zero balances and refreshe
     assert.equal(h.calls[1].address, "owned");
     assert.equal(h.calls[1].options, funding.mainnetFundingOptions);
     assert.equal(h.calls[1].options.defaultFundingMethod, undefined);
-    assert.equal(h.queries[1].refetchInterval, undefined);
+    assert.equal(h.queries[1].refetchInterval, portfolioRefreshOptions(true).refetchInterval);
     h.exit();
     assert.deepEqual(h.calls.at(-1), { refresh: "owned" });
   }
