@@ -30,101 +30,57 @@ test("uses absolute reset timestamps, signed remaining and applicable Retry-Afte
     { current: null, remaining: null, resetAt: null, retryAt: null });
 });
 
-test("admits work up to capacity with sliding-window pacing and honors provider exhaustion", async () => {
+test("shared sliding window admits ten and defers eleventh", async () => {
   let clock = epoch;
   const store = localJupiterQuota(() => clock);
-  const pace = 20_000;
-  const a = createJupiterCoordinator(store, 3);
-  const b = createJupiterCoordinator(store, 3);
-  assert.equal(await b.acquire("optional", true, signal), null);
-  assert.deepEqual(await a.acquire("a", false, signal), { retryAt: epoch + pace });
-  await a.release("optional");
-  clock = epoch + pace;
-  assert.equal(await a.acquire("a", false, signal), null);
-  assert.deepEqual(await b.acquire("b", false, signal), { retryAt: epoch + 2 * pace });
-  clock = epoch + 2 * pace;
-  assert.equal(await b.acquire("b", false, signal), null);
-  // The rolling window still holds all three admissions.
-  assert.deepEqual(await a.acquire("c", false, signal), { retryAt: epoch + 60_000 });
-  await a.release("a");
-  await b.release("b");
-  clock = epoch + 60_000;
-  assert.equal(await b.acquire("d", false, signal), null);
-  await b.release("d", 200, new Headers({ "x-ratelimit-remaining": "0", "x-ratelimit-reset": reset(62_000) }));
-  // Pacing of the last admission outlasts the provider slot at 62s.
-  assert.deepEqual(await a.acquire("e", false, signal), { retryAt: epoch + 80_000 });
-  clock = epoch + 80_000;
-  assert.equal(await a.acquire("e", false, signal), null);
-  // One admission just happened, so the next waits for the paced interval.
-  assert.deepEqual(await b.acquire("f", false, signal), { retryAt: epoch + 80_000 + pace });
+  const a = createJupiterCoordinator(store, 10), b = createJupiterCoordinator(store, 10);
+  for (let i = 0; i < 10; i++) assert.equal(await (i % 2 ? a : b).acquire(String(i), false, signal), null);
+  assert.deepEqual(await a.acquire("eleventh", false, signal), { retryAt: epoch + 60_000 });
+  clock += 60_000;
+  assert.equal(await b.acquire("next", false, signal), null);
 });
 
-test("concurrent admissions across instances are spaced instead of bursting", async () => {
+test("provider reset allows one probe and a fresh response restores known credit", async () => {
   let clock = epoch;
   const store = localJupiterQuota(() => clock);
-  const instances = Array.from({ length: 6 }, () => createJupiterCoordinator(store, 20));
-  // Requests arrive together, but each one is admitted at a distinct paced
-  // slot as the clock advances instead of all being sent in the same second.
-  assert.equal(await instances[0].acquire("request-0", false, signal), null);
-  for (const [i, instance] of instances.entries()) {
-    // At the same instant the shared window refuses every further request.
-    assert.deepEqual(await instance.acquire(`request-${i}`, true, signal), { retryAt: clock + 3_000 });
-    clock += 3_000;
-    assert.equal(await instance.acquire(`request-${i}`, false, signal), null);
-  }
-  const stored = await store(state => state.started);
-  assert.equal(stored.length, 7);
-  for (let i = 1; i < stored.length; i++) assert.ok(stored[i] - stored[i - 1] >= 3_000, JSON.stringify(stored));
+  const a = createJupiterCoordinator(store, 30), b = createJupiterCoordinator(store, 30);
+  assert.equal(await a.acquire("first", false, signal), null);
+  await a.release("first", 200, new Headers({ "x-ratelimit-remaining": "-2", "x-ratelimit-current": "12", "x-ratelimit-reset": reset(2000) }));
+  assert.equal((await store(s => s.remaining)), -2);
+  clock += 2000;
+  assert.equal(await a.acquire("probe", false, signal), null);
+  assert.notEqual(await b.acquire("second", false, signal), null);
+  await a.release("probe", 200, new Headers({ "x-ratelimit-remaining": "7", "x-ratelimit-current": "3", "x-ratelimit-reset": reset(5000) }));
+  assert.equal(await b.acquire("second", false, signal), null);
+  clock += 120_000;
+  assert.equal((await store(s => s.observed))?.limit, 10);
 });
 
-test("local admission deferral is distinct from an upstream 429", async () => {
+test("out of order response cannot overwrite newer quota", async () => {
+  const store = localJupiterQuota(() => epoch);
+  const c = createJupiterCoordinator(store, 30);
+  await c.acquire("old", false, signal); await c.acquire("new", false, signal);
+  await c.release("new", 200, new Headers({ "x-ratelimit-remaining": "3", "x-ratelimit-current": "7", "x-ratelimit-reset": reset(2000) }));
+  await c.release("old", 200, new Headers({ "x-ratelimit-remaining": "9", "x-ratelimit-current": "1", "x-ratelimit-reset": reset(2000) }));
+  assert.equal(await store(s => s.remaining), 2);
+});
+
+test("missing probe headers and expired lease permit bounded later recovery", async () => {
   let clock = epoch;
-  const store = localJupiterQuota(() => clock);
-  const coordinator = createJupiterCoordinator(store, 10);
-  assert.equal(await coordinator.acquire("first", false, signal), null);
-  const deferred = await coordinator.acquire("second", false, signal);
-  assert.deepEqual(deferred, { retryAt: epoch + 6_000 });
-  await coordinator.release("first", 429, new Headers({ "retry-after": "30" }));
-  assert.deepEqual(await coordinator.acquire("third", false, signal), { retryAt: epoch + 30_000 });
-  // Provider cooldown, not the local window, is what remains after the reset.
-  clock = epoch + 30_000;
-  assert.equal(await coordinator.acquire("third", false, signal), null);
+  const store = localJupiterQuota(() => clock), c = createJupiterCoordinator(store, 10);
+  await c.acquire("first", false, signal);
+  await c.release("first", 429, new Headers({ "retry-after": "1" }));
+  clock += 1000;
+  assert.equal(await c.acquire("probe", true, signal), null);
+  await c.release("probe", 200, new Headers());
+  assert.notEqual(await c.acquire("early", true, signal), null);
+  clock += 1000;
+  assert.equal(await c.acquire("probe2", true, signal), null);
+  clock += 6001;
+  assert.equal(await c.acquire("recovered", false, signal), null);
 });
 
-test("shared indicative traffic leaves capacity for an executable order", async () => {
-  let clock = epoch;
-  const store = localJupiterQuota(() => clock);
-  const first = createJupiterCoordinator(store, 5);
-  const second = createJupiterCoordinator(store, 5);
-  for (let i = 0; i < 4; i++) {
-    assert.equal(await first.acquire(`quote-${i}`, true, signal), null);
-    clock += 12_000;
-  }
-  assert.deepEqual(await second.acquire("quote-overflow", true, signal), { retryAt: epoch + 60_000 });
-  assert.equal(await second.acquire("review", false, signal), null);
-  assert.deepEqual(await first.acquire("review-overflow", false, signal), { retryAt: epoch + 60_000 });
-});
-
-test("a provider-advertised organisation limit below configuration tightens pacing", async () => {
-  let clock = epoch;
-  const store = localJupiterQuota(() => clock);
-  // Local allowance is higher than the real plan; headers report 10 per minute.
-  const coordinator = createJupiterCoordinator(store, 30);
-  assert.equal(await coordinator.acquire("first", false, signal), null);
-  await coordinator.release("first", 200, new Headers({ "x-ratelimit-remaining": "7", "x-ratelimit-current": "3", "x-ratelimit-reset": reset(60_000) }));
-  clock = epoch + 1_000;
-  // 10 RPM implies one request every 6s, not every 2s.
-  assert.deepEqual(await coordinator.acquire("second", false, signal), { retryAt: epoch + 6_000 });
-  clock = epoch + 6_000;
-  assert.equal(await coordinator.acquire("second", false, signal), null);
-  // The observation is not carried beyond its advertised window.
-  clock = epoch + 61_000;
-  assert.equal(await coordinator.acquire("third", false, signal), null);
-  clock = epoch + 63_000;
-  assert.equal(await coordinator.acquire("fourth", false, signal), null);
-});
-
-test("retries a recoverable 429 at reset and stops on long or exhausted budgets", async () => {
+test("surfaces 429 without automatic upstream retry", async () => {
   for (const [resetMs, succeed] of [[2000, true], [30_000, false], [2000, false]] as const) {
     let clock = epoch;
     const sent: number[] = [];
@@ -140,8 +96,8 @@ test("retries a recoverable 429 at reset and stops on long or exhausted budgets"
       },
     });
     const result = await transport(request);
-    assert.equal(result.kind, succeed ? "response" : "rate-limited");
-    assert.deepEqual(sent, resetMs > 2200 ? [epoch] : [epoch, epoch + resetMs]);
+    assert.equal(result.kind, "rate-limited");
+    assert.deepEqual(sent, [epoch]);
     if (result.kind === "rate-limited") assert.ok(result.retryAt! >= epoch + resetMs);
   }
 });
@@ -162,9 +118,9 @@ test("missing headers use bounded backoff and transient GET failures can recover
     });
     const before = clock;
     const result = await transport(request);
-    assert.equal(calls, status === 403 ? 1 : 2);
-    assert.equal(result.kind, status === 403 ? "provider-failure" : "response");
-    if (status === 429) assert.equal(clock - before, 1000);
+    assert.equal(calls, status === 403 || status === 429 ? 1 : 2);
+    assert.equal(result.kind, status === 403 ? "provider-failure" : status === 429 ? "rate-limited" : "response");
+    if (status === 429) assert.equal(clock - before, 0);
   }
 });
 

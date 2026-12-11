@@ -147,6 +147,9 @@ function createOrderGet({
         budget.remaining--;
         attempts++;
       }
+      // A real 429 is surfaced with its provider deadline; retry requires a
+      // new user action rather than another automatic upstream request.
+      if (result.kind === "rate-limited" && result.status === 429) return result;
       admissions++;
       if (!("retryAt" in result) || result.retryAt === undefined || optional && !deferred || attempts >= 2) return result;
       const retryAt = Math.max(result.retryAt, now() + (deferred ? 25 : 250 * 2 ** (attempts - 1))) + jitter();

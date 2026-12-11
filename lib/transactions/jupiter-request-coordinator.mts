@@ -9,6 +9,10 @@ export type JupiterQuotaState = {
   resetAt: number;
   /** Provider-advertised organisation limit, valid until `until` (optional for legacy rows). */
   observed?: { limit: number; until: number } | null;
+  serial?: number;
+  headerSerial?: number;
+  leaseSerial?: Record<string, number>;
+  probe?: string | null;
 };
 export const initialJupiterQuota = (): JupiterQuotaState => ({
   started: [], active: {}, blockedUntil: 0, remaining: null, resetAt: 0, observed: null,
@@ -42,87 +46,74 @@ export function readJupiterRateHeaders(headers: Headers, now: number, status: nu
   };
 }
 
-/**
- * Jupiter applies one fixed limit per organisation over a 60-second sliding
- * window, so both the rolling count and the spacing between requests matter.
- * `capacity` is the configured requests-per-minute; admission enforces the
- * stricter of it and any provider-advertised organisation limit, a minimum
- * interval derived from that limit and any provider-reported exhaustion or
- * cooldown, atomically in the shared store.
- */
+/** Shared sliding-window admissions and conservative recovery from provider exhaustion. */
 export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: number) {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 9_000) throw new Error("invalid-jupiter-capacity");
-  const pace = (limit: number) => Math.ceil(windowMs / limit);
   return {
     acquire(id: string, optional: boolean, signal: AbortSignal) {
       return store((state, now) => {
         state.started = state.started.filter(at => at + windowMs > now);
-        // Provider remaining applies only to its advertised window. Once that
-        // window has elapsed, let the local rolling limit and the next response
-        // establish capacity rather than carrying exhaustion into every window.
-        if (state.remaining !== null && state.resetAt <= now) state.remaining = null;
-        const observed = state.observed && state.observed.until > now ? state.observed : null;
-        if (state.observed && !observed) state.observed = null;
-        // The configured value is a local allowance; a provider-reported
-        // organisation limit is the real ceiling and always wins when lower.
-        const admittedCapacity = Math.min(capacity, observed?.limit ?? capacity);
+        state.leaseSerial ??= {};
         for (const [lease, expires] of Object.entries(state.active)) {
-          if (expires <= now) delete state.active[lease];
+          if (expires <= now) {
+            delete state.active[lease];
+            delete state.leaseSerial[lease];
+            if (state.probe === lease) state.probe = null;
+          }
         }
-        // Keep a small share of the real provider bucket available for an
-        // executable review when indicative traffic is busy across instances.
-        const reserve = optional && admittedCapacity > 1 ? Math.max(1, Math.floor(admittedCapacity / 5)) : 0;
-        const limit = admittedCapacity - reserve;
-        const windowReady = state.started.length >= limit
-          ? (state.started[state.started.length - limit] ?? now) + windowMs : now;
-        // A burst of concurrent requests can never exceed the organisation
-        // limit even when the rolling count has room: space admissions by the
-        // interval implied by the effective limit.
-        const interval = pace(admittedCapacity);
-        const last = state.started.at(-1);
-        const spacedReady = last === undefined ? now : Math.max(now, last + interval);
-        const providerReady = state.remaining !== null && state.remaining <= reserve ? state.resetAt : now;
-        const retryAt = Math.max(windowReady, spacedReady, providerReady, state.blockedUntil);
-        if (signal.aborted || retryAt > now || optional && state.remaining !== null && state.remaining <= reserve) {
-          return { retryAt: Math.max(retryAt, now + 25) };
-        }
+        const limit = Math.min(capacity, state.observed?.limit ?? capacity);
+        const reserve = optional && limit > 1 ? Math.max(1, Math.floor(limit / 5)) : 0;
+        const localLimit = limit - reserve;
+        const windowReady = state.started.length >= localLimit
+          ? (state.started[state.started.length - localLimit] ?? now) + windowMs : now;
+        const exhausted = state.remaining !== null && state.remaining <= reserve;
+        // A reset only permits one recovery probe; it does not refill credit.
+        const probeDue = exhausted && state.resetAt <= now && !state.probe;
+        const providerReady = exhausted && !probeDue ? Math.max(state.resetAt, now + 25) : now;
+        const retryAt = Math.max(windowReady, providerReady, state.blockedUntil);
+        if (signal.aborted || retryAt > now) return { retryAt: Math.max(retryAt, now + 25) };
+        const serial = (state.serial ?? 0) + 1;
+        state.serial = serial;
+        state.leaseSerial[id] = serial;
         state.started.push(now);
         state.active[id] = now + jupiterGetDeadlineMs + 1000;
-        if (state.remaining !== null) {
-          state.remaining = Math.max(0, state.remaining - 1);
-          if (state.remaining === 0 && state.resetAt <= now) state.resetAt = now + interval;
-        }
+        if (probeDue) state.probe = id;
+        if (state.remaining !== null) state.remaining--;
         return null;
       });
     },
     release(id: string, status?: number, headers?: Headers) {
       return store((state, now) => {
         if (state.active[id] === undefined) return null;
+        const serial = state.leaseSerial?.[id] ?? 0;
         delete state.active[id];
-        if (!headers || status === undefined) return null;
-        const rate = readJupiterRateHeaders(headers, now, status);
-        const inFlight = Object.keys(state.active).length;
-        // remaining + current is the advertised window size, which reveals the
-        // actual organisation limit even when it is below the local setting.
-        const advertised = rate.remaining !== null && rate.current !== null ? rate.remaining + rate.current : null;
-        if (advertised !== null && advertised >= 1 && advertised <= 9_000) {
-          state.observed = { limit: advertised, until: now + windowMs + 1000 };
-        }
-        // current counts this request too, so the provider's remaining figure
-        // is authoritative; derive from the effective limit only when absent.
-        const effective = state.observed && state.observed.until > now ? Math.min(capacity, state.observed.limit) : capacity;
-        const remaining = rate.remaining ?? (rate.current === null ? null : Math.max(0, effective - rate.current));
-        if (remaining !== null && (state.resetAt <= now || state.remaining === null || remaining - inFlight <= state.remaining)) {
-          state.remaining = Math.max(0, remaining - inFlight);
-          state.resetAt = Math.max(now + 25, rate.resetAt ?? now + Math.max(1000, pace(capacity)));
+        if (state.leaseSerial) delete state.leaseSerial[id];
+        const probe = state.probe === id;
+        if (probe) state.probe = null;
+        const rate = headers && status !== undefined ? readJupiterRateHeaders(headers, now, status) : null;
+        // Older responses cannot replace newer observations. Subtract all local
+        // admissions since the request began, including completed ones.
+        if (rate && serial >= (state.headerSerial ?? 0) && rate.remaining !== null) {
+          state.headerSerial = serial;
+          const advertised = rate.current === null ? null : rate.current + rate.remaining;
+          if (advertised !== null && advertised >= 1 && advertised <= 9_000) {
+            state.observed = { limit: advertised, until: now + windowMs };
+          }
+          const earlierInFlight = Object.values(state.leaseSerial ?? {}).filter(value => value < serial).length;
+          state.remaining = rate.remaining - ((state.serial ?? serial) - serial) - earlierInFlight;
+          state.resetAt = Math.max(now + 25, rate.resetAt ?? now + 1000);
+        } else if (probe && (!rate || rate.remaining === null)) {
+          // Missing headers cannot establish new credit. Retry a single probe
+          // after Jupiter's documented default backoff.
+          state.resetAt = now + 1000;
         }
         if (status === 429) {
-          state.remaining = 0;
+          if (state.remaining === null || state.remaining > 0) state.remaining = 0;
           state.blockedUntil = Math.max(state.blockedUntil, now + 25,
-            rate.resetAt ?? (rate.retryAt === null ? now + 1000 : now), rate.retryAt ?? now);
-          state.resetAt = state.blockedUntil;
+            rate?.resetAt ?? (rate?.retryAt == null ? now + 1000 : now), rate?.retryAt ?? now);
+          state.resetAt = Math.max(state.resetAt, state.blockedUntil);
         }
-        if (status === 503 && rate.retryAt !== null) state.blockedUntil = Math.max(state.blockedUntil, rate.retryAt);
+        if (status === 503 && rate?.retryAt != null) state.blockedUntil = Math.max(state.blockedUntil, rate.retryAt);
         return null;
       });
     },
