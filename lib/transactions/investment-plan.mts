@@ -39,8 +39,8 @@ type RouteAttempt = { router: Router | null; stage: "investment" | "alternative"
   result: "verified" | "conditional" | "quote" | "rejected";
   requestedSlippageBps: number | null;
   returnedSlippageBps: number | null;
-  orderRequests?: number;
-  elapsedMs?: number;
+  budgetUsed?: number;
+  inspectionMs?: number;
   route: ReturnType<typeof jupiterRouteSummary>;
   diagnostic?: CanaryReviewDiagnostic };
 type Candidate = {
@@ -461,8 +461,8 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       observation.diagnostic = canaryReviewFailure(error, "unexpected_review_failure");
       return null;
     } finally {
-      observation.orderRequests = requestLimit - orderBudget.remaining;
-      observation.elapsedMs = Math.max(0, Math.min(60_000, now() - began));
+      observation.budgetUsed = requestLimit - orderBudget.remaining;
+      observation.inspectionMs = Math.max(0, Math.min(60_000, now() - began));
       if (observation.diagnostic || observation.router !== null) attempts.push(observation);
     }
   }
