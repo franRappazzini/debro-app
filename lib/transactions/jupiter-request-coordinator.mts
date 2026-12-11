@@ -69,7 +69,8 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         const exhausted = state.remaining !== null && state.remaining <= reserve;
         // A reset only permits one recovery probe; it does not refill credit.
         const probeDue = exhausted && state.resetAt <= now && !state.probe && Object.keys(state.active).length === 0;
-        const providerReady = exhausted && !probeDue ? Math.max(state.resetAt, now + 25) : now;
+        const providerReady = state.probe ? Math.max(now + 25, state.active[state.probe] ?? now) :
+          exhausted && !probeDue ? Math.max(state.resetAt, now + 25) : now;
         const retryAt = Math.max(windowReady, providerReady, state.blockedUntil);
         if (signal.aborted || retryAt > now) return { retryAt: Math.max(retryAt, now + 25) };
         const serial = (state.serial ?? 0) + 1;

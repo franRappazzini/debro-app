@@ -99,6 +99,18 @@ test("missing probe headers and expired lease permit bounded later recovery", as
   assert.equal(await c.acquire("recovered", false, signal), null);
 });
 
+test("recovery probe excludes concurrent executable requests", async () => {
+  let clock = epoch;
+  const store = localJupiterQuota(() => clock), c = createJupiterCoordinator(store, 10);
+  await c.acquire("initial", false, signal);
+  await c.release("initial", 200, new Headers({ "x-ratelimit-remaining": "1", "x-ratelimit-current": "9", "x-ratelimit-reset": reset(1000) }));
+  clock += 1000;
+  assert.equal(await c.acquire("probe", true, signal), null);
+  assert.notEqual(await c.acquire("review", false, signal), null);
+  await c.release("probe", 200, new Headers({ "x-ratelimit-remaining": "5", "x-ratelimit-current": "5", "x-ratelimit-reset": reset(3000) }));
+  assert.equal(await c.acquire("review", false, signal), null);
+});
+
 test("surfaces 429 without automatic upstream retry", async () => {
   for (const [resetMs, succeed] of [[2000, true], [30_000, false], [2000, false]] as const) {
     let clock = epoch;
