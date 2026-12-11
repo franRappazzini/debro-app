@@ -1,10 +1,8 @@
-import { createRequestLimit, privateHeaders } from "../portfolio/api.mts";
+import { privateHeaders } from "../portfolio/api.mts";
 import { CanaryReviewFailure, canaryReviewFailure, type CanaryReviewAttempt, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { investmentAsset, type createCanaryReader } from "./mainnet-canary.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 import { readSlippageSetting, sameSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
-
-const allow = createRequestLimit();
 
 type ReviewRuntime = {
   reader: Pick<ReturnType<typeof createCanaryReader>, "authorize">;
@@ -49,7 +47,6 @@ export async function handleCanaryReview(
   } catch (error) {
     return failure("unauthorized", 401, canaryReviewFailure(error, "authentication_failed"));
   }
-  if (!allow(identity.userId)) return failure("rate_limited", 429, { code: "review_rate_limited" }, true);
   const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet };
   const orderFailure = (diagnostic: CanaryReviewDiagnostic, retryAt?: number, attempts?: readonly unknown[]) => {
     const unauthorized = diagnostic.code === "authentication_failed" || diagnostic.code === "session_expired" ||

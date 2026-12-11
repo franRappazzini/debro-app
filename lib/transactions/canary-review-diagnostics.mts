@@ -155,6 +155,8 @@ export type CanaryReviewAttempt = {
   route: readonly { label: string; bps: number | null }[];
   requestedSlippageBps: number | null;
   returnedSlippageBps: number | null;
+  orderRequests?: number;
+  elapsedMs?: number;
   diagnostic?: CanaryReviewDiagnostic;
 };
 

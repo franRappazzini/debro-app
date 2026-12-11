@@ -39,6 +39,8 @@ type RouteAttempt = { router: Router | null; stage: "investment" | "alternative"
   result: "verified" | "conditional" | "quote" | "rejected";
   requestedSlippageBps: number | null;
   returnedSlippageBps: number | null;
+  orderRequests?: number;
+  elapsedMs?: number;
   route: ReturnType<typeof jupiterRouteSummary>;
   diagnostic?: CanaryReviewDiagnostic };
 type Candidate = {
@@ -328,6 +330,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
   async function inspect(inMint: TradeMint, outMint: TradeMint, atoms: bigint, stage: RouteAttempt["stage"], options?: Requote | "jupiterz", optional = false) {
     const request = { inputMint: inMint.mint, outputMint: outMint.mint, inputAtoms: String(atoms) };
     const observation = attempt(stage, options);
+    const began = now();
     const inspectionSignal = optional ? AbortSignal.any([signal, AbortSignal.timeout(1_250)]) : signal;
     try {
       const response = await get(request, true, withSlippage(options), optional);
@@ -458,6 +461,8 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       observation.diagnostic = canaryReviewFailure(error, "unexpected_review_failure");
       return null;
     } finally {
+      observation.orderRequests = requestLimit - orderBudget.remaining;
+      observation.elapsedMs = Math.max(0, Math.min(60_000, now() - began));
       if (observation.diagnostic || observation.router !== null) attempts.push(observation);
     }
   }
@@ -495,7 +500,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       }
       const walletRequirement = code === "jupiter_wallet_requirement" && isJupiterRouter(row.router);
       if (code && (!compatibleFallback.has(code) && !walletRequirement || row.diagnostic?.reason === "order-intent-mismatch")) {
-        if (!["jupiter_rate_limited", "jupiter_timeout", "jupiter_provider_failure"].includes(code)) retryAt = previousRetry;
+        if (!["jupiter_rate_limited", "jupiter_local_admission", "jupiter_timeout", "jupiter_provider_failure"].includes(code)) retryAt = previousRetry;
         break;
       }
       if (code && retryableRoute.has(code)) markTemporary();

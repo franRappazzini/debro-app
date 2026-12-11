@@ -28,12 +28,13 @@ export function investmentAsset(assetId: string) {
 }
 
 type AttemptLike = { router: string | null; stage: string; result: string; diagnostic?: CanaryReviewDiagnostic;
-  route: readonly { label: string; bps: number | null }[]; requestedSlippageBps: number | null; returnedSlippageBps: number | null };
+  route: readonly { label: string; bps: number | null }[]; requestedSlippageBps: number | null; returnedSlippageBps: number | null;
+  orderRequests?: number; elapsedMs?: number };
 
 /** Route attempts projected onto the closed diagnostic vocabulary. */
 function sanitizedAttempts(attempts: readonly AttemptLike[]) {
-  return attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps }) => ({
-    router, stage, result, route, requestedSlippageBps, returnedSlippageBps, diagnostic: readCanaryReviewDiagnostic(diagnostic),
+  return attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps, orderRequests, elapsedMs }) => ({
+    router, stage, result, route, requestedSlippageBps, returnedSlippageBps, orderRequests, elapsedMs, diagnostic: readCanaryReviewDiagnostic(diagnostic),
   }));
 }
 

@@ -319,9 +319,6 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   }, [reviewing, headingId, inputId, dismissedId]);
 
   const balance = investmentBalance(asset, side, wallet, evidenceFor(side), now);
-  useEffect(() => {
-    if (balance && issue === "balanceExpired") setIssue(undefined);
-  }, [balance, issue]);
   const parsed = parseInvestmentInput(amount, side);
   function buildRequest(text: string, direction: TradeSide, raw?: string): PreviewRequest | null {
     const funds = investmentBalance(asset, direction, wallet, evidenceFor(direction), currentTime());
@@ -760,7 +757,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   const balanceInvalid = Boolean(shortcut && (!balance || BigInt(shortcut) > balance.available));
   const live = displayed && !balanceInvalid && freshInvestmentQuote(displayed, now);
-  const statusIssue = pending ? undefined : issue ??
+  const statusIssue = pending ? undefined : (issue === "balanceExpired" && balance ? undefined : issue) ??
     (balanceInvalid ? "balanceExpired" : displayed && !live ? "expired" : undefined);
   const retry = statusIssue !== "sessionExpired" && statusIssue !== "invalidAmount" &&
     statusIssue !== "insufficientFunds" && statusIssue !== "insufficientQuantity" && statusIssue !== "balanceExpired";
