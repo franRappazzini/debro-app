@@ -264,7 +264,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     }
   }));
   const refreshedExpiry = useRef(false);
-  const executableTarget = useRef<{ request: PreviewRequest; previous?: ReviewedQuote; requiresBalance: boolean; key: string } | null>(null);
+  const executableTarget = useRef<{ request: PreviewRequest; previous?: ReviewedQuote; requiresBalance: boolean; key: string; quantity?: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const headingId = useId();
   const inputId = useId();
@@ -343,6 +343,13 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const sellMint = verifiedSell?.mintEvidence;
     const plannedInput = "inputAtoms" in request.input ? request.input.inputAtoms : sellMint
       ? rawInvestmentQuantity(request.input.inputQuantity, sellMint, currentTime()) : undefined;
+    const quantity = retryKey ? executableTarget.current?.quantity : "inputQuantity" in request.input ? request.input.inputQuantity : undefined;
+    if (retryKey && quantity && (!sellMint || rawInvestmentQuantity(quantity, sellMint, currentTime()) !== plannedInput)) {
+      executableTarget.current = null;
+      setPending(false);
+      setIssue("expired");
+      return;
+    }
     const executable = (direct || previous) && confirmationAvailable && wallet ? { wallet, key: retryKey ?? crypto.randomUUID() } : undefined;
     if (direct) {
       const funds = investmentBalance(asset, request.direction, wallet, evidenceFor(request.direction), currentTime());
@@ -351,7 +358,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       if (BigInt(plannedInput) > funds.available) { setPending(false); setIssue(request.direction === "buy" ? "insufficientFunds" : "insufficientQuantity"); return; }
     }
     if (executable) executableTarget.current = { request: plannedInput ? { ...request, input: { inputAtoms: plannedInput } } : request,
-      previous, requiresBalance, key: executable.key };
+      previous, requiresBalance, key: executable.key, quantity };
     const result = await requests.run({ ...request, plannedInput,
       executable, slippage: activeSlippage }, !executable);
     if (!result) return;
@@ -480,7 +487,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       return;
     }
     const request = buildRequest(amount, side, shortcut);
-    if (request) void requestPrice(request);
+    if (request) void requestPrice(request, undefined, canary, undefined, canary);
   }
 
   const refreshIndicativeExpiry = useEffectEvent(() => {
