@@ -112,6 +112,28 @@ test("recovery probe excludes concurrent executable requests", async () => {
   assert.equal(await c.acquire("review", false, signal), null);
 });
 
+test("an aborted admission starts nothing and does not consume a recovery probe", async () => {
+  let clock = epoch;
+  const store = localJupiterQuota(() => clock);
+  const coordinator = createJupiterCoordinator(store, 10);
+  const aborted = new AbortController();
+  aborted.abort();
+  const refused = await coordinator.acquire("aborted", false, aborted.signal);
+  assert.ok(refused && refused.retryAt >= epoch + 25);
+  assert.deepEqual(await store(state => state.started), []);
+  assert.equal(await coordinator.acquire("first", false, signal), null);
+  await coordinator.release("first", 200, new Headers({ "x-ratelimit-remaining": "0", "x-ratelimit-current": "10", "x-ratelimit-reset": reset(1000) }));
+  clock += 1000;
+  assert.equal(await coordinator.acquire("probe", false, signal), null);
+  const waiting = new AbortController();
+  const queued = coordinator.acquire("waiting", false, waiting.signal);
+  waiting.abort();
+  const queuedResult = await queued;
+  assert.ok(queuedResult && queuedResult.retryAt > clock);
+  await coordinator.release("probe", 200, new Headers({ "x-ratelimit-remaining": "5", "x-ratelimit-current": "5", "x-ratelimit-reset": reset(2000) }));
+  assert.equal(await coordinator.acquire("after", false, signal), null);
+});
+
 test("surfaces 429 without automatic upstream retry", async () => {
   for (const [resetMs, succeed] of [[2000, true], [30_000, false], [2000, false]] as const) {
     let clock = epoch;
