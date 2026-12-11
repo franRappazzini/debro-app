@@ -139,7 +139,7 @@ function createOrderGet({
     const signal = budget.signal ? AbortSignal.any([budget.signal, timeout]) : timeout;
     let result: OrderResult = { kind: "timeout" };
     let attempts = 0;
-    for (let admissions = 0; admissions < 8 && budget.remaining > 0 && now() < deadline && !signal.aborted;) {
+    for (let admissions = 0; admissions < 50 && budget.remaining > 0 && now() < deadline && !signal.aborted;) {
       result = await subscribe(url, key, signal, taker === undefined || shareOrder, optional || diagnostic || indicative);
       // Local admission deferrals have no HTTP status and never hit Jupiter.
       const deferred = result.kind === "rate-limited" && result.status === undefined;
@@ -155,7 +155,7 @@ function createOrderGet({
       const retryAt = Math.max(result.retryAt, now() + (deferred ? 25 : 250 * 2 ** (attempts - 1))) + jitter();
       result = { ...result, retryAt };
       // Sleep only for short waits and leave time for another network attempt.
-      if (retryAt + 350 >= deadline || budget.remaining === 0 || retryAt - now() > 2200) return result;
+      if (retryAt + 350 >= deadline || budget.remaining === 0) return result;
       await delay(Math.max(0, retryAt - now()), signal).catch(() => {});
     }
     return result.kind === "timeout" && !budget.signal?.aborted ? { ...result, retryAt: now() + 450 } : result;
