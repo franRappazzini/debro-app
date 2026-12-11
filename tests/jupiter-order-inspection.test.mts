@@ -12,6 +12,7 @@ import { createCanaryInvestment } from "../lib/transactions/canary-investment.mt
 import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { parseHistoryCursor } from "../lib/transactions/investment-history.mts";
 import { investmentTerms } from "../lib/transactions/investment-execution-policy.mts";
+import { canaryApprovedOperationLifetimeMs } from "../lib/transactions/intent.mts";
 import { validatePlanningQuote } from "../lib/transactions/jupiter-contract.mts";
 import { canonicalDigest, digest } from "../lib/transactions/reconciliation.mts";
 import { investmentFailureKind, planInvestment } from "../lib/transactions/investment-plan.mts";
@@ -1937,7 +1938,8 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.ok("execution" in order);
     const review = await storage.saveReview(order, "first-exact-review", slippage);
     assert.ok(review.messageCommitment);
-    async function signReview(next: typeof review, derived = false, investment = service) {
+    async function signReview(next: typeof review, derived = false, investment = service,
+      options: { response?: "transaction" | "signature"; beforeWalletResponse?: () => void } = {}) {
       const { operationId, commitment } = next;
       if (!derived) {
         await assert.rejects(investment.startSigning(walletToken, taker, operationId), /signing-unavailable/u);
@@ -1952,17 +1954,24 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       assert.equal(packet.messageCommitment, next.messageCommitment);
       const chain = "solana:mainnet" as const;
       const feature = "solana:signTransaction" as const;
-      const signer = (transaction: Uint8Array) => {
+      const signer = (transaction: Uint8Array, response: "transaction" | "signature" = "transaction") => {
         const parsed = decodeV0Transaction(Buffer.from(transaction).toString("base64"));
         const bytes = Buffer.from(transaction);
         sign(null, parsed.messageBytes, fixtureKey(2)).copy(bytes, 1 + 64 * parsed.signers.indexOf(taker));
-        return { signedTransaction: bytes };
+        if (response === "signature") {
+          const index = parsed.signers.indexOf(taker);
+          return { signedTransaction: Uint8Array.from(bytes.subarray(1 + 64 * index, 1 + 64 * (index + 1))) };
+        }
+        return { signedTransaction: Uint8Array.from(bytes) };
       };
       const signOnly = (messageCommitment: string) => signApprovedPrivyTransaction({
         wallet: { address: taker, standardWallet: { version: "1.0.0", name: "Synthetic wallet", icon: "data:image/svg+xml;base64,AA==",
           chains: [chain], accounts: [{ address: taker, publicKey: getAddressEncoder().encode(taker) as Uint8Array, chains: [chain], features: [feature] }],
           features: { [feature]: { version: "1.0.0", supportedTransactionVersions: [0], signTransaction: async () => [] } } },
-        async signTransaction({ transaction }) { return signer(Uint8Array.from(transaction)); } },
+        async signTransaction({ transaction }) {
+          options.beforeWalletResponse?.();
+          return signer(Uint8Array.from(transaction), options.response);
+        } },
         authenticatedUserId: owner.userId, verifiedAssociatedAddresses: [taker], selectedAddress: taker, chain,
         encodedTransaction: packet.transaction, expected: { ...packet.expected, lookupTables: new Map(packet.lookupTables) },
         approval: { userId: owner.userId, wallet: taker, chain, messageCommitment },
@@ -2558,6 +2567,29 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal((await storage.operation(owner, review.operationId)).status, "finalized");
   });
 
+  await t.test("external raw signature submits once after local review freshness expires", async () => {
+    const flow = await setup({ managed: true, existing: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000,
+      longWindow: true }, "1000000");
+    const { fixture, review, service, storage, owner } = flow;
+    await service.approve(flow.walletToken, taker, review.operationId, review.commitment);
+    const { signed } = await flow.signReview(review, true, service, {
+      response: "signature", beforeWalletResponse: () => fixture.advance(35_000),
+    });
+    assert.equal((await storage.operation(owner, review.operationId)).status, "pending");
+    assert.equal(flow.dispatches(), 1);
+    assert.equal(decodeV0Transaction(signed).signers.includes(taker), true);
+  });
+
+  await t.test("approved signing lifetime remains bounded by Jupiter RFQ expiry", async () => {
+    const flow = await setup({ existing: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000 }, "1000000");
+    const providerExpiry = flow.order.inspection.providerExpiresAt;
+    assert.equal(typeof providerExpiry, "number");
+    await flow.service.approve(flow.walletToken, taker, flow.review.operationId, flow.review.commitment);
+    const [intent] = await sql`SELECT created_at_ms, expires_at_ms FROM debro_transactions.intents WHERE id = ${flow.review.operationId}`;
+    assert.equal(Number(intent.expires_at_ms),
+      Math.min(Number(intent.created_at_ms) + canaryApprovedOperationLifetimeMs, providerExpiry!));
+  });
+
   await t.test("restores an expired signing intent after reload with execution disabled", async () => {
     const flow = await setup({ managed: true, existing: true, avoidSponsoredFallback: true, nativeBalance: 3_000_000,
       longWindow: true }, "1000000");
@@ -2569,8 +2601,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
     assert.equal(signing.filter(result => result.status === "fulfilled").length, 1);
     assert.equal((await service.reconcile(walletToken, taker, review.operationId)).status, "signing");
     const before = (await sql`SELECT approval, canary_review_id FROM debro_transactions.intents WHERE id = ${review.operationId}`)[0];
-    fixture.advance(30_000);
-    await assert.rejects(service.startSigning(walletToken, taker, review.operationId), /review_expired|canary-review-or-funds-expired/u);
+    fixture.advance(canaryApprovedOperationLifetimeMs);
+    await assert.rejects(service.startSigning(walletToken, taker, review.operationId),
+      /expired-canary-order/u);
     const restarted = await openCanaryStorage(sql, "fixture", fixture.now);
     const reader = fixture.makeReader(restarted.heldAtoms);
     const disabled = createCanaryInvestment({ ...fixture.config, tradingEnabled: false,

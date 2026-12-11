@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { address, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
 import type { ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
-import { inspectV0Transaction, validateWalletSignature, type WireExpectations } from "../lib/transactions/wire.mts";
+import { attachWalletSignature, inspectV0Transaction, validateWalletSignature, type WireExpectations } from "../lib/transactions/wire.mts";
 
 // Deterministic, public test-only seeds and addresses. No RPC or real wallet is involved.
 function fixtureKey(byte: number) {
@@ -120,6 +120,19 @@ test("verifies the selected signature and preserves messages and all other signa
   const badSignature = withSignature(original, extraSigner);
   await assert.rejects(validateWalletSignature(original, badSignature, payer.address), /invalid-transaction-signature/);
   await assert.rejects(inspectV0Transaction(badSignature.toString("base64"), expected), /invalid-transaction-signature/);
+});
+
+test("attaches a raw wallet signature to its original sponsored v0 packet without changing other slots", async () => {
+  const sponsored = withSignature(original, payer);
+  const selectedSigned = withSignature(original, extraSigner, 1);
+  const rawSignature = selectedSigned.subarray(1 + 64, 1 + 128);
+  const signed = attachWalletSignature(sponsored, rawSignature, extraSigner.address);
+  await validateWalletSignature(sponsored, signed, extraSigner.address);
+  assert.deepEqual(Buffer.from(signed.subarray(1, 65)), Buffer.from(sponsored.subarray(1, 65)));
+  assert.deepEqual(Buffer.from(signed.subarray(129)), Buffer.from(sponsored.subarray(129)));
+  assert.deepEqual(Buffer.from(signed.subarray(65, 129)), Buffer.from(rawSignature));
+  assert.throws(() => attachWalletSignature(sponsored, rawSignature.subarray(1), extraSigner.address), /invalid-wallet-signature/);
+  assert.throws(() => attachWalletSignature(sponsored, rawSignature, program), /unexpected-wallet-signer/);
 });
 
 test("Privy adapter signs only an approved message for an explicitly selected, verified V0 wallet", async () => {

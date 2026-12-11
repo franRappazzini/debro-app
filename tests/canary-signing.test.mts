@@ -3,8 +3,9 @@ import { generateKeyPairSync, sign } from "node:crypto";
 import { test } from "node:test";
 import { address, getBase58Decoder, getTransactionDecoder, getTransactionEncoder, signatureBytes } from "@solana/kit";
 import { createCompatibilityPacket, verifyCompatibilityPacket } from "../lib/transactions/privy-compatibility.mts";
-import { decodeV0Transaction } from "../lib/transactions/wire.mts";
+import { decodeV0Transaction, validateWalletSignature } from "../lib/transactions/wire.mts";
 import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter.mts";
+import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
 
 import { compatibilityProgram, HarnessFailure, runSigningHarness, type HarnessResult } from "../lib/transactions/privy-harness.mts";
 
@@ -154,4 +155,28 @@ test("harness reports sanitized failures at the stage that stopped the diagnosti
     assert.equal(signCalls, ["preparing", "validating"].includes(example.stage) ? 0 : 1);
     assert.equal(verifyCalls, example.stage === "verifying" ? 1 : 0);
   }
+});
+
+test("Privy raw-signature responses preserve a sponsor signature and verify against the exact approved message", async () => {
+  const packet = await createCompatibilityPacket(secret, identity, wallet, "two-presigned", time);
+  const original = Buffer.from(packet.transaction, "base64");
+  const decoded = decodeV0Transaction(packet.transaction);
+  let observed: unknown;
+  const result = await signApprovedPrivyTransaction({
+    authenticatedUserId: identity.userId, verifiedAssociatedAddresses: [wallet], selectedAddress: wallet,
+    wallet: { address: wallet, standardWallet,
+      async signTransaction({ transaction }) {
+        const message = decodeV0Transaction(Buffer.from(transaction).toString("base64")).messageBytes;
+        return { signedTransaction: new Uint8Array(sign(null, message, key.privateKey)) };
+      } },
+    chain, encodedTransaction: packet.transaction,
+    expected: { feePayer: decoded.signers[0], signers: decoded.signers, recentBlockhash: decoded.message.lifetimeToken },
+    approval: { userId: identity.userId, wallet, chain, messageCommitment: packet.messageCommitment },
+    onStage: (stage, detail) => { if (stage === "signature") observed = detail; },
+  });
+  assert.deepEqual(observed, { responseKind: "signature", byteLength: 64 });
+  await validateWalletSignature(original, result, wallet);
+  assert.deepEqual(Buffer.from(result.subarray(1, 65)), Buffer.from(original.subarray(1, 65)));
+  assert.deepEqual(Buffer.from(result.subarray(65, 129)), Buffer.from(sign(null, decoded.messageBytes, key.privateKey)));
+  await verifyCompatibilityPacket(secret, identity, wallet, { ...packet, signedTransaction: Buffer.from(result).toString("base64") }, time);
 });

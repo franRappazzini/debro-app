@@ -34,7 +34,7 @@ export function createCanaryInvestment(config: NonNullable<ReturnType<typeof rea
   async function fresh(token: string, wallet: string, operationId: string, consent?: string, authorization?: Identity, approved = false) {
     const identity = await requestIdentity(token, wallet, authorization);
     const owner = { userId: identity.userId, sessionId: identity.sessionId, wallet };
-    const review = await storage.getReview(owner, operationId);
+    const review = await storage.getReview(owner, operationId, approved);
     const asset = investmentAsset(review.terms.assetId);
     if (!asset) throw new Error("unsupported-investment-asset");
     const balance = await reader.balance(token, wallet, asset, undefined, identity);

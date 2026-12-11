@@ -7,7 +7,7 @@ import { integer, u64 } from "./amounts.mts";
 import { type RecoveryProgress, type RecoveryTarget, initialRecoveryProgress } from "./jupiter-recovery.mts";
 import type { CanaryBalance, GeneralCanaryOrder } from "./mainnet-canary.mts";
 import { checkExecutionOrder, investmentTerms, type InvestmentLeg, type ParentInvestmentAuthorization } from "./investment-execution-policy.mts";
-import type { IntentStatus } from "./intent.mts";
+import { canaryApprovedOperationLifetimeMs, type IntentStatus } from "./intent.mts";
 import type { ExecuteResult } from "./jupiter-adapter.mts";
 import { decodeV0Transaction, verifyClaimedSignatures } from "./wire.mts";
 import { canonicalDigest, digest } from "./reconciliation.mts";
@@ -301,7 +301,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     }
     return released;
   }
-  function authorizeFresh(owner: Owner, review: StoredReview, balance: CanaryBalance) {
+  function authorizeFresh(owner: Owner, review: StoredReview, balance: CanaryBalance, approved = false) {
     const { order, execution, transaction, providerRequestId, slippage } = review.payload;
     if (!execution || execution.leg.kind !== "direct" || order.policy !== investmentTerms.version ||
         execution.policyCommitment !== digest(investmentTerms) || !("settlement" in order.inspection) ||
@@ -310,7 +310,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     }
     checkExecutionOrder(execution.verified, slippageCeilingBps(slippage));
     const at = now();
-    const deadline = Math.min(Number(review.expires_at_ms), balance.expiresAt);
+    // Approved signing and submission still require fresh balance evidence; only the initial review clock is skipped.
+    const deadline = approved ? balance.expiresAt : Math.min(Number(review.expires_at_ms), balance.expiresAt);
     const spend = order.terms.direction === "buy" ? balance.usdc : balance.xstock;
     if (balance.userId !== owner.userId || balance.sessionId !== owner.sessionId || balance.wallet !== owner.wallet ||
         balance.network !== "mainnet" || balance.environment !== environment || at < balance.observedAt || at >= deadline ||
@@ -320,8 +321,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     }
     return { order: { ...order, inspection: order.inspection, effects: order.inspection.settlement }, execution, at, spend, deadline };
   }
-  const present = (row: StoredReview | undefined) => {
-    if (!row || now() >= Number(row.expires_at_ms)) throw new CanaryReviewFailure("review_expired");
+  const present = (row: StoredReview | undefined, approved = false) => {
+    if (!row || (!approved && now() >= Number(row.expires_at_ms))) throw new CanaryReviewFailure("review_expired");
     const execution = row.payload.execution;
     // Reviews persisted before the favorable flag existed still carry the
     // signed Jupiter impact, so recover the historical sign from it.
@@ -461,8 +462,19 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       `;
       return row ? present(currentReview(row)) : null;
     },
-    async getReview(owner: Owner, operationId: string) {
-      return present(await loadReview(owner, operationId));
+    async getReview(owner: Owner, operationId: string, approved = false) {
+      const review = await loadReview(owner, operationId);
+      if (approved) {
+        const [intent] = await sql<{ reservation: string; status: IntentStatus; expires_at_ms: string }[]>`
+          SELECT reservation, status, expires_at_ms FROM debro_transactions.intents
+          WHERE id = ${operationId} AND user_id = ${owner.userId} AND wallet = ${owner.wallet}
+        `;
+        if (intent && now() >= Number(intent.expires_at_ms)) throw new Error("expired-canary-order");
+        if (!intent || intent.reservation !== "held" || !["prepared", "signing"].includes(intent.status)) {
+          throw new Error("canary-signing-unavailable");
+        }
+      }
+      return present(review, approved);
     },
     async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: CanaryBalance, simulation: RefreshedSimulation) {
       const review = currentReview(await loadReview(owner, operationId));
@@ -491,12 +503,17 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           WHERE wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND reservation = 'held'
         `;
         if (unresolved) throw new Error("unresolved-wallet-operation");
-        const { order, execution, at, spend, deadline } = authorizeFresh(owner, review, balance);
+        const { order, execution, at, spend, deadline: reviewDeadline } = authorizeFresh(owner, review, balance);
         const { inputAtoms, expectedOutputAtoms, minimumOutputAtoms } = order.terms;
         await tx`SELECT pg_advisory_xact_lock(38142098, hashtext(${spend.account}))`;
         const held = await heldForAccount(tx, spend.account, balance.observedAt);
         const created = now();
-        if (created < at || created >= deadline) throw new Error("canary-reservation-unavailable");
+        if (created < at || created >= reviewDeadline) throw new Error("canary-reservation-unavailable");
+        const hasProviderExpiry = Object.hasOwn(order.inspection, "providerExpiresAt");
+        const providerExpiry = hasProviderExpiry ? order.inspection.providerExpiresAt ?? Infinity : reviewDeadline;
+        // The sealed operation window survives local review freshness, but never a known provider hard expiry.
+        const deadline = Math.min(created + canaryApprovedOperationLifetimeMs, providerExpiry);
+        if (created >= deadline) throw new Error("expired-canary-order");
         // The existing freshness window also applies to the refreshed
         // observation at first approval. Replay and recovery authenticate the
         // sealed evidence instead and are not re-aged here.
@@ -519,7 +536,9 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const { inputMint, outputMint } = execution.verified.candidate;
         const origin = { kind: "user-confirmation" as const };
         const bounds = { inputMint, outputMint, inputAtoms, quotedOutputAtoms: expectedOutputAtoms, minimumOutputAtoms,
-          blockhash: decoded.message.lifetimeToken, lastValidBlockHeight: order.inspection.providerLastValidBlockHeight };
+          blockhash: decoded.message.lifetimeToken,
+          providerExpiresAt: Number.isFinite(providerExpiry) ? providerExpiry : null,
+          lastValidBlockHeight: order.inspection.providerLastValidBlockHeight };
         const messageCommitment = order.inspection.messageCommitment;
         const providerRequestId = review.payload.providerRequestId;
         const approval = { approvedAt: created, origin, commitment, expiresAt: deadline, terms: { ...order.terms, operationId,
@@ -561,20 +580,22 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     },
     async getExecutionEvidence(owner: Owner, operationId: string, balance: CanaryBalance, approved = false) {
       const review = currentReview(await loadReview(owner, operationId));
-      const { order, deadline, execution } = authorizeFresh(owner, review, balance);
-      if (approved) await sql.begin(async tx => {
+      const { order, deadline, execution } = authorizeFresh(owner, review, balance, approved);
+      let reservationDeadline: number | undefined;
+      if (approved) reservationDeadline = await sql.begin(async tx => {
         const lockedReview = currentReview(await loadReview(owner, operationId, tx));
         if (lockedReview.commitment !== review.commitment) throw new Error("changed-canary-review");
         await verifyLockedConsent(tx, lockedReview, operationId, "canary-signing-unavailable");
-        const [held] = await tx`SELECT 1 FROM debro_transactions.intents WHERE id = ${operationId}
+        const [held] = await tx<{ expires_at_ms: string }[]>`SELECT expires_at_ms FROM debro_transactions.intents WHERE id = ${operationId}
           AND user_id = ${owner.userId} AND wallet = ${owner.wallet} AND reservation = 'held'
           AND status IN ('prepared', 'signing') AND attempt_id IS NULL AND expires_at_ms > ${now()}`;
         if (!held) throw new Error("canary-signing-unavailable");
+        return Number(held.expires_at_ms);
       });
-      const [reservation] = await sql<{ deadline: string }[]>`
-        SELECT expires_at_ms AS deadline FROM debro_transactions.intents WHERE id = ${operationId}
-      `;
-      return { order, deadline: Math.min(deadline, reservation ? Number(reservation.deadline) : Infinity), transaction: review.payload.transaction, providerRequestId: review.payload.providerRequestId,
+      const effectiveDeadline = approved
+        ? Math.min(reservationDeadline!, order.inspection.providerExpiresAt ?? Infinity)
+        : deadline;
+      return { order, deadline: effectiveDeadline, transaction: review.payload.transaction, providerRequestId: review.payload.providerRequestId,
         commitment: review.commitment, execution };
     },
     async startSigning(owner: Owner, operationId: string, commitment: string) {

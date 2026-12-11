@@ -65,6 +65,7 @@ type Candidate = {
   messageCommitment: string;
   balanceEffectCommitment: string | null;
   blockhashSlot: string;
+  providerExpiresAt?: number | null;
   providerLastValidBlockHeight: string | null;
   nativeOutput: boolean;
   eligibleForExecution: false;
@@ -442,7 +443,8 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
         expectedOutputAtoms: amounts.outputAtoms, minimumOutputAtoms: authorizedMinimumOutputAtoms,
         costs, nativeOutput: verified?.nativeOutput === true, observedAt, expiresAt, rpcSlot: sim.slot,
         messageCommitment: inspected.messageCommitment, balanceEffectCommitment: verified?.balanceEffectCommitment ?? null,
-        blockhashSlot: inspected.blockhashSlot, providerLastValidBlockHeight: inspected.providerLastValidBlockHeight };
+        blockhashSlot: inspected.blockhashSlot, providerExpiresAt: inspected.providerExpiresAt,
+        providerLastValidBlockHeight: inspected.providerLastValidBlockHeight };
       if (!freshCandidate(candidate)) throw new CanaryReviewFailure("order_expired");
       if (verified?.balanceEffectCommitment && selected) {
         orders.set(candidate, { candidate, raw, settlement: {
