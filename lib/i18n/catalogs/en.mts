@@ -72,6 +72,7 @@ export const en = {
   "wallet.withdrawExtensionUnsupported": "This asset cannot be transferred yet: its mint has an extension that changes transfer effects.",
   "wallet.withdrawInsufficientSol": "You need more SOL in this wallet for the network fee or recipient account rent.",
   "wallet.withdrawWalletCannotSign": "This wallet cannot sign a transfer. Connect or choose another wallet.",
+  "wallet.withdrawFeeTooHigh": "The network fee requested by your wallet is too high. Try again with a lower priority fee.",
   "wallet.withdrawAvailable": "Available",
   "wallet.withdrawAmount": "Amount",
   "wallet.withdrawMax": "Max",

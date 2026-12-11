@@ -91,6 +91,9 @@ test("UI amounts convert exactly for plain and scaled mints and stay within the 
   assert.equal(validUiAmountText("1.5", 6), true);
   assert.equal(validUiAmountText("0", 6), false);
   assert.equal(validUiAmountText("1.0000001", 6), false);
+  // Trailing fraction zeros are not significant, matching uiAmountToAtoms.
+  assert.equal(validUiAmountText("1.000000000", 8), true);
+  assert.equal(uiAmountToAtoms("1.000000000", { decimals: 8, multiplier: 2, scaled: true, availableAtoms: "100000000" }), "50000000");
 });
 
 test("destination must be a valid Solana address distinct from the source", () => {
@@ -146,9 +149,10 @@ test("stored standard-wallet attempts keep the reviewed packet identity", () => 
     { lastValidBlockHeight: "-1" }, { firstSlot: "abc" }, { signature: "short" }, { slot: "x" },
     { scaled: true, multiplier: undefined }, { scaled: true, amount: "not-a-number" },
   ]) assert.equal(parseTransferAttempt(JSON.stringify({ ...valid, ...patch })), null, JSON.stringify(patch));
-  // A scaled attempt survives a multiplier change: its UI text is validated
-  // structurally and the server re-derives exact atoms before broadcast.
+  // A scaled attempt survives a multiplier change and non-significant zeros:
+  // its UI text is validated structurally and the server re-derives exact atoms.
   assert.ok(parseTransferAttempt(JSON.stringify({ ...scaled, multiplier: 2.5 })));
+  assert.ok(parseTransferAttempt(JSON.stringify({ ...scaled, amount: "0.50000000" })));
 });
 
 test("provider action status is read explicitly", () => {

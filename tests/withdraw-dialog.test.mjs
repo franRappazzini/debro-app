@@ -82,7 +82,8 @@ function harness({ recheck = async () => "ok", getAction = async () => ({ status
       if (id === "react") return react;
       if (id === "@solana/kit") return { getBase58Decoder };
       if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }), Fragment: "fragment" };
-      if (id === "@privy-io/react-auth") return { useTransfer: () => ({ transfer: transferFn }), useWalletActions: () => ({ getAction, listActions }) };
+      if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }),
+        useTransfer: () => ({ transfer: transferFn }), useWalletActions: () => ({ getAction, listActions }) };
       if (id === "@privy-io/react-auth/solana") return { useSignTransaction: () => ({ signTransaction: async input => { signCalls.push(input); return signTransaction(input); } }) };
       if (id.includes("transfer-preview")) return transferPreview;
       if (id.includes("privy-signing")) return { isPrivySigningCancellation: error => error?.cancelled === true };

@@ -89,9 +89,10 @@ export type TransferAmountSource = Pick<WithdrawAsset, "decimals" | "multiplier"
 
 /** A plain positive decimal with no more fractional digits than the mint displays. */
 export function validUiAmountText(text: string, decimals: number): boolean {
+  // Same rule as uiAmountToAtoms: trailing fraction zeros are not significant.
   return typeof text === "string" && Number.isInteger(decimals) && decimals >= 0 && decimals <= 18 &&
     /^(?:0|[1-9]\d*)(?:\.\d+)?$/u.test(text) && text.length <= 64 &&
-    (text.split(".")[1]?.length ?? 0) <= decimals && !/^0(?:\.0*)?$/u.test(text);
+    (text.split(".")[1]?.replace(/0+$/u, "").length ?? 0) <= decimals && !/^0(?:\.0*)?$/u.test(text);
 }
 
 /**

@@ -37,7 +37,8 @@ export async function handleTransfer(request: Request, token: string | undefined
   if (!["prepare", "submit", "status", "reconcile"].includes(String(action)) || typeof wallet !== "string" || !isAddress(wallet)) {
     return json({ error: "invalid_request" }, 400);
   }
-  const runtime = await loadRuntime();
+  let runtime;
+  try { runtime = await loadRuntime(); } catch { return json({ error: "unavailable" }, 503); }
   if (!runtime) return json({ error: "unavailable" }, 404);
   let identity;
   try { identity = await runtime.authorize(token, wallet); } catch { return json({ error: "unauthorized" }, 401); }
@@ -64,10 +65,13 @@ export async function handleTransfer(request: Request, token: string | undefined
       return json(await readTransferStatus(runtime, { signature, ...(blockhash === undefined ? {} : { blockhash }),
         ...(lastValidBlockHeight === undefined ? {} : { lastValidBlockHeight }) }), 200);
     }
-    if (!base64(transaction) || !text(firstSlot, 20) || !/^(?:0|[1-9]\d{0,19})$/u.test(firstSlot)) {
+    if (!base64(transaction) || !text(firstSlot, 20) || !/^(?:0|[1-9]\d{0,19})$/u.test(firstSlot) ||
+        (lastValidBlockHeight !== undefined && (typeof lastValidBlockHeight !== "string" ||
+          !/^(?:0|[1-9]\d{0,19})$/u.test(lastValidBlockHeight)))) {
       return json({ error: "invalid_request" }, 400);
     }
-    return json(await findTransferSignature(runtime, { wallet, transaction, firstSlot }), 200);
+    return json(await findTransferSignature(runtime, { wallet, transaction, firstSlot,
+      ...(lastValidBlockHeight === undefined ? {} : { lastValidBlockHeight }) }), 200);
   } catch (error) {
     if (error instanceof TransferFailure) {
       const status = error.code === "unauthorized" ? 401

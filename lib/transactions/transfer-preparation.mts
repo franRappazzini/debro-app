@@ -16,13 +16,15 @@ const network = walletNetworks.mainnet;
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const SYSTEM_PROGRAM = "11111111111111111111111111111111";
 const CREATE_ASSOCIATED_TOKEN_IDEMPOTENT = 1;
+/** Hard ceiling on the fee of a transfer message (0.01 SOL). */
+export const maxTransferFeeLamports = BigInt(10_000_000);
 
 /** Closed failure vocabulary. Provider text, addresses and logs never cross it. */
 export type TransferFailureCode =
   | "invalid_request" | "unauthorized" | "rate_limited" | "unavailable" | "busy"
   | "invalid_amount" | "changed_balance" | "unsupported_asset" | "unsupported_extension"
   | "insufficient_lamports" | "simulation_failed" | "expired" | "changed_transfer"
-  | "missing_signature" | "provider_unavailable";
+  | "missing_signature" | "provider_unavailable" | "fee_too_high";
 
 export class TransferFailure extends Error {
   readonly code: TransferFailureCode;
@@ -340,10 +342,14 @@ export async function submitTransfer(runtime: TransferRuntime, input: {
   if (!valid?.value) throw new TransferFailure("expired");
   const signature = getBase58Decoder().decode(parsed.slots[0]);
   // The final message is authoritative for the fee the user actually pays,
-  // including any wallet-added priority-fee instructions.
+  // including any wallet-added priority-fee instructions. An extreme
+  // wallet-added price is refused before broadcast, not silently paid.
   const actualFee = await runtime.rpc.getFeeForMessage(
     getBase64Decoder().decode(wire.messageBytes) as TransactionMessageBytesBase64,
     { commitment: "confirmed" }).send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
+  if (actualFee?.value !== null && actualFee?.value !== undefined && actualFee.value > maxTransferFeeLamports) {
+    throw new TransferFailure("fee_too_high");
+  }
   const feeLamports = actualFee?.value === null || actualFee?.value === undefined ? undefined : String(actualFee.value);
   const result = (submitted: true | false | "unknown"): SubmittedTransfer =>
     ({ signature, submitted, ...(feeLamports === undefined ? {} : { feeLamports }) });
@@ -417,7 +423,7 @@ export async function readTransferStatus(runtime: TransferRuntime, input: {
  * window was scanned. An exhausted budget keeps the attempt pending.
  */
 export async function findTransferSignature(runtime: TransferRuntime, input: {
-  wallet: string; transaction: string; firstSlot: string;
+  wallet: string; transaction: string; firstSlot: string; lastValidBlockHeight?: string;
 }): Promise<{ signature?: string; scanned: boolean; expired: boolean }> {
   const { decodeV0Transaction, resolveV0Transaction } = await import("./wire.mts");
   let original;
@@ -455,8 +461,17 @@ export async function findTransferSignature(runtime: TransferRuntime, input: {
         // inconclusive, never proof that the transfer did not land.
         return { scanned: false, expired: false };
       }
+      let raw;
+      try { raw = decodeV0Transaction(packet.transaction[0]); } catch { continue; }
       let candidate;
-      try { candidate = packetOf(await resolveV0Transaction(decodeV0Transaction(packet.transaction[0]))); } catch { continue; }
+      try { candidate = packetOf(await resolveV0Transaction(raw)); } catch {
+        // An unresolvable message (e.g. lookup tables) cannot be ours unless
+        // its raw bytes are identical; never let it silently prove absence.
+        if (Buffer.from(raw.messageBytes).equals(Buffer.from(original.messageBytes))) {
+          return { signature: row.signature, scanned: true, expired: false };
+        }
+        continue;
+      }
       // Wallet-added ComputeBudget instructions are allowed, so compare the
       // core packet rather than raw message bytes.
       if (sameTransferPacket(prepared, candidate)) {
@@ -470,5 +485,13 @@ export async function findTransferSignature(runtime: TransferRuntime, input: {
   if (!scanned) return { scanned: false, expired: false };
   const valid = await runtime.rpc.isBlockhashValid(blockhash(original.message.lifetimeToken),
     { commitment: "confirmed" }).send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
-  return { scanned: true, expired: valid?.value === false };
+  if (valid?.value !== false) return { scanned: true, expired: false };
+  // Same proof as the status path: a processed-but-unconfirmed packet may still
+  // confirm, so absence is only conclusive after finalization passes expiry.
+  if (input.lastValidBlockHeight === undefined || !/^(?:0|[1-9]\d{0,19})$/u.test(input.lastValidBlockHeight)) {
+    return { scanned: true, expired: false };
+  }
+  const finalized = await runtime.rpc.getBlockHeight({ commitment: "finalized" })
+    .send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
+  return { scanned: true, expired: finalized !== null && finalized > BigInt(input.lastValidBlockHeight) };
 }

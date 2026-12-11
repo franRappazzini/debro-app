@@ -45,6 +45,7 @@ function runtime({ authorize = true, held = false, simulationError = null as unk
     getSignatureStatuses: () => ({ send: async () => ({ value: [statusValue] }) }),
     isBlockhashValid: () => ({ send: async () => ({ value: blockhashValid }) }),
     getBlockHeight: () => ({ send: async () => blockHeight }),
+    getSignaturesForAddress: () => ({ send: async () => [] }),
   };
   return { rpc, authorize: async (_token: string, selected: string) => {
     if (!authorize) throw new Error("private provider detail");
@@ -52,13 +53,17 @@ function runtime({ authorize = true, held = false, simulationError = null as unk
   }, hasHeldReservations: async () => held, readPortfolio: async () => portfolio };
 }
 
-async function send(body: unknown, { token = "valid", runtimeValue = runtime(), allow }: {
+async function send(body: unknown, { token = "valid", runtimeValue = runtime(), allow, runtimeThrows = false }: {
   token?: string | null; runtimeValue?: ReturnType<typeof runtime>; allow?: (userId: string) => boolean;
+  runtimeThrows?: boolean;
 } = {}) {
   const payload = JSON.stringify(body);
   const request = new Request("http://localhost/api/trading/transfer", { method: "POST",
     headers: { "sec-fetch-site": "same-origin", "content-type": "application/json", "content-length": String(payload.length) }, body: payload });
-  const response = await handleTransfer(request, token ?? undefined, async () => runtimeValue as never, allow);
+  const response = await handleTransfer(request, token ?? undefined, async () => {
+    if (runtimeThrows) throw new Error("private runtime detail");
+    return runtimeValue as never;
+  }, allow);
   return { response, body: await response.json() as Record<string, unknown> };
 }
 
@@ -141,6 +146,23 @@ test("status validates its exact request shape", async () => {
     { action: "status", wallet, signature: "5".repeat(88), blockhash: "bad!" }]) {
     assert.equal((await send(body)).response.status, 400, JSON.stringify(body));
   }
+});
+
+test("history reconciliation only declares expiry after finalization passes expiry", async () => {
+  const prepared = (await send(prepare)).body.transfer as Record<string, unknown>;
+  const reconcile = { action: "reconcile", wallet, transaction: prepared.transaction,
+    firstSlot: prepared.firstSlot, lastValidBlockHeight: prepared.lastValidBlockHeight };
+  // An invalid blockhash alone is not proof: a processed packet may still confirm.
+  const unproven = await send(reconcile, { runtimeValue: runtime({ blockhashValid: false, blockHeight: BigInt(100) }) });
+  assert.deepEqual(unproven.body, { scanned: true, expired: false });
+  const expired = await send(reconcile, { runtimeValue: runtime({ blockhashValid: false, blockHeight: BigInt(101) }) });
+  assert.deepEqual(expired.body, { scanned: true, expired: true });
+});
+
+test("a runtime load failure is a closed unavailable response", async () => {
+  const { response, body } = await send(prepare, { runtimeThrows: true });
+  assert.equal(response.status, 503);
+  assert.deepEqual(body, { error: "unavailable" });
 });
 
 test("prepare builds a native SOL packet without an ATA create", async () => {

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from "react";
 import { getBase58Decoder } from "@solana/kit";
-import { useTransfer, useWalletActions } from "@privy-io/react-auth";
+import { useModalStatus, useTransfer, useWalletActions } from "@privy-io/react-auth";
 import { useSignTransaction, type ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
 import { Button, CompactControl, CompactControlGroup, Icon, IconButton, Input, StateMessage } from "@/components/ui";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -14,7 +14,7 @@ import { isPrivySigningCancellation } from "@/lib/transactions/privy-signing.mts
 
 export type TransferIssue = "amount" | "destination" | "self" | "asset" | "changed" | "session" | "wallet" |
   "balance" | "busy" | "unavailable" | "cancelled" | "failed" | "disconnected" | "expired" | "unsupported" |
-  "extension" | "lamports" | "signing";
+  "extension" | "lamports" | "signing" | "fee";
 
 type Outcome =
   | { kind: "success"; signature?: string }
@@ -117,6 +117,10 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
   const { transfer } = useTransfer();
   const { getAction, listActions } = useWalletActions();
   const { signTransaction } = useSignTransaction();
+  const { isOpen: privyModalOpen } = useModalStatus();
+  const modalOpen = useRef(false);
+  const suspended = useRef(false);
+  useEffect(() => { modalOpen.current = privyModalOpen; }, [privyModalOpen]);
 
   const asset = assets.find(item => item.key === assetKey);
   const path = walletId !== null && asset !== undefined && asset.kind !== "token-2022" && !asset.scaled ? "privy" : "standard";
@@ -147,12 +151,19 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
 
   // The wallet approval owns the top layer while it is open; the transfer
   // dialog steps out so a native signing prompt is never nested inside it.
-  const suspendDialog = () => { try { dialog.current?.close(); } catch { /* Already closed. */ } };
-  const resumeDialog = () => {
+  const show = () => {
     const node = dialog.current;
     if (!node || node.open) return;
     try { node.showModal(); } catch { /* The page moved on. */ }
   };
+  const suspendDialog = () => { suspended.current = true; try { dialog.current?.close(); } catch { /* Already closed. */ } };
+  const resumeDialog = () => {
+    if (!modalOpen.current) { suspended.current = false; show(); }
+    // Otherwise the modal-close effect resumes only after Privy's prompt is gone.
+  };
+  useEffect(() => {
+    if (!privyModalOpen && suspended.current) { suspended.current = false; show(); }
+  }, [privyModalOpen]);
 
   const finish = useCallback((current: TransferAttempt, next: Outcome) => {
     if (terminal.current && next.kind !== "success" && next.kind !== "failed" && next.kind !== "rejected") return;
@@ -208,7 +219,8 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
         if (status === "expired") return finishWith({ kind: "failed", expired: true });
         return { kind: "pending", timedOut: false };
       }
-      const result = await transferRequest({ action: "reconcile", wallet: address, transaction: current.transaction, firstSlot: current.firstSlot });
+      const result = await transferRequest({ action: "reconcile", wallet: address, transaction: current.transaction,
+        firstSlot: current.firstSlot, ...(current.lastValidBlockHeight ? { lastValidBlockHeight: current.lastValidBlockHeight } : {}) });
       if (typeof result.signature === "string") {
         const next = { ...current, signature: result.signature };
         writeAttempt(next);
@@ -424,6 +436,7 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
           : code === "unsupported_asset" ? "unsupported"
           : code === "insufficient_lamports" ? "lamports"
           : code === "expired" ? "expired"
+          : code === "fee_too_high" ? "fee"
           : code === "busy" ? "busy"
           : code === "changed_transfer" || code === "missing_signature" ? "changed" : "failed");
         // A packet whose signing result is unknown keeps its identity.
@@ -445,6 +458,7 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
     : code === "asset" || code === "unsupported" ? t("wallet.withdrawAssetUnavailable")
     : code === "extension" ? t("wallet.withdrawExtensionUnsupported")
     : code === "lamports" ? t("wallet.withdrawInsufficientSol")
+    : code === "fee" ? t("wallet.withdrawFeeTooHigh")
     : code === "signing" ? t("wallet.withdrawWalletCannotSign")
     : code === "changed" ? t("wallet.withdrawChanged")
     : code === "session" ? t("wallet.withdrawSessionChanged")
