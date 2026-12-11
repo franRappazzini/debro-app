@@ -346,10 +346,12 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const executable = (direct || previous) && confirmationAvailable && wallet ? { wallet, key: retryKey ?? crypto.randomUUID() } : undefined;
     if (direct) {
       const funds = investmentBalance(asset, request.direction, wallet, evidenceFor(request.direction), currentTime());
-      if (!executable || !funds || !plannedInput) { setPending(false); setIssue("balanceExpired"); return; }
+      if (!executable || !funds) { setPending(false); setIssue("balanceExpired"); return; }
+      if (!plannedInput) { setPending(false); setIssue("invalidAmount"); return; }
       if (BigInt(plannedInput) > funds.available) { setPending(false); setIssue(request.direction === "buy" ? "insufficientFunds" : "insufficientQuantity"); return; }
     }
-    if (executable) executableTarget.current = { request, previous, requiresBalance, key: executable.key };
+    if (executable) executableTarget.current = { request: plannedInput ? { ...request, input: { inputAtoms: plannedInput } } : request,
+      previous, requiresBalance, key: executable.key };
     const result = await requests.run({ ...request, plannedInput,
       executable, slippage: activeSlippage }, !executable);
     if (!result) return;
@@ -502,7 +504,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     if (!request) return;
     if (canary) {
       const target = executableTarget.current;
-      void requestPrice(request, undefined, true, undefined, true, target?.key);
+      void requestPrice(target?.request ?? request, undefined, true, undefined, true, target?.key);
       return;
     }
     if (!preview) return;
@@ -864,7 +866,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         {pending && <p className="ds-ticket__message" role="status">{t("investment.loading")}</p>}
         {statusIssue && <StateMessage kind={statusIssue === "expired" ? "stale" : "unavailable"}
           title={t(`investment.${statusIssue}`)}
-          action={retry && <Button variant="secondary" size="sm" loading={pending} onClick={refresh}>{retryLabel() ?? t("investment.refresh")}</Button>} />}
+          action={retry && <Button variant="secondary" size="sm" loading={pending} disabled={retryAt !== undefined && retryAt > now} onClick={refresh}>{retryLabel() ?? t("investment.refresh")}</Button>} />}
         {review.slippageBps !== undefined && review.slippageBps > slippageLimits.warningAboveBps &&
           <p className="ds-ticket__warning" role="alert">{t("investment.slippageHigherWarning")}</p>}
         {adverseImpact && priceImpact && <p className={(review.priceImpactBps ?? 0) > 100 ? "ds-ticket__warning" : "ds-ticket__message"} role="status">
@@ -995,7 +997,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     status={<><p className="ds-ticket__message" role="status">{message}</p>{signingStatus}{diagnosticDetails}
     </>}
     settings={settings}
-    action={{ label: t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
+    action={{ label: statusIssue && retryLabel() || t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
       disabled: (canary && Boolean(wallet) && !statusReady) || (canary ? !directReady : !live && !needsPrice) || (Boolean(statusIssue) && !retry) || (retryAt !== undefined && retryAt > now) || slippageInvalid, loading: pending,
       run: canary ? statusIssue ? refresh : openReview : statusIssue || !live ? refresh : openReview }}
   />
