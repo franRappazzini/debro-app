@@ -97,8 +97,8 @@ This is the actual xStock shape, so xStocks are transferable through `transferCh
   absence. Absence is reported only after the whole possible slot window was scanned and the same
   finalization-past-expiry proof holds. No ambiguous resubmission.
 - The signature is derived locally from the signed packet before the submit request, so a lost submit
-  response reconciles by signature instead of a history scan. The server derives the same slot and the dialog
-  rejects any mismatch.
+  response reconciles by signature instead of a history scan. The server derives the same signature from the
+  first signature slot and the dialog rejects any mismatch.
 - The fee of the final signed message is read before broadcast (it includes any wallet-added priority-fee
   instructions) and a message above 0.01 SOL is refused rather than silently paid.
 - Embedded attempts keep the provider UUID `nonce` and `reference_id`, and are reconciled through the action

@@ -26,7 +26,10 @@ const portfolio: Portfolio = {
     atoms: "2500000", state: "initialized", isAta: true }],
 };
 
-function runtime({ fee = BigInt(5000), sent = [] as string[] }: { fee?: bigint | null; sent?: string[] } = {}) {
+function runtime(options: { fee?: bigint | null | undefined; sent?: string[] } = {}) {
+  // An explicitly provided undefined fee models a malformed RPC result.
+  const fee = "fee" in options ? options.fee : BigInt(5000);
+  const sent = options.sent ?? [];
   return { rpc: {
     getFeeForMessage: () => ({ send: async () => ({ value: fee }) }),
     isBlockhashValid: () => ({ send: async () => ({ value: true }) }),
@@ -87,10 +90,12 @@ test("the fee ceiling fails closed before broadcast", async () => {
   assert.equal(tooHigh.reason, "fee_too_high");
   assert.equal(tooHigh.feeLamports, "20000000");
   assert.deepEqual(sent, []);
-  const unreadable = await submitTransfer(runtime({ fee: null, sent }), request(encoded));
-  assert.equal(unreadable.submitted, false);
-  assert.equal(unreadable.reason, "fee_unavailable");
-  assert.deepEqual(sent, []);
+  for (const fee of [null, undefined]) {
+    const unreadable = await submitTransfer(runtime({ fee, sent }), request(encoded));
+    assert.equal(unreadable.submitted, false);
+    assert.equal(unreadable.reason, "fee_unavailable");
+    assert.deepEqual(sent, []);
+  }
 });
 
 test("the verified asset read never invents a source account", async () => {

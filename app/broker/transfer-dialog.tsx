@@ -14,7 +14,7 @@ import { isPrivySigningCancellation } from "@/lib/transactions/privy-signing.mts
 
 export type TransferIssue = "amount" | "destination" | "self" | "asset" | "changed" | "session" | "wallet" |
   "balance" | "busy" | "unavailable" | "cancelled" | "failed" | "disconnected" | "expired" | "unsupported" |
-  "extension" | "lamports" | "signing" | "fee";
+  "extension" | "lamports" | "signing" | "fee" | "feeUnavailable" | "notSubmitted";
 
 type Outcome =
   | { kind: "success"; signature?: string }
@@ -385,7 +385,8 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
         const reason = submitted.reason;
         writeAttempt(null);
         setAttempt(null);
-        setIssue(reason === "fee_too_high" ? "fee" : reason === "fee_unavailable" ? "unavailable" : "failed");
+        setIssue(reason === "fee_too_high" ? "fee" : reason === "fee_unavailable" ? "feeUnavailable"
+          : reason === "preflight_failed" ? "notSubmitted" : "failed");
         setOutcome({ kind: "failed" });
         return;
       }
@@ -461,6 +462,8 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
     : code === "extension" ? t("wallet.withdrawExtensionUnsupported")
     : code === "lamports" ? t("wallet.withdrawInsufficientSol")
     : code === "fee" ? t("wallet.withdrawFeeTooHigh")
+    : code === "feeUnavailable" ? t("wallet.withdrawFeeUnavailable")
+    : code === "notSubmitted" ? t("wallet.withdrawNotSubmitted")
     : code === "signing" ? t("wallet.withdrawWalletCannotSign")
     : code === "changed" ? t("wallet.withdrawChanged")
     : code === "session" ? t("wallet.withdrawSessionChanged")

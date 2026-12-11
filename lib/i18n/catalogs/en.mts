@@ -73,6 +73,8 @@ export const en = {
   "wallet.withdrawInsufficientSol": "You need more SOL in this wallet for the network fee or recipient account rent.",
   "wallet.withdrawWalletCannotSign": "This wallet cannot sign a transfer. Connect or choose another wallet.",
   "wallet.withdrawFeeTooHigh": "The network fee requested by your wallet is too high. Try again with a lower priority fee.",
+  "wallet.withdrawFeeUnavailable": "The network fee could not be verified, so nothing was sent. Try again.",
+  "wallet.withdrawNotSubmitted": "Your wallet did not submit this transfer. Nothing was sent.",
   "wallet.withdrawAvailable": "Available",
   "wallet.withdrawAmount": "Amount",
   "wallet.withdrawMax": "Max",

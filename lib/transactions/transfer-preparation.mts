@@ -352,7 +352,7 @@ export async function submitTransfer(runtime: TransferRuntime, input: {
     getBase64Decoder().decode(wire.messageBytes) as TransactionMessageBytesBase64,
     { commitment: "confirmed" }).send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
   // The ceiling fails closed: an unreadable fee is not broadcast either.
-  if (actualFee === null || actualFee.value === null) return { signature, submitted: false, reason: "fee_unavailable" };
+  if (typeof actualFee?.value !== "bigint") return { signature, submitted: false, reason: "fee_unavailable" };
   const feeLamports = String(actualFee.value);
   if (actualFee.value > maxTransferFeeLamports) {
     return { signature, submitted: false, reason: "fee_too_high", feeLamports };
