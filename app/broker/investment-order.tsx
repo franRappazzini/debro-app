@@ -203,7 +203,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const { executable } = request;
     if (!executable) return readQuote(request, signal);
     const selected = executable.wallet;
-    if (!rawInput || !selected) return readQuote(request, signal);
+    if (!rawInput || !selected) return { issue: "balanceExpired" as const };
     const began = currentTime();
     try {
       const response = await fetch(executable ? "/api/trading/canary-review" : "/api/trading/investment-plan", {
@@ -264,7 +264,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     }
   }));
   const refreshedExpiry = useRef(false);
-  const executableTarget = useRef<{ request: PreviewRequest; previous: ReviewedQuote; requiresBalance: boolean } | null>(null);
+  const executableTarget = useRef<{ request: PreviewRequest; previous?: ReviewedQuote; requiresBalance: boolean; key: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const headingId = useId();
   const inputId = useId();
@@ -325,7 +325,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   }
 
   async function requestPrice(request: PreviewRequest, previous?: ReviewedQuote, requiresBalance = Boolean(shortcut),
-    slippageOverride?: SlippageSetting) {
+    slippageOverride?: SlippageSetting, direct = false, retryKey?: string) {
     if (document.hidden) return;
     const activeSlippage = slippageOverride ?? slippage;
     setPending(true);
@@ -335,8 +335,13 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const sellMint = verifiedSell?.mintEvidence;
     const plannedInput = "inputAtoms" in request.input ? request.input.inputAtoms : sellMint
       ? rawInvestmentQuantity(request.input.inputQuantity, sellMint, currentTime()) : undefined;
-    const executable = previous && confirmationAvailable && wallet ? { wallet, key: crypto.randomUUID() } : undefined;
-    if (executable && previous) executableTarget.current = { request, previous, requiresBalance };
+    const executable = (direct || previous) && confirmationAvailable && wallet ? { wallet, key: retryKey ?? crypto.randomUUID() } : undefined;
+    if (direct) {
+      const funds = investmentBalance(asset, request.direction, wallet, evidenceFor(request.direction), currentTime());
+      if (!executable || !funds || !plannedInput) { setPending(false); setIssue("balanceExpired"); return; }
+      if (BigInt(plannedInput) > funds.available) { setPending(false); setIssue(request.direction === "buy" ? "insufficientFunds" : "insufficientQuantity"); return; }
+    }
+    if (executable) executableTarget.current = { request, previous, requiresBalance, key: executable.key };
     const result = await requests.run({ ...request, plannedInput,
       executable, slippage: activeSlippage }, true);
     if (!result) return;
@@ -369,7 +374,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       setIssue(request.direction === "buy" ? "insufficientFunds" : "insufficientQuantity");
       return;
     }
-    if (!previous) {
+    if (!previous && !executable) {
       setPreview(quote);
       return;
     }
@@ -378,9 +383,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setPreview(quote);
     setOperation(current => current && ["prepared", "signing", "pending"].includes(current.state) ? current : undefined);
     setReview(quote);
-    setUpdated(investmentTermsChanged(previous, quote) ||
+    setUpdated(Boolean(previous && (investmentTermsChanged(previous, quote) ||
       (JSON.stringify({ ...previous.costs, alternative: undefined }) !==
-        JSON.stringify({ ...quote.costs, alternative: undefined })));
+        JSON.stringify({ ...quote.costs, alternative: undefined })))));
   }
 
   const slippagePercent = (bps: number) => number(bps / 10_000, {
@@ -421,7 +426,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const request = exact
       ? { asset, direction, input: { inputAtoms: exact } }
       : buildRequest(amount, direction, shortcut);
-    if (request && !document.hidden) {
+    if (request && !document.hidden && !canary) {
       setPending(true);
       timer.current = setTimeout(() => { void requestPrice(request, undefined, false, next); }, debounceMs);
     }
@@ -442,7 +447,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setPercent(portion?.percent);
     setNow(currentTime());
     const request = buildRequest(text, direction, portion?.atoms);
-    if (request && !document.hidden) {
+    if (request && !document.hidden && !canary) {
       setPending(true);
       timer.current = setTimeout(() => { void requestPrice(request, undefined, Boolean(portion)); }, debounceMs);
     }
@@ -458,8 +463,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       return;
     }
     if (executableTarget.current) {
-      const { request, previous, requiresBalance } = executableTarget.current;
-      void requestPrice(request, previous, requiresBalance);
+      const { request, previous, requiresBalance, key } = executableTarget.current;
+      void requestPrice(request, previous, requiresBalance, undefined, true, key);
       return;
     }
     const request = buildRequest(amount, side, shortcut);
@@ -467,7 +472,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   }
 
   const refreshIndicativeExpiry = useEffectEvent(() => {
-    if (!displayed || displayed.approval || review && confirmationAvailable || pending || issue ||
+    if (canary || !displayed || displayed.approval || review && confirmationAvailable || pending || issue ||
         document.hidden || refreshedExpiry.current || freshInvestmentQuote(displayed, now)) return;
     const request = buildRequest(amount, side, shortcut);
     if (!request) return;
@@ -484,7 +489,12 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   function openReview() {
     const request = buildRequest(amount, side, shortcut);
-    if (!request || !preview) return;
+    if (!request) return;
+    if (canary) {
+      void requestPrice(request, undefined, true, undefined, true);
+      return;
+    }
+    if (!preview) return;
     if (!freshInvestmentQuote(preview, currentTime())) {
       setNow(currentTime());
       return;
@@ -899,7 +909,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   const insufficient = Boolean(balance && parsed.kind === "valid" && parsed.input.inputAtoms !== undefined &&
     BigInt(parsed.input.inputAtoms) > balance.available);
-  const needsPrice = !live && (Boolean(shortcut) || parsed.kind === "valid") && !insufficient && retry;
+  const directReady = canary && authenticated && Boolean(wallet) && confirmationAvailable && Boolean(balance) && Boolean(buildRequest(amount, side, shortcut)) && !insufficient;
+  const needsPrice = !canary && !live && (Boolean(shortcut) || parsed.kind === "valid") && !insufficient && retry;
   const message = canary && Boolean(wallet) && !statusReady ? t("investment.checkingTitle") : pending ? t("investment.loading") : statusIssue ? t(`investment.${statusIssue}`)
     : live ? t("investment.available")
     : parsed.kind !== "valid" ? t(buying ? "investment.enterAmount" : "investment.enterQuantity") : undefined;
@@ -974,8 +985,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     </>}
     settings={settings}
     action={{ label: t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
-      disabled: (canary && Boolean(wallet) && !statusReady) || (!live && !needsPrice) || (Boolean(statusIssue) && !retry) || slippageInvalid, loading: pending,
-      run: statusIssue || !live ? refresh : openReview }}
+      disabled: (canary && Boolean(wallet) && !statusReady) || (canary ? !directReady : !live && !needsPrice) || (Boolean(statusIssue) && !retry) || slippageInvalid, loading: pending,
+      run: canary ? statusIssue ? refresh : openReview : statusIssue || !live ? refresh : openReview }}
   />
     {completion && <InvestmentCompletion settlement={completion.settlement} symbol={asset.symbol} reference={costPrices.data} returnFocusId={inputId} dismiss={() => {
       try { localStorage.setItem(completion.key, "1"); } catch { /* Storage can be unavailable. */ }
