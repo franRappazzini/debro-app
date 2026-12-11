@@ -6,7 +6,7 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, readMintClock } from "../xstocks/mint-amounts.mts";
-import { CanaryReviewFailure, lastMeaningfulDiagnostic, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, firstMeaningfulDiagnostic, lastMeaningfulDiagnostic, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { digest, canonicalDigest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
@@ -95,7 +95,7 @@ function checked<T>(code: CanaryReviewDiagnostic["code"], read: () => T): T {
 function routeDiagnostic(plan: { reason: string; attempts: readonly AttemptLike[] }) {
   const last = plan.attempts.at(-1)?.diagnostic;
   return plan.reason === "provider-temporary" && last && transientRouteCodes.has(last.code)
-    ? last : lastMeaningfulDiagnostic(plan.attempts);
+    ? last : firstMeaningfulDiagnostic(plan.attempts) ?? lastMeaningfulDiagnostic(plan.attempts);
 }
 
 type Configuration = NonNullable<ReturnType<typeof readCanaryConfiguration>>;
@@ -206,7 +206,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input", undefined, undefined, attempts);
       if (plan.reason === "native-funds-required") throw new CanaryReviewFailure("native_funds_required", undefined, undefined, attempts);
       if (plan.reason === "rate-limited") {
-        const meaningful = lastMeaningfulDiagnostic(plan.attempts);
+        const meaningful = firstMeaningfulDiagnostic(plan.attempts) ?? lastMeaningfulDiagnostic(plan.attempts);
         const diagnostic = meaningful && meaningful.code !== "jupiter_no_route" ? meaningful :
           plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
         throw new CanaryReviewFailure(diagnostic?.code ?? "jupiter_rate_limited", diagnostic, plan.retryAt, attempts);

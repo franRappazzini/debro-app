@@ -180,6 +180,9 @@ const genericFallback = new Set<string>([
   "jupiter_http_rejection", "jupiter_provider_failure", "jupiter_coordination_failure", "jupiter_timeout", "jupiter_rate_limited", "jupiter_local_admission", "jupiter_no_route",
   "jupiter_quote_unavailable",
 ]);
+export function firstMeaningfulDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
+  return attempts.find(attempt => attempt.diagnostic && !genericFallback.has(attempt.diagnostic.code))?.diagnostic;
+}
 export function lastMeaningfulDiagnostic(attempts: readonly { diagnostic?: CanaryReviewDiagnostic }[]) {
   const last = attempts.at(-1)?.diagnostic;
   const meaningful = attempts.filter(attempt => attempt.diagnostic && !genericFallback.has(attempt.diagnostic.code));
