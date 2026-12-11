@@ -13,7 +13,7 @@ import TokenAccountLinks from "./token-account-links";
 import MarketChangeValue from "./market-change";
 import { AverageBuyValue, PerformanceReasonHint, PerformanceValue } from "./performance-value";
 
-export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[]; change: MarketChange | null; performance?: TokenPerformance; performanceStale?: boolean };
+export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[]; change: MarketChange | null; performance?: TokenPerformance; performanceStale?: boolean; valuationStale?: boolean };
 
 export const portfolioColumnSpecs = [
   { key: "asset", width: "35%", align: "left", sortable: true },
@@ -114,8 +114,9 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
         row.asset.priceUsd == null ? (
           <PortfolioUnavailable description={t("home.market.priceUnavailable")} />
         ) : (
-          <span className="portfolio-price">
+          <span className="portfolio-price" data-stale={row.valuationStale ? "true" : undefined}>
             <span className="portfolio-numeric">{currency(row.asset.priceUsd)}</span>
+            {row.valuationStale ? <span className="ds-visually-hidden"> {t("home.invested.lastKnown")}</span> : null}
             {network === "mainnet" ? <MarketChangeValue change={row.change} className="portfolio-price__change" /> : null}
           </span>
         ),
@@ -175,6 +176,7 @@ export function portfolioMobileMeta(row: PortfolioRow): ReactNode {
       ) : (
         <span className="portfolio-mobile-price">
           <span>{currency(row.asset.priceUsd)}/unit</span>
+          {row.valuationStale ? <span className="ds-visually-hidden"> {t("home.invested.lastKnown")}</span> : null}
           {row.network === "mainnet" ? <MarketChangeValue change={row.change} className="portfolio-mobile-change" /> : null}
         </span>
       )}

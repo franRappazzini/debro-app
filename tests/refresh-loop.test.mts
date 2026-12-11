@@ -16,6 +16,7 @@ function harness(options: {
   active?: () => boolean;
   refresh?: () => Promise<unknown>;
   retryAfterMs?: (error: unknown) => number | undefined;
+  refreshTimeoutMs?: number;
   dataUpdatedAt?: number;
 } = {}) {
   let now = 1_000_000;
@@ -36,6 +37,7 @@ function harness(options: {
       dataUpdatedAt = now;
     },
     retryAfterMs: options.retryAfterMs,
+    refreshTimeoutMs: options.refreshTimeoutMs,
     policy,
     setTimer: (run, delay) => {
       const id = ++nextId;
@@ -173,6 +175,17 @@ test("hidden documents and datasets without an enabled consumer never refresh", 
   idle.loop.wake();
   await flush();
   assert.equal(idle.calls, 1);
+});
+
+test("a hung refresh times out and backs off instead of wedging the owner", async () => {
+  const clock = harness({ refresh: () => new Promise<void>(() => {}), refreshTimeoutMs: 30_000 });
+  clock.loop.start();
+  assert.equal(clock.calls, 1);
+  await clock.advance(29_999);
+  assert.deepEqual(clock.pending, [1]);
+  await clock.advance(1);
+  assert.deepEqual(clock.pending, [60_000]);
+  clock.loop.stop();
 });
 
 test("stopping the owner clears its timer and no later attempt runs", async () => {

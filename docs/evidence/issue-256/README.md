@@ -24,6 +24,17 @@ The Mainnet portfolio is read through the canary RPC reader (`createPortfolioRea
 - **Manual Invested assets refresh** now coordinates both required datasets: the wallet snapshot and the shared market observation.
 - **Ticket balance** (`app/broker/investment-order.tsx`): the existing verified balance endpoint is re-read once on ticket entry when the cached evidence is absent or expired, and on focus/reconnect when stale. The order path still revalidates expiry and association before any request; no stale balance can authorize an order and no execution logic changed.
 
+## Review follow-ups
+
+An independent exact-head review found no blockers and two majors, which are now resolved:
+
+- The last-known total is also shown as a compact visible line next to Invested assets (`Last known valuation · <time> UTC`), not only inside the collapsed Data status; Portfolio prices carry a stale marker for assistive technology. No banner is added in the normal state.
+- Ticket-entry balance re-read is gated by the same canary flag as the query, so Devnet never issues the Mainnet balance request; a Devnet regression test covers it.
+- A fresh on-chain quote now wins over a stale individual price, and the valuation returns the timestamp and basis of the dataset actually used.
+- The refresh owner no longer keeps an idle timer when hidden or without consumers (it wakes on visibility/focus/observer events) and bounds one attempt with a 30s timeout so a hung transport cannot wedge it.
+
+The provider-budget script now injects its fixture-only credential and fails if it measures zero calls, so it reproduces standalone. The market route's adapter intentionally serves cached data during a CoinGecko cooldown, so a provider 429 normally appears as a 200 with stale data rather than an HTTP 429; the client loop still honours any explicit `429`/`Retry-After` and backs off on `503`.
+
 ## Provider budget (measured)
 
 `scripts/measure-256-market-budget.mjs` replays 60s foreground catalog refreshes through the real adapter cache with an injected clock (no live service):
@@ -39,7 +50,7 @@ That is ~4.8 provider calls/minute for the full catalog, versus the pre-change o
 
 ## Browser evidence
 
-A temporary local route rendered the real Home and Portfolio Invested assets panels with synthetic presentation props (no wallet, credential or live service). It was captured with the Orca browser at 1440×900 and 390×844, then removed. `browser-checks.json` records the measured DOM: no horizontal overflow at either viewport, three panels showing `$578.23`, the no-evidence panel showing its honest unavailable dash, four last-known panels on desktop with the CoinGecko source, and no normal-state banner. PNGs are in this directory.
+A temporary local route rendered the real Home and Portfolio Invested assets panels with synthetic presentation props (no wallet, credential or live service). It was captured with the Orca browser at 1440×900 and 390×844, then removed. `browser-checks.json` records the measured DOM: no horizontal overflow at either viewport, three panels showing `$578.23`, the no-evidence panel showing its honest unavailable dash, four last-known panels at both viewports with the compact visible note and the CoinGecko source, and no normal-state banner. PNGs are in this directory.
 
 This proves layout and presentation at both viewports. It is not live Mainnet acceptance; real wallet data, Privy authentication and idle refresh behavior on the deployed Preview remain Owner-checkable.
 
@@ -48,7 +59,7 @@ This proves layout and presentation at both viewports. It is not live Mainnet ac
 - `npm run lint` passed.
 - `npm run typecheck` passed.
 - `npm run build` passed.
-- `npm test` passed: 792 tests, 755 passed, 37 skipped, 0 failed (the skips are pre-existing environment-dependent suites).
+- `npm test` passed: 796 tests, 759 passed, 37 skipped, 0 failed (the skips are pre-existing environment-dependent suites).
 
 Added regression coverage: refresh-loop timing, visibility pause, in-flight joining, exponential backoff and cap, `Retry-After`, backoff reset, and stop; Mainnet-only portfolio refresh options; 15-minute market expiration versus 24-hour labelled valuation retention; stale individual and on-chain valuations with unchanged identity/unit/multiplier/supply checks; invested view total and allocation with last-known metadata; rendered last-known Data status; shared market refresh deduplication; ticket focus/reconnect and expired-balance re-read.
 

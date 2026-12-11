@@ -29,7 +29,7 @@ test("normal market display expires at 15 minutes while valuation display keeps 
   assert.equal(retained.indicativePriceUsd, "10");
   assert.equal(retained.priceFreshness, "stale");
   assert.notEqual(retained.freshness, "fresh");
-  assert.deepEqual(compatibleMarketValuation(position, retained), { price: 10, value: 20, stale: true });
+  assert.deepEqual(compatibleMarketValuation(position, retained), { price: 10, value: 20, stale: true, observedAt: observedAt, basis: "market_price" });
   // Past the display retention there is no valid prior evidence.
   assert.equal(marketAtElapsed(data, marketValuationRetentionMs + 1, marketValuationRetentionMs).assets[0].indicativePriceUsd, null);
 });
@@ -38,12 +38,26 @@ test("last-known valuation still requires the exact identity, unit and multiplie
   const stale = marketAtElapsed(data, 20 * 60_000, marketValuationRetentionMs).assets[0];
   // A verified new quantity is valued with the last-known unit price.
   assert.deepEqual(compatibleMarketValuation({ ...position, rawAmount: "300000000", baseAmount: "3", uiAmount: "3" }, stale),
-    { price: 10, value: 30, stale: true });
+    { price: 10, value: 30, stale: true, observedAt: observedAt, basis: "market_price" });
   assert.equal(compatibleMarketValuation({ ...position, multiplier: 2 }, stale), null);
   assert.equal(compatibleMarketValuation({ ...position, uiAmount: "4" }, stale), null);
   assert.equal(compatibleMarketValuation(position, { ...stale, mint: "other" }), null);
   assert.equal(compatibleMarketValuation(position, { ...stale, network: "solana-devnet" as never }), null);
   assert.equal(compatibleMarketValuation(position, { ...stale, indicativePriceUsd: null }), null);
+});
+
+test("fresh on-chain evidence wins over an older individual price and reports its own time", () => {
+  const mixed: MarketAsset = { ...asset, priceFreshness: "stale", priceRetrievedAt: observedAt,
+    statisticsFreshness: "fresh", statisticsRetrievedAt: observedAt + 100,
+    onchainValuation: { rawSupply: "1000000000.0", normalizedSupply: "10", priceUsd: "10", fdvUsd: "100" } };
+  const chosen = compatibleMarketValuation(position, mixed);
+  assert.equal(chosen?.basis, "onchain");
+  assert.equal(chosen?.observedAt, observedAt + 100);
+  assert.equal(chosen?.stale, false);
+  // Between equally aged observations, the newer one wins.
+  const bothStale = compatibleMarketValuation(position, { ...mixed, statisticsFreshness: "stale", statisticsRetrievedAt: observedAt - 100 });
+  assert.equal(bothStale?.basis, "market_price");
+  assert.equal(bothStale?.observedAt, observedAt);
 });
 
 test("an aged compatible valuation keeps the invested total and allocation, labelled last known", () => {

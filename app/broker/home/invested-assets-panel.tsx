@@ -16,10 +16,11 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh }
       ? view.checkedAt
       : null;
   const lastKnown = view.kind === "value" || view.kind === "stale" ? view.lastKnown : undefined;
+  const lastKnownTime = lastKnown?.at == null ? null : `${date(new Date(lastKnown.at), { dateStyle: "short", timeStyle: "short" })} UTC`;
+  const lastKnownLabel = lastKnown ? [t("home.invested.lastKnown"), lastKnownTime].filter(Boolean).join(" · ") : null;
   const statusNote = [
     total === undefined ? null : t("broker.portfolio.estimated"),
-    lastKnown ? [t("home.invested.lastKnown"), t("market.source"),
-      lastKnown.at === null ? null : `${date(new Date(lastKnown.at), { dateStyle: "short", timeStyle: "short" })} UTC`].filter(Boolean).join(" · ") : null,
+    lastKnown ? [t("home.invested.lastKnown"), t("market.source"), lastKnownTime].filter(Boolean).join(" · ") : null,
   ].filter(Boolean).join(" · ");
   // One visible freshness line per condition instead of several overlapping notes.
   const issue = view.kind === "partial" ? t("home.invested.partial")
@@ -62,6 +63,8 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh }
       ) : null}
 
       {view.kind === "value" && view.allocation ? <AllocationBar segments={view.allocation} /> : null}
+
+      {lastKnownLabel ? <p className="home-panel__note">{lastKnownLabel}</p> : null}
 
       {issue ? (
         <div className="data-issue" role="status">

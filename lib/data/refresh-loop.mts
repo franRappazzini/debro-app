@@ -44,10 +44,11 @@ export type RefreshLoopOptions = {
   refresh: () => Promise<unknown>;
   policy: RefreshPolicy;
   retryAfterMs?: (error: unknown) => number | undefined;
+  /** Bound one attempt so a hung transport cannot wedge the single owner. */
+  refreshTimeoutMs?: number;
   setTimer: (callback: () => void, delay: number) => unknown;
   clearTimer: (handle: unknown) => void;
   minimumDelayMs?: number;
-  idleDelayMs?: number;
 };
 
 export function createRefreshLoop(options: RefreshLoopOptions) {
@@ -63,9 +64,24 @@ export function createRefreshLoop(options: RefreshLoopOptions) {
   const schedule = () => {
     if (stopped) return;
     clear();
+    // Nothing to do while hidden or without an enabled consumer. A focus,
+    // visibility, reconnect or observer event wakes the loop instead of a
+    // permanent idle timer.
+    if (!options.active() || !options.visible()) return;
     const delay = nextRefreshDelay(state, options.dataUpdatedAt(), options.now(), options.policy);
-    const floor = options.active() && options.visible() ? options.minimumDelayMs ?? 1_000 : options.idleDelayMs ?? 10_000;
-    timer = options.setTimer(() => { void attempt(); }, Math.max(delay, floor));
+    timer = options.setTimer(() => { void attempt(); }, Math.max(delay, options.minimumDelayMs ?? 1_000));
+  };
+  const boundedRefresh = () => {
+    const refresh = options.refresh();
+    const timeout = options.refreshTimeoutMs;
+    if (timeout === undefined) return refresh;
+    return new Promise<unknown>((resolve, reject) => {
+      const handle = options.setTimer(() => reject(new Error("refresh-timeout")), timeout);
+      refresh.then(
+        value => { options.clearTimer(handle); resolve(value); },
+        error => { options.clearTimer(handle); reject(error); },
+      );
+    });
   };
   const attempt = async () => {
     timer = undefined;
@@ -83,7 +99,7 @@ export function createRefreshLoop(options: RefreshLoopOptions) {
     }
     running = true;
     try {
-      await options.refresh();
+      await boundedRefresh();
       state = refreshSucceeded();
     } catch (error) {
       state = refreshFailed(state, options.now(), options.retryAfterMs?.(error));

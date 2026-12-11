@@ -61,11 +61,16 @@ export type MarketValuation = {
   value: number;
   /** The observation is past its freshness TTL but still inside display retention. */
   stale: boolean;
+  /** Retrieval time of the dataset that actually produced this valuation. */
+  observedAt: number | null;
+  basis: "market_price" | "onchain";
 };
 /**
  * Indicative display valuation. A compatible observation that merely aged is
  * kept and marked stale instead of being blanked; it never becomes fresh, and
- * every identity, unit, multiplier and supply/FDV check still applies.
+ * every identity, unit, multiplier and supply/FDV check still applies. Fresh
+ * evidence wins over stale evidence, and the returned timestamp identifies
+ * the dataset actually used.
  */
 export function compatibleMarketValuation(position: Position, market: MarketAsset | undefined): MarketValuation | null {
   const matched = compatibleMarketAsset(position, market);
@@ -74,25 +79,34 @@ export function compatibleMarketValuation(position: Position, market: MarketAsse
   const number = (value: string) => /^(?:\d+)(?:\.\d+)?(?:e[+-]?\d+)?$/iu.test(value) ? Number(value) : NaN;
   const quantity = number(position.baseAmount), ui = number(position.uiAmount);
   if (!Number.isFinite(quantity) || quantity <= 0 || !Number.isFinite(ui) || ui <= 0) return null;
+  const candidates: MarketValuation[] = [];
   if (position.multiplier === 1 && position.uiAmount === position.baseAmount && matched.priceScope === "individual_xstock" &&
       matched.priceFreshness !== "unavailable" && matched.indicativePriceUsd !== null) {
     const price = number(matched.indicativePriceUsd), value = quantity * price;
-    return Number.isFinite(price) && price >= 0 && Number.isFinite(value) ? { price, value, stale: matched.priceFreshness === "stale" } : null;
+    if (Number.isFinite(price) && price >= 0 && Number.isFinite(value)) candidates.push({ price, value,
+      stale: matched.priceFreshness === "stale", observedAt: matched.priceRetrievedAt ?? null, basis: "market_price" });
   }
   const quote = matched.onchainValuation;
-  if (!quote || matched.statisticsFreshness === "unavailable" || !Number.isInteger(position.decimals) || position.decimals < 0 || position.decimals > 255 ||
-      !/^(0|[1-9]\d{0,19})(?:\.0+)?$/u.test(quote.rawSupply) || !/^\d+(?:\.\d+)?$/u.test(quote.normalizedSupply)) return null;
-  const rawSupply = quote.rawSupply.split(".")[0];
-  if (BigInt(rawSupply) === BigInt(0) || BigInt(rawSupply) > BigInt("18446744073709551615")) return null;
-  const canonical = (value: string) => value.replace(/^0+(?=\d)/u, "").replace(/(\.\d*?)0+$/u, "$1").replace(/\.$/u, "");
-  if (canonical(quote.normalizedSupply) !== decimalAmount(BigInt(rawSupply), position.decimals) ||
-      canonical(position.baseAmount) !== decimalAmount(BigInt(position.rawAmount), position.decimals)) return null;
-  const basePrice = number(quote.priceUsd), supply = number(quote.normalizedSupply), fdv = number(quote.fdvUsd);
-  const expected = basePrice * supply;
-  if (!Number.isFinite(expected) || expected <= 0 || !Number.isFinite(fdv) || fdv <= 0 ||
-      Math.abs(expected - fdv) > Math.max(expected, fdv) * 0.000001) return null;
-  const value = quantity * basePrice, price = value / ui;
-  return Number.isFinite(value) && Number.isFinite(price) ? { price, value, stale: matched.statisticsFreshness === "stale" } : null;
+  if (quote && matched.statisticsFreshness !== "unavailable" && Number.isInteger(position.decimals) && position.decimals >= 0 && position.decimals <= 255 &&
+      /^(0|[1-9]\d{0,19})(?:\.0+)?$/u.test(quote.rawSupply) && /^\d+(?:\.\d+)?$/u.test(quote.normalizedSupply)) {
+    const rawSupply = quote.rawSupply.split(".")[0];
+    const canonical = (value: string) => value.replace(/^0+(?=\d)/u, "").replace(/(\.\d*?)0+$/u, "$1").replace(/\.$/u, "");
+    const basePrice = number(quote.priceUsd), supply = number(quote.normalizedSupply), fdv = number(quote.fdvUsd);
+    const expected = basePrice * supply;
+    const value = quantity * basePrice, price = value / ui;
+    if (BigInt(rawSupply) !== BigInt(0) && BigInt(rawSupply) <= BigInt("18446744073709551615") &&
+        canonical(quote.normalizedSupply) === decimalAmount(BigInt(rawSupply), position.decimals) &&
+        canonical(position.baseAmount) === decimalAmount(BigInt(position.rawAmount), position.decimals) &&
+        Number.isFinite(expected) && expected > 0 && Number.isFinite(fdv) && fdv > 0 &&
+        Math.abs(expected - fdv) <= Math.max(expected, fdv) * 0.000001 &&
+        Number.isFinite(value) && Number.isFinite(price)) {
+      candidates.push({ price, value, stale: matched.statisticsFreshness === "stale",
+        observedAt: matched.statisticsRetrievedAt ?? null, basis: "onchain" });
+    }
+  }
+  // Prefer fresh evidence. Between equally aged observations, prefer the newer.
+  candidates.sort((left, right) => Number(left.stale) - Number(right.stale) || (right.observedAt ?? 0) - (left.observedAt ?? 0));
+  return candidates[0] ?? null;
 }
 export function estimatedTotal(values: readonly (number | null)[]) {
   if (!values.length || values.some(value => value === null)) return null;

@@ -204,6 +204,7 @@ test("Invested assets keeps a last-known total without a normal-state banner and
     },
   });
   assert.match(html, /\$123\.45/u);
+  assert.match(html, /<p class="home-panel__note">Last known valuation · 1\/1\/70, 12:00 AM UTC<\/p>/u);
   assert.match(html, /Last known valuation · Market data by CoinGecko · 1\/1\/70, 12:00 AM UTC/u);
   assert.doesNotMatch(html, /Showing the last successful snapshot/u);
   assert.doesNotMatch(html, /Invested value unavailable/u);

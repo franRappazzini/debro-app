@@ -4,6 +4,10 @@
 import { createCoinGeckoAdapter } from "../lib/market-data/coingecko/adapter.mts";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 
+// Fixture-only credential so the transport reaches the injected fetcher.
+process.env.COINGECKO_API_KEY = "offline-budget-fixture";
+delete process.env.DEBRO_ENVIRONMENT;
+
 let clock = 1_000_000;
 const calls = { coins: 0, rwa: 0, stats: 0 };
 const provider = async input => {
@@ -46,4 +50,5 @@ console.table(rows.map((row, index) => ({
   "RWA markets": row.rwa,
   "On-chain stats": row.stats,
 })));
+if (total() === 0) throw new Error("measurement made no provider calls");
 console.log(`15 minutes of 60s foreground refreshes: ${total()} provider calls in total.`);

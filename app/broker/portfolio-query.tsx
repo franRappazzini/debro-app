@@ -54,7 +54,7 @@ export function usePortfolio() {
       change: positionMarketChange(position, marketAsset, valuation), quantity: position.uiAmount, network,
       value: mainnet ? multiplierExpired ? null : valuation?.value ?? position.indicativeValueUsd ?? null : holdingsState === "stale" ? null : estimatedValue(position, price),
       valuationStale: valuation?.stale ?? false,
-      valuationAt: marketAsset?.priceRetrievedAt ?? marketAsset?.statisticsRetrievedAt ?? null,
+      valuationAt: valuation?.observedAt ?? null,
       tokenAccounts: positionAccounts(query.data?.tokenAccounts, readWallets, position.asset.mint) };
   });
   const state = mainnet && holdingsState === "holdings" && positions.some(position => position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt) ? "stale" : holdingsState;

@@ -63,6 +63,7 @@ export function MarketDataClock() {
       refresh: () => refreshMarketData(client),
       retryAfterMs: error => error instanceof RequestRateLimited ? Math.max(0, error.until - Date.now()) : undefined,
       policy: { intervalMs: marketPriceMs, minBackoffMs: marketPriceMs, maxBackoffMs: 5 * 60_000 },
+      refreshTimeoutMs: 30_000,
       setTimer: (callback, delay) => window.setTimeout(callback, delay),
       clearTimer: handle => window.clearTimeout(handle as number),
     });
