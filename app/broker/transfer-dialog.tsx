@@ -381,9 +381,11 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
       if (typeof actualFee === "string") setPrepared(previous => ({ feeLamports: actualFee,
         rentLamports: previous?.rentLamports ?? "0", createDestinationAta: previous?.createDestinationAta ?? false }));
       if (submitted.submitted === false) {
-        // A definitive preflight rejection: nothing reached the cluster.
+        // Definitive: nothing reached the cluster (preflight or fee refusal).
+        const reason = submitted.reason;
         writeAttempt(null);
         setAttempt(null);
+        setIssue(reason === "fee_too_high" ? "fee" : reason === "fee_unavailable" ? "unavailable" : "failed");
         setOutcome({ kind: "failed" });
         return;
       }
@@ -517,7 +519,7 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
           <Button variant="secondary" fullWidth onClick={close}>{t("wallet.withdrawClose")}</Button>
         </> : <>
           <StateMessage kind={outcome.kind === "failed" ? "error" : "info"}
-            title={outcome.kind === "failed" ? (outcome.expired ? t("wallet.withdrawExpired") : t("wallet.withdrawActionFailed"))
+            title={outcome.kind === "failed" ? (outcome.expired ? t("wallet.withdrawExpired") : issueText ?? t("wallet.withdrawActionFailed"))
               : outcome.kind === "rejected" ? t("wallet.withdrawRejected") : t("wallet.withdrawCancelled")} />
           <Button variant="secondary" fullWidth onClick={() => { terminal.current = false; setOutcome(null); setCompleted(null);
             setAttempt(null); setIssue(undefined); setPrepared(null); }}>

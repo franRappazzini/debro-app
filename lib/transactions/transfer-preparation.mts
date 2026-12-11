@@ -81,8 +81,12 @@ export type PreparedTransfer = {
   transaction: string;
 };
 
-/** `feeLamports` is the fee of the exact signed message, including wallet-added priority instructions. */
-export type SubmittedTransfer = { signature: string; submitted: true | false | "unknown"; feeLamports?: string };
+/**
+ * `feeLamports` is the fee of the exact signed message, including wallet-added
+ * priority instructions. `submitted:false` means nothing reached the cluster.
+ */
+export type SubmittedTransfer = { signature: string; submitted: true | false | "unknown"; feeLamports?: string;
+  reason?: "fee_unavailable" | "fee_too_high" | "preflight_failed" };
 export type TransferStatus =
   | { status: "pending"; signature: string; slot?: string }
   | { status: "succeeded"; signature: string; slot: string; finalized: boolean }
@@ -347,12 +351,13 @@ export async function submitTransfer(runtime: TransferRuntime, input: {
   const actualFee = await runtime.rpc.getFeeForMessage(
     getBase64Decoder().decode(wire.messageBytes) as TransactionMessageBytesBase64,
     { commitment: "confirmed" }).send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
-  if (actualFee?.value !== null && actualFee?.value !== undefined && actualFee.value > maxTransferFeeLamports) {
-    throw new TransferFailure("fee_too_high");
+  // The ceiling fails closed: an unreadable fee is not broadcast either.
+  if (actualFee === null || actualFee.value === null) return { signature, submitted: false, reason: "fee_unavailable" };
+  const feeLamports = String(actualFee.value);
+  if (actualFee.value > maxTransferFeeLamports) {
+    return { signature, submitted: false, reason: "fee_too_high", feeLamports };
   }
-  const feeLamports = actualFee?.value === null || actualFee?.value === undefined ? undefined : String(actualFee.value);
-  const result = (submitted: true | false | "unknown"): SubmittedTransfer =>
-    ({ signature, submitted, ...(feeLamports === undefined ? {} : { feeLamports }) });
+  const result = (submitted: true | false | "unknown"): SubmittedTransfer => ({ signature, submitted, feeLamports });
   try {
     await runtime.rpc.sendTransaction(signedTransaction as Base64EncodedWireTransaction,
       { encoding: "base64", preflightCommitment: "confirmed", maxRetries: BigInt(0) })
@@ -360,7 +365,7 @@ export async function submitTransfer(runtime: TransferRuntime, input: {
     return result(true);
   } catch (error) {
     if (alreadyProcessed(error)) return result(true);
-    if (preflightRejection(error)) return result(false);
+    if (preflightRejection(error)) return { ...result(false), reason: "preflight_failed" };
     // Ambiguous: the packet may have reached the cluster. Keep the known
     // signature and let the caller reconcile its status; never resend blindly.
     return result("unknown");
