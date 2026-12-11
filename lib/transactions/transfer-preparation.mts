@@ -74,10 +74,13 @@ export type PreparedTransfer = {
   blockhash: string;
   lastValidBlockHeight: string;
   firstSlot: string;
+  /** SHA-256 of the compiled message bytes; identifies the reviewed packet. */
+  messageCommitment: string;
   transaction: string;
 };
 
-export type SubmittedTransfer = { signature: string; submitted: true | false | "unknown" };
+/** `feeLamports` is the fee of the exact signed message, including wallet-added priority instructions. */
+export type SubmittedTransfer = { signature: string; submitted: true | false | "unknown"; feeLamports?: string };
 export type TransferStatus =
   | { status: "pending"; signature: string; slot?: string }
   | { status: "succeeded"; signature: string; slot: string; finalized: boolean }
@@ -133,7 +136,6 @@ export async function resolveTransferAsset(runtime: TransferRuntime, wallet: str
   if (position.quantityValidUntil !== undefined && now >= position.quantityValidUntil) throw new TransferFailure("changed_balance");
   if (position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt) throw new TransferFailure("changed_balance");
   const evidence = await readFreshMintEvidence(runtime, assetKey, position.decimals, position.asset.tokenProgram, now);
-  assertTransferableMint(evidence.mintAccount);
   const available = sum(accounts.map(item => item.atoms));
   return { key: assetKey, symbol: position.asset.ticker, name: position.asset.name,
     kind: position.asset.tokenProgram === tokenPrograms[1] ? "token-2022" : "spl", mint: assetKey,
@@ -148,6 +150,9 @@ async function readFreshMintEvidence(runtime: TransferRuntime, mint: string, dec
     encoding: "jsonParsed", commitment: "finalized",
   }).send({ abortSignal: AbortSignal.timeout(8_000) });
   if (response.value.length !== 2) throw new TransferFailure("unavailable");
+  // Classify effect-changing extensions first so they get their explicit code
+  // instead of the evidence whitelist's generic rejection.
+  assertTransferableMint(response.value[0]);
   const clock = readMintClock(response.value[1], response.context.slot, now);
   const evidence = readMintAmountEvidence(response.value[0], { cluster: "mainnet", mint, decimals, tokenProgram }, clock);
   return { ...evidence, mintAccount: response.value[0] };
@@ -261,10 +266,14 @@ export async function prepareTransfer(runtime: TransferRuntime, input: {
     setTransactionMessageFeePayer(address(wallet), createTransactionMessage({ version: 0 }))));
   const compiled = compileTransaction(message);
   const transaction = getBase64EncodedWireTransaction(compiled);
+  const messageCommitment = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", Uint8Array.from(compiled.messageBytes))),
+    byte => byte.toString(16).padStart(2, "0")).join("");
   const fee = await runtime.rpc.getFeeForMessage(getBase64Decoder().decode(compiled.messageBytes) as TransactionMessageBytesBase64,
     { commitment: "confirmed" }).send({ abortSignal: AbortSignal.timeout(8_000) });
   if (fee.value === null) throw new TransferFailure("simulation_failed");
-  const requiredLamports = BigInt(fee.value) + rentLamports + (asset.kind === "native" ? BigInt(rawAtoms) : BigInt(0));
+  // Rent for a new destination account is bounded by the simulation below;
+  // this early guard covers the fee and the native amount being sent.
+  const requiredLamports = BigInt(fee.value) + (asset.kind === "native" ? BigInt(rawAtoms) : BigInt(0));
   if (BigInt(asset.key === "sol" ? asset.availableAtoms : await nativeBalance(runtime, wallet)) < requiredLamports) {
     throw new TransferFailure("insufficient_lamports");
   }
@@ -279,7 +288,8 @@ export async function prepareTransfer(runtime: TransferRuntime, input: {
     multiplier: asset.multiplier, uiAmount: amount, rawAtoms, ...(asset.mint === undefined ? {} : { mint: asset.mint,
       tokenProgram: asset.tokenProgram, destinationAta }), createDestinationAta, feeLamports: String(fee.value),
     rentLamports: rentLamports.toString(), blockhash: latest.value.blockhash,
-    lastValidBlockHeight: String(latest.value.lastValidBlockHeight), firstSlot: String(latest.context.slot), transaction };
+    lastValidBlockHeight: String(latest.value.lastValidBlockHeight), firstSlot: String(latest.context.slot),
+    messageCommitment, transaction };
 }
 
 async function nativeBalance(runtime: TransferRuntime, wallet: string) {
@@ -293,6 +303,7 @@ export async function submitTransfer(runtime: TransferRuntime, input: {
   wallet: string; assetKey: string; amount: string; destination: string; signedTransaction: string;
 }): Promise<SubmittedTransfer> {
   const { wallet, signedTransaction } = input;
+  if (!isAddress(input.destination) || input.destination === wallet) throw new TransferFailure("invalid_request");
   const asset = await resolveTransferAsset(runtime, wallet, input.assetKey);
   let rawAtoms: string;
   try { rawAtoms = uiToRawAtoms(input.amount, asset.decimals, asset); } catch { throw new TransferFailure("invalid_amount"); }
@@ -328,17 +339,25 @@ export async function submitTransfer(runtime: TransferRuntime, input: {
     .send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
   if (!valid?.value) throw new TransferFailure("expired");
   const signature = getBase58Decoder().decode(parsed.slots[0]);
+  // The final message is authoritative for the fee the user actually pays,
+  // including any wallet-added priority-fee instructions.
+  const actualFee = await runtime.rpc.getFeeForMessage(
+    getBase64Decoder().decode(wire.messageBytes) as TransactionMessageBytesBase64,
+    { commitment: "confirmed" }).send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
+  const feeLamports = actualFee?.value === null || actualFee?.value === undefined ? undefined : String(actualFee.value);
+  const result = (submitted: true | false | "unknown"): SubmittedTransfer =>
+    ({ signature, submitted, ...(feeLamports === undefined ? {} : { feeLamports }) });
   try {
     await runtime.rpc.sendTransaction(signedTransaction as Base64EncodedWireTransaction,
       { encoding: "base64", preflightCommitment: "confirmed", maxRetries: BigInt(0) })
       .send({ abortSignal: AbortSignal.timeout(15_000) });
-    return { signature, submitted: true };
+    return result(true);
   } catch (error) {
-    if (alreadyProcessed(error)) return { signature, submitted: true };
-    if (preflightRejection(error)) return { signature, submitted: false };
+    if (alreadyProcessed(error)) return result(true);
+    if (preflightRejection(error)) return result(false);
     // Ambiguous: the packet may have reached the cluster. Keep the known
     // signature and let the caller reconcile its status; never resend blindly.
-    return { signature, submitted: "unknown" };
+    return result("unknown");
   }
 }
 
@@ -353,19 +372,33 @@ function preflightRejection(error: unknown) {
   return context?.__code === -32002;
 }
 
-/** Read RPC status for a known signature. Confirmed success requires no execution error. */
-export async function readTransferStatus(runtime: TransferRuntime, input: { signature: string; blockhash?: string }): Promise<TransferStatus> {
+/**
+ * Read RPC status for a known signature. Confirmed success requires no
+ * execution error. Absence is only called expired once the blockhash is
+ * invalid *and* finalization passed the packet's last valid block height:
+ * a processed-but-unconfirmed packet is still indexed by the first read, and
+ * fork/indexing lag must never be reported as "no funds moved".
+ */
+export async function readTransferStatus(runtime: TransferRuntime, input: {
+  signature: string; blockhash?: string; lastValidBlockHeight?: string;
+}): Promise<TransferStatus> {
   let id;
   try { id = signature(input.signature); } catch { throw new TransferFailure("invalid_request"); }
   const statuses = await runtime.rpc.getSignatureStatuses([id], { searchTransactionHistory: true })
     .send({ abortSignal: AbortSignal.timeout(8_000) });
   const status = statuses.value[0];
   if (!status) {
-    // Absence plus an expired blockhash proves the packet can never land now.
-    if (input.blockhash !== undefined && isAddress(input.blockhash)) {
+    if (input.blockhash !== undefined && isAddress(input.blockhash) && input.lastValidBlockHeight !== undefined &&
+        /^(?:0|[1-9]\d{0,19})$/u.test(input.lastValidBlockHeight)) {
       const valid = await runtime.rpc.isBlockhashValid(blockhash(input.blockhash), { commitment: "confirmed" })
         .send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
-      if (valid?.value === false) return { status: "expired", signature: input.signature };
+      if (valid?.value === false) {
+        const finalized = await runtime.rpc.getBlockHeight({ commitment: "finalized" })
+          .send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
+        if (finalized !== null && finalized > BigInt(input.lastValidBlockHeight)) {
+          return { status: "expired", signature: input.signature };
+        }
+      }
     }
     return { status: "pending", signature: input.signature };
   }
@@ -409,9 +442,19 @@ export async function findTransferSignature(runtime: TransferRuntime, input: {
       // Per-request read budget: an exhausted scan stays pending and can be
       // resumed by another explicit status check, never guessed.
       if (reads++ >= 40) return { scanned: false, expired: false };
-      const packet = await runtime.rpc.getTransaction(row.signature, { commitment: "confirmed", encoding: "base64",
-        maxSupportedTransactionVersion: 0 }).send({ abortSignal: AbortSignal.timeout(8_000) }).catch(() => null);
-      if (!packet || packet.transaction?.[1] !== "base64") continue;
+      let packet;
+      try {
+        packet = await runtime.rpc.getTransaction(row.signature, { commitment: "confirmed", encoding: "base64",
+          maxSupportedTransactionVersion: 0 }).send({ abortSignal: AbortSignal.timeout(8_000) });
+      } catch {
+        // A failed read is not absence: an unread row could be our transfer.
+        return { scanned: false, expired: false };
+      }
+      if (!packet || packet.transaction?.[1] !== "base64") {
+        // Null or unexpected encoding for a row inside the window is
+        // inconclusive, never proof that the transfer did not land.
+        return { scanned: false, expired: false };
+      }
       let candidate;
       try { candidate = packetOf(await resolveV0Transaction(decodeV0Transaction(packet.transaction[0]))); } catch { continue; }
       // Wallet-added ComputeBudget instructions are allowed, so compare the

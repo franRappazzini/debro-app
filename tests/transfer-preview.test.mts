@@ -144,8 +144,11 @@ test("stored standard-wallet attempts keep the reviewed packet identity", () => 
   for (const patch of [
     { transaction: "not-base64" }, { messageCommitment: "short" }, { blockhash: "bad!" },
     { lastValidBlockHeight: "-1" }, { firstSlot: "abc" }, { signature: "short" }, { slot: "x" },
-    { scaled: true, multiplier: undefined },
+    { scaled: true, multiplier: undefined }, { scaled: true, amount: "not-a-number" },
   ]) assert.equal(parseTransferAttempt(JSON.stringify({ ...valid, ...patch })), null, JSON.stringify(patch));
+  // A scaled attempt survives a multiplier change: its UI text is validated
+  // structurally and the server re-derives exact atoms before broadcast.
+  assert.ok(parseTransferAttempt(JSON.stringify({ ...scaled, multiplier: 2.5 })));
 });
 
 test("provider action status is read explicitly", () => {

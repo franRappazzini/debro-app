@@ -264,7 +264,11 @@ export function parseTransferAttempt(value: string | null | undefined): Transfer
       (item.scaled !== undefined && typeof item.scaled !== "boolean") ||
       (multiplier !== undefined && (typeof multiplier !== "number" || !Number.isFinite(multiplier) || multiplier <= 0)) ||
       (scaled && multiplier === undefined) ||
-      !amountMatches(item.amount, item.atoms, decimals as number, { scaled, multiplier: (multiplier as number | undefined) ?? 1 }) ||
+      // A scaled mint's multiplier can change while an attempt is pending, so
+      // its stored UI text is validated structurally; the server re-derives the
+      // exact atoms from fresh mint evidence before any broadcast.
+      (scaled ? !validUiAmountText(item.amount as string, decimals as number)
+        : !amountMatches(item.amount, item.atoms, decimals as number, { scaled, multiplier: (multiplier as number | undefined) ?? 1 })) ||
       !validSource || typeof item.destination !== "string" || !isAddress(item.destination)) return null;
   const actionId = item.actionId;
   const status = item.status === undefined ? undefined : withdrawActionStatus({ status: item.status });

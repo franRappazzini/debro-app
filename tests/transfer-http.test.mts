@@ -29,8 +29,8 @@ const portfolio: Portfolio = {
 type StatusFixture = { slot: bigint; err: unknown; confirmationStatus: string } | null;
 function runtime({ authorize = true, held = false, simulationError = null as unknown,
   status = { slot: BigInt(10), err: null as unknown, confirmationStatus: "confirmed" } as StatusFixture,
-  blockhashValid = true, solBalance = BigInt(1500000000) }: { authorize?: boolean; held?: boolean; simulationError?: unknown;
-  status?: StatusFixture; blockhashValid?: boolean; solBalance?: bigint } = {}) {
+  blockhashValid = true, solBalance = BigInt(1500000000), blockHeight = BigInt(0) }: { authorize?: boolean; held?: boolean;
+  simulationError?: unknown; status?: StatusFixture; blockhashValid?: boolean; solBalance?: bigint; blockHeight?: bigint } = {}) {
   const statusValue = status === null ? undefined : status;
   const rpc = {
     getAccountInfo: (key: string) => ({ send: async () => ({ context: { slot: BigInt(1) }, value: key === destinationAta ? null
@@ -44,6 +44,7 @@ function runtime({ authorize = true, held = false, simulationError = null as unk
     simulateTransaction: () => ({ send: async () => ({ value: { err: simulationError, logs: ["private log text"] } }) }),
     getSignatureStatuses: () => ({ send: async () => ({ value: [statusValue] }) }),
     isBlockhashValid: () => ({ send: async () => ({ value: blockhashValid }) }),
+    getBlockHeight: () => ({ send: async () => blockHeight }),
   };
   return { rpc, authorize: async (_token: string, selected: string) => {
     if (!authorize) throw new Error("private provider detail");
@@ -73,6 +74,7 @@ test("prepare builds an exact v0 packet for the verified source and destination"
   assert.equal(transfer.destinationAta, destinationAta);
   assert.equal(transfer.createDestinationAta, true);
   assert.equal(transfer.feeLamports, "5000");
+  assert.match(transfer.messageCommitment as string, /^[0-9a-f]{64}$/u);
   const wire = await resolveV0Transaction(decodeV0Transaction(transfer.transaction as string));
   assert.equal(wire.feePayer, wallet);
   assert.deepEqual(wire.signers, [wallet]);
@@ -124,8 +126,13 @@ test("status reports confirmed success, execution failure, pending and expiry", 
   assert.deepEqual(failed.body, { status: "failed", signature, slot: "10" });
   const pending = await send({ action: "status", wallet, signature }, { runtimeValue: runtime({ status: null }) });
   assert.deepEqual(pending.body, { status: "pending", signature });
-  const expired = await send({ action: "status", wallet, signature, blockhash: blockhashValue },
-    { runtimeValue: runtime({ status: null, blockhashValid: false }) });
+  // An invalid blockhash alone is not proof: finalization must pass the last
+  // valid block height before absence is reported as expired.
+  const unproven = await send({ action: "status", wallet, signature, blockhash: blockhashValue, lastValidBlockHeight: "100" },
+    { runtimeValue: runtime({ status: null, blockhashValid: false, blockHeight: BigInt(100) }) });
+  assert.deepEqual(unproven.body, { status: "pending", signature });
+  const expired = await send({ action: "status", wallet, signature, blockhash: blockhashValue, lastValidBlockHeight: "100" },
+    { runtimeValue: runtime({ status: null, blockhashValid: false, blockHeight: BigInt(101) }) });
   assert.deepEqual(expired.body, { status: "expired", signature });
 });
 

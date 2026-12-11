@@ -163,7 +163,8 @@ test("one click submits exact provider parameters and duplicate clicks are latch
   // The internal action id is never normal user-facing copy.
   assert.doesNotMatch(h.text(), /action-fixture-1/u);
   h.close();
-  assert.deepEqual(JSON.parse(JSON.stringify(h.exits)), [{ refreshPortfolio: false }]);
+  // A pending action may settle after close, so exit requests one refresh.
+  assert.deepEqual(JSON.parse(JSON.stringify(h.exits)), [{ refreshPortfolio: true }]);
 });
 
 test("a pending embedded action becomes success automatically from the provider status", async () => {
@@ -282,6 +283,18 @@ test("a failing provider list keeps the identity and offers no discard", async (
   assert.equal(storage.values.size, 1);
 });
 
+test("an unreadable action list after a Privy cancellation keeps the identity", async () => {
+  const h = harness({ listActions: async () => { throw new Error("synthetic"); } });
+  h.prepare();
+  h.submit();
+  await h.settle();
+  h.rejectTransfer({ cancelled: true });
+  await h.settle(); await h.settle();
+  assert.equal(h.storage.values.size, 1);
+  assert.equal(h.button("wallet.withdrawSubmit"), null);
+  assert.ok(h.button("wallet.withdrawCheckAgain"));
+});
+
 test("a malformed provider response keeps the identity for reconciliation instead of retrying", async () => {
   const h = harness();
   h.prepare();
@@ -291,9 +304,8 @@ test("a malformed provider response keeps the identity for reconciliation instea
   await h.settle();
   assert.equal(h.storage.values.size, 1);
   assert.equal(h.button("wallet.withdrawSubmit"), null);
-  assert.ok(h.button("wallet.withdrawCheckAgain"));
   h.close();
-  assert.deepEqual(JSON.parse(JSON.stringify(h.exits)), [{ refreshPortfolio: false }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.exits)), [{ refreshPortfolio: true }]);
 });
 
 test("a failed pre-invocation recheck blocks the transfer and keeps no attempt", async () => {

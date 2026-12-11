@@ -32,8 +32,8 @@ export async function handleTransfer(request: Request, token: string | undefined
   let body: unknown;
   try { body = await request.json(); } catch { return json({ error: "invalid_request" }, 400); }
   if (!body || typeof body !== "object" || Array.isArray(body)) return json({ error: "invalid_request" }, 400);
-  const { action, wallet, assetKey, amount, destination, signedTransaction, signature, blockhash, transaction, firstSlot } =
-    body as Record<string, unknown>;
+  const { action, wallet, assetKey, amount, destination, signedTransaction, signature, blockhash, lastValidBlockHeight,
+    transaction, firstSlot } = body as Record<string, unknown>;
   if (!["prepare", "submit", "status", "reconcile"].includes(String(action)) || typeof wallet !== "string" || !isAddress(wallet)) {
     return json({ error: "invalid_request" }, 400);
   }
@@ -57,10 +57,12 @@ export async function handleTransfer(request: Request, token: string | undefined
     }
     if (action === "status") {
       if (typeof signature !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{64,88}$/u.test(signature) ||
-          (blockhash !== undefined && (typeof blockhash !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u.test(blockhash)))) {
+          (blockhash !== undefined && (typeof blockhash !== "string" || !/^[1-9A-HJ-NP-Za-km-z]{32,44}$/u.test(blockhash))) ||
+          (lastValidBlockHeight !== undefined && (typeof lastValidBlockHeight !== "string" || !/^(?:0|[1-9]\d{0,19})$/u.test(lastValidBlockHeight)))) {
         return json({ error: "invalid_request" }, 400);
       }
-      return json(await readTransferStatus(runtime, { signature, ...(blockhash === undefined ? {} : { blockhash }) }), 200);
+      return json(await readTransferStatus(runtime, { signature, ...(blockhash === undefined ? {} : { blockhash }),
+        ...(lastValidBlockHeight === undefined ? {} : { lastValidBlockHeight }) }), 200);
     }
     if (!base64(transaction) || !text(firstSlot, 20) || !/^(?:0|[1-9]\d{0,19})$/u.test(firstSlot)) {
       return json({ error: "invalid_request" }, 400);

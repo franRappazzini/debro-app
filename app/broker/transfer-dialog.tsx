@@ -110,6 +110,10 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
   const [completed, setCompleted] = useState<Completed | null>(null);
   const [prepared, setPrepared] = useState<Prepared | null>(null);
   const [finalizing, setFinalizing] = useState(false);
+  // A terminal reconciliation result is final for this attempt; a late
+  // concurrent read must never overwrite it with a stale pending state.
+  const terminal = useRef(false);
+  const checkingRef = useRef(false);
   const { transfer } = useTransfer();
   const { getAction, listActions } = useWalletActions();
   const { signTransaction } = useSignTransaction();
@@ -151,6 +155,8 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
   };
 
   const finish = useCallback((current: TransferAttempt, next: Outcome) => {
+    if (terminal.current && next.kind !== "success" && next.kind !== "failed" && next.kind !== "rejected") return;
+    if (next.kind === "success" || next.kind === "failed" || next.kind === "rejected") terminal.current = true;
     if (next.kind === "success") setCompleted({ amount: `${current.amount} ${current.symbol}`, symbol: current.symbol,
       destination: current.destination, ...(current.signature ? { signature: current.signature } : {}) });
     setOutcome(next);
@@ -194,7 +200,8 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
       }
       if (current.signature) {
         const result = await transferRequest({ action: "status", wallet: address, signature: current.signature,
-          ...(current.blockhash ? { blockhash: current.blockhash } : {}) });
+          ...(current.blockhash ? { blockhash: current.blockhash } : {}),
+          ...(current.lastValidBlockHeight ? { lastValidBlockHeight: current.lastValidBlockHeight } : {}) });
         const status = typeof result.status === "string" ? result.status : "";
         if (status === "succeeded") return finishWith({ kind: "success", signature: current.signature });
         if (status === "failed") return finishWith({ kind: "failed" });
@@ -244,7 +251,7 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
     const run = async () => {
       if (cancelled) return;
       const next = await pollOnce();
-      if (cancelled || !mounted.current || !next) return;
+      if (cancelled || !mounted.current || !next || terminal.current) return;
       setOutcome(next);
       if (next.kind !== "pending" && next.kind !== "unresolved") return;
       if (Date.now() - startedAt >= transferPollBudgetMs) {
@@ -259,21 +266,25 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
   }, [polling, pollKey]);
 
   const checkAgain = async () => {
-    if (!attempt || checking) return;
+    if (!attempt || checkingRef.current || terminal.current) return;
+    checkingRef.current = true;
     setChecking(true);
     try {
       const next = await reconcile(attempt);
-      if (!mounted.current) return;
+      if (!mounted.current || terminal.current) return;
       setOutcome(next);
       if (next.kind === "pending" || next.kind === "unresolved") setPolling(true);
-    } finally { if (mounted.current) setChecking(false); }
+    } finally { checkingRef.current = false; if (mounted.current) setChecking(false); }
   };
 
   const close = () => {
     if (busy) return;
     // A settled success already refreshed; a submitted-but-unresolved attempt
     // may have moved funds, so exit asks for one scoped refresh.
-    const refreshPortfolio = !settled.current && (outcome?.kind === "failed" || outcome?.kind === "unresolved");
+    // A pending or unresolved attempt may settle after close, so exit asks for
+    // one scoped refresh unless the transfer already settled successfully.
+    const refreshPortfolio = !settled.current && (attempt !== null || outcome?.kind === "failed" ||
+      outcome?.kind === "unresolved" || outcome?.kind === "pending");
     onExit({ refreshPortfolio });
   };
 
@@ -281,10 +292,14 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
     if (!asset || rawAtoms === null || !canSubmit || busyRef.current) return;
     busyRef.current = true;
     signedOutcome.current = false;
+    terminal.current = false;
     setBusy(true);
     setIssue(undefined);
     setPrepared(null);
-    const requestBase = { key: asset.key, symbol: asset.symbol, atoms: rawAtoms, amount: exactAmount(rawAtoms, asset.decimals),
+    // Scaled mints store the typed UI amount so reopening can re-derive the
+    // same identity; unscaled mints store their canonical exact amount.
+    const requestBase = { key: asset.key, symbol: asset.symbol, atoms: rawAtoms,
+      amount: asset.scaled ? amount.trim() : exactAmount(rawAtoms, asset.decimals),
       decimals: asset.decimals, source: asset.source, destination: destination.trim() };
     let request: TransferAttempt | null = null;
     try {
@@ -350,6 +365,16 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
       if (typeof submitted.signature !== "string" || submitted.signature !== localSignature) {
         throw new TransferRequestError("changed_transfer");
       }
+      const actualFee: unknown = submitted.feeLamports;
+      if (typeof actualFee === "string") setPrepared(previous => ({ feeLamports: actualFee,
+        rentLamports: previous?.rentLamports ?? "0", createDestinationAta: previous?.createDestinationAta ?? false }));
+      if (submitted.submitted === false) {
+        // A definitive preflight rejection: nothing reached the cluster.
+        writeAttempt(null);
+        setAttempt(null);
+        setOutcome({ kind: "failed" });
+        return;
+      }
       setOutcome({ kind: "pending", timedOut: false });
       setPolling(true);
     } catch (error) {
@@ -357,14 +382,41 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
       if (!mounted.current) return;
       const cancelled = isPrivySigningCancellation(error);
       if (cancelled) {
-        // A user rejection is definitive: the wallet produced no signature.
-        // An unreadable status never discards a possibly submitted identity.
+        // A standard-wallet rejection produced no signature. For a Privy wallet
+        // action the action may already exist, so only a successful action-list
+        // read that shows no matching entry discards the identity.
         signedOutcome.current = true;
         setPolling(false);
+        const actionAttempt = request?.mode === "privy" ? request : null;
+        if (actionAttempt && walletId !== null) {
+          try {
+            const page = await withTimeout(listActions(walletId, { type: "transfer", limit: 25 }), providerTimeoutMs);
+            if (!Array.isArray(page?.data)) throw new Error("unreadable");
+            const match = page.data.find(item => typeof item === "object" && item !== null &&
+              "reference_id" in item && item.reference_id === actionAttempt.referenceId);
+            if (match) {
+              const id = typeof match.id === "string" && match.id.length > 0 ? match.id : undefined;
+              const status = withdrawActionStatus(match) ?? "pending";
+              const next = { ...actionAttempt, ...(id ? { actionId: id } : {}), status };
+              if (withdrawActionTerminal(status)) {
+                finish(next, status === "succeeded" ? { kind: "success" } : status === "rejected" ? { kind: "rejected" } : { kind: "failed" });
+              } else {
+                writeAttempt(next); setAttempt(next); setOutcome({ kind: "pending", timedOut: false }); setPolling(true);
+              }
+              return;
+            }
+            writeAttempt(null);
+            setAttempt(null);
+            setOutcome({ kind: "cancelled" });
+            setIssue("cancelled");
+          } catch {
+            setOutcome({ kind: "unresolved" });
+          }
+          return;
+        }
         writeAttempt(null);
         setAttempt(null);
         setOutcome({ kind: "cancelled" });
-        if (path === "privy") setIssue("cancelled");
       } else if (error instanceof TransferRequestError) {
         const code = error.code;
         setIssue(code === "invalid_amount" || code === "changed_balance" ? "balance"
@@ -453,7 +505,8 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
           <StateMessage kind={outcome.kind === "failed" ? "error" : "info"}
             title={outcome.kind === "failed" ? (outcome.expired ? t("wallet.withdrawExpired") : t("wallet.withdrawActionFailed"))
               : outcome.kind === "rejected" ? t("wallet.withdrawRejected") : t("wallet.withdrawCancelled")} />
-          <Button variant="secondary" fullWidth onClick={() => { setOutcome(null); setCompleted(null); setAttempt(null); setIssue(undefined); }}>
+          <Button variant="secondary" fullWidth onClick={() => { terminal.current = false; setOutcome(null); setCompleted(null);
+            setAttempt(null); setIssue(undefined); setPrepared(null); }}>
             {t("wallet.withdrawNewTransfer")}</Button>
           <Button variant="secondary" fullWidth onClick={close}>{t("wallet.withdrawClose")}</Button>
         </>}
