@@ -34,10 +34,13 @@ export async function assertCanarySchema(sql: Sql | TransactionSql, financial: b
         AND pg_get_constraintdef(oid) LIKE '%managed-swap-v0%'
     ) AS general_ready,
     (SELECT has_table_privilege(oid, 'SELECT') AND has_table_privilege(oid, 'INSERT') AND has_table_privilege(oid, 'UPDATE')
-      FROM pg_class WHERE oid = to_regclass('debro_transactions.jupiter_main_quota')) AS quota_ready
+      FROM pg_class WHERE oid = to_regclass('debro_transactions.jupiter_main_quota')) AS quota_ready,
+    (SELECT has_table_privilege(oid, 'SELECT') AND has_table_privilege(oid, 'INSERT') AND has_table_privilege(oid, 'UPDATE')
+      FROM pg_class WHERE oid = to_regclass('debro_transactions.jupiter_managed_orders')) AS managed_orders_ready
   `;
   if (!schema?.ready || (financial && !schema.general_ready)) throw new Error("canary-journal-migration-required");
   if (!schema.quota_ready) throw new Error("canary-quota-migration-or-grants-required");
+  if (financial && !schema.managed_orders_ready) throw new Error("jupiter-managed-orders-migration-or-grants-required");
   const [consent] = await sql`
     SELECT
       EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('debro_transactions.canary_reviews')

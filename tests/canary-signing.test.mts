@@ -68,7 +68,7 @@ test("Jupiter execute sends the exact partially signed packet and retains signat
   assert.deepEqual(await run(success), { kind: "reported-success", signature, slot: "1200", inputAtoms: "1000", outputAtoms: "2000" });
   assert.deepEqual(await run({ ...success, totalOutputAmount: "1999" }), { kind: "ambiguous", reason: "response", signature });
   assert.deepEqual(await run({ signature }, 429), { kind: "ambiguous", reason: "rate-limited", signature });
-  assert.deepEqual(await run({ status: "Failed", code: -2002 }, 400), { kind: "ambiguous", reason: "response" });
+  assert.deepEqual(await run({ status: "Failed", code: -2002 }, 400), { kind: "rejected", code: -2002, message: "Jupiter could not execute this order (code -2002)." });
   assert.deepEqual(await run({ ...success, slot: null }), { kind: "ambiguous", reason: "response", signature });
   assert.deepEqual(await createManagedJupiterExecute("fixture-key", fetcher(new Response("<invalid>"), null))(
     { ...input, lastValidBlockHeight: null }), { kind: "ambiguous", reason: "response" });

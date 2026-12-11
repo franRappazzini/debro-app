@@ -60,7 +60,7 @@ export type OrderResult =
 
 export type ExecuteResult =
   | { readonly kind: "reported-success"; readonly signature: string; readonly slot: string; readonly inputAtoms: string; readonly outputAtoms: string }
-  | { readonly kind: "rejected"; readonly code: number }
+  | { readonly kind: "rejected"; readonly code: number; readonly message: string }
   | { readonly kind: "ambiguous"; readonly reason: "timeout" | "rate-limited" | "transport" | "response"; readonly signature?: string };
 
 function publicKey(value: unknown): string {
@@ -237,7 +237,8 @@ function readExecute(response: { status: number; body: unknown }, knownSignature
     }
     if ((response.status === 200 && raw.status === "Failed" || response.status === 400) &&
         raw.signature == null && [-2, -3, -1002, -1003, -1004, -2002].includes(Number(raw.code)) &&
-        typeof raw.code === "number") return { kind: "rejected", code: raw.code };
+        typeof raw.code === "number") return { kind: "rejected", code: raw.code,
+          message: typeof raw.error === "string" ? raw.error : `Jupiter could not execute this order (code ${raw.code}).` };
     if (response.status === 200 && raw.status === "Success" && raw.code === 0 && reportedSignature &&
         u64(raw.totalInputAmount) === u64(order.inputAtoms) && u64(raw.totalOutputAmount) >= u64(order.minimumOutputAtoms)) {
       const platform = u64(sponsoredFixture ? "0" : order.fees.platformAtoms);
@@ -279,6 +280,14 @@ export function createManagedJupiterExecute(apiKey: string, fetcher: typeof fetc
       limited = response.status === 429;
       const raw = jupiterResponseObject(await readJupiterJson(response));
       if (typeof raw.signature === "string" && raw.signature.length <= 88) reportedSignature = signature(raw.signature);
+      if ((response.status === 200 && raw.status === "Failed" || response.status === 400) &&
+          typeof raw.code === "number" && Number.isSafeInteger(raw.code)) {
+        const message = typeof raw.error === "string"
+          ? raw.error.replace(/[\u0000-\u001f\u007f]/gu, " ").trim().slice(0, 400)
+          : "";
+        return { kind: "rejected", code: raw.code,
+          message: message || `Jupiter could not execute this order (code ${raw.code}).` };
+      }
       if (response.status === 200 && raw.status === "Success" && raw.code === 0 && reportedSignature &&
           u64(raw.totalInputAmount) === u64(input.inputAtoms) && (input.minimumOutputAtoms === undefined
             ? u64(raw.totalOutputAmount) === u64(input.outputAtoms) : u64(raw.totalOutputAmount) >= u64(input.minimumOutputAtoms))) {

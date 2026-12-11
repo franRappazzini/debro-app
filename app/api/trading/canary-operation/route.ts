@@ -6,6 +6,7 @@ import {
   isSigningTraceId, parseSigningDiagnostic, type SigningDiagnosticReason, type SigningDiagnosticStage,
 } from "@/lib/transactions/signing-diagnostics.mts";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
+import { JupiterManagedTradingFailure } from "@/lib/transactions/jupiter-managed-trading.mts";
 
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 
@@ -53,7 +54,8 @@ export async function POST(request: NextRequest) {
       const diagnostic = parseSigningDiagnostic(body);
       if (!diagnostic) return json({ error: "invalid_request" }, 400);
       try {
-        await runtime.storage.operation({ userId: identity.userId, wallet }, operationId);
+        const managed = await runtime.managedTrading.status(token, wallet, operationId, identity);
+        if (!managed) await runtime.storage.operation({ userId: identity.userId, wallet }, operationId);
       } catch {
         return json({ error: "unavailable" }, 404);
       }
@@ -65,23 +67,32 @@ export async function POST(request: NextRequest) {
     }
     if (action === "sign") {
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "packet-preparation-requested");
-      const packet = await runtime.investment.startSigning(token, wallet, operationId, identity);
+      const packet = typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment)
+        ? await runtime.managedTrading.startSigning(token, wallet, operationId, commitment, identity)
+        : await runtime.investment.startSigning(token, wallet, operationId, identity);
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "packet-preparation-accepted");
       return json(packet, 200);
     }
     if (action === "submit" && typeof signedTransaction === "string") {
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "submission-requested");
-      const result = await runtime.investment.submit(token, wallet, operationId, signedTransaction, identity);
+      const result = typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment)
+        ? await runtime.managedTrading.submit(token, wallet, operationId, commitment, signedTransaction, identity)
+        : await runtime.investment.submit(token, wallet, operationId, signedTransaction, identity);
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "submission-accepted");
       return json(result, 200);
     }
     if (action === "current") {
       if (typeof assetId !== "string" || !investmentAsset(assetId)) return json({ error: "invalid_request" }, 400);
+      const managed = await runtime.managedTrading.current(token, wallet, assetId, identity);
+      if (managed.operationId) return json(managed, 200);
       const id = await runtime.storage.unresolved({ userId: identity.userId, wallet }, assetId);
       return json(id ? { operationId: id, ...await runtime.investment.reconcile(token, wallet, id, identity) } : { operationId: null }, 200);
     }
     if (action === "decline") return json(await runtime.investment.cancelInvestment(token, wallet, operationId, identity), 200);
-    if (action === "status") return json(await runtime.investment.reconcile(token, wallet, operationId, identity), 200);
+    if (action === "status") {
+      const managed = await runtime.managedTrading.status(token, wallet, operationId, identity);
+      return json(managed ?? await runtime.investment.reconcile(token, wallet, operationId, identity), 200);
+    }
     return json({ error: "invalid_request" }, 400);
   } catch (error) {
     if (requestTraceId && action === "sign") {
@@ -90,7 +101,9 @@ export async function POST(request: NextRequest) {
       logSigningDiagnostic(requestTraceId, "submission-failed", signingFailureReason(error));
     }
     // Policy rejections keep their own exact observed and allowed values.
-    return error instanceof CanaryReviewFailure
+    return error instanceof JupiterManagedTradingFailure
+      ? json({ error: error.status === 429 ? "rate_limited" : "order_unavailable", message: error.message }, error.status)
+      : error instanceof CanaryReviewFailure
       ? json({ error: "order_unavailable", diagnostic: error.diagnostic }, 422)
       : json({ error: "order_unavailable" }, 422);
   }

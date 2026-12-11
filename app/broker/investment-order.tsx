@@ -19,7 +19,7 @@ import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/t
 import { investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
 import type { InvestmentPresentation } from "@/lib/transactions/investment-presentation.mts";
 import type { GeneralCanaryOrder } from "@/lib/transactions/mainnet-canary.mts";
-import { canaryWalletSigningTimeoutMs, type IntentStatus } from "@/lib/transactions/intent.mts";
+import { type IntentStatus } from "@/lib/transactions/intent.mts";
 import { PrivySigningFailure, privySigningWallet, signApprovedPrivyTransaction } from "@/lib/transactions/privy-signing.mts";
 import type { SigningDiagnostic, SigningDiagnosticReason, SigningDiagnosticStage } from "@/lib/transactions/signing-diagnostics.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -37,6 +37,22 @@ const currentTime = () => Date.now();
 function rawInvestmentQuantity(input: string, mint: NonNullable<BalanceEvidence["mintEvidence"]>, now: number) {
   try { return investmentUiToRawAtoms(input, mint, now); } catch { return undefined; }
 }
+function tokenAmount(atoms: unknown, decimals: number) {
+  if (typeof atoms !== "string" && typeof atoms !== "number" ||
+      !/^\d{1,40}$/u.test(String(atoms))) return undefined;
+  const raw = BigInt(String(atoms));
+  const unit = BigInt(10) ** BigInt(decimals);
+  const fraction = (raw % unit).toString().padStart(decimals, "0").replace(/0+$/u, "");
+  return (raw / unit).toString() + (fraction ? `.${fraction}` : "");
+}
+function solFee(lamports: unknown) {
+  if (typeof lamports !== "string" && typeof lamports !== "number" ||
+      !/^\d{1,40}$/u.test(String(lamports))) return undefined;
+  const raw = BigInt(String(lamports));
+  const solUnit = BigInt(1_000_000_000);
+  const fraction = (raw % solUnit).toString().padStart(9, "0").replace(/0+$/u, "");
+  return `${raw / solUnit}${fraction ? `.${fraction}` : ""} SOL`;
+}
 
 type ReviewedQuote = InvestmentQuote & {
   verifiedCosts?: { total: string };
@@ -47,6 +63,7 @@ type ReviewedQuote = InvestmentQuote & {
   slippageBps?: number;
   priceImpactBps?: number;
   priceImpactFavorable?: boolean;
+  providerEconomics?: Record<string, unknown> | null;
 };
 
 /** Percent text to exact basis points. 0.01% is one basis point. */
@@ -65,7 +82,8 @@ function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment
 }, assetId: string, direction: TradeSide, began: number): ReviewedQuote {
   const shown = presentation ?? terms;
   const { display } = shown;
-  const deadline = Math.min(terms.expiresAt, began + terms.expiresAt - presentedAt);
+  const providerExpiry = Number.isFinite(terms.expiresAt) ? terms.expiresAt : Number.MAX_SAFE_INTEGER;
+  const deadline = Math.min(providerExpiry, began + providerExpiry - presentedAt);
   const requestedSlippageBps = typeof shown.requestedSlippageBps === "number" ? shown.requestedSlippageBps : undefined;
   const slippageBps = typeof shown.returnedSlippageBps === "number" ? shown.returnedSlippageBps : undefined;
   const priceImpactBps = typeof shown.priceImpactBps === "number" ? shown.priceImpactBps : undefined;
@@ -84,6 +102,7 @@ type OrderAmounts = { input: string; output: string; direction: TradeSide };
 type Operation = {
   id?: string; state: IntentStatus | "unavailable"; stage?: ExecutionStage; fundingId?: string;
   expiredUnsubmitted?: boolean; canResumeSigning?: boolean; uncertain?: boolean; declined?: boolean;
+  commitment?: string; providerStatus?: string; providerMessage?: string; providerResult?: Record<string, unknown>;
   settlement?: OrderAmounts & { additional: string | null; sponsored: boolean; scaled: boolean; nativeCosts?: string };
   summary?: OrderAmounts;
   submittedAt?: number;
@@ -100,7 +119,10 @@ async function canaryAction(wallet: string | null, action: string, input: object
     signal: signal ? AbortSignal.any([signal, timeout]) : timeout,
     headers: { "content-type": "application/json" }, body: JSON.stringify({ wallet, action, ...input }),
   });
-  if (!response.ok) throw new Error("canary-operation-unavailable");
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(typeof body?.message === "string" ? body.message : "canary-operation-unavailable");
+  }
   return response.json();
 }
 
@@ -114,6 +136,7 @@ function reportSigningDiagnostic(wallet: string, operationId: string, diagnostic
 
 type Props = {
   asset: PreviewRequest["asset"] & { symbol: string; name: string };
+  referencePriceUsd?: string | number | null;
   logo: ReactNode;
   balanceEvidence?: BalanceEvidence;
 };
@@ -157,7 +180,7 @@ export default function InvestmentOrder(props: Props) {
     balanceRefreshing={balancesQuery.isFetching} refreshBalance={() => { void balancesQuery.refetch(); }} />;
 }
 
-function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable, balanceRefreshing, refreshBalance }: Props & {
+function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable, balanceRefreshing, refreshBalance }: Props & {
   wallet: string | null; verifiedBuy?: BalanceEvidence; verifiedSell?: BalanceEvidence; planningAvailable: boolean; confirmationAvailable: boolean;
   balanceRefreshing: boolean; refreshBalance: () => void;
 }) {
@@ -179,6 +202,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     try { sessionStorage.setItem(dismissalKey, id); } catch { /* Private browsing can disable storage. */ }
     setDismissedId(id);
     setSigningIssue(undefined);
+    setProviderMessage(undefined);
   }
   const confirming = useRef(false);
   const signingAttempt = useRef<AbortController | null>(null);
@@ -202,6 +226,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [updated, setUpdated] = useState(false);
   const [diagnostic, setDiagnostic] = useState<CanaryReviewDiagnostic>();
   const [issue, setIssue] = useState<QuoteIssue>();
+  const [providerMessage, setProviderMessage] = useState<string>();
   const [retryAt, setRetryAt] = useState<number>();
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
@@ -226,7 +251,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       if (!response.ok) {
         const body = await response.json().catch(() => null);
         const diagnostic = readCanaryReviewDiagnostic(body?.diagnostic);
-        if (executable && diagnostic?.code === "review_expired" && body?.recovery?.newReviewKey === true) {
+        if (executable && body?.recovery?.newReviewKey === true) {
           executable.key = crypto.randomUUID();
         }
         return { issue: response.status === 429 ? "rateLimited" as const :
@@ -236,7 +261,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
           diagnostic?.code === "review_expired" ? "expired" as const : "orderUnavailable" as const,
           retryAfterMs: typeof body?.recovery?.retryAfterMs === "number" ? body.recovery.retryAfterMs :
             executable && !diagnostic && [502, 503, 504].includes(response.status) ? 450 : undefined,
-          diagnostic };
+          diagnostic,
+          ...(typeof body?.message === "string" ? { message: body.message } : {}) };
       }
       const body = await response.json();
       if (!body.terms) {
@@ -257,6 +283,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       const quote = reviewedQuote(executable ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
         request.asset.assetId, request.direction, began);
       if (executable) {
+        quote.providerEconomics = body.providerEconomics ?? null;
+        if (typeof body.requestedSlippageBps === "number") quote.requestedSlippageBps = body.requestedSlippageBps;
         if (typeof body.slippageBps === "number") quote.slippageBps = body.slippageBps;
         if (typeof body.priceImpactPercent === "number" && Number.isFinite(body.priceImpactPercent)) {
           quote.priceImpactBps = Math.ceil(Math.abs(body.priceImpactPercent) * 100);
@@ -344,6 +372,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const activeSlippage = slippageOverride ?? slippage;
     setPending(true);
     setIssue(undefined);
+    setProviderMessage(undefined);
     setRetryAt(undefined);
     setDiagnostic(undefined);
     const sellMint = verifiedSell?.mintEvidence;
@@ -374,6 +403,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setNow(time);
     if ("issue" in result) {
       setIssue(result.issue);
+      setProviderMessage("message" in result ? result.message : undefined);
       setRetryAt("retryAfterMs" in result && typeof result.retryAfterMs === "number" ? time + result.retryAfterMs : undefined);
       if ("diagnostic" in result) setDiagnostic(result.diagnostic);
       if (result.issue === "sessionExpired") {
@@ -561,13 +591,14 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     let stage: "approval" | "packet" | "validation" | "requesting" | "signature" | "submission" = "approval";
     const params = { operationId: id };
     try {
-      if (approval) {
+      if (approval && !approval.messageCommitment) {
         const result = await canaryAction(wallet, "approve", approval, attempt.signal);
         if (result.status !== "prepared") throw new Error("investment-already-started");
       }
       attempt.signal.throwIfAborted();
       stage = "packet";
-      const packet = await canaryAction(wallet, "sign", { ...params, traceId }, attempt.signal);
+      const packet = await canaryAction(wallet, "sign", { ...params, traceId,
+        ...(approval?.commitment ? { commitment: approval.commitment } : {}) }, attempt.signal);
       if (!Number.isFinite(packet.expiresAt) || currentTime() >= packet.expiresAt ||
           approval?.messageCommitment && packet.messageCommitment !== approval.messageCommitment) {
         report("expired-before-submit", "expired");
@@ -580,7 +611,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         wallet: privySigningWallet(connected, signTransaction, {
           embedded: user.linkedAccounts.some(account => account.type === "wallet" && account.chainType === "solana" &&
             account.walletClientType === "privy" && account.address === wallet),
-          timeoutMs: canaryWalletSigningTimeoutMs, expiresAt: packet.expiresAt, signal: attempt.signal,
+          ...(packet.expiresAt === Number.MAX_SAFE_INTEGER ? {} : { expiresAt: packet.expiresAt }),
+          signal: attempt.signal,
         }),
         chain, encodedTransaction: packet.transaction, expected: { ...packet.expected,
           ...(packet.lookupTables ? { lookupTables: new Map(packet.lookupTables) } : {}) },
@@ -600,7 +632,14 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       const summary = review && { direction: review.direction, input: review.input, output: review.output };
       setReview(undefined);
       setOperation({ id, state: "pending", observedAt: currentTime(), summary });
-      await canaryAction(wallet, "submit", { ...params, traceId, signedTransaction: btoa(String.fromCharCode(...signed)) }, attempt.signal);
+      const submitted = await canaryAction(wallet, "submit", { ...params, traceId,
+        ...(approval?.commitment ? { commitment: approval.commitment } : {}),
+        signedTransaction: btoa(String.fromCharCode(...signed)) }, attempt.signal);
+      const operationResult = { ...submitted, id, state: submitted.status, summary: submitted.summary ?? summary };
+      setOperation(operationResult);
+      if (operationResult.state === "finalized" && operationResult.providerStatus === "succeeded") {
+        void queryClient.invalidateQueries({ queryKey: ["private"] });
+      }
     } catch (error) {
       const reason = attempt.signal.aborted ? "unmounted" : error instanceof PrivySigningFailure ? error.reason :
         error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "failed";
@@ -620,6 +659,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       console.warn("investment_signing_failed", { stage, reason });
       if (mounted.current && !attempt.signal.aborted) {
         setReview(undefined);
+        if (message && message !== "canary-operation-unavailable") setProviderMessage(message);
+        if (stage === "submission" && message) {
+          setOperation(current => current ? { ...current, providerMessage: message } : current);
+        }
         if (stage !== "submission") {
           setOperation(undefined);
           setSigningIssue(reason === "cancelled" ? "signingCancelled" : reason === "timeout" ? "signingTimedOut" : "signingUnavailable");
@@ -655,7 +698,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   const finish = useEffectEvent((id: string, result: {
     status: IntentStatus; stage?: ExecutionStage; settlement?: Operation["settlement"]; wasPending?: boolean; submittedAt?: number; settledAt?: number;
-    portfolioEffects?: PortfolioSettlement; settlementSlot?: string;
+    portfolioEffects?: PortfolioSettlement; settlementSlot?: string; providerStatus?: string;
   }, tracked: boolean) => {
     if (!mounted.current || result.status !== "finalized" || !(tracked || result.wasPending)) return;
     if (wallet && result.stage === "investment-finalized") {
@@ -664,7 +707,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const effects = result.portfolioEffects;
     const applied = wallet && effects?.operationId === id &&
       applySettlementToCache(queryClient, wallet, effects, currentTime(), settlementPosition(asset.assetId, verifiedSell?.mintEvidence));
-    if (!applied && wallet) void refreshAfterSettlement(queryClient, id, result.settlementSlot, wallet, asset.assetId);
+    if (result.providerStatus === "succeeded" && wallet) {
+      void queryClient.invalidateQueries({ queryKey: ["private"] });
+    } else if (!applied && wallet) void refreshAfterSettlement(queryClient, id, result.settlementSlot, wallet, asset.assetId);
     void queryClient.invalidateQueries({ queryKey: ["private", "investment-balances"] });
     if (!user || !result.settlement || !completesActiveInvestment(result, tracked)) return;
     const key = completionKey(user.id, id);
@@ -811,6 +856,16 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const format = (value: string, cash: boolean) => formatAmount(value, cash) + " " + denomination(cash);
   const moneyPrice = displayed && (displayed.price === "0" ? "< " + format("0.000000000001", true)
     : decimal(displayed.price, { minimumFractionDigits: 2, maximumFractionDigits: /^0\.0/u.test(displayed.price) ? 12 : 4 }) + " USDC");
+  const referencePrice = Number(referencePriceUsd);
+  const indicativeValid = canary && !displayed && Number.isFinite(referencePrice) && referencePrice > 0 && parsed.kind === "valid";
+  const indicativeInput = parsed.kind === "valid"
+    ? buying ? Number(amount) : "inputQuantity" in parsed.input ? Number(parsed.input.inputQuantity) : NaN : NaN;
+  const indicativeOutput = indicativeValid && Number.isFinite(indicativeInput)
+    ? buying ? indicativeInput / referencePrice : indicativeInput * referencePrice : NaN;
+  const indicativePriceText = indicativeValid
+    ? `≈ ${number(referencePrice, { minimumFractionDigits: 2, maximumFractionDigits: 8 })} USD` : undefined;
+  const indicativeOutputText = Number.isFinite(indicativeOutput)
+    ? `${number(indicativeOutput, { minimumFractionDigits: 0, maximumFractionDigits: buying ? 8 : 2 })} ${buying ? asset.symbol : "USDC"}` : undefined;
   const buyingLabel = t(buying ? "broker.buy" : "broker.sell");
   const amountLabel = t(buying ? "investment.buyAmount" : "investment.sellAmount");
   const outputLabel = t(buying ? "investment.estimatedShares" : "investment.estimatedProceeds");
@@ -819,8 +874,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     ? <FinancialText>{value}</FinancialText>
     : <span aria-label={t("investment.estimateUnavailable")}>—</span>;
   const estimatedRows = [
-    { label: t(review?.verifiedCosts ? "investment.verifiedOrderPrice" : review ? "investment.orderPrice" : "investment.estimatedPrice"), value: financial((review || live) && moneyPrice) },
-    { label: outputLabel, value: financial((review || live) && displayed ? format(displayed.output, !buying) : undefined) },
+    { label: t(review?.verifiedCosts ? "investment.verifiedOrderPrice" : review ? "investment.orderPrice" : "investment.estimatedPrice"),
+      value: financial((review || live) && moneyPrice || !displayed && indicativePriceText) },
+    { label: outputLabel, value: financial((review || live) && displayed ? format(displayed.output, !buying)
+      : !displayed ? indicativeOutputText : undefined) },
   ];
 
   const began = operation?.submittedAt ?? operation?.observedAt;
@@ -858,6 +915,39 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       parsed.input.inputQuantity !== review.input ? parsed.input.inputQuantity : undefined;
     const priceImpact = priceImpactText(review);
     const adverseImpact = review.priceImpactBps !== undefined && !review.priceImpactFavorable && review.priceImpactBps > 0;
+    const economics = review.providerEconomics;
+    const platformFee = economics?.platformFee && typeof economics.platformFee === "object" &&
+      !Array.isArray(economics.platformFee) ? economics.platformFee as Record<string, unknown> : undefined;
+    const feeMint = typeof platformFee?.feeMint === "string" ? platformFee.feeMint :
+      typeof economics?.feeMint === "string" ? economics.feeMint : undefined;
+    const feeDecimals = feeMint === asset.mint ? asset.decimals : feeMint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" ? 6 : undefined;
+    const payerText = (payer: unknown) => typeof payer === "string"
+      ? payer === wallet ? t("investment.selectedWallet") : `${payer.slice(0, 4)}…${payer.slice(-4)}` : undefined;
+    const providerRows = [
+      ...(typeof economics?.router === "string" ? [{ label: t("investment.jupiterRouter"), value: economics.router }] : []),
+      ...(typeof economics?.gasless === "boolean" ? [{ label: t("investment.jupiterGasless"),
+        value: economics.gasless ? t("investment.yes") : t("investment.no") }] : []),
+      ...(typeof economics?.feeBps === "number" && Number.isFinite(economics.feeBps)
+        ? [{ label: t("investment.jupiterFeeRate"), value: number(economics.feeBps / 10_000, { style: "percent", maximumFractionDigits: 4 }) }] : []),
+      ...(feeMint ? [{ label: t("investment.jupiterFeeMint"),
+        value: feeMint === asset.mint ? asset.symbol : feeMint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" ? "USDC" : feeMint }] : []),
+      ...(platformFee && feeDecimals !== undefined && tokenAmount(platformFee.amount, feeDecimals)
+        ? [{ label: t("investment.jupiterPlatformFee"), value: `${tokenAmount(platformFee.amount, feeDecimals)} ${feeMint === asset.mint ? asset.symbol : "USDC"}` }] : []),
+      ...(typeof platformFee?.feeBps === "number" && Number.isFinite(platformFee.feeBps)
+        ? [{ label: t("investment.jupiterPlatformFeeRate"), value: number(platformFee.feeBps / 10_000, { style: "percent", maximumFractionDigits: 4 }) }] : []),
+      ...(["signatureFeeLamports", "prioritizationFeeLamports", "rentFeeLamports"] as const).flatMap((key, index) => {
+        const value = solFee(economics?.[key]);
+        const payerKey = (["signatureFeePayer", "prioritizationFeePayer", "rentFeePayer"] as const)[index];
+        const payer = payerText(economics?.[payerKey]);
+        const label = [t("investment.jupiterSignatureFee"), t("investment.jupiterPriorityFee"), t("investment.jupiterRentFee")][index];
+        return value ? [{ label,
+          value: payer ? `${value} · ${payer}` : value }] : [];
+      }),
+    ];
+    const providerDetails = providerRows.length ? <details className="ds-ticket__details">
+      <summary>{t("investment.jupiterEconomics")}</summary><KeyValueList items={providerRows} />
+      <p className="ds-ticket__message">{t("investment.jupiterReferenceWarning")}</p>
+    </details> : null;
     const rows = [
       ...(requested ? [{ label: t("investment.requestedQuantity"), value: financial(format(requested, false)) }] : []),
       { label: outputLabel, value: financial(format(review.output, !buying)) },
@@ -903,10 +993,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       back={{ label: t("investment.back"), run: back }} sideLabel={buyingLabel}
       primaryLabel={t(primaryAmount.key)}
       primary={formatAmount(primaryAmount.value, primaryAmount.cash)} denomination={denomination(primaryAmount.cash)} rows={rows}
-      details={<>{orderDetails}{costDetails}</>}
+      details={<>{orderDetails}{costDetails}{providerDetails}</>}
       validity={<>
         {showOperationTitle && operationTitle && <p className="ds-ticket__message" role="status">{operationTitle}</p>}
         {signingStatus}
+        {providerMessage && <p className="ds-ticket__message" role="alert">{providerMessage}</p>}
         {fundingActions}
         {!plan && live && !statusIssue && !pending && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}
         {updated && live && !statusIssue && !pending && <p className="ds-ticket__message" role="status">{t("investment.updated")}</p>}
@@ -938,6 +1029,26 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     { label: t(sale ? "investment.estimatedProceeds" : "investment.estimatedShares"), value: financial(format(summary.output, sale)) },
   ] : undefined;
 
+  if (operation?.providerStatus && ["succeeded", "failed"].includes(operation.providerStatus) &&
+      operation.id && operation.id !== dismissedId) {
+    const success = operation.providerStatus === "succeeded";
+    return <InvestmentTicket {...shared} kind="status" state="notice"
+      title={t(success ? sale ? "investment.saleSuccessTitle" : "investment.successTitle" : "investment.failedTitle")}
+      description={operation.providerMessage ?? t(success ? "investment.providerSuccess" : "investment.orderUnsuccessful")}
+      rows={statusRows}
+      actions={<>
+        {operation.providerResult && typeof operation.providerResult.signature === "string" &&
+          <p className="ds-ticket__message">{t("investment.transactionSignature")}: {operation.providerResult.signature}</p>}
+        <Link href="/portfolio" className="ds-button ds-button--primary ds-button--lg ds-button--full">
+          {t("broker.portfolio.link")}
+        </Link>
+        <Button size="md" variant="secondary" fullWidth onClick={() => {
+          dismiss(operation.id!);
+          back();
+        }}>{t("investment.backToOrder")}</Button>
+      </>} />;
+  }
+
   if (processing || operation?.id && operation.id !== dismissedId && operation.stage !== "investment-finalized") {
     const id = operation?.id;
     const dismissible = id && !processing && !canDecline && !operation.canResumeSigning &&
@@ -955,6 +1066,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       actions={<>
         {continues && <p className="ds-ticket__message">{t("investment.fundsRemain")}</p>}
         {signingStatus}
+        {operation?.providerMessage && <p className="ds-ticket__message" role="status">{operation.providerMessage}</p>}
         {fundingActions}
         {issue && !processing && <StateMessage kind="unavailable" title={t(`investment.${issue}`)} />}
         {processing && !checking && <Button size="lg" fullWidth disabled>{t("investment.processingAction")}</Button>}
@@ -1041,7 +1153,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       },
     }))}
     rows={[...estimatedRows, { label: t("investment.orderType"), value: t("investment.market") }]}
-    status={<><p className="ds-ticket__message" role="status">{message}</p>{signingStatus}{diagnosticDetails}
+    status={<><p className="ds-ticket__message" role="status">{message}</p>{signingStatus}
+      {indicativeValid && <p className="ds-ticket__message">{t("investment.referencePriceNote")}</p>}
+      {providerMessage && <p className="ds-ticket__message" role="alert">{providerMessage}</p>}{diagnosticDetails}
     </>}
     settings={settings}
     action={{ label: statusIssue && retryLabel() || t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),

@@ -11,7 +11,9 @@ import { createCoinGeckoWalletPnlReader } from "../portfolio/coingecko-pnl.mts";
 import { createJupiterCoordinator } from "./jupiter-request-coordinator.mts";
 import { postgresJupiterQuota } from "./jupiter-postgres-quota.mts";
 import { createJupiterDiagnosticOrderGet, createJupiterQuoteTransport } from "./jupiter-quote-transport.mts";
+import { createManagedJupiterExecute } from "./jupiter-adapter.mts";
 import { createCanaryInvestment } from "./canary-investment.mts";
+import { createJupiterManagedTrading } from "./jupiter-managed-trading.mts";
 import { assertCanarySchema, openCanaryStorage } from "./canary-storage.mts";
 import { createCanaryReader, readCanaryConfiguration } from "./mainnet-canary.mts";
 
@@ -46,6 +48,10 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const readPortfolio = async (wallet: string, minSlot?: bigint, scopeMint?: string) => readRpcPortfolio([wallet], mainnetCatalog, minSlot, scopeMint);
     const readPnl = createCoinGeckoWalletPnlReader();
     const investment = createCanaryInvestment(config, reader, storage, rpc);
+    const managedTrading = createJupiterManagedTrading({
+      config, reader, sql, orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter),
+      execute: createManagedJupiterExecute(config.jupiterApiKey),
+    });
     const { canConfirm } = investment;
     const resolveWallets = createWalletResolver({ appId: config.appId, appSecret: config.appSecret });
     const portfolio = createCanaryPortfolioLoader({ resolve: resolveWallets, read: readPortfolio });
@@ -62,7 +68,8 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
           mintEvidence: { ...mint, clock: { ...clock, slot: String(clock.slot), unixTimestamp: String(clock.unixTimestamp) } } },
       };
     }
-    return { rpc, storage, reader, portfolio, readPortfolio, resolveWallets, investmentBalances, investment, quoteTransport, readPnl };
+    return { rpc, storage, reader, portfolio, readPortfolio, resolveWallets, investmentBalances, investment, managedTrading,
+      quoteTransport, readPnl };
   } catch {
     await sql.end({ timeout: 1 });
     throw new Error("canary-runtime-verification-failed");

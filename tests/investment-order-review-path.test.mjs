@@ -419,6 +419,30 @@ test("editing a Mainnet amount does not request Jupiter and Review sends one exe
   }
 });
 
+test("external and embedded wallet flows sign and submit the committed Jupiter order without an approval round trip", async () => {
+  for (const kind of ["external", "embedded"]) {
+    const h = harness({ kind });
+    h.render();
+    await h.settle();
+    h.ticket().props.field.change("1.80");
+    await h.settle();
+    h.action().run();
+    await h.settle();
+    assert.equal(h.ticket().props.kind, "review", `${kind}: Jupiter order is ready for consent`);
+    h.action().run();
+    await h.settle();
+    const calls = h.fetchCalls.filter(call => call.body?.action);
+    const sign = calls.find(call => call.body.action === "sign");
+    const submit = calls.find(call => call.body.action === "submit");
+    assert.ok(sign, `${kind}: wallet signing starts after consent`);
+    assert.ok(submit, `${kind}: signed order is submitted immediately`);
+    assert.equal(calls.some(call => call.body.action === "approve"), false, `${kind}: no redundant approval request`);
+    assert.equal(sign.body.commitment, "c".repeat(64));
+    assert.equal(submit.body.commitment, sign.body.commitment);
+    assert.equal(typeof submit.body.signedTransaction, "string");
+  }
+});
+
 test("a pending Review is disabled and cannot dispatch twice; a rate-limited retry keeps the intent key", async () => {
   const h = harness({ reviewResponses: [() => response(429, { recovery: { retryAfterMs: 5_000 } }), () => response(200, reviewBody(h.clock))] });
   h.render();
