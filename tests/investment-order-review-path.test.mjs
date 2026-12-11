@@ -319,7 +319,8 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
       if (id === "@/lib/transactions/investment-completion.mts") return { claimCompletion: () => false, completesActiveInvestment: () => false, completionKey: () => "completion" };
       if (id === "@/lib/transactions/privy-signing.mts") return { PrivySigningFailure: class extends Error {}, privySigningWallet: () => ({}), signApprovedPrivyTransaction: async () => new Uint8Array() };
       if (id === "@/lib/i18n/index.mts") return { getI18n };
-      if (id === "@/lib/transactions/investment-preview.mts") return investmentPreview;
+      if (id === "@/lib/transactions/investment-preview.mts") return { ...investmentPreview,
+        createInvestmentQuoteReader: (...args) => investmentPreview.createInvestmentQuoteReader(fetch, ...args) };
       if (id === "@/lib/transactions/slippage-settings.mts") return slippageSettings;
       if (id === "@/lib/transactions/investment-review.mts") return investmentReview;
       if (id === "@/lib/transactions/canary-review-diagnostics.mts") return canaryDiagnostics;
@@ -367,6 +368,8 @@ test("editing a Mainnet amount does not request Jupiter and Review sends one exe
     await h.settle();
     const field = h.ticket().props.field;
     field.change("1.80");
+    // Past the 500ms edit debounce: an automatic indicative quote would fire here.
+    h.clock.advance(600);
     await h.settle();
     assert.deepEqual(h.calls, [], `${kind}: editing must not request a quote or review`);
     const review = h.action();

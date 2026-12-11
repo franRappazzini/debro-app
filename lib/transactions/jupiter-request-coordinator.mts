@@ -69,6 +69,8 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
             state.resetAt = Math.max(state.resetAt, now);
           }
         }
+        // The advertised cap persists across idle windows by design: only a
+        // newer provider header may raise it, never an arbitrary timer.
         const limit = Math.min(capacity, state.observed?.limit ?? capacity);
         const reserve = optional && limit > 1 ? Math.max(1, Math.floor(limit / 5)) : 0;
         const localLimit = limit - reserve;

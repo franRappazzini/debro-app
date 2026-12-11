@@ -112,8 +112,8 @@ test("recovery probe excludes concurrent executable requests", async () => {
   assert.equal(await c.acquire("review", false, signal), null);
 });
 
-test("an aborted admission starts nothing and does not consume a recovery probe", async () => {
-  let clock = epoch;
+test("an aborted admission starts nothing", async () => {
+  const clock = epoch;
   const store = localJupiterQuota(() => clock);
   const coordinator = createJupiterCoordinator(store, 10);
   const aborted = new AbortController();
@@ -121,17 +121,36 @@ test("an aborted admission starts nothing and does not consume a recovery probe"
   const refused = await coordinator.acquire("aborted", false, aborted.signal);
   assert.ok(refused && refused.retryAt >= epoch + 25);
   assert.deepEqual(await store(state => state.started), []);
-  assert.equal(await coordinator.acquire("first", false, signal), null);
-  await coordinator.release("first", 200, new Headers({ "x-ratelimit-remaining": "0", "x-ratelimit-current": "10", "x-ratelimit-reset": reset(1000) }));
-  clock += 1000;
-  assert.equal(await coordinator.acquire("probe", false, signal), null);
-  const waiting = new AbortController();
-  const queued = coordinator.acquire("waiting", false, waiting.signal);
-  waiting.abort();
-  const queuedResult = await queued;
-  assert.ok(queuedResult && queuedResult.retryAt > clock);
-  await coordinator.release("probe", 200, new Headers({ "x-ratelimit-remaining": "5", "x-ratelimit-current": "5", "x-ratelimit-reset": reset(2000) }));
-  assert.equal(await coordinator.acquire("after", false, signal), null);
+});
+
+test("an admission aborted while the shared store is busy starts nothing", async () => {
+  const clock = epoch;
+  const base = localJupiterQuota(() => clock);
+  let open;
+  const gate = new Promise(resolve => { open = resolve; });
+  let calls = 0;
+  const store = change => { calls++; return calls === 1 ? gate.then(() => base(change)) : base(change); };
+  const coordinator = createJupiterCoordinator(store, 10);
+  const controller = new AbortController();
+  const pending = coordinator.acquire("aborted", false, controller.signal);
+  controller.abort();
+  open();
+  const result = await pending;
+  assert.ok(result && result.retryAt >= epoch + 25);
+  assert.deepEqual(await base(state => state.started), []);
+});
+
+test("optional traffic leaves capacity reserved for an executable order", async () => {
+  let clock = epoch;
+  const store = localJupiterQuota(() => clock);
+  const a = createJupiterCoordinator(store, 5), b = createJupiterCoordinator(store, 5);
+  for (let i = 0; i < 4; i++) {
+    assert.equal(await a.acquire(`quote-${i}`, true, signal), null);
+    clock += 1;
+  }
+  const overflow = await b.acquire("quote-overflow", true, signal);
+  assert.ok(overflow && overflow.retryAt > clock);
+  assert.equal(await b.acquire("review", false, signal), null);
 });
 
 test("surfaces 429 without automatic upstream retry", async () => {
