@@ -74,16 +74,16 @@ function pricePerShare(input: string, output: string) {
     (denominator * outputAtoms), 12);
 }
 
-function orderEconomics(raw: Record<string, unknown>) {
+function orderEconomics(raw: Record<string, unknown>): Record<string, unknown> {
   const platform = raw.platformFee && typeof raw.platformFee === "object" && !Array.isArray(raw.platformFee)
     ? raw.platformFee as Record<string, unknown> : null;
   const fields = ["feeMint", "feeBps", "signatureFeeLamports", "signatureFeePayer", "prioritizationFeeLamports",
     "prioritizationFeePayer", "rentFeeLamports", "rentFeePayer", "gasless", "router", "mode", "priceImpact", "slippageBps"];
-  return {
-    ...Object.fromEntries(fields.flatMap(field => raw[field] === null || raw[field] === undefined ? [] : [[field, raw[field]]])),
-    ...(platform ? { platformFee: Object.fromEntries(["feeMint", "amount", "feeBps"]
-      .flatMap(field => platform[field] === null || platform[field] === undefined ? [] : [[field, platform[field]]])) } : {}),
-  };
+  const base = Object.fromEntries(fields.flatMap(field => raw[field] === null || raw[field] === undefined ? [] : [[field, raw[field]]]));
+  if (!platform) return base;
+  const platformFee = Object.fromEntries(["feeMint", "amount", "feeBps"]
+    .flatMap(field => platform[field] === null || platform[field] === undefined ? [] : [[field, platform[field]]]));
+  return { ...base, platformFee };
 }
 
 function orderDisplay(inputAtoms: string, outputAtoms: string, minimumOutputAtoms: string, direction: Direction,
