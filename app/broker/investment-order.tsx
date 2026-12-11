@@ -343,8 +343,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     }
     if (executable) executableTarget.current = { request, previous, requiresBalance, key: executable.key };
     const result = await requests.run({ ...request, plannedInput,
-      executable, slippage: activeSlippage }, true);
+      executable, slippage: activeSlippage }, !executable);
     if (!result) return;
+    if (executable && executableTarget.current) executableTarget.current.key = executable.key;
     setPending(false);
     const time = currentTime();
     setNow(time);
