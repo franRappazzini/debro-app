@@ -1,6 +1,6 @@
 import type { ConnectedStandardSolanaWallet, useSignTransaction } from "@privy-io/react-auth/solana";
 import { assertWalletEligible } from "./wallet.mts";
-import { decodeTransactionBase64, inspectV0Transaction, validateWalletSignature, type WireExpectations } from "./wire.mts";
+import { attachWalletSignature, decodeTransactionBase64, inspectV0Transaction, validateWalletSignature, type WireExpectations } from "./wire.mts";
 
 type SolanaChain = "solana:devnet" | "solana:mainnet";
 type PrivySign = ConnectedStandardSolanaWallet["signTransaction"];
@@ -81,7 +81,9 @@ export async function signApprovedPrivyTransaction(input: {
   readonly encodedTransaction: string;
   readonly expected: WireExpectations;
   readonly approval: MessageApproval | null;
-  readonly onStage?: (stage: "requesting" | "signature") => void;
+  readonly onStage?: (stage: "requesting" | "signature", detail?: {
+    responseKind: "transaction" | "signature" | "invalid"; byteLength: number | null;
+  }) => void;
 }) {
   const { wallet, chain, approval, encodedTransaction, expected } = input;
   const selectedWallet = wallet.address;
@@ -110,9 +112,15 @@ export async function signApprovedPrivyTransaction(input: {
   const original = decodeTransactionBase64(encodedTransaction);
   input.onStage?.("requesting");
   const response = await wallet.signTransaction({ transaction: original.slice(), chain });
-  input.onStage?.("signature");
-  if (!(response?.signedTransaction instanceof Uint8Array)) throw new Error("invalid-wallet-response");
-  const signed = Uint8Array.from(response.signedTransaction);
+  const responseBytes = response?.signedTransaction;
+  const validBytes = responseBytes instanceof Uint8Array;
+  input.onStage?.("signature", {
+    responseKind: !validBytes ? "invalid" : responseBytes.byteLength === 64 ? "signature" : "transaction",
+    byteLength: validBytes ? responseBytes.byteLength : null,
+  });
+  if (!validBytes) throw new Error("invalid-wallet-response");
+  const bytes = Uint8Array.from(responseBytes);
+  const signed = bytes.byteLength === 64 ? attachWalletSignature(original, bytes, selectedWallet) : bytes;
   await validateWalletSignature(original, signed, selectedWallet);
   return signed;
 }

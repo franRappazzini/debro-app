@@ -180,3 +180,15 @@ export async function validateWalletSignature(original: Uint8Array, signed: Uint
   }
   return after.slots.map(slot => slot.some(Boolean) ? getBase58Decoder().decode(slot) : null);
 }
+
+export function attachWalletSignature(original: Uint8Array, signature: Uint8Array, wallet: string) {
+  if (signature.byteLength !== SIGNATURE_BYTES) throw new Error("invalid-wallet-signature");
+  const parsed = parseV0(original);
+  const walletIndex = parsed.signers.findIndex(signer => signer === wallet);
+  if (walletIndex < 0 || parsed.signers.lastIndexOf(address(wallet)) !== walletIndex) {
+    throw new Error("unexpected-wallet-signer");
+  }
+  const signed = Uint8Array.from(original);
+  signed.set(signature, 1 + walletIndex * SIGNATURE_BYTES);
+  return signed;
+}

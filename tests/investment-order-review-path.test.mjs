@@ -215,7 +215,9 @@ function reviewBody(clock, { inputAtoms = "1800000", outputAtoms = "100000", min
     terms: { inputAtoms, outputAtoms, minimumOutputAtoms, expiresAt,
       display: { input: "1.80", output: "0.01", minimum: "0.0099", orderPrice: "180", tradingRate: "0",
         additionalFees: "0", totalSettlement: "1.80", expiresAt } },
-    presentedAt: clock.clock.value, canConfirm: true, operationId: "operation-1", commitment: "c".repeat(64), slippageBps: 50,
+    presentedAt: clock.clock.value, canConfirm: true, operationId: "operation-1", commitment: "c".repeat(64),
+    messageCommitment: "m".repeat(64), approval: { operationId: "operation-1", commitment: "c".repeat(64),
+      messageCommitment: "m".repeat(64) }, slippageBps: 50,
   };
 }
 
@@ -223,7 +225,7 @@ function response(status, body) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
-function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses } = {}) {
+function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved } = {}) {
   const current = { wallet, kind };
   const calls = [];
   let generatedKeys = 0;
@@ -236,8 +238,16 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
   const fetchCalls = [];
   const fetch = async (url, options = {}) => {
     const path = String(url);
-    fetchCalls.push({ path, body: options.body ? JSON.parse(options.body) : undefined, signal: options.signal });
-    if (path.startsWith("/api/trading/canary-operation")) return response(200, { operationId: null });
+    const body = options.body ? JSON.parse(options.body) : undefined;
+    fetchCalls.push({ path, body, signal: options.signal });
+    if (path.startsWith("/api/trading/canary-operation")) {
+      if (body?.action === "current") return response(200, { operationId: null });
+      if (body?.action === "approve") return response(200, { status: "prepared" });
+      if (body?.action === "sign") return response(200, { transaction: "unsigned", expiresAt: clock.clock.value + 60_000,
+        messageCommitment: "m".repeat(64), expected: {}, lookupTables: [] });
+      if (body?.action === "submit") return response(200, { status: "pending" });
+      return response(200, { recorded: true });
+    }
     if (path.startsWith("/api/trading/canary-review")) {
       calls.push({ path, body: JSON.parse(options.body) });
       if (held) return held;
@@ -285,21 +295,34 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
   ui.InvestmentTicket = props => [{ type: "ticket-probe", props }, ticketModule.exports.default(props)];
 
   const sessionStorage = new Map(), localStorage = new Map();
-  const document = { hidden: false, visibilityState: "visible", addEventListener() {}, removeEventListener() {}, getElementById() { return null; } };
+  const documentListeners = new Map();
+  const document = {
+    hidden: false, visibilityState: "visible",
+    addEventListener(type, callback) {
+      const listeners = documentListeners.get(type) ?? [];
+      listeners.push(callback);
+      documentListeners.set(type, listeners);
+    },
+    removeEventListener(type, callback) {
+      const listeners = documentListeners.get(type) ?? [];
+      documentListeners.set(type, listeners.filter(listener => listener !== callback));
+    },
+    getElementById() { return null; },
+  };
   vm.runInNewContext(transpile("../app/broker/investment-order.tsx"), {
     module: compiled, exports: compiled.exports, console,
     process: { env: { NEXT_PUBLIC_DEBRO_CANARY: "true" } },
     fetch, crypto: { randomUUID: () => `key-${++generatedKeys}` },
-    AbortController, AbortSignal, URLSearchParams, URL,
+    AbortController, AbortSignal, URLSearchParams, URL, btoa,
     Date: class extends Date { constructor(...args) { super(...(args.length ? args : [clock.clock.value])); } static now() { return clock.clock.value; } },
     setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
-    document, window: { addEventListener() {}, removeEventListener() {} },
+    document, DOMException, window: { addEventListener() {}, removeEventListener() {} },
     sessionStorage: { getItem: key => sessionStorage.get(key) ?? null, setItem: (key, value) => sessionStorage.set(key, value) },
     localStorage: { getItem: key => localStorage.get(key) ?? null, setItem: (key, value) => localStorage.set(key, value) },
     require: id => {
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "react") return runtime.hooks;
-      if (id === "@privy-io/react-auth") return { usePrivy: () => ({ user: { id: "user-1" }, authenticated: true }) };
+      if (id === "@privy-io/react-auth") return { usePrivy: () => ({ user: { id: "user-1", linkedAccounts: [] }, authenticated: true }) };
       if (id === "@privy-io/react-auth/solana") return {
         useWallets: () => ({ wallets: [walletFixture(current.wallet, current.kind)] }),
         useSignTransaction: () => ({ signTransaction: async () => ({}) }),
@@ -311,13 +334,15 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
         useQueryClient: () => queryClient,
       };
       if (id === "./wallet-session") return { useWalletSession: () => ({ selected: { address: current.wallet } }) };
+      if (id === "@/lib/transactions/intent.mts") return { canaryWalletSigningTimeoutMs: 45_000 };
       if (id === "@/lib/data/queries.mts") return { privateJson: async () => ({}) };
       if (id === "@/lib/data/investment-history.mts") return { investmentHistoryKey: address => ["private", "investment-history", address] };
       if (id === "@/lib/data/portfolio.mts") return { applySettlementToCache: () => false, refreshAfterSettlement: async () => {} };
       if (id === "@/lib/portfolio/settlement.mts") return { settlementPosition: () => undefined };
       if (id === "./investment-completion") return { __esModule: true, default: () => null };
       if (id === "@/lib/transactions/investment-completion.mts") return { claimCompletion: () => false, completesActiveInvestment: () => false, completionKey: () => "completion" };
-      if (id === "@/lib/transactions/privy-signing.mts") return { PrivySigningFailure: class extends Error {}, privySigningWallet: () => ({}), signApprovedPrivyTransaction: async () => new Uint8Array() };
+      if (id === "@/lib/transactions/privy-signing.mts") return { PrivySigningFailure: class extends Error {}, privySigningWallet: () => ({}),
+        signApprovedPrivyTransaction: signApproved ?? (async () => new Uint8Array()) };
       if (id === "@/lib/i18n/index.mts") return { getI18n };
       if (id === "@/lib/transactions/investment-preview.mts") return { ...investmentPreview,
         createInvestmentQuoteReader: (...args) => investmentPreview.createInvestmentQuoteReader(fetch, ...args) };
@@ -358,6 +383,13 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
       return held;
     },
     resolveReview(body) { held = undefined; heldResolve?.(body); heldResolve = undefined; },
+    setHidden(hidden) {
+      document.hidden = hidden;
+      document.visibilityState = hidden ? "hidden" : "visible";
+      const listeners = documentListeners.get("visibilitychange") ?? [];
+      for (const listener of listeners) listener();
+      return listeners.length > 0;
+    },
   };
 }
 
@@ -443,6 +475,71 @@ test("switching the selected wallet cancels the pending review and never publish
   assert.equal(h.calls.length, 2);
   assert.equal(h.calls[1].body.wallet, "wallet-b");
   assert.notEqual(h.calls[1].body.key, h.calls[0].body.key);
+});
+
+test("mobile visibility changes do not abort signing and a resolved wallet response submits once", async () => {
+  let resolveWallet;
+  let signingStarted = 0;
+  const h = harness({ signApproved: async ({ onStage }) => {
+    signingStarted++;
+    onStage("requesting");
+    return new Promise(resolve => { resolveWallet = value => {
+      onStage("signature", { responseKind: "transaction", byteLength: 100 });
+      resolve(value);
+    }; });
+  } });
+  h.render();
+  await h.settle();
+  h.ticket().props.field.change("1.80");
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  const signRequest = h.fetchCalls.find(call => call.body?.action === "sign");
+  assert.ok(signRequest);
+  assert.equal(signingStarted, 1, JSON.stringify(h.fetchCalls.map(call => call.body?.stage ?? call.body?.action)));
+  assert.equal(h.setHidden(true), true);
+  await h.settle();
+  assert.equal(signRequest.signal.aborted, false, "backgrounding the mobile browser must not cancel the wallet prompt");
+  assert.equal(h.fetchCalls.some(call => call.body?.action === "submit"), false);
+  resolveWallet(new Uint8Array([1, 2, 3]));
+  await h.settle();
+  assert.equal(h.fetchCalls.filter(call => call.body?.action === "submit").length, 1);
+  assert.ok(h.fetchCalls.some(call => call.body?.stage === "signing-page-hidden"),
+    JSON.stringify(h.fetchCalls.map(call => call.body)));
+  assert.ok(h.fetchCalls.some(call => call.body?.stage === "wallet-response-received" && call.body?.responseKind === "transaction"));
+});
+
+test("wallet/session unmount aborts a pending signature and never dispatches it", async () => {
+  let resolveWallet;
+  let signingStarted = 0;
+  const h = harness({ signApproved: async ({ onStage }) => {
+    signingStarted++;
+    onStage("requesting");
+    return new Promise(resolve => { resolveWallet = value => {
+      onStage("signature", { responseKind: "transaction", byteLength: 100 });
+      resolve(value);
+    }; });
+  } });
+  h.render();
+  await h.settle();
+  h.ticket().props.field.change("1.80");
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  const signRequest = h.fetchCalls.find(call => call.body?.action === "sign");
+  assert.ok(signRequest);
+  assert.equal(signingStarted, 1, JSON.stringify(h.fetchCalls.map(call => call.body?.stage ?? call.body?.action)));
+  h.switchWallet("wallet-b", "embedded");
+  await h.settle();
+  assert.equal(signRequest.signal.aborted, true);
+  resolveWallet(new Uint8Array([1, 2, 3]));
+  await h.settle();
+  assert.equal(h.fetchCalls.some(call => call.body?.action === "submit"), false);
+  assert.ok(h.fetchCalls.some(call => call.body?.stage === "signing-cancelled" && call.body?.reason === "unmounted"));
 });
 
 test("a changed scaled multiplier refuses a sell retry instead of reusing stale raw atoms", async () => {

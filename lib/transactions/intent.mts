@@ -1,6 +1,11 @@
 /** Offline intent primitives. These do not authorize a signature or submission. */
 export type IntentStatus = "prepared" | "signing" | "pending" | "finalized" | "failed" | "expired";
 
+export const canaryWalletSigningTimeoutMs = 45_000;
+export const canarySigningSubmissionGraceMs = 15_000;
+// This margin covers server preflight and the durable single-dispatch claim, not chain lifetime.
+export const canaryApprovedOperationLifetimeMs = canaryWalletSigningTimeoutMs + canarySigningSubmissionGraceMs;
+
 export interface TransactionIntent {
   readonly id: string;
   readonly userId: string;

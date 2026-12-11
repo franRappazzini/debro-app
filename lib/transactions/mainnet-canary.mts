@@ -247,6 +247,7 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
           networkFees: usdcDisplay(plan.terms.additionalNetworkCostUsdcAtoms),
           retainedFunds: usdcDisplay(plan.terms.residualNetworkReserveUsdcAtoms) } },
       inspection: { messageCommitment: candidate.messageCommitment, blockhashSlot: candidate.blockhashSlot,
+        providerExpiresAt: candidate.providerExpiresAt ?? null,
         providerLastValidBlockHeight: candidate.providerLastValidBlockHeight, settlement },
       // Presentation-only history of the routes this review actually tried;
       // it is returned in the HTTP response and never persisted or authorized.

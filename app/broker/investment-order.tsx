@@ -19,8 +19,9 @@ import { readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "@/lib/t
 import { investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
 import type { InvestmentPresentation } from "@/lib/transactions/investment-presentation.mts";
 import type { GeneralCanaryOrder } from "@/lib/transactions/mainnet-canary.mts";
-import type { IntentStatus } from "@/lib/transactions/intent.mts";
+import { canaryWalletSigningTimeoutMs, type IntentStatus } from "@/lib/transactions/intent.mts";
 import { PrivySigningFailure, privySigningWallet, signApprovedPrivyTransaction } from "@/lib/transactions/privy-signing.mts";
+import type { SigningDiagnostic, SigningDiagnosticReason, SigningDiagnosticStage } from "@/lib/transactions/signing-diagnostics.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import {
   createInvestmentQuoteReader, createLatestInvestmentRequest, exactInputRequest, freshInvestmentQuote,
@@ -101,6 +102,14 @@ async function canaryAction(wallet: string | null, action: string, input: object
   });
   if (!response.ok) throw new Error("canary-operation-unavailable");
   return response.json();
+}
+
+function reportSigningDiagnostic(wallet: string, operationId: string, diagnostic: SigningDiagnostic) {
+  void fetch("/api/trading/canary-operation", {
+    method: "POST", credentials: "same-origin", cache: "no-store", keepalive: true,
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ wallet, operationId, action: "signing-diagnostic", ...diagnostic }),
+  }).catch(() => undefined);
 }
 
 type Props = {
@@ -535,6 +544,18 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     confirming.current = true;
     const attempt = new AbortController();
     signingAttempt.current = attempt;
+    const traceId = crypto.randomUUID();
+    const report = (stage: SigningDiagnosticStage, reason?: SigningDiagnosticReason,
+      response?: { responseKind: "transaction" | "signature" | "invalid"; byteLength: number | null }) => {
+      reportSigningDiagnostic(wallet, id, { traceId, stage,
+        ...(reason ? { reason } : {}),
+        ...(response ? { responseKind: response.responseKind, ...(response.byteLength === null ? {} : { byteLength: response.byteLength }) } : {}),
+      });
+    };
+    const onSigningVisibility = () => {
+      if (document.hidden) report("signing-page-hidden");
+    };
+    document.addEventListener("visibilitychange", onSigningVisibility);
     setSigningIssue(undefined);
     setSigningInProgress(true);
     let stage: "approval" | "packet" | "validation" | "requesting" | "signature" | "submission" = "approval";
@@ -546,9 +567,10 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       }
       attempt.signal.throwIfAborted();
       stage = "packet";
-      const packet = await canaryAction(wallet, "sign", params, attempt.signal);
+      const packet = await canaryAction(wallet, "sign", { ...params, traceId }, attempt.signal);
       if (!Number.isFinite(packet.expiresAt) || currentTime() >= packet.expiresAt ||
           approval?.messageCommitment && packet.messageCommitment !== approval.messageCommitment) {
+        report("expired-before-submit", "expired");
         throw new Error("expired-or-changed-canary-packet");
       }
       const chain = "solana:mainnet";
@@ -558,23 +580,43 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         wallet: privySigningWallet(connected, signTransaction, {
           embedded: user.linkedAccounts.some(account => account.type === "wallet" && account.chainType === "solana" &&
             account.walletClientType === "privy" && account.address === wallet),
-          timeoutMs: 45_000, expiresAt: packet.expiresAt, signal: attempt.signal,
+          timeoutMs: canaryWalletSigningTimeoutMs, expiresAt: packet.expiresAt, signal: attempt.signal,
         }),
         chain, encodedTransaction: packet.transaction, expected: { ...packet.expected,
           ...(packet.lookupTables ? { lookupTables: new Map(packet.lookupTables) } : {}) },
         approval: { userId: user.id, wallet, chain, messageCommitment: packet.messageCommitment },
-        onStage: value => { stage = value; },
+        onStage: (value, detail) => {
+          stage = value;
+          if (value === "requesting") report("signing-requested");
+          else report("wallet-response-received", undefined, detail);
+        },
       });
       attempt.signal.throwIfAborted();
-      if (currentTime() >= packet.expiresAt) throw new PrivySigningFailure("timeout");
+      if (currentTime() >= packet.expiresAt) {
+        report("expired-before-submit", "expired");
+        throw new PrivySigningFailure("timeout");
+      }
       stage = "submission";
       const summary = review && { direction: review.direction, input: review.input, output: review.output };
       setReview(undefined);
       setOperation({ id, state: "pending", observedAt: currentTime(), summary });
-      await canaryAction(wallet, "submit", { ...params, signedTransaction: btoa(String.fromCharCode(...signed)) }, attempt.signal);
+      await canaryAction(wallet, "submit", { ...params, traceId, signedTransaction: btoa(String.fromCharCode(...signed)) }, attempt.signal);
     } catch (error) {
       const reason = attempt.signal.aborted ? "unmounted" : error instanceof PrivySigningFailure ? error.reason :
         error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "failed";
+      const message = error instanceof Error ? error.message : "";
+      if (attempt.signal.aborted) report("signing-cancelled", "unmounted");
+      else if (reason === "cancelled") report("signing-cancelled", "cancelled");
+      else if (message === "invalid-wallet-response") report("signing-failed", "invalid-response");
+      else if (message === "invalid-transaction-signature" || message === "invalid-wallet-signature") {
+        report("signature-verification-failed", "invalid-signature");
+      } else if (message === "changed-transaction-message" || message === "changed-signature-slot" ||
+          message === "unapproved-transaction-message") {
+        report("signature-verification-failed", "modified-message");
+      } else if (message === "expired-canary-order" || message === "expired-or-changed-canary-packet") {
+        report("expired-before-submit", "expired");
+      } else if (stage === "submission") report("submission-failed", "server-rejected");
+      else report("signing-failed", reason === "timeout" ? "timeout" : reason === "unmounted" ? "unmounted" : "sdk-rejected");
       console.warn("investment_signing_failed", { stage, reason });
       if (mounted.current && !attempt.signal.aborted) {
         setReview(undefined);
@@ -584,6 +626,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         }
       }
     } finally {
+      document.removeEventListener("visibilitychange", onSigningVisibility);
       signingAttempt.current = null;
       confirming.current = false;
       if (mounted.current) setSigningInProgress(false);
