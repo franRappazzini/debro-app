@@ -36,6 +36,7 @@ test("shared sliding window admits ten and defers eleventh", async () => {
   const a = createJupiterCoordinator(store, 10), b = createJupiterCoordinator(store, 10);
   for (let i = 0; i < 10; i++) assert.equal(await (i % 2 ? a : b).acquire(String(i), false, signal), null);
   assert.deepEqual(await a.acquire("eleventh", false, signal), { retryAt: epoch + 60_000 });
+  for (let i = 0; i < 10; i++) await a.release(String(i));
   clock += 60_000;
   assert.equal(await b.acquire("next", false, signal), null);
 });
@@ -187,4 +188,43 @@ test("equivalent concurrent quotes share a request and cancel independently", as
   finish(Response.json({ fixture: true }));
   assert.equal((await second).kind, "response");
   assert.equal(calls, 1);
+});
+
+test("release retries persist original response once without repeating GET", async () => {
+  for (const status of [200, 429, 503]) {
+    let clock = epoch, releases = 0, gets = 0;
+    const store = localJupiterQuota(() => clock);
+    const base = createJupiterCoordinator(store, 10);
+    const transport = createJupiterQuoteTransport({ apiKey: () => "fixture", now: () => clock,
+      coordinator: { acquire: base.acquire, release: async (...args) => {
+        releases++;
+        if (releases === 1) { clock += 3000; throw new Error("temporary db failure"); }
+        if (releases === 2) { await base.release(...args); throw new Error("commit acknowledgement lost"); }
+        return base.release(...args);
+      } },
+      fetcher: async () => { gets++; return status === 200 ? Response.json({}, { headers: { "x-ratelimit-remaining": "-2", "x-ratelimit-current": "12", "x-ratelimit-reset": reset(10_000) } }) :
+        new Response(null, { status, headers: { "retry-after": "10" } }); },
+    });
+    await transport(request);
+    assert.equal(gets, 1);
+    assert.equal(releases, 3);
+    const state = await store(value => structuredClone(value));
+    if (status === 200) assert.equal(state.remaining, -2);
+    else assert.equal(state.blockedUntil, epoch + 10_000);
+  }
+});
+
+test("failed release remains conservative after lease expires across instances", async () => {
+  let clock = epoch, gets = 0;
+  const store = localJupiterQuota(() => clock);
+  const base = createJupiterCoordinator(store, 10), second = createJupiterCoordinator(store, 10);
+  const transport = createJupiterQuoteTransport({ apiKey: () => "fixture", now: () => clock,
+    coordinator: { acquire: base.acquire, release: async () => { throw new Error("db unavailable"); } },
+    fetcher: async () => { gets++; return Response.json({}); } });
+  assert.equal((await transport(request)).kind, "coordination-failure");
+  assert.equal(gets, 1);
+  clock += 6001;
+  assert.equal(await second.acquire("probe", false, signal), null);
+  assert.notEqual(await base.acquire("other", false, signal), null);
+  assert.ok((await store(state => state.remaining))! < 0);
 });

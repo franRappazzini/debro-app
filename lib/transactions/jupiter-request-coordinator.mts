@@ -59,6 +59,10 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
             delete state.active[lease];
             delete state.leaseSerial[lease];
             if (state.probe === lease) state.probe = null;
+            // The dispatch may have received a response that could not be
+            // persisted. Do not treat previously known credit as current.
+            state.remaining = Math.min(state.remaining ?? 0, 0);
+            state.resetAt = Math.max(state.resetAt, now);
           }
         }
         const limit = Math.min(capacity, state.observed?.limit ?? capacity);
@@ -83,7 +87,7 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         return null;
       });
     },
-    release(id: string, status?: number, headers?: Headers) {
+    release(id: string, status?: number, headers?: Headers, receivedAt?: number) {
       return store((state, now) => {
         if (state.active[id] === undefined) return null;
         const serial = state.leaseSerial?.[id] ?? 0;
@@ -91,7 +95,8 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         if (state.leaseSerial) delete state.leaseSerial[id];
         const probe = state.probe === id;
         if (probe) state.probe = null;
-        const rate = headers && status !== undefined ? readJupiterRateHeaders(headers, now, status) : null;
+        const observedAt = receivedAt ?? now;
+        const rate = headers && status !== undefined ? readJupiterRateHeaders(headers, observedAt, status) : null;
         // Older responses cannot replace newer observations. Subtract all local
         // admissions since the request began, including completed ones.
         if (rate && rate.remaining !== null) {
@@ -116,7 +121,7 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         if (status === 429) {
           if (state.remaining === null || state.remaining > 0) state.remaining = 0;
           state.blockedUntil = Math.max(state.blockedUntil, now + 25,
-            rate?.resetAt ?? (rate?.retryAt == null ? now + 1000 : now), rate?.retryAt ?? now);
+            rate?.resetAt ?? (rate?.retryAt == null ? observedAt + 1000 : observedAt), rate?.retryAt ?? observedAt);
           state.resetAt = Math.max(state.resetAt, state.blockedUntil);
         }
         if (status === 503 && rate?.retryAt != null) state.blockedUntil = Math.max(state.blockedUntil, rate.retryAt);

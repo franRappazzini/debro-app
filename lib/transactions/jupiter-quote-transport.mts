@@ -63,30 +63,43 @@ function createOrderGet({
     if (acquired && "failure" in acquired) return { kind: "coordination-failure", retryAt: now() + 1000 };
     if (acquired) return { kind: "rate-limited", retryAt: acquired.retryAt };
     let response: Response | undefined;
+    let receivedAt: number | undefined;
+    let result: OrderResult;
     try {
       signal.throwIfAborted();
       response = await fetcher(url, {
         method: "GET", headers: { "x-api-key": key, Accept: "application/json" },
         redirect: "error", cache: "no-store", signal,
       });
+      receivedAt = now();
       if (!([200, 400].includes(response.status))) {
         void response.body?.cancel().catch(() => {});
         const { resetAt, retryAt } = readJupiterRateHeaders(response.headers, now(), response.status);
         const retry = response.status === 429
           ? Math.max(now() + 25, resetAt ?? (retryAt === null ? now() + 1000 : 0), retryAt ?? 0)
           : [500, 502, 503, 504].includes(response.status) ? retryAt ?? now() : undefined;
-        return { kind: response.status === 429 ? "rate-limited" : "provider-failure", status: response.status, retryAt: retry };
-      }
-      try {
-        return { kind: "response", status: response.status, body: await readJupiterJson(response) };
-      } catch {
-        return signal.aborted ? { kind: "timeout", retryAt: now() } : { kind: "malformed-response", status: response.status };
+        result = { kind: response.status === 429 ? "rate-limited" : "provider-failure", status: response.status, retryAt: retry };
+      } else {
+        try {
+          result = { kind: "response", status: response.status, body: await readJupiterJson(response) };
+        } catch {
+          result = signal.aborted ? { kind: "timeout", retryAt: now() } : { kind: "malformed-response", status: response.status };
+        }
       }
     } catch {
-      return { kind: signal.aborted ? "timeout" : "provider-failure", retryAt: now() };
-    } finally {
-      await coordinator.release(id, response?.status, response?.headers).catch(() => {});
+      result = { kind: signal.aborted ? "timeout" : "provider-failure", retryAt: now() };
     }
+    // Repeating this exact release is idempotent even if the database
+    // committed but its acknowledgement was lost. Never repeat the GET.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await coordinator.release(id, response?.status, response?.headers, receivedAt);
+        return result;
+      } catch {
+        if (attempt < 2) await wait(50);
+      }
+    }
+    return { kind: "coordination-failure", retryAt: now() + 1000 };
   }
 
   async function subscribe(url: URL, key: string, signal: AbortSignal, share: boolean, optional: boolean) {
@@ -150,6 +163,7 @@ function createOrderGet({
       // A real 429 is surfaced with its provider deadline; retry requires a
       // new user action rather than another automatic upstream request.
       if (result.kind === "rate-limited" && result.status === 429) return result;
+      if (result.kind === "coordination-failure") return result;
       admissions++;
       if (!("retryAt" in result) || result.retryAt === undefined || optional && !deferred || attempts >= 2) return result;
       const retryAt = Math.max(result.retryAt, now() + (deferred ? 25 : 250 * 2 ** (attempts - 1))) + jitter();
