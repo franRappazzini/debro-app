@@ -83,6 +83,13 @@ test("Portfolio price keeps missing values as muted em dashes, never a fabricate
   assert.doesNotMatch(missingPrice, /\+1\.00%/u);
 });
 
+test("Portfolio price marks a retained last-known valuation without hiding the figure", () => {
+  const html = priceCell({ asset: { priceUsd: 150 }, valuationStale: true, change: null });
+  assert.match(html, /\$150\.00/u);
+  assert.match(html, /data-stale="true"/u);
+  assert.match(html, /Last known valuation/u);
+});
+
 test("Portfolio keeps its geometry, adds P&L only on Mainnet and no standalone change column", () => {
   const columns = load("portfolio-columns").createPortfolioColumns("mainnet");
   assert.deepEqual(Array.from(columns, (column) => column.key), ["asset", "quantity", "price", "value", "performance", "explorer"]);

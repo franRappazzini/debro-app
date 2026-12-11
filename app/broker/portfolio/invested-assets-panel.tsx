@@ -20,6 +20,13 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh, 
     view.kind === "empty" || view.kind === "value" || view.kind === "partial" || view.kind === "stale"
       ? view.checkedAt
       : null;
+  const lastKnown = view.kind === "value" || view.kind === "stale" ? view.lastKnown : undefined;
+  const lastKnownTime = lastKnown?.at == null ? null : `${date(new Date(lastKnown.at), { dateStyle: "short", timeStyle: "short" })} UTC`;
+  const lastKnownLabel = lastKnown ? [t("home.invested.lastKnown"), lastKnownTime].filter(Boolean).join(" · ") : null;
+  const statusNote = [
+    total === undefined ? null : t("broker.portfolio.estimated"),
+    lastKnown ? [t("home.invested.lastKnown"), t("market.source"), lastKnownTime].filter(Boolean).join(" · ") : null,
+  ].filter(Boolean).join(" · ");
   const issue = view.kind === "partial" ? t("home.invested.partial")
     : view.kind === "stale" ? t("home.invested.stale")
     : view.kind === "unavailable" ? t("home.invested.unavailableNote") : null;
@@ -59,6 +66,8 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh, 
         </p>
       ) : null}
 
+      {lastKnownLabel ? <p className="portfolio-panel__note">{lastKnownLabel}</p> : null}
+
       {performance ? (
         <div className="portfolio-performance-summary">
           <dl className="portfolio-performance-summary__values" aria-label={t("portfolio.performance.summary")}>
@@ -94,7 +103,7 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh, 
         </div>
       ) : null}
       <WalletFunds />
-      <DataStatus checkedAt={checkedAt} note={total === undefined ? undefined : t("broker.portfolio.estimated")}>
+      <DataStatus checkedAt={checkedAt} note={statusNote || undefined}>
         {performance ? <>
           <p>
             {t("portfolio.performance.retrieved")}:{" "}

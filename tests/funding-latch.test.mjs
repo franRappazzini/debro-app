@@ -83,6 +83,7 @@ function harness() {
         portfolioDisplayFreshness: () => "fresh", formatAtoms: () => "0", copyAddress: async () => "copied" };
       if (id.includes("data/portfolio")) return {
         portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: { queryKey: ["association"] },
+        portfolioRefreshOptions: () => ({}),
         selectedPortfolioOptions: () => ({ queryKey: ["portfolio"] }), portfolioOptions: { queryKey: ["portfolio"] },
         refreshPortfolio: async (_client, wallet) => { refreshCalls.push(wallet); },
       };

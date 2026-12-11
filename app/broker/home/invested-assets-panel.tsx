@@ -9,12 +9,19 @@ import DataStatus from "../data-status";
 import type { InvestedView } from "./home-view.mts";
 
 export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh }: { view: InvestedView; mainnet?: boolean; onRefresh?: () => void }) {
-  const { t, currency } = getI18n();
+  const { t, currency, date } = getI18n();
   const total = view.kind === "value" || view.kind === "stale" ? view.total : undefined;
   const checkedAt =
     view.kind === "empty" || view.kind === "value" || view.kind === "partial" || view.kind === "stale"
       ? view.checkedAt
       : null;
+  const lastKnown = view.kind === "value" || view.kind === "stale" ? view.lastKnown : undefined;
+  const lastKnownTime = lastKnown?.at == null ? null : `${date(new Date(lastKnown.at), { dateStyle: "short", timeStyle: "short" })} UTC`;
+  const lastKnownLabel = lastKnown ? [t("home.invested.lastKnown"), lastKnownTime].filter(Boolean).join(" · ") : null;
+  const statusNote = [
+    total === undefined ? null : t("broker.portfolio.estimated"),
+    lastKnown ? [t("home.invested.lastKnown"), t("market.source"), lastKnownTime].filter(Boolean).join(" · ") : null,
+  ].filter(Boolean).join(" · ");
   // One visible freshness line per condition instead of several overlapping notes.
   const issue = view.kind === "partial" ? t("home.invested.partial")
     : view.kind === "stale" ? t("home.invested.stale")
@@ -57,6 +64,8 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh }
 
       {view.kind === "value" && view.allocation ? <AllocationBar segments={view.allocation} /> : null}
 
+      {lastKnownLabel ? <p className="home-panel__note">{lastKnownLabel}</p> : null}
+
       {issue ? (
         <div className="data-issue" role="status">
           <p>{issue}</p>
@@ -64,7 +73,7 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh }
         </div>
       ) : null}
       <WalletFunds />
-      <DataStatus checkedAt={checkedAt} note={total === undefined ? undefined : t("broker.portfolio.estimated")} />
+      <DataStatus checkedAt={checkedAt} note={statusNote || undefined} />
     </Surface>
   );
 }

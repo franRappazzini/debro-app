@@ -90,8 +90,9 @@ test("market display clock renders within the session query provider", async () 
       if (id === "react") return React;
       if (id === "@/lib/market-data/contract.mts") return contract;
       if (id === "./market-freshness.mts") return freshness;
-      if (id === "@tanstack/react-query") return { useQuery };
-      if (id === "@/lib/data/queries.mts") return { marketDataOptions };
+      if (id === "@tanstack/react-query") return { useQuery, useQueryClient: () => ({ getQueryCache: () => ({ find: () => undefined, subscribe: () => () => {} }), getQueryState: () => undefined }) };
+      if (id === "@/lib/data/queries.mts") return { marketDataOptions, refreshMarketData: async () => undefined, RequestRateLimited: class extends Error {} };
+      if (id === "@/lib/data/refresh-loop.mts") return { createRefreshLoop: () => ({ start() {}, stop() {}, wake() {} }) };
       throw new Error(`Unexpected market query dependency: ${id}`);
     },
   });

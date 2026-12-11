@@ -1,0 +1,33 @@
+{
+  "fixture": "Temporary local /preview-256 route rendering the real Home and Portfolio Invested assets panels with synthetic presentation props; removed after capture.",
+  "browser": "Orca embedded browser against the local Next.js dev server",
+  "viewports": [
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 844,
+      "mobile": true,
+      "documentOverflow": false,
+      "homePanels": 4,
+      "portfolioPanels": 2,
+      "homeTotals": ["$578.23", "$578.23", "$578.23", null],
+      "lastKnownPanels": 4,
+      "visibleLastKnownPanels": 4,
+      "partialPanels": 1
+    },
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 900,
+      "mobile": false,
+      "documentOverflow": false,
+      "homePanels": 4,
+      "portfolioPanels": 2,
+      "homeTotals": ["$578.23", "$578.23", "$578.23", null],
+      "lastKnownPanels": 4,
+      "visibleLastKnownPanels": 4,
+      "lastKnownSourceVisible": true
+    }
+  ],
+  "screenshots": ["home-desktop-1440.png", "home-mobile-390.png"]
+}

@@ -6,7 +6,7 @@ import { useFundWallet } from "@privy-io/react-auth/solana";
 import { fundingPreviewRequest, mainnetAssociationFresh, mainnetFundingOptions } from "@/lib/portfolio/funding-preview.mts";
 import { amountWithin, withdrawAssets, withdrawAssociationValid } from "@/lib/portfolio/transfer-preview.mts";
 import { privateJson } from "@/lib/data/queries.mts";
-import { associationOptions, associationValidityMs, portfolioOptions, refreshPortfolio, selectedPortfolioOptions } from "@/lib/data/portfolio.mts";
+import { associationOptions, associationValidityMs, portfolioOptions, portfolioRefreshOptions, refreshPortfolio, selectedPortfolioOptions } from "@/lib/data/portfolio.mts";
 import { walletPnlBaseKey } from "@/lib/data/wallet-pnl.mts";
 import { selectedAddress, fundsFresh, portfolioDisplayFreshness, formatAtoms, copyAddress } from "@/lib/portfolio/funds-view.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -77,14 +77,19 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   // the client received it so valid new evidence does not close the dialog.
   const associationTime = Math.max(now, association.dataUpdatedAt || 0);
   const associationFresh = associationFreshAt(associationTime);
-  const address = associationFresh ? selectedAddress((addresses ?? []).map(address => ({ address })), preference) : null;
+  const address = selectedAddress((addresses ?? []).map(address => ({ address })), preference);
   const portfolioWallet = mainnet ? address ?? undefined : undefined;
   const portfolio = selectedPortfolioOptions(portfolioWallet);
-  const portfolioEnabled = sessionValid && (!mainnet || associationFresh);
-  const query = useQuery({ ...portfolio, enabled: portfolioEnabled });
+  // Reading is authorized by the server-verified session and the server
+  // re-checks wallet association on every request. Association freshness still
+  // gates every action; it no longer discards the last read on ordinary aging.
+  // Wait for association before opening the no-wallet query so the first
+  // Mainnet paint is a loading state, not a false "unavailable".
+  const portfolioEnabled = sessionValid && (address !== null || addresses !== undefined);
+  const query = useQuery({ ...portfolio, ...portfolioRefreshOptions(mainnet && address !== null), enabled: portfolioEnabled });
   const wallets = (addresses ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const selected = wallets.find(wallet => wallet.address === address) ?? null;
-  const snapshot = mainnet && !associationFresh ? undefined : query.data;
+  const snapshot = query.data;
   const indexedAt = snapshot?.fundsIndexedAt === undefined ? snapshot?.indexedAt : snapshot.fundsIndexedAt;
   const observedAt = indexedAt;
   const balanceFreshness = snapshot && portfolioDisplayFreshness(snapshot.fundsFetchedAt ?? snapshot.fetchedAt,

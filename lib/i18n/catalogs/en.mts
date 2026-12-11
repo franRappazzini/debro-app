@@ -437,6 +437,7 @@ export const en = {
   "home.invested.unavailableNote": "Your portfolio could not be loaded.",
   "home.invested.partial": "Some holdings could not be valued.",
   "home.invested.stale": "Showing the last successful snapshot. Values may be out of date.",
+  "home.invested.lastKnown": "Last known valuation",
   "home.allocation.label": "Asset allocation",
   "home.allocation.stock": "Stocks",
   "home.allocation.etf": "ETFs",
