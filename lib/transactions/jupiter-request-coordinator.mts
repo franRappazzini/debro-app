@@ -94,7 +94,22 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
     release(id: string, status?: number, headers?: Headers, receivedAt?: number, dispatched = false) {
       return store((state, now) => {
         const orphan = state.orphan?.[id];
-        if (state.active[id] === undefined && !orphan) return null;
+        if (state.active[id] === undefined && !orphan) {
+          // A retry can arrive after a committed release or after orphan
+          // retention elapsed. Reapply only restrictive absolute evidence;
+          // never restore credit or charge a second admission.
+          if (headers && status !== undefined && receivedAt !== undefined) {
+            const late = readJupiterRateHeaders(headers, receivedAt, status);
+            if (late.remaining !== null) state.remaining = Math.min(state.remaining ?? late.remaining, late.remaining);
+            const until = Math.max(late.retryAt ?? 0, status === 429 ? late.resetAt ?? 0 : 0);
+            if (status === 429) state.remaining = Math.min(state.remaining ?? 0, 0);
+            if (until > now) {
+              state.blockedUntil = Math.max(state.blockedUntil, until);
+              state.resetAt = Math.max(state.resetAt, until);
+            }
+          }
+          return null;
+        }
         const serial = state.leaseSerial?.[id] ?? orphan?.serial ?? 0;
         delete state.active[id];
         if (state.orphan) delete state.orphan[id];

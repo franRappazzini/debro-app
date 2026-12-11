@@ -248,3 +248,17 @@ test("unknown outcome after dispatch permits only isolated recovery", async () =
   assert.equal(await c.acquire("probe", false, signal), null);
   assert.notEqual(await c.acquire("other", false, signal), null);
 });
+
+test("very late release retains absolute long Retry-After after orphan cleanup", async () => {
+  let clock = epoch;
+  const store = localJupiterQuota(() => clock), c = createJupiterCoordinator(store, 10);
+  await c.acquire("late", false, signal);
+  clock += 6001;
+  await c.acquire("probe", false, signal);
+  await c.release("probe", 200, new Headers(), clock, true);
+  clock += 61_000;
+  await c.acquire("cleanup", false, signal);
+  await c.release("late", 503, new Headers({ "retry-after": "3600" }), epoch + 1000, true);
+  assert.equal(await store(state => state.blockedUntil), epoch + 3_601_000);
+  assert.deepEqual(await c.acquire("next", false, signal), { retryAt: epoch + 3_601_000 });
+});

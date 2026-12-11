@@ -1857,6 +1857,17 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       assert.ok(retry && retry.retryAt > Date.now() + 60_000);
       const isolated = createJupiterCoordinator(postgresJupiterQuota(other, "fixture-other-environment:main"), 1);
       assert.equal(await isolated.acquire("independent", false, signal), null);
+      const shared = postgresJupiterQuota(sql, "fixture-orphan:main");
+      const resumed = createJupiterCoordinator(postgresJupiterQuota(other, "fixture-orphan:main"), 10);
+      const original = createJupiterCoordinator(shared, 10);
+      assert.equal(await original.acquire("orphan", false, signal), null);
+      await shared(state => { state.active.orphan = 0; });
+      assert.equal(await resumed.acquire("recheck", false, signal), null);
+      const receivedAt = Date.now();
+      await original.release("orphan", 429, new Headers({ "retry-after": "30" }), receivedAt, true);
+      await original.release("orphan", 429, new Headers({ "retry-after": "30" }), receivedAt, true);
+      const deferred = await resumed.acquire("after-cooldown", false, signal);
+      assert.ok(deferred && deferred.retryAt >= receivedAt + 30_000);
     } finally {
       await other.end();
     }
