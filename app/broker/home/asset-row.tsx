@@ -17,10 +17,12 @@ export interface AssetRowProps {
   scopeLabel?: string;
   /** Accessible description announced when the value is unavailable. */
   unavailableDescription: string;
+  /** The displayed value is a compatible but aged last-known valuation. */
+  valuationStale?: boolean;
 }
 
 /** Compact, navigable asset row shared by positions and market exploration. */
-export default function AssetRow({ href, asset, value, quantity, valueText, changeValue, price, scopeLabel, unavailableDescription }: AssetRowProps) {
+export default function AssetRow({ href, asset, value, quantity, valueText, changeValue, price, scopeLabel, unavailableDescription, valuationStale }: AssetRowProps) {
   const { t, currency } = getI18n();
   return (
     <Link className="home-row" data-variant={price ? "position" : undefined} href={href}>
@@ -47,7 +49,10 @@ export default function AssetRow({ href, asset, value, quantity, valueText, chan
             <span className="ds-visually-hidden">{unavailableDescription}</span>
           </span>
         ) : (
-          <span className="home-row__value">{valueText ?? currency(value)}</span>
+          <span className="home-row__value">
+            {valueText ?? currency(value)}
+            {valuationStale ? <span className="ds-visually-hidden"> {t("home.invested.lastKnown")}</span> : null}
+          </span>
         )}
         {changeValue !== undefined ? <span className="home-row__quantity"><FinancialChange value={changeValue} /></span> : null}
         {scopeLabel ? <span className="ds-visually-hidden">{scopeLabel}</span> : null}

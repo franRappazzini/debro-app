@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { focusManager, QueryClient, QueryObserver } from "@tanstack/react-query";
 import { associationOptions, portfolioOptions, refreshAfterSettlement, refreshPortfolio, selectedPortfolioOptions } from "../lib/data/portfolio.mts";
-import { clearPrivateQueries, marketAssetOptions, marketDataOptions, refreshMarketData } from "../lib/data/queries.mts";
+import { clearPrivateQueries, marketAssetOptions, marketDataOptions, refreshMarketData, wakesMarketRefresh } from "../lib/data/queries.mts";
 import { portfolioState } from "../lib/portfolio/view.mts";
 import type { Portfolio } from "../lib/portfolio/holdings.mts";
 import type { MarketAsset, MarketDataResult } from "../lib/market-data/contract.mts";
@@ -127,6 +127,23 @@ test("the coordinated market refresh joins in-flight work across mounted consume
   await Promise.all([refreshMarketData(client), refreshMarketData(client)]);
   assert.equal(requests, 1);
   for (const stop of stops) stop();
+});
+
+test("an enabled flip on an already mounted market observer wakes the refresh owner", async t => {
+  const client = new QueryClient();
+  t.after(() => clearPrivateQueries(client));
+  const observer = new QueryObserver(client, { ...marketDataOptions, enabled: false });
+  const stop = observer.subscribe(() => {});
+  const events: { type: string; query: { queryKey: readonly unknown[] } }[] = [];
+  const unsubscribe = client.getQueryCache().subscribe(event => events.push({ type: event.type, query: { queryKey: event.query.queryKey } }));
+  observer.setOptions({ ...marketDataOptions, enabled: true, queryFn: async () => ({ assets: [], retrievedAt: 1 }) });
+  unsubscribe();
+  stop();
+  const updated = events.find(event => event.type === "observerOptionsUpdated");
+  assert.ok(updated, "enabled flip emits observerOptionsUpdated");
+  assert.equal(wakesMarketRefresh(updated!), true);
+  assert.equal(wakesMarketRefresh({ type: "observerOptionsUpdated", query: { queryKey: ["private", "portfolio"] } }), false);
+  assert.equal(wakesMarketRefresh({ type: "updated", query: { queryKey: ["private", "market-data"] } }), false);
 });
 
 test("catalog cache is shared across mounts and targeted prices batch and update the catalog in place", async t => {

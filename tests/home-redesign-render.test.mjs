@@ -71,6 +71,7 @@ const files = {
   "allocation-bar": "../app/broker/home/allocation-bar.tsx",
   "asset-row": "../app/broker/home/asset-row.tsx",
   "invested-assets-panel": "../app/broker/home/invested-assets-panel.tsx",
+  "portfolio-invested-assets-panel": "../app/broker/portfolio/invested-assets-panel.tsx",
   "data-status": "../app/broker/data-status.tsx",
   "positions-panel": "../app/broker/home/positions-panel.tsx",
   "market-panel": "../app/broker/home/market-panel.tsx",
@@ -89,6 +90,9 @@ function load(name) {
     exports: compiled.exports,
     module: compiled,
     require: (id) => {
+      if (id === "./performance-value" || id === "../performance-value") return { __esModule: true,
+        PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
+        PerformanceCoverage: () => null };
       if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
       if (id === "./financial-change" || id === "../financial-change") return load("financial-change");
       if (id === "../wallet-session") return { WalletFunds: () => null };
@@ -208,6 +212,16 @@ test("Invested assets keeps a last-known total without a normal-state banner and
   assert.match(html, /Last known valuation · Market data by CoinGecko · 1\/1\/70, 12:00 AM UTC/u);
   assert.doesNotMatch(html, /Showing the last successful snapshot/u);
   assert.doesNotMatch(html, /Invested value unavailable/u);
+});
+
+test("Portfolio Invested assets keeps the total and shows the visible last-known line", () => {
+  const html = render("portfolio-invested-assets-panel", {
+    view: { kind: "value", total: 123.45, allocation: [{ category: "stock", percentage: 100 }], checkedAt: 1_000, lastKnown: { at: 1_000 } },
+    performance: null,
+  });
+  assert.match(html, /\$123\.45/u);
+  assert.match(html, /<p class="portfolio-panel__note">Last known valuation · 1\/1\/70, 12:00 AM UTC<\/p>/u);
+  assert.doesNotMatch(html, /Showing the last successful snapshot/u);
 });
 
 test("Invested assets omits allocation when it is not reliable and never shows a partial total", () => {

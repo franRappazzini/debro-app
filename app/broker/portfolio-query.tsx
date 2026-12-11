@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { selectedPortfolioOptions, refreshPortfolio } from "@/lib/data/portfolio.mts";
 import { refreshMarketData } from "@/lib/data/queries.mts";
-import { marketValuationRetentionMs, type MarketDataResult } from "@/lib/market-data/contract.mts";
+import { marketRetentionMs, marketValuationRetentionMs, type MarketDataResult } from "@/lib/market-data/contract.mts";
 import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, portfolioState, positionMarketChange } from "@/lib/portfolio/view.mts";
 import { positionAccounts } from "@/lib/portfolio/explorer.mts";
 import { useWalletSession } from "./wallet-session";
@@ -35,6 +35,9 @@ export function usePortfolio() {
   // while every identity/unit/multiplier check below still applies.
   const retainedMarket = mainnet && market.raw ? marketAtElapsed(market.raw, market.elapsed, marketValuationRetentionMs) : undefined;
   const observation = (data: MarketDataResult | undefined, assetId: string) => data?.assets.find(asset => asset.assetId === assetId);
+  // Server-relative age: no assumption that the browser and server clocks match.
+  const observationAge = (at: number | null) => at === null ? null
+    : Math.max(0, ((market.raw?.retrievedAt ?? at) - at) + market.elapsed);
   // A Mainnet snapshot reads exactly the selected wallet; a Devnet snapshot
   // reads the verified associated set. Explorer links never cross that set.
   const readWallets = wallet ? [wallet] : query.data?.associatedWallets ?? [];
@@ -50,16 +53,21 @@ export function usePortfolio() {
     const marketAsset = currentValuation ? current : retainedValuation ? retained : current ?? retained;
     const price = mainnet ? multiplierExpired ? null : valuation?.price ?? position.indicativePriceUsd ?? null : prices.get(position.asset.id) ?? null;
     const network = query.data?.cluster ?? "devnet";
+    // A one-minute TTL gap is ordinary; "last known" is surfaced only when the
+    // normal display retention is exceeded or the market refresh failed.
+    const valuationAge = observationAge(valuation?.observedAt ?? null);
+    const lastKnown = valuation?.stale === true && (retainedValuation !== null || market.isError ||
+      (valuationAge !== null && valuationAge > marketRetentionMs));
     return { asset: { ...position.asset, logo: marketAsset?.imageUrl ?? position.asset.logo ?? null, priceUsd: price, change: null },
       change: positionMarketChange(position, marketAsset, valuation), quantity: position.uiAmount, network,
       value: mainnet ? multiplierExpired ? null : valuation?.value ?? position.indicativeValueUsd ?? null : holdingsState === "stale" ? null : estimatedValue(position, price),
-      valuationStale: valuation?.stale ?? false,
+      valuationLastKnown: lastKnown,
       valuationAt: valuation?.observedAt ?? null,
       tokenAccounts: positionAccounts(query.data?.tokenAccounts, readWallets, position.asset.mint) };
   });
   const state = mainnet && holdingsState === "holdings" && positions.some(position => position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt) ? "stale" : holdingsState;
-  const staleTimes = rows.filter(row => row.valuationStale).map(row => row.valuationAt).filter((at): at is number => at !== null);
-  const lastKnown = rows.some(row => row.valuationStale) ? { at: staleTimes.length ? Math.min(...staleTimes) : null } : undefined;
+  const staleTimes = rows.filter(row => row.valuationLastKnown).map(row => row.valuationAt).filter((at): at is number => at !== null);
+  const lastKnown = rows.some(row => row.valuationLastKnown) ? { at: staleTimes.length ? Math.min(...staleTimes) : null } : undefined;
   function refresh() {
     void refreshPortfolio(client, wallet).catch(() => undefined);
     if (mainnet && positions.length > 0) void refreshMarketData(client).catch(() => undefined);

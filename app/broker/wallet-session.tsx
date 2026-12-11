@@ -85,7 +85,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   // gates every action; it no longer discards the last read on ordinary aging.
   // Wait for association before opening the no-wallet query so the first
   // Mainnet paint is a loading state, not a false "unavailable".
-  const portfolioEnabled = sessionValid && (address !== null || addresses !== undefined);
+  const portfolioEnabled = sessionValid && (!mainnet || address !== null || addresses !== undefined);
   const query = useQuery({ ...portfolio, ...portfolioRefreshOptions(mainnet && address !== null), enabled: portfolioEnabled });
   const wallets = (addresses ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const selected = wallets.find(wallet => wallet.address === address) ?? null;

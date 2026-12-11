@@ -60,6 +60,17 @@ export function refreshMarketData(client: QueryClient) {
   return client.fetchQuery({ ...marketDataOptions, staleTime: 0 });
 }
 
+/**
+ * Cache events that can change whether the single market refresh owner needs
+ * to run. An already mounted observer can flip `enabled` without adding or
+ * removing an observer, so option updates must wake the loop too.
+ */
+export function wakesMarketRefresh(event: { type: string; query: { queryKey: readonly unknown[] } }) {
+  if (event.type !== "observerAdded" && event.type !== "observerRemoved" && event.type !== "observerOptionsUpdated") return false;
+  return event.query.queryKey[0] === "private" &&
+    (event.query.queryKey[1] === "market-data" || event.query.queryKey[1] === "market-asset");
+}
+
 type AssetRequest = { id: string; signal: AbortSignal; resolve: (value: MarketDataResult) => void; reject: (error: unknown) => void };
 const assetRequests = new WeakMap<QueryClient, AssetRequest[]>();
 

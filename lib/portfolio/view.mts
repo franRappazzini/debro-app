@@ -43,14 +43,14 @@ export type MarketChange = {
  * sorts a position, and it is null rather than zero when unavailable.
  */
 export function positionMarketChange(position: Position, market: MarketAsset | undefined,
-  compatible: { price: number } | null): MarketChange | null {
+  compatible: { price: number; basis?: "market_price" | "onchain" } | null): MarketChange | null {
   const matched = compatibleMarketAsset(position, market);
   const value = matched?.change24hPercent;
   if (value == null || !/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(value) || !Number.isFinite(Number(value))) return null;
   // Only the individual xStock price path values the position at this exact
   // market observation; provider, on-chain-quote and aggregate figures are
   // separate references.
-  const sameBasis = compatible !== null && matched!.priceScope === "individual_xstock" &&
+  const sameBasis = compatible !== null && compatible.basis === "market_price" && matched!.priceScope === "individual_xstock" &&
     matched!.priceFreshness === "fresh" && position.multiplier === 1 && position.uiAmount === position.baseAmount;
   return { value, reference: !sameBasis, aggregate: matched!.priceScope === "aggregated_rwa", stale: matched!.priceFreshness === "stale" };
 }

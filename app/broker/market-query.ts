@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
-import { marketAssetOptions, marketDataOptions, refreshMarketData, RequestRateLimited } from "@/lib/data/queries.mts";
+import { marketAssetOptions, marketDataOptions, refreshMarketData, RequestRateLimited, wakesMarketRefresh } from "@/lib/data/queries.mts";
 import { hasNewerMarketPrice, marketPriceMs, type MarketDataResult } from "@/lib/market-data/contract.mts";
 import { createRefreshLoop } from "@/lib/data/refresh-loop.mts";
 import { marketAtElapsed } from "./market-freshness.mts";
@@ -64,6 +64,7 @@ export function MarketDataClock() {
       retryAfterMs: error => error instanceof RequestRateLimited ? Math.max(0, error.until - Date.now()) : undefined,
       policy: { intervalMs: marketPriceMs, minBackoffMs: marketPriceMs, maxBackoffMs: 5 * 60_000 },
       refreshTimeoutMs: 30_000,
+      onTimeout: () => { void client.cancelQueries({ queryKey: marketDataOptions.queryKey, exact: true }); },
       setTimer: (callback, delay) => window.setTimeout(callback, delay),
       clearTimer: handle => window.clearTimeout(handle as number),
     });
@@ -71,10 +72,7 @@ export function MarketDataClock() {
     document.addEventListener("visibilitychange", wake);
     window.addEventListener("focus", wake);
     window.addEventListener("online", wake);
-    const unsubscribe = client.getQueryCache().subscribe(event => {
-      if ((event.type === "observerAdded" || event.type === "observerRemoved") &&
-          event.query.queryKey[0] === "private" && (event.query.queryKey[1] === "market-data" || event.query.queryKey[1] === "market-asset")) wake();
-    });
+    const unsubscribe = client.getQueryCache().subscribe(event => { if (wakesMarketRefresh(event)) wake(); });
     loop.start();
     return () => {
       loop.stop();

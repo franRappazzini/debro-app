@@ -84,9 +84,8 @@ test("Portfolio price keeps missing values as muted em dashes, never a fabricate
 });
 
 test("Portfolio price marks a retained last-known valuation without hiding the figure", () => {
-  const html = priceCell({ asset: { priceUsd: 150 }, valuationStale: true, change: null });
+  const html = priceCell({ asset: { priceUsd: 150 }, valuationLastKnown: true, change: null });
   assert.match(html, /\$150\.00/u);
-  assert.match(html, /data-stale="true"/u);
   assert.match(html, /Last known valuation/u);
 });
 
