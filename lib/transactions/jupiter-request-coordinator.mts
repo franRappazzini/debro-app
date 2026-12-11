@@ -13,6 +13,7 @@ export type JupiterQuotaState = {
   headerSerial?: number;
   leaseSerial?: Record<string, number>;
   probe?: string | null;
+  orphan?: Record<string, { serial: number; until: number }>;
 };
 export const initialJupiterQuota = (): JupiterQuotaState => ({
   started: [], active: {}, blockedUntil: 0, remaining: null, resetAt: 0, observed: null,
@@ -54,9 +55,12 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
       return store((state, now) => {
         state.started = state.started.filter(at => at + windowMs > now);
         state.leaseSerial ??= {};
+        state.orphan ??= {};
+        for (const [lease, entry] of Object.entries(state.orphan)) if (entry.until <= now) delete state.orphan[lease];
         for (const [lease, expires] of Object.entries(state.active)) {
           if (expires <= now) {
             delete state.active[lease];
+            state.orphan[lease] = { serial: state.leaseSerial[lease] ?? 0, until: now + windowMs };
             delete state.leaseSerial[lease];
             if (state.probe === lease) state.probe = null;
             // The dispatch may have received a response that could not be
@@ -87,11 +91,13 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         return null;
       });
     },
-    release(id: string, status?: number, headers?: Headers, receivedAt?: number) {
+    release(id: string, status?: number, headers?: Headers, receivedAt?: number, dispatched = false) {
       return store((state, now) => {
-        if (state.active[id] === undefined) return null;
-        const serial = state.leaseSerial?.[id] ?? 0;
+        const orphan = state.orphan?.[id];
+        if (state.active[id] === undefined && !orphan) return null;
+        const serial = state.leaseSerial?.[id] ?? orphan?.serial ?? 0;
         delete state.active[id];
+        if (state.orphan) delete state.orphan[id];
         if (state.leaseSerial) delete state.leaseSerial[id];
         const probe = state.probe === id;
         if (probe) state.probe = null;
@@ -109,7 +115,7 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
           const remaining = rate.remaining - ((state.serial ?? serial) - serial) - earlierInFlight;
           // Responses to overlapping requests can arrive in a different order
           // from provider processing. Only an isolated probe can raise credit.
-          state.remaining = state.remaining === null || probe ? remaining : Math.min(state.remaining, remaining);
+          state.remaining = state.remaining === null || probe && state.blockedUntil <= now ? remaining : Math.min(state.remaining, remaining);
           if (remaining <= 0 || probe || state.remaining === remaining) {
             state.resetAt = Math.max(now + 25, rate.resetAt ?? now + 1000);
           }
@@ -117,6 +123,10 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
           // Missing headers cannot establish new credit. Retry a single probe
           // after Jupiter's documented default backoff.
           state.resetAt = now + 1000;
+        }
+        if (dispatched && status === undefined) {
+          state.remaining = Math.min(state.remaining ?? 0, 0);
+          state.resetAt = Math.max(state.resetAt, now);
         }
         if (status === 429) {
           if (state.remaining === null || state.remaining > 0) state.remaining = 0;

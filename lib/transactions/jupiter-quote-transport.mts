@@ -64,9 +64,11 @@ function createOrderGet({
     if (acquired) return { kind: "rate-limited", retryAt: acquired.retryAt };
     let response: Response | undefined;
     let receivedAt: number | undefined;
+    let dispatched = false;
     let result: OrderResult;
     try {
       signal.throwIfAborted();
+      dispatched = true;
       response = await fetcher(url, {
         method: "GET", headers: { "x-api-key": key, Accept: "application/json" },
         redirect: "error", cache: "no-store", signal,
@@ -93,7 +95,7 @@ function createOrderGet({
     // committed but its acknowledgement was lost. Never repeat the GET.
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        await coordinator.release(id, response?.status, response?.headers, receivedAt);
+        await coordinator.release(id, response?.status, response?.headers, receivedAt, dispatched);
         return result;
       } catch {
         if (attempt < 2) await wait(50);

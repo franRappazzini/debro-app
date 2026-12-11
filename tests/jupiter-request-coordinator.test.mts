@@ -228,3 +228,23 @@ test("failed release remains conservative after lease expires across instances",
   assert.notEqual(await base.acquire("other", false, signal), null);
   assert.ok((await store(state => state.remaining))! < 0);
 });
+
+test("late release after orphan expiry still records a known cooldown", async () => {
+  let clock = epoch;
+  const store = localJupiterQuota(() => clock);
+  const first = createJupiterCoordinator(store, 10), second = createJupiterCoordinator(store, 10);
+  assert.equal(await first.acquire("late", false, signal), null);
+  clock += 6001;
+  assert.equal(await second.acquire("probe", false, signal), null);
+  await first.release("late", 429, new Headers({ "retry-after": "20" }), epoch + 1000, true);
+  await second.release("probe", 200, new Headers({ "x-ratelimit-remaining": "9", "x-ratelimit-current": "1", "x-ratelimit-reset": reset(8000) }), clock, true);
+  assert.deepEqual(await first.acquire("extra", false, signal), { retryAt: epoch + 21_000 });
+});
+
+test("unknown outcome after dispatch permits only isolated recovery", async () => {
+  const store = localJupiterQuota(() => epoch), c = createJupiterCoordinator(store, 10);
+  await c.acquire("failed", false, signal);
+  await c.release("failed", undefined, undefined, undefined, true);
+  assert.equal(await c.acquire("probe", false, signal), null);
+  assert.notEqual(await c.acquire("other", false, signal), null);
+});
