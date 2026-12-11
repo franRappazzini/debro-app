@@ -94,8 +94,10 @@ function checked<T>(code: CanaryReviewDiagnostic["code"], read: () => T): T {
 // no-route must not be presented as the reason the review could not proceed.
 function routeDiagnostic(plan: { reason: string; attempts: readonly AttemptLike[] }) {
   const last = plan.attempts.at(-1)?.diagnostic;
+  const first = firstMeaningfulDiagnostic(plan.attempts);
+  if (first) return first;
   return plan.reason === "provider-temporary" && last && transientRouteCodes.has(last.code)
-    ? last : firstMeaningfulDiagnostic(plan.attempts) ?? lastMeaningfulDiagnostic(plan.attempts);
+    ? last : lastMeaningfulDiagnostic(plan.attempts);
 }
 
 type Configuration = NonNullable<ReturnType<typeof readCanaryConfiguration>>;
