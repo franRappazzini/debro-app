@@ -19,7 +19,7 @@ export type InvestedView =
 /** A compatible but aged valuation observation kept for display, never as current. */
 export type LastKnownValuation = { at: number | null };
 
-export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quantity: string; value: number | null; change?: MarketChange | null };
+export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quantity: string; value: number | null; change?: MarketChange | null; valuationLastKnown?: boolean };
 
 export type PositionsView =
   | { kind: "loading" }

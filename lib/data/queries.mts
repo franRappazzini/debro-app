@@ -26,9 +26,14 @@ export const catalogOptions = queryOptions({
   gcTime: 30 * 60_000,
   retry: false,
 });
+// One options object per client and market asset, so observers keep stable
+// option identities across renders (including the one-second display tick).
+const marketAssetOptionCache = new WeakMap<QueryClient, Map<string, ReturnType<typeof marketAssetQueryOptions>>>();
 // Cancel first: an old in-flight response must never repopulate a closed session.
 export function clearPrivateQueries(client: QueryClient) {
   void client.cancelQueries();
+  // A recovered session must not be seeded with pre-clear market observations.
+  marketAssetOptionCache.delete(client);
   client.clear();
 }
 
@@ -58,6 +63,17 @@ export const marketDataOptions = queryOptions({
  */
 export function refreshMarketData(client: QueryClient) {
   return client.fetchQuery({ ...marketDataOptions, staleTime: 0 });
+}
+
+/**
+ * Cache events that can change whether the single market refresh owner needs
+ * to run. An already mounted observer can flip `enabled` without adding or
+ * removing an observer, so option updates must wake the loop too.
+ */
+export function wakesMarketRefresh(event: { type: string; query: { queryKey: readonly unknown[] } }) {
+  if (event.type !== "observerAdded" && event.type !== "observerRemoved" && event.type !== "observerOptionsUpdated") return false;
+  return event.query.queryKey[0] === "private" &&
+    (event.query.queryKey[1] === "market-data" || event.query.queryKey[1] === "market-asset");
 }
 
 type AssetRequest = { id: string; signal: AbortSignal; resolve: (value: MarketDataResult) => void; reject: (error: unknown) => void };
@@ -98,8 +114,11 @@ function queueMarketAsset(client: QueryClient, id: string, signal: AbortSignal) 
   });
 }
 
-export function marketAssetOptions(client: QueryClient, id: string) {
-  const queryKey = ["private", "market-asset", id];
+// Reuse one options object per client and asset: observers compare options
+// shallowly, so freshly created keys, callbacks or staleTime functions would
+// emit observerOptionsUpdated on every render (including the shared
+// one-second display tick). The cache is cleared with the private session.
+function marketAssetQueryOptions(client: QueryClient, id: string, queryKey: readonly string[]) {
   const catalogState = client.getQueryState(marketDataOptions.queryKey);
   const catalog = catalogState?.data;
   const cached = catalog?.assets.find(asset => asset.assetId === id);
@@ -130,4 +149,15 @@ export function marketAssetOptions(client: QueryClient, id: string) {
       return { ...data, assets: [merged] };
     },
   });
+}
+export function marketAssetOptions(client: QueryClient, id: string) {
+  let cache = marketAssetOptionCache.get(client);
+  if (!cache) { cache = new Map(); marketAssetOptionCache.set(client, cache); }
+  let options = cache.get(id);
+  if (!options) {
+    const queryKey = ["private", "market-asset", id];
+    options = marketAssetQueryOptions(client, id, queryKey);
+    cache.set(id, options);
+  }
+  return options;
 }

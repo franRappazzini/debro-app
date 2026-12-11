@@ -1,4 +1,4 @@
-import { marketMetadataMs, marketPriceMs, marketStatisticsMs, type Freshness, type MarketAsset, type MarketDataResult } from "../../lib/market-data/contract.mts";
+import { marketMetadataMs, marketPriceMs, marketRetentionMs, marketStatisticsMs, type Freshness, type MarketAsset, type MarketDataResult } from "../../lib/market-data/contract.mts";
 import { verifiedAssets } from "../../lib/market-data/verified-assets.mts";
 const names=new Map(verifiedAssets.map(asset=>[asset.assetId,asset.name]));
 const ageState=(at:number|null,serverNow:number,elapsed:number,ttl:number,retention=900_000):Freshness=>{
@@ -7,7 +7,7 @@ const ageState=(at:number|null,serverNow:number,elapsed:number,ttl:number,retent
  return age>retention?"unavailable":age<ttl?"fresh":"stale";
 };
 /** Advance dataset age after delivery without assuming client and server clocks match. */
-export function marketAtElapsed(data:MarketDataResult,elapsed:number,retentionMs=900_000):MarketDataResult {
+export function marketAtElapsed(data:MarketDataResult,elapsed:number,retentionMs=marketRetentionMs):MarketDataResult {
  return {...data,assets:data.assets.map((asset):MarketAsset=>{
   const metadataFreshness=ageState(asset.metadataRetrievedAt,data.retrievedAt,elapsed,marketMetadataMs,Infinity);
   const priceFreshness=ageState(asset.priceRetrievedAt,data.retrievedAt,elapsed,marketPriceMs,retentionMs);

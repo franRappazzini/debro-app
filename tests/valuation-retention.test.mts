@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { marketAtElapsed } from "../app/broker/market-freshness.mts";
 import { investedView } from "../app/broker/home/home-view.mts";
-import { compatibleMarketValuation } from "../lib/portfolio/view.mts";
+import { compatibleMarketValuation, lastKnownValuation } from "../lib/portfolio/view.mts";
 import { marketValuationRetentionMs, type MarketAsset, type MarketDataResult } from "../lib/market-data/contract.mts";
 import type { Position } from "../lib/portfolio/holdings.mts";
 
@@ -58,6 +58,18 @@ test("fresh on-chain evidence wins over an older individual price and reports it
   const bothStale = compatibleMarketValuation(position, { ...mixed, statisticsFreshness: "stale", statisticsRetrievedAt: observedAt - 100 });
   assert.equal(bothStale?.basis, "market_price");
   assert.equal(bothStale?.observedAt, observedAt);
+});
+
+test("a last-known label follows display retention, a retained fallback or a failed refresh", () => {
+  const base = { stale: true, ageMs: 61_000, retained: false, failed: false, retentionMs: 15 * 60_000 };
+  // Ordinary one-minute TTL gap: the value is stale but not labelled last known.
+  assert.equal(lastKnownValuation(base), false);
+  assert.equal(lastKnownValuation({ ...base, ageMs: 15 * 60_000 + 1 }), true);
+  assert.equal(lastKnownValuation({ ...base, retained: true }), true);
+  assert.equal(lastKnownValuation({ ...base, failed: true }), true);
+  // A fresh valuation is never labelled, and no age evidence stays unlabelled.
+  assert.equal(lastKnownValuation({ ...base, stale: false, ageMs: 60 * 60_000 }), false);
+  assert.equal(lastKnownValuation({ ...base, ageMs: null }), false);
 });
 
 test("an aged compatible valuation keeps the invested total and allocation, labelled last known", () => {

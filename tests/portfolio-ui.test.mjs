@@ -6,7 +6,7 @@ import ts from "typescript";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
-import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState, positionMarketChange } from "../lib/portfolio/view.mts";
+import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, lastKnownValuation, portfolioState, positionMarketChange } from "../lib/portfolio/view.mts";
 import * as explorer from "../lib/portfolio/explorer.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
@@ -30,7 +30,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./market-freshness.mts") return { marketAtElapsed: data => data };
         if (name.includes("data/queries")) return { privateJson: () => { throw Error("not mounted"); }, refreshMarketData: async () => undefined };
         if (name.includes("data/portfolio")) return { selectedPortfolioOptions: () => portfolioOptions };
-        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, portfolioState, positionMarketChange };
+        if (name.includes("portfolio/view") || name.includes("portfolio/view.mts")) return { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, lastKnownValuation, portfolioState, positionMarketChange };
         if (name === "./activity-tabs") return { default: ({ primary }) => primary };
         if (name === "./investment-history") return { default: () => null };
         if (name === "./portfolio-query" || name === "../app/broker/portfolio-query") return load("portfolio-query");
