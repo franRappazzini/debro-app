@@ -66,6 +66,7 @@ export default function PositionsPanel({ view, mainnet = false, portfolioHref, d
                   value={row.value}
                   quantity={exactQuantity(row.quantity)}
                   price={mainnet ? { value: row.asset.priceUsd ?? null, change: row.change ?? null } : undefined}
+                  valuationStale={row.valuationLastKnown}
                   unavailableDescription={t("broker.unavailable")}
                 />
               </li>

@@ -43,14 +43,14 @@ export type MarketChange = {
  * sorts a position, and it is null rather than zero when unavailable.
  */
 export function positionMarketChange(position: Position, market: MarketAsset | undefined,
-  compatible: { price: number } | null): MarketChange | null {
+  compatible: { price: number; basis?: "market_price" | "onchain" } | null): MarketChange | null {
   const matched = compatibleMarketAsset(position, market);
   const value = matched?.change24hPercent;
   if (value == null || !/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/u.test(value) || !Number.isFinite(Number(value))) return null;
   // Only the individual xStock price path values the position at this exact
   // market observation; provider, on-chain-quote and aggregate figures are
   // separate references.
-  const sameBasis = compatible !== null && matched!.priceScope === "individual_xstock" &&
+  const sameBasis = compatible !== null && compatible.basis === "market_price" && matched!.priceScope === "individual_xstock" &&
     matched!.priceFreshness === "fresh" && position.multiplier === 1 && position.uiAmount === position.baseAmount;
   return { value, reference: !sameBasis, aggregate: matched!.priceScope === "aggregated_rwa", stale: matched!.priceFreshness === "stale" };
 }
@@ -112,6 +112,15 @@ export function estimatedTotal(values: readonly (number | null)[]) {
   if (!values.length || values.some(value => value === null)) return null;
   const total = values.reduce<number>((sum, value) => sum + value!, 0);
   return Number.isFinite(total) ? total : null;
+}
+/**
+ * "Last known" is surfaced only when a compatible valuation is genuinely aged
+ * for display: past normal retention, supplied by the longer-retention
+ * fallback, or after a failed market refresh. A one-minute TTL gap is ordinary
+ * and stays unlabelled.
+ */
+export function lastKnownValuation(input: { stale: boolean; ageMs: number | null; retained: boolean; failed: boolean; retentionMs: number }) {
+  return input.stale && (input.retained || input.failed || (input.ageMs !== null && input.ageMs > input.retentionMs));
 }
 export function exactQuantity(value: string) {
   const [whole, fraction] = value.split(".");

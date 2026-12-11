@@ -71,6 +71,7 @@ const files = {
   "allocation-bar": "../app/broker/home/allocation-bar.tsx",
   "asset-row": "../app/broker/home/asset-row.tsx",
   "invested-assets-panel": "../app/broker/home/invested-assets-panel.tsx",
+  "portfolio-invested-assets-panel": "../app/broker/portfolio/invested-assets-panel.tsx",
   "data-status": "../app/broker/data-status.tsx",
   "positions-panel": "../app/broker/home/positions-panel.tsx",
   "market-panel": "../app/broker/home/market-panel.tsx",
@@ -89,6 +90,9 @@ function load(name) {
     exports: compiled.exports,
     module: compiled,
     require: (id) => {
+      if (id === "./performance-value" || id === "../performance-value") return { __esModule: true,
+        PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
+        PerformanceCoverage: () => null };
       if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
       if (id === "./financial-change" || id === "../financial-change") return load("financial-change");
       if (id === "../wallet-session") return { WalletFunds: () => null };
@@ -210,6 +214,16 @@ test("Invested assets keeps a last-known total without a normal-state banner and
   assert.doesNotMatch(html, /Invested value unavailable/u);
 });
 
+test("Portfolio Invested assets keeps the total and shows the visible last-known line", () => {
+  const html = render("portfolio-invested-assets-panel", {
+    view: { kind: "value", total: 123.45, allocation: [{ category: "stock", percentage: 100 }], checkedAt: 1_000, lastKnown: { at: 1_000 } },
+    performance: null,
+  });
+  assert.match(html, /\$123\.45/u);
+  assert.match(html, /<p class="portfolio-panel__note">Last known valuation · 1\/1\/70, 12:00 AM UTC<\/p>/u);
+  assert.doesNotMatch(html, /Showing the last successful snapshot/u);
+});
+
 test("Invested assets omits allocation when it is not reliable and never shows a partial total", () => {
   for (const view of [
     { kind: "partial", checkedAt: 1_000 },
@@ -264,6 +278,17 @@ test("Positions rows preserve identity, quantity, value and asset detail navigat
   // The value is never replaced with zero; the accessible description is present.
   assert.match(html, /<span class="ds-visually-hidden">Value unavailable<\/span>/u);
   assert.doesNotMatch(html, /Start building your portfolio/u);
+});
+
+test("Positions mark a retained last-known valuation once per row", () => {
+  const html = render("positions-panel", {
+    view: { kind: "rows", rows: [{ asset: asset({ priceUsd: 10 }), quantity: "1", value: 10, valuationLastKnown: true }] },
+    mainnet: true,
+    portfolioHref: "/portfolio",
+    discoverHref: "/discover",
+  });
+  assert.match(html, /\$10\.00/u);
+  assert.equal((html.match(/Last known valuation/gu) ?? []).length, 1);
 });
 
 test("Positions no-wallet state keeps the existing guidance and is distinct from empty", () => {

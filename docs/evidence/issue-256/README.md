@@ -26,14 +26,14 @@ The Mainnet portfolio is read through the canary RPC reader (`createPortfolioRea
 
 ## Review follow-ups
 
-An independent exact-head review found no blockers and two majors, which are now resolved:
+Two independent exact-head reviews found no blockers; every material finding was resolved:
 
-- The last-known total is also shown as a compact visible line next to Invested assets (`Last known valuation · <time> UTC`), not only inside the collapsed Data status; Portfolio prices carry a stale marker for assistive technology. No banner is added in the normal state.
-- Ticket-entry balance re-read is gated by the same canary flag as the query, so Devnet never issues the Mainnet balance request; a Devnet regression test covers it.
-- A fresh on-chain quote now wins over a stale individual price, and the valuation returns the timestamp and basis of the dataset actually used.
-- The refresh owner no longer keeps an idle timer when hidden or without consumers (it wakes on visibility/focus/observer events) and bounds one attempt with a 30s timeout so a hung transport cannot wedge it.
+- First review: the last-known total is also shown as a compact visible line next to Invested assets (`Last known valuation · <time> UTC`), not only inside the collapsed Data status; Portfolio price and value cells and Home/asset-activity values carry an assistive-technology last-known marker. No banner is added in the normal state. Ticket-entry balance re-read is gated by the same canary flag as the query, so Devnet never issues the Mainnet balance request. A fresh on-chain quote now wins over a stale individual price, and the valuation returns the timestamp and basis of the dataset actually used. The refresh owner no longer keeps an idle timer when hidden or without consumers (it wakes on visibility/focus/observer events) and bounds one attempt with a 30s timeout.
+- Second review: the wake subscription now also handles `observerOptionsUpdated`, so an already mounted observer flipping `enabled` false→true cannot leave the loop dormant. A timed-out attempt cancels the underlying shared query instead of only abandoning the promise. The Mainnet no-wallet query gate is Mainnet-scoped so Devnet portfolio reads are not coupled to association success. The 24h change is only claimed as the same basis when the valuation itself came from the individual market price.
 
-The provider-budget script now injects its fixture-only credential and fails if it measures zero calls, so it reproduces standalone. The market route's adapter intentionally serves cached data during a CoinGecko cooldown, so a provider 429 normally appears as a 200 with stale data rather than an HTTP 429; the client loop still honours any explicit `429`/`Retry-After` and backs off on `503`.
+The provider-budget script injects its fixture-only credential and fails if it measures zero calls, so it reproduces standalone. The market route's adapter intentionally serves cached data during a CoinGecko cooldown, so a provider 429 normally appears as a 200 with stale data rather than an HTTP 429; the client loop still honours any explicit `429`/`Retry-After` and backs off on `503`.
+
+`docs/brain/PRODUCT_DESIGN.md` still records that stale valuations show an unavailable state and withhold the total. This change intentionally shows a labelled last-known total per the issue, so that Owner-governed Brain policy needs a separate Owner-approved update; this PR does not edit Brain policy.
 
 ## Provider budget (measured)
 
@@ -59,7 +59,7 @@ This proves layout and presentation at both viewports. It is not live Mainnet ac
 - `npm run lint` passed.
 - `npm run typecheck` passed.
 - `npm run build` passed.
-- `npm test` passed: 796 tests, 759 passed, 37 skipped, 0 failed (the skips are pre-existing environment-dependent suites).
+- `npm test` passed on the follow-up head rebased onto `gecko-mainnet`: 844 tests, 807 passed, 37 skipped, 0 failed (the skips are pre-existing environment-dependent suites).
 
 Added regression coverage: refresh-loop timing, visibility pause, in-flight joining, exponential backoff and cap, `Retry-After`, backoff reset, and stop; Mainnet-only portfolio refresh options; 15-minute market expiration versus 24-hour labelled valuation retention; stale individual and on-chain valuations with unchanged identity/unit/multiplier/supply checks; invested view total and allocation with last-known metadata; rendered last-known Data status; shared market refresh deduplication; ticket focus/reconnect and expired-balance re-read.
 
