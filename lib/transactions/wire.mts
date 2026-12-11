@@ -166,6 +166,12 @@ export async function inspectV0Transaction(encoded: string, expected: WireExpect
   return wire;
 }
 
+/**
+ * Validate the wallet's signature on a transaction returned by Privy.
+ * Only the wallet's own signature slot may change (from empty to filled).
+ * All other signature slots must remain exactly as they were.
+ * Message bytes must be unchanged.
+ */
 export async function validateWalletSignature(original: Uint8Array, signed: Uint8Array, wallet: string) {
   const before = parseV0(original);
   const after = parseV0(signed);
@@ -173,10 +179,18 @@ export async function validateWalletSignature(original: Uint8Array, signed: Uint
   const walletIndex = before.signers.findIndex(signer => signer === wallet);
   if (walletIndex < 0 || before.signers.lastIndexOf(address(wallet)) !== walletIndex) throw new Error("unexpected-wallet-signer");
   for (const [index, slot] of after.slots.entries()) {
-    if ((index !== walletIndex || before.slots[index].some(Boolean)) && !equal(before.slots[index], slot)) {
-      throw new Error("changed-signature-slot");
+    const beforeSlot = before.slots[index];
+    const afterHasSig = slot.some(Boolean);
+    const beforeHasSig = beforeSlot.some(Boolean);
+    if (index === walletIndex) {
+      // Wallet's slot: must now have a valid signature
+      if (!afterHasSig) throw new Error("missing-wallet-signature");
+      await verifySlot(after.signers[index], slot, after.messageBytes);
+    } else {
+      // Non-wallet slots: must not change at all (whether empty or filled)
+      if (!equal(beforeSlot, slot)) throw new Error("changed-signature-slot");
+      if (afterHasSig) await verifySlot(after.signers[index], slot, after.messageBytes);
     }
-    if (index === walletIndex || slot.some(Boolean)) await verifySlot(after.signers[index], slot, after.messageBytes);
   }
   return after.slots.map(slot => slot.some(Boolean) ? getBase58Decoder().decode(slot) : null);
 }

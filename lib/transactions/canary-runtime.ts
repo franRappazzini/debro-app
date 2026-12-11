@@ -11,7 +11,7 @@ import { createCoinGeckoWalletPnlReader } from "../portfolio/coingecko-pnl.mts";
 import { createJupiterCoordinator } from "./jupiter-request-coordinator.mts";
 import { postgresJupiterQuota } from "./jupiter-postgres-quota.mts";
 import { createJupiterDiagnosticOrderGet, createJupiterQuoteTransport } from "./jupiter-quote-transport.mts";
-import { createManagedJupiterExecute } from "./jupiter-adapter.mts";
+import { createManagedJupiterExecute, createJupiterStatusLookup } from "./jupiter-adapter.mts";
 import { createCanaryInvestment } from "./canary-investment.mts";
 import { createJupiterManagedTrading } from "./jupiter-managed-trading.mts";
 import { assertCanarySchema, openCanaryStorage } from "./canary-storage.mts";
@@ -51,6 +51,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const managedTrading = createJupiterManagedTrading({
       config, reader, sql, orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter),
       execute: createManagedJupiterExecute(config.jupiterApiKey),
+      statusLookup: createJupiterStatusLookup(config.jupiterApiKey),
     });
     const { canConfirm } = investment;
     const resolveWallets = createWalletResolver({ appId: config.appId, appSecret: config.appSecret });

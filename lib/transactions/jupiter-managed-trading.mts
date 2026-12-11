@@ -108,9 +108,10 @@ export function createJupiterManagedTrading(input: {
   orderGet: (wallet: string) => OrderGet;
   execute: (input: { requestId: string; signedTransaction: string; lastValidBlockHeight: string | null;
     inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string }) => Promise<ExecuteResult>;
+  statusLookup: (signature: string) => Promise<ExecuteResult | null>;
   now?: () => number;
 }) {
-  const { config, reader, sql } = input;
+  const { config, reader, sql, statusLookup } = input;
   const now = input.now ?? Date.now;
   const columnList = `id, user_id, session_id, wallet, asset_id, asset_mint, asset_decimals, quantity_scale, direction,
     input_mint, output_mint, input_atoms, requested_slippage_bps, output_atoms, minimum_output_atoms, provider_request_id, transaction,
@@ -285,10 +286,23 @@ export function createJupiterManagedTrading(input: {
     }
   }
 
+  /** Release expired orders that are stuck in reviewed/approved without submission. */
+  async function releaseExpiredOrders(owner: Owner) {
+    const at = now();
+    await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
+      order_error = 'Order expired before submission.', updated_at_ms = $1
+      WHERE user_id = $2 AND session_id = $3 AND wallet = $4
+        AND status IN ('reviewed', 'approved')
+        AND provider_expires_at_ms IS NOT NULL
+        AND provider_expires_at_ms <= $1
+        AND submission_id IS NULL`, [at, owner.userId, owner.sessionId, owner.wallet]);
+  }
+
   async function startSigning(token: string, wallet: string, id: string, commitment: string,
     identity?: Awaited<ReturnType<Reader["authorize"]>>) {
     const verified = await authorize(token, wallet, identity);
     const owner = { userId: verified.userId, sessionId: verified.sessionId, wallet };
+    await releaseExpiredOrders(owner);
     const row = await load(owner, id);
     if (row.commitment !== commitment || !["reviewed", "approved"].includes(row.status) ||
         !row.transaction || !row.provider_request_id) throw new JupiterManagedTradingFailure("Jupiter order is no longer available for signing.", 409);
@@ -356,6 +370,11 @@ export function createJupiterManagedTrading(input: {
     } catch {
       outcome = { kind: "ambiguous", reason: "transport" };
     }
+    // If ambiguous but we have a signature, try to look up the actual status from Jupiter
+    if (outcome.kind === "ambiguous" && outcome.signature) {
+      const lookedUp = await statusLookup(outcome.signature);
+      if (lookedUp) outcome = lookedUp;
+    }
     const status = outcome.kind === "reported-success" ? "succeeded" : outcome.kind === "rejected" ? "failed" : "unresolved";
     const signatureValue = outcome.kind === "reported-success" ? outcome.signature :
       outcome.kind === "ambiguous" && outcome.signature ? outcome.signature : null;
@@ -413,11 +432,38 @@ export function createJupiterManagedTrading(input: {
     const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
       WHERE id = $1 AND environment = 'gecko-mainnet' AND user_id = $2 AND session_id = $3 AND wallet = $4`,
     [id, verified.userId, verified.sessionId, wallet]);
-    return row ? operationStatus(row) : null;
+    if (!row) return null;
+    // If status is unresolved/pending with a signature, try to resolve via Jupiter
+    if ((row.status === "unresolved" || row.status === "pending") && row.signature) {
+      const execute = row.execute_result as Record<string, unknown> | null;
+      const isAmbiguous = execute && (execute.kind === "ambiguous" || execute.kind === "unresolved");
+      if (isAmbiguous) {
+        const lookedUp = await statusLookup(row.signature);
+        if (lookedUp) {
+          const resolvedStatus = lookedUp.kind === "reported-success" ? "succeeded" : lookedUp.kind === "rejected" ? "failed" : "unresolved";
+          const lookedUpSignature = lookedUp.kind === "reported-success" ? lookedUp.signature : row.signature;
+          const result = {
+            ...(lookedUp.kind === "reported-success" ? {
+              status: lookedUp.kind, signature: lookedUp.signature, slot: lookedUp.slot,
+              inputAtoms: lookedUp.inputAtoms, outputAtoms: lookedUp.outputAtoms,
+            } : lookedUp),
+          };
+          await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = $1, signature = $2,
+            execute_result = $3::jsonb, updated_at_ms = $4
+            WHERE id = $5 AND status IN ('pending', 'unresolved')`,
+          [resolvedStatus, lookedUpSignature, sql.json(result as JSONValue), now(), id]);
+          const updatedRow: OrderRow = { ...row, status: resolvedStatus as OrderRow["status"], signature: lookedUpSignature, execute_result: result };
+          return operationStatus(updatedRow);
+        }
+      }
+    }
+    return operationStatus(row);
   }
 
   async function current(token: string, wallet: string, assetId: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
     const verified = await authorize(token, wallet, identity);
+    const owner = { userId: verified.userId, sessionId: verified.sessionId, wallet };
+    await releaseExpiredOrders(owner);
     const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
       WHERE environment = 'gecko-mainnet' AND user_id = $1 AND session_id = $2 AND wallet = $3 AND asset_id = $4
         AND status IN ('approved', 'pending', 'unresolved')
