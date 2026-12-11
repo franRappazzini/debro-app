@@ -166,7 +166,7 @@ test("a shared-store coordination failure is not reported as rate limiting", asy
     fetcher: async url => { calls.push(String(url)); return Response.json({ fixture: true }); },
   });
   const result = await transport(request);
-  assert.equal(result.kind, "provider-failure");
+  assert.equal(result.kind, "coordination-failure");
   assert.notEqual(result.kind, "rate-limited");
   assert.deepEqual(calls, []);
 });

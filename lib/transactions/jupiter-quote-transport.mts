@@ -13,7 +13,7 @@ type GetContext = { budget?: JupiterGetBudget; optional?: boolean; diagnostic?: 
 type OrderResult =
   | { kind: "response"; status: number; body: unknown }
   | { kind: "missing-credentials" }
-  | { kind: "rate-limited" | "timeout" | "provider-failure" | "malformed-response"; status?: number; retryAt?: number };
+  | { kind: "rate-limited" | "timeout" | "provider-failure" | "coordination-failure" | "malformed-response"; status?: number; retryAt?: number };
 
 // Standalone callers use a conservative local schedule. The deployed canary
 // injects its PostgreSQL organization-bucket coordinator for every GET.
@@ -60,7 +60,7 @@ function createOrderGet({
     // A shared-store failure is coordination unavailability, not provider
     // throttling: report it distinctly so callers can show a truthful state.
     const acquired = await coordinator.acquire(id, optional, signal).catch(error => ({ failure: error }));
-    if (acquired && "failure" in acquired) return { kind: "provider-failure", retryAt: now() + 1000 };
+    if (acquired && "failure" in acquired) return { kind: "coordination-failure", retryAt: now() + 1000 };
     if (acquired) return { kind: "rate-limited", retryAt: acquired.retryAt };
     let response: Response | undefined;
     try {

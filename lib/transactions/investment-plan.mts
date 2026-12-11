@@ -238,7 +238,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
     if (response.kind !== "response") {
       if (!optional && "retryAt" in response && response.retryAt !== undefined) retryAt = response.retryAt;
       const codes = { "rate-limited": "jupiter_rate_limited", "missing-credentials": "jupiter_missing_credentials",
-        timeout: "jupiter_timeout", "provider-failure": "jupiter_provider_failure", "malformed-response": "jupiter_malformed_response" } as const;
+        timeout: "jupiter_timeout", "provider-failure": "jupiter_provider_failure", "coordination-failure": "jupiter_coordination_failure", "malformed-response": "jupiter_malformed_response" } as const;
       const code = response.kind === "rate-limited" && response.status === undefined ? "jupiter_local_admission" : codes[response.kind];
       throw new CanaryReviewFailure(code, { metadata: { httpStatus: "status" in response ? response.status : undefined } });
     }
@@ -500,7 +500,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       }
       const walletRequirement = code === "jupiter_wallet_requirement" && isJupiterRouter(row.router);
       if (code && (!compatibleFallback.has(code) && !walletRequirement || row.diagnostic?.reason === "order-intent-mismatch")) {
-        if (!["jupiter_rate_limited", "jupiter_local_admission", "jupiter_timeout", "jupiter_provider_failure"].includes(code)) retryAt = previousRetry;
+        if (!["jupiter_rate_limited", "jupiter_local_admission", "jupiter_timeout", "jupiter_provider_failure", "jupiter_coordination_failure"].includes(code)) retryAt = previousRetry;
         break;
       }
       if (code && retryableRoute.has(code)) markTemporary();
