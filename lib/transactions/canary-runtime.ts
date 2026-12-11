@@ -62,7 +62,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
           mintEvidence: { ...mint, clock: { ...clock, slot: String(clock.slot), unixTimestamp: String(clock.unixTimestamp) } } },
       };
     }
-    return { rpc, storage, reader, portfolio, resolveWallets, investmentBalances, investment, quoteTransport, readPnl };
+    return { rpc, storage, reader, portfolio, readPortfolio, resolveWallets, investmentBalances, investment, quoteTransport, readPnl };
   } catch {
     await sql.end({ timeout: 1 });
     throw new Error("canary-runtime-verification-failed");

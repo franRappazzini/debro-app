@@ -20,8 +20,8 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
     if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
     if (id === "@tanstack/react-query") return { useQuery: options => { queries.push(options); return queries.length === 1 ? associationQuery : query; }, useQueryClient: () => ({ fetchQuery: async options => { calls.push({ recheck: options.staleTime }); return rechecked ? rechecked(associationQuery.data) : associationQuery.data; }, invalidateQueries: value => { invalidations.push(value); return Promise.resolve(); } }) };
     if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }), usePrivy: () => ({ user: { linkedAccounts: [] } }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
-    if (id === "@privy-io/react-auth/solana") return { useFundWallet: options => { callback = options?.onUserExited; return { fundWallet: async request => { calls.push(request); if (rejectFunding) throw Error(rejectFunding); } }; } };
-    if (id === "./withdraw-dialog") return { default: () => null };
+    if (id === "@privy-io/react-auth/solana") return { useWallets: () => ({ ready: true, wallets: [] }), useFundWallet: options => { callback = options?.onUserExited; return { fundWallet: async request => { calls.push(request); if (rejectFunding) throw Error(rejectFunding); } }; } };
+    if (id === "./transfer-dialog") return { default: () => null };
     if (id.includes("transfer-preview")) return { withdrawAssets: () => [], withdrawAssociationValid: () => false };
     if (id.includes("data/queries")) return { privateJson: async () => ({}) };
     if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };

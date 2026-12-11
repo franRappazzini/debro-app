@@ -215,17 +215,26 @@ export function nativeUsdcToRawAtoms(ui: string, evidence: MintAmountEvidence, n
   return String(exactDecimalAtoms(ui, network.usdcDecimals));
 }
 
-// Indicative order sizing floors the exact ratio of the typed decimal to the
-// verified multiplier. The binary64 mint value is decoded without multiplying
-// or dividing any balance or input using floating-point arithmetic.
-export function investmentUiToRawAtoms(ui: string, evidence: MintAmountEvidence, now: number): string {
-  assertFresh(evidence, now);
-  if (!evidence.scaled) return String(exactDecimalAtoms(ui, evidence.decimals));
+/**
+ * Exact raw atoms for a typed UI amount: floors the exact ratio of the decimal
+ * to the verified multiplier. The binary64 multiplier is decoded without
+ * multiplying or dividing any balance or input using floating-point arithmetic.
+ * Freshness is the caller's concern, so previews can use the same math.
+ */
+export function uiToRawAtoms(ui: string, decimals: number, scale: { multiplier: number; scaled: boolean }): string {
+  integer(decimals, 0, 255);
+  if (!scale.scaled) return String(exactDecimalAtoms(ui, decimals));
   const { whole, fraction } = decimalParts(ui);
-  const factor = binaryRatio(multiplier(evidence.multiplier));
-  const numerator = BigInt(whole + fraction) * BigInt(10) ** BigInt(evidence.decimals) * factor.denominator;
+  const factor = binaryRatio(multiplier(scale.multiplier));
+  const numerator = BigInt(whole + fraction) * BigInt(10) ** BigInt(decimals) * factor.denominator;
   const denominator = BigInt(10) ** BigInt(fraction.length) * factor.numerator;
   return String(u64(String(numerator / denominator)));
+}
+
+// Indicative order sizing uses the same exact floor after checking freshness.
+export function investmentUiToRawAtoms(ui: string, evidence: MintAmountEvidence, now: number): string {
+  assertFresh(evidence, now);
+  return uiToRawAtoms(ui, evidence.decimals, evidence);
 }
 
 export function minimumScaledUi(atoms: string, evidence: MintAmountEvidence, now: number): string {
