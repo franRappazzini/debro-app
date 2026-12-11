@@ -87,11 +87,20 @@ This is the actual xStock shape, so xStocks are transferable through `transferCh
   total, and no instruction other than the planned transfers plus wallet-added ComputeBudget limit/price. A
   valid blockhash is required. Ambiguous send results keep the known signature and are never resent blindly.
 - `{action:"status"}` reads `getSignatureStatuses`. A confirmed status with no execution error is success;
-  an execution error is failure; a missing status stays pending until the blockhash expires. Confirmed is not
-  treated as finalized; the UI does not wait for finalization.
+  an execution error is failure. A missing status stays pending: it is reported expired only when the
+  blockhash is invalid *and* the finalized block height has passed the packet's last valid block height, so a
+  processed-but-unconfirmed packet is never declared "no funds moved". Confirmed is not treated as finalized;
+  the UI does not wait for finalization.
 - A stored standard attempt keeps the unsigned packet and its message identity. If the wallet response was
-  lost, a bounded newest-first history scan compares the exact message bytes; absence is reported only after
-  the whole possible slot window was scanned and the blockhash expired. No ambiguous resubmission.
+  lost, a bounded newest-first history scan compares the resolved core packet (fee payer, signers, blockhash
+  and instructions, tolerating wallet-added ComputeBudget); null or failed reads are inconclusive, never
+  absence. Absence is reported only after the whole possible slot window was scanned and the same
+  finalization-past-expiry proof holds. No ambiguous resubmission.
+- The signature is derived locally from the signed packet before the submit request, so a lost submit
+  response reconciles by signature instead of a history scan. The server derives the same slot and the dialog
+  rejects any mismatch.
+- The fee of the final signed message is read before broadcast (it includes any wallet-added priority-fee
+  instructions) and a message above 0.01 SOL is refused rather than silently paid.
 - Embedded attempts keep the provider UUID `nonce` and `reference_id`, and are reconciled through the action
   status or list. A new transfer is permitted only after a terminal provider outcome.
 - Provider/action status is polled only while the dialog is open, with 750ms → 1.5s → 2s backoff and a 30s
@@ -116,6 +125,9 @@ This is the actual xStock shape, so xStocks are transferable through `transferCh
 - Transfer-fee mints are not offered because the recipient credit would differ from the requested amount; a
   configured transfer hook is not offered because it needs extra accounts. Both are reported explicitly
   instead of being silently hidden.
+- The status read is public chain data keyed by signature and is not additionally bound to the requesting
+  wallet; the app only polls signatures it created. The rent shown before signing is an estimate from the
+  source account size; simulation enforces the actual requirement.
 - Fiat payouts additionally require a verified KYC/KYB entity, a Bridge API key with server-side flows enabled,
   and a registered bank account. None of that is configured or authorized here.
 
