@@ -186,14 +186,14 @@ export function createJupiterManagedTrading(input: {
     const outputMint = direction === "buy" ? asset.mint : walletNetworks.mainnet.usdcMint;
     const id = randomUUID();
     const at = now();
+    const quantityScale = { numerator: String(scale.numerator), denominator: String(scale.denominator) };
     const [created] = await sql.unsafe<OrderRow[]>(`INSERT INTO debro_transactions.jupiter_managed_orders (
       id, environment, user_id, session_id, wallet, idempotency_key, asset_id, asset_mint, asset_decimals,
       quantity_scale, direction, input_mint, output_mint, input_atoms, requested_slippage_bps, status, created_at_ms, updated_at_ms
     ) VALUES ($1, 'gecko-mainnet', $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, 'ordering', $15, $15)
     ON CONFLICT (environment, user_id, session_id, wallet, idempotency_key) DO NOTHING
     RETURNING ${columnList}`, [id, owner.userId, owner.sessionId, owner.wallet, key, asset.assetId, asset.mint,
-      asset.decimals, { numerator: String(scale.numerator), denominator: String(scale.denominator) },
-      direction, inputMint, outputMint, inputAtoms, slippageRequestBps(slippage) ?? null, at]);
+      asset.decimals, sql.json(quantityScale), direction, inputMint, outputMint, inputAtoms, slippageRequestBps(slippage) ?? null, at]);
     if (!created) {
       const [concurrent] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
         WHERE environment = 'gecko-mainnet' AND user_id = $1 AND session_id = $2 AND wallet = $3 AND idempotency_key = $4`,
@@ -271,8 +271,8 @@ export function createJupiterManagedTrading(input: {
         commitment = $9, status = 'reviewed', updated_at_ms = $10
         WHERE id = $11 AND status = 'ordering' RETURNING ${columnList}`,
       [normalized.outputAtoms, normalized.minimumOutputAtoms, jupiterRequestId(normalized.requestId),
-        normalized.transaction, lastValidBlockHeight, providerExpiresAt, economics,
-        display, commitment, updatedAt, id]);
+        normalized.transaction, lastValidBlockHeight, providerExpiresAt, sql.json(economics),
+        sql.json(display), commitment, updatedAt, id]);
       if (!saved) throw new Error("Jupiter order review was already completed.");
       return review(saved);
     } catch (error) {
@@ -368,7 +368,7 @@ export function createJupiterManagedTrading(input: {
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = $1, signature = $2,
         execute_result = $3::jsonb, updated_at_ms = $4
         WHERE id = $5 AND submission_id = $6 AND status = 'pending'`,
-      [status, signatureValue, result, now(), id, attemptId]);
+      [status, signatureValue, sql.json(result), now(), id, attemptId]);
       persisted = true;
     } catch {
       console.error(JSON.stringify({ event: "jupiter_managed_result_persist_failed", orderId: id }));
