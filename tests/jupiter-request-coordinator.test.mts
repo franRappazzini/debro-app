@@ -262,3 +262,19 @@ test("very late release retains absolute long Retry-After after orphan cleanup",
   assert.equal(await store(state => state.blockedUntil), epoch + 3_601_000);
   assert.deepEqual(await c.acquire("next", false, signal), { retryAt: epoch + 3_601_000 });
 });
+
+test("review waits briefly for a probe without a second GET", async () => {
+  let clock = epoch, gets = 0;
+  const store = localJupiterQuota(() => clock), c = createJupiterCoordinator(store, 10);
+  await c.acquire("initial", false, signal);
+  await c.release("initial", 429, new Headers({ "retry-after": "1" }), clock, true);
+  clock += 1000;
+  assert.equal(await c.acquire("probe", false, signal), null);
+  const transport = createJupiterQuoteTransport({ apiKey: () => "fixture", coordinator: c, now: () => clock, jitter: () => 0,
+    delay: async ms => { clock += ms; await c.release("probe", 200, new Headers({ "x-ratelimit-remaining": "9", "x-ratelimit-current": "1", "x-ratelimit-reset": reset(3000) }), clock, true); },
+    fetcher: async () => { gets++; return Response.json({}); },
+  });
+  assert.equal((await transport(request)).kind, "response");
+  assert.equal(gets, 1);
+  assert.equal(clock, epoch + 1100);
+});

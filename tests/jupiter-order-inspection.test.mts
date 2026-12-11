@@ -1868,6 +1868,19 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       await original.release("orphan", 429, new Headers({ "retry-after": "30" }), receivedAt, true);
       const deferred = await resumed.acquire("after-cooldown", false, signal);
       assert.ok(deferred && deferred.retryAt >= receivedAt + 30_000);
+      const lateStore = postgresJupiterQuota(sql, "fixture-very-late:main");
+      const late = createJupiterCoordinator(lateStore, 10);
+      const lateOther = createJupiterCoordinator(postgresJupiterQuota(other, "fixture-very-late:main"), 10);
+      assert.equal(await late.acquire("old", false, signal), null);
+      await lateStore(state => { state.active.old = 0; });
+      assert.equal(await lateOther.acquire("probe", false, signal), null);
+      await lateStore(state => { if (state.orphan?.old) state.orphan.old.until = 0; });
+      await lateOther.release("probe", 200, new Headers());
+      await lateOther.acquire("prune", false, signal);
+      assert.equal(await lateStore(state => state.orphan?.old), undefined);
+      await late.release("old", 503, new Headers({ "retry-after": "3600" }), receivedAt, true);
+      const longDeferred = await lateOther.acquire("later", false, signal);
+      assert.ok(longDeferred && longDeferred.retryAt >= receivedAt + 3_600_000);
     } finally {
       await other.end();
     }
