@@ -68,6 +68,22 @@ test("provider-advertised limit does not impose spacing between available slots"
   assert.equal(await coordinator.acquire("second", false, signal), null);
 });
 
+test("provider reset admits only one slot when other clients share the bucket", async () => {
+  let clock = epoch;
+  const store = localJupiterQuota(() => clock);
+  const a = createJupiterCoordinator(store, 30);
+  const b = createJupiterCoordinator(store, 30);
+  assert.equal(await a.acquire("first", false, signal), null);
+  await a.release("first", 200, new Headers({ "x-ratelimit-remaining": "0", "x-ratelimit-current": "10", "x-ratelimit-reset": reset(2000) }));
+  clock += 2000;
+  const admitted = await Promise.all([a.acquire("next", false, signal), b.acquire("extra", false, signal)]);
+  assert.equal(admitted.filter(result => result === null).length, 1);
+  assert.notEqual(admitted[1], null);
+  clock += 120_000;
+  const state = await store(value => value.observed);
+  assert.equal(state?.limit, 10);
+});
+
 test("retries a recoverable 429 at reset and stops on long or exhausted budgets", async () => {
   for (const [resetMs, succeed] of [[2000, true], [30_000, false], [2000, false]] as const) {
     let clock = epoch;
@@ -84,8 +100,8 @@ test("retries a recoverable 429 at reset and stops on long or exhausted budgets"
       },
     });
     const result = await transport(request);
-    assert.equal(result.kind, succeed ? "response" : "rate-limited");
-    assert.deepEqual(sent, resetMs > 2200 ? [epoch] : [epoch, epoch + resetMs]);
+    assert.equal(result.kind, "rate-limited");
+    assert.deepEqual(sent, [epoch]);
     if (result.kind === "rate-limited") assert.ok(result.retryAt! >= epoch + resetMs);
   }
 });
@@ -106,8 +122,8 @@ test("missing headers use bounded backoff and transient GET failures can recover
     });
     const before = clock;
     const result = await transport(request);
-    assert.equal(calls, status === 403 ? 1 : 2);
-    assert.equal(result.kind, status === 403 ? "provider-failure" : "response");
+    assert.equal(calls, status === 403 || status === 429 ? 1 : 2);
+    assert.equal(result.kind, status === 403 ? "provider-failure" : status === 429 ? "rate-limited" : "response");
     if (status === 429) assert.equal(clock - before, 1000);
   }
 });

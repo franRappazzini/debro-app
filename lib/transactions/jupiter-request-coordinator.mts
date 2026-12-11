@@ -56,12 +56,13 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
     acquire(id: string, optional: boolean, signal: AbortSignal) {
       return store((state, now) => {
         state.started = state.started.filter(at => at + windowMs > now);
-        // Provider remaining applies only to its advertised window. Once that
-        // window has elapsed, let the local rolling limit and the next response
-        // establish capacity rather than carrying exhaustion into every window.
-        if (state.remaining !== null && state.resetAt <= now) state.remaining = null;
-        const observed = state.observed && state.observed.until > now ? state.observed : null;
-        if (state.observed && !observed) state.observed = null;
+        // The reset opens one slot, not a fresh window. Other clients may use
+        // the organisation bucket, so local starts cannot reconstruct it.
+        if (state.remaining !== null && state.resetAt <= now) {
+          state.remaining = Math.max(1, state.remaining);
+          state.resetAt = now + windowMs;
+        }
+        const observed = state.observed;
         // The configured value is a local allowance; a provider-reported
         // organisation limit is the real ceiling and always wins when lower.
         const admittedCapacity = Math.min(capacity, observed?.limit ?? capacity);
@@ -103,7 +104,7 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         }
         // current counts this request too, so the provider's remaining figure
         // is authoritative; derive from the effective limit only when absent.
-        const effective = state.observed && state.observed.until > now ? Math.min(capacity, state.observed.limit) : capacity;
+        const effective = state.observed ? Math.min(capacity, state.observed.limit) : capacity;
         const remaining = rate.remaining ?? (rate.current === null ? null : Math.max(0, effective - rate.current));
         if (remaining !== null && (state.resetAt <= now || state.remaining === null || remaining - inFlight <= state.remaining)) {
           state.remaining = Math.max(0, remaining - inFlight);
