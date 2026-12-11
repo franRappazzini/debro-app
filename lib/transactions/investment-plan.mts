@@ -27,7 +27,7 @@ type PlanningBalance = {
 };
 const maximumOrderRequests = 12;
 /** Final discovery outcomes that mean "try again", never "no such route". */
-export const transientRouteCodes = new Set(["jupiter_quote_unavailable", "jupiter_timeout", "jupiter_provider_failure"]);
+export const transientRouteCodes = new Set(["jupiter_quote_unavailable", "jupiter_timeout", "jupiter_provider_failure", "jupiter_coordination_failure"]);
 const zero = BigInt(0);
 const noCost: NativeCost = Object.freeze({ payer: null, lamports: "0" });
 const disabled = { eligibleForExecution: false } as const;
@@ -112,9 +112,9 @@ export function investmentFailureKind(code: string | undefined, reason?: Unavail
     case "simulation_rpc_error": return diagnostic?.metadata?.insufficientLamports === 1 ? "insufficient-network-funds" : "simulation-failure";
     case "policy_slippage": return "slippage-restriction";
     case "policy_minimum_output": return "slippage-restriction";
-    case "jupiter_rate_limited": case "review_rate_limited": return "rate-limit";
+    case "jupiter_rate_limited": case "jupiter_local_admission": case "review_rate_limited": return "rate-limit";
     case "jupiter_timeout": return "timeout";
-    case "jupiter_provider_failure": case "jupiter_missing_credentials": case "jupiter_http_rejection": return "provider-failure";
+    case "jupiter_provider_failure": case "jupiter_coordination_failure": case "jupiter_missing_credentials": case "jupiter_http_rejection": return "provider-failure";
     case "insufficient_balance": return "insufficient-balance";
     default: break;
   }
