@@ -193,7 +193,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [updated, setUpdated] = useState(false);
   const [diagnostic, setDiagnostic] = useState<CanaryReviewDiagnostic>();
   const [issue, setIssue] = useState<QuoteIssue>();
-  const [retryAfterMs, setRetryAfterMs] = useState<number>();
+  const [retryAt, setRetryAt] = useState<number>();
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
   const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & {
@@ -293,6 +293,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const currentEvidence = evidenceFor(side);
   const displayed = review ?? preview;
   useEffect(() => {
+    if (retryAt === undefined || now >= retryAt) return;
+    const timer = setTimeout(() => setNow(currentTime()), Math.min(1000, retryAt - now));
+    return () => clearTimeout(timer);
+  }, [retryAt, now]);
+  useEffect(() => {
     if (!displayed && !currentEvidence) return;
     let timeout: ReturnType<typeof setTimeout>;
     function tick() {
@@ -314,6 +319,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   }, [reviewing, headingId, inputId, dismissedId]);
 
   const balance = investmentBalance(asset, side, wallet, evidenceFor(side), now);
+  useEffect(() => {
+    if (balance && issue === "balanceExpired") setIssue(undefined);
+  }, [balance, issue]);
   const parsed = parseInvestmentInput(amount, side);
   function buildRequest(text: string, direction: TradeSide, raw?: string): PreviewRequest | null {
     const funds = investmentBalance(asset, direction, wallet, evidenceFor(direction), currentTime());
@@ -330,7 +338,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const activeSlippage = slippageOverride ?? slippage;
     setPending(true);
     setIssue(undefined);
-    setRetryAfterMs(undefined);
+    setRetryAt(undefined);
     setDiagnostic(undefined);
     const sellMint = verifiedSell?.mintEvidence;
     const plannedInput = "inputAtoms" in request.input ? request.input.inputAtoms : sellMint
@@ -351,7 +359,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setNow(time);
     if ("issue" in result) {
       setIssue(result.issue);
-      setRetryAfterMs("retryAfterMs" in result && typeof result.retryAfterMs === "number" ? result.retryAfterMs : undefined);
+      setRetryAt("retryAfterMs" in result && typeof result.retryAfterMs === "number" ? time + result.retryAfterMs : undefined);
       if ("diagnostic" in result) setDiagnostic(result.diagnostic);
       if (result.issue === "sessionExpired") {
         executableTarget.current = null;
@@ -420,7 +428,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setReview(undefined);
     setUpdated(false);
     setIssue(undefined);
-    setRetryAfterMs(undefined);
+    setRetryAt(undefined);
     setDiagnostic(undefined);
     setPending(false);
     setNow(currentTime());
@@ -440,6 +448,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     refreshedExpiry.current = false;
     setPending(false);
     setIssue(undefined);
+    setRetryAt(undefined);
     setDiagnostic(undefined);
     setPreview(undefined);
     setSide(direction);
@@ -492,7 +501,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const request = buildRequest(amount, side, shortcut);
     if (!request) return;
     if (canary) {
-      void requestPrice(request, undefined, true, undefined, true);
+      const target = executableTarget.current;
+      void requestPrice(request, undefined, true, undefined, true, target?.key);
       return;
     }
     if (!preview) return;
@@ -722,8 +732,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   }
 
   function retryLabel() {
-    if (retryAfterMs === undefined) return undefined;
-    const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+    if (retryAt === undefined || retryAt <= now) return undefined;
+    const seconds = Math.ceil((retryAt - now) / 1000);
     return plural("investment.retryIn", seconds);
   }
 
@@ -986,7 +996,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     </>}
     settings={settings}
     action={{ label: t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
-      disabled: (canary && Boolean(wallet) && !statusReady) || (canary ? !directReady : !live && !needsPrice) || (Boolean(statusIssue) && !retry) || slippageInvalid, loading: pending,
+      disabled: (canary && Boolean(wallet) && !statusReady) || (canary ? !directReady : !live && !needsPrice) || (Boolean(statusIssue) && !retry) || (retryAt !== undefined && retryAt > now) || slippageInvalid, loading: pending,
       run: canary ? statusIssue ? refresh : openReview : statusIssue || !live ? refresh : openReview }}
   />
     {completion && <InvestmentCompletion settlement={completion.settlement} symbol={asset.symbol} reference={costPrices.data} returnFocusId={inputId} dismiss={() => {
