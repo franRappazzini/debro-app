@@ -351,7 +351,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     if (direct) {
       const funds = investmentBalance(asset, request.direction, wallet, evidenceFor(request.direction), currentTime());
       if (!executable || !funds) { setPending(false); setIssue("balanceExpired"); return; }
-      if (!plannedInput) { setPending(false); setIssue("invalidAmount"); return; }
+      if (!plannedInput || BigInt(plannedInput) === 0n) { setPending(false); setIssue("invalidAmount"); return; }
       if (BigInt(plannedInput) > funds.available) { setPending(false); setIssue(request.direction === "buy" ? "insufficientFunds" : "insufficientQuantity"); return; }
     }
     if (executable) executableTarget.current = { request: plannedInput ? { ...request, input: { inputAtoms: plannedInput } } : request,
