@@ -51,7 +51,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const managedTrading = createJupiterManagedTrading({
       config, reader, sql, orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter),
       execute: createManagedJupiterExecute(config.jupiterApiKey),
-      statusLookup: createJupiterStatusLookup(config.jupiterApiKey),
+      statusLookup: createJupiterStatusLookup(rpc),
     });
     const { canConfirm } = investment;
     const resolveWallets = createWalletResolver({ appId: config.appId, appSecret: config.appSecret });

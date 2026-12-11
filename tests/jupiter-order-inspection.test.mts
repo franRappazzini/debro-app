@@ -1796,7 +1796,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
   try {
     const apply = async (name: string) => migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
     for (const name of ["0001_transaction_journal", "0002_offline_investment_lifecycle", "0003_mainnet_readiness",
-      "0004_canary_investment_lifecycle", "0008_canary_consent_provenance"]) await apply(name);
+      "0004_canary_investment_lifecycle", "0008_canary_consent_provenance", "0011_jupiter_managed_orders"]) await apply(name);
+    // Add message_commitment column (not in migration 0011 yet)
+    await migration.unsafe(`ALTER TABLE debro_transactions.jupiter_managed_orders ADD COLUMN message_commitment text CHECK (message_commitment IS NULL OR message_commitment ~ '^[a-f0-9]{64}$')`);
     await sql`INSERT INTO debro_transactions.canary_environment VALUES ('gecko-mainnet', ${walletNetworks.mainnet.genesis}, 'fixture')`;
     await assert.rejects(assertCanarySchema(sql, true), /canary-journal-migration-required/u);
     await t.test("the normal read-only planner works on the existing Preview schema", async () => {
@@ -1825,6 +1827,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       await tx`GRANT SELECT, INSERT ON debro_transactions.canary_finalized_receipts TO d4a_fixture_runtime`;
       await tx`GRANT SELECT ON debro_transactions.canary_legacy_provenance TO d4a_fixture_runtime`;
       await tx`GRANT SELECT, INSERT ON debro_transactions.canary_reviews TO d4a_fixture_runtime`;
+      await tx`GRANT SELECT, INSERT, UPDATE ON debro_transactions.jupiter_managed_orders TO d4a_fixture_runtime`;
       await tx`SET LOCAL ROLE d4a_fixture_runtime`;
       await assert.rejects(assertCanarySchema(tx, true), /canary-quota-migration-or-grants-required/u);
       await tx`RESET ROLE`;
@@ -2041,7 +2044,9 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       try {
         for (const name of ["0001_transaction_journal", "0002_offline_investment_lifecycle", "0003_mainnet_readiness",
           "0004_canary_investment_lifecycle", "0005_general_canary_execution", "0006_replace_unsubmitted_continuations",
-          "0007_jupiter_main_quota"]) await migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
+          "0007_jupiter_main_quota", "0011_jupiter_managed_orders"]) await migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
+        // Add message_commitment column (not in migration 0011 yet)
+        await migration.unsafe(`ALTER TABLE debro_transactions.jupiter_managed_orders ADD COLUMN message_commitment text CHECK (message_commitment IS NULL OR message_commitment ~ '^[a-f0-9]{64}$')`);
       } finally {
         migration.release();
       }

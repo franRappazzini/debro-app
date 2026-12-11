@@ -102,7 +102,7 @@ type OrderAmounts = { input: string; output: string; direction: TradeSide };
 type Operation = {
   id?: string; state: IntentStatus | "unavailable"; stage?: ExecutionStage; fundingId?: string;
   expiredUnsubmitted?: boolean; canResumeSigning?: boolean; uncertain?: boolean; declined?: boolean;
-  commitment?: string; providerStatus?: string; providerMessage?: string; providerResult?: Record<string, unknown>;
+  commitment?: string; messageCommitment?: string; providerStatus?: string; providerMessage?: string; providerResult?: Record<string, unknown>;
   settlement?: OrderAmounts & { additional: string | null; sponsored: boolean; scaled: boolean; nativeCosts?: string };
   summary?: OrderAmounts;
   submittedAt?: number;
@@ -590,6 +590,9 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     setSigningInProgress(true);
     let stage: "approval" | "packet" | "validation" | "requesting" | "signature" | "submission" = "approval";
     const params = { operationId: id };
+    // Use approval if provided (new review), otherwise use operation state (resume)
+    const commitment = approval?.commitment ?? operation?.commitment;
+    const messageCommitment = approval?.messageCommitment ?? operation?.messageCommitment;
     try {
       if (approval && !approval.messageCommitment) {
         const result = await canaryAction(wallet, "approve", approval, attempt.signal);
@@ -598,9 +601,9 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       attempt.signal.throwIfAborted();
       stage = "packet";
       const packet = await canaryAction(wallet, "sign", { ...params, traceId,
-        ...(approval?.commitment ? { commitment: approval.commitment } : {}) }, attempt.signal);
+        ...(commitment ? { commitment } : {}) }, attempt.signal);
       if (!Number.isFinite(packet.expiresAt) || currentTime() >= packet.expiresAt ||
-          approval?.messageCommitment && packet.messageCommitment !== approval.messageCommitment) {
+          messageCommitment && packet.messageCommitment !== messageCommitment) {
         report("expired-before-submit", "expired");
         throw new Error("expired-or-changed-canary-packet");
       }
@@ -633,7 +636,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       setReview(undefined);
       setOperation({ id, state: "pending", observedAt: currentTime(), summary });
       const submitted = await canaryAction(wallet, "submit", { ...params, traceId,
-        ...(approval?.commitment ? { commitment: approval.commitment } : {}),
+        ...(commitment ? { commitment } : {}),
         signedTransaction: btoa(String.fromCharCode(...signed)) }, attempt.signal);
       const operationResult = { ...submitted, id, state: submitted.status, summary: submitted.summary ?? summary };
       setOperation(operationResult);
@@ -649,9 +652,12 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       else if (message === "invalid-wallet-response") report("signing-failed", "invalid-response");
       else if (message === "invalid-transaction-signature" || message === "invalid-wallet-signature") {
         report("signature-verification-failed", "invalid-signature");
-      } else if (message === "changed-transaction-message" || message === "changed-signature-slot" ||
-          message === "unapproved-transaction-message") {
-        report("signature-verification-failed", "modified-message");
+      } else if (message === "changed-transaction-message") {
+        report("signature-verification-failed", "modified-message-bytes");
+      } else if (message === "changed-signature-slot") {
+        report("signature-verification-failed", "modified-signature-slot");
+      } else if (message === "unapproved-transaction-message") {
+        report("signature-verification-failed", "unapproved-message");
       } else if (message === "expired-canary-order" || message === "expired-or-changed-canary-packet") {
         report("expired-before-submit", "expired");
       } else if (stage === "submission") report("submission-failed", "server-rejected");

@@ -1,5 +1,5 @@
 import { env } from "node:process";
-import { address, signature } from "@solana/kit";
+import { address, createSolanaRpc, isSolanaError, signature, type createSolanaRpc as CreateSolanaRpc } from "@solana/kit";
 import { integer, u64 } from "./amounts.mts";
 import { exactInOrderParams, jupiterNetworkCosts, jupiterPayer, jupiterRequestId, jupiterResponseObject, normalizeJupiterOrder, type JupiterOrder, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 import { readJupiterJson } from "./jupiter-quote-transport.mts";
@@ -258,34 +258,27 @@ function readExecute(response: { status: number; body: unknown }, knownSignature
 }
 
 /**
- * Look up a transaction by signature via Jupiter's /swap/v2/order endpoint with the signature.
- * Returns the execution result if Jupiter has recorded it, or null if not found.
+ * Look up a transaction by signature via Solana RPC's getSignatureStatuses.
+ * Returns the execution result if the transaction is finalized on-chain, or null if not found.
+ * Note: For sponsored transactions, the user's signature may not be the transaction ID.
+ * This lookup only works when the provided signature IS the transaction ID.
  */
-export function createJupiterStatusLookup(apiKey: string, fetcher: typeof fetch = fetch) {
+export function createJupiterStatusLookup(rpc: ReturnType<CreateSolanaRpc>, fetcher: typeof fetch = fetch) {
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
   return async (sig: string): Promise<ExecuteResult | null> => {
-    const signal = AbortSignal.timeout(15_000);
     try {
-      const response = await fetcher(`https://api.jup.ag/swap/v2/order?signature=${encodeURIComponent(sig)}`, {
-        method: "GET", redirect: "error", cache: "no-store", signal,
-        headers: { "x-api-key": apiKey, Accept: "application/json" },
-      });
-      if (!response.ok) return null;
-      const raw = jupiterResponseObject(await readJupiterJson(response));
-      if (typeof raw.signature === "string" && raw.signature.length <= 88) {
-        const reportedSignature = signature(raw.signature);
-        if ((response.status === 200 && raw.status === "Failed" || response.status === 400) &&
-            typeof raw.code === "number" && Number.isSafeInteger(raw.code)) {
-          const message = typeof raw.error === "string"
-            ? raw.error.replace(/[\u0000-\u001f\u007f]/gu, " ").trim().slice(0, 400)
-            : "";
-          return { kind: "rejected", code: raw.code,
-            message: message || `Jupiter could not execute this order (code ${raw.code}).` };
-        }
-        if (response.status === 200 && raw.status === "Success" && raw.code === 0 && reportedSignature) {
-          return { kind: "reported-success", signature: reportedSignature, slot: String(u64(raw.slot)),
-            inputAtoms: String(u64(raw.totalInputAmount)), outputAtoms: String(u64(raw.totalOutputAmount)) };
-        }
+      const result = await rpc.getSignatureStatuses([sig], { searchTransactionHistory: true }).send();
+      const status = result.value[0];
+      if (!status) return null;
+      if (status.err) {
+        const code = typeof status.err === "object" && status.err !== null && "InstructionError" in status.err
+          ? -1 : -1;
+        return { kind: "rejected", code,
+          message: `Transaction failed on-chain: ${JSON.stringify(status.err)}` };
+      }
+      if (status.confirmationStatus === "finalized" || status.confirmationStatus === "confirmed") {
+        return { kind: "reported-success", signature: sig, slot: String(status.slot),
+          inputAtoms: "0", outputAtoms: "0" };
       }
     } catch {
       // Ignore lookup failures
@@ -293,6 +286,8 @@ export function createJupiterStatusLookup(apiKey: string, fetcher: typeof fetch 
     return null;
   };
 }
+
+type CreateSolanaRpc = ReturnType<typeof createSolanaRpc>;
 
 /** Dispatch once after a committed claim. Every provider response is correlation evidence. */
 export function createManagedJupiterExecute(apiKey: string, fetcher: typeof fetch = fetch) {

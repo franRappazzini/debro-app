@@ -23,8 +23,9 @@ function signingFailureReason(error: unknown): SigningDiagnosticReason {
   if (["expired-canary-order", "expired-or-changed-canary-packet", "canary-review-or-funds-expired"].includes(message)) return "expired";
   if (message === "invalid-wallet-response") return "invalid-response";
   if (message === "invalid-transaction-signature" || message === "invalid-wallet-signature") return "invalid-signature";
-  if (message === "changed-transaction-message" || message === "changed-signature-slot" ||
-      message === "unapproved-transaction-message") return "modified-message";
+  if (message === "changed-transaction-message") return "modified-message-bytes";
+  if (message === "changed-signature-slot") return "modified-signature-slot";
+  if (message === "unapproved-transaction-message") return "unapproved-message";
   return "server-rejected";
 }
 

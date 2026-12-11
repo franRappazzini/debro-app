@@ -6,7 +6,7 @@ import type { VerifiedAsset } from "../market-data/verified-assets.mts";
 import { walletNetworks } from "../portfolio/networks.mts";
 import { u64 } from "./amounts.mts";
 import { canonicalDigest } from "./reconciliation.mts";
-import { decodeTransactionBase64, decodeV0Transaction, validateWalletSignature } from "./wire.mts";
+import { decodeTransactionBase64, decodeV0Transaction, validateWalletSignature, validateManagedWalletSignature } from "./wire.mts";
 import { jupiterNoRoute, jupiterRequestId, jupiterResponseObject, normalizeJupiterOrder } from "./jupiter-contract.mts";
 import { jupiterGetDeadlineMs } from "./jupiter-request-coordinator.mts";
 import type { createCanaryReader } from "./mainnet-canary.mts";
@@ -43,6 +43,7 @@ type OrderRow = {
   economics: Record<string, unknown> | null;
   display: Record<string, string> | null;
   commitment: string | null;
+  message_commitment: string | null;
   status: "ordering" | "unavailable" | "reviewed" | "approved" | "pending" | "succeeded" | "failed" | "unresolved";
   order_error: string | null;
   signature: string | null;
@@ -53,8 +54,12 @@ type OrderRow = {
 };
 
 export class JupiterManagedTradingFailure extends Error {
-  constructor(message: string, readonly status: number = 422, readonly retryAfterMs?: number) {
+  readonly status: number;
+  readonly retryAfterMs?: number;
+  constructor(message: string, status: number = 422, retryAfterMs?: number) {
     super(message);
+    this.status = status;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -115,7 +120,7 @@ export function createJupiterManagedTrading(input: {
   const now = input.now ?? Date.now;
   const columnList = `id, user_id, session_id, wallet, asset_id, asset_mint, asset_decimals, quantity_scale, direction,
     input_mint, output_mint, input_atoms, requested_slippage_bps, output_atoms, minimum_output_atoms, provider_request_id, transaction,
-    last_valid_block_height, provider_expires_at_ms, economics, display, commitment, status, order_error, signature,
+    last_valid_block_height, provider_expires_at_ms, economics, display, commitment, message_commitment, status, order_error, signature,
     execute_result, submission_at_ms, created_at_ms, updated_at_ms`;
 
   async function load(owner: Owner, id: string) {
@@ -310,11 +315,14 @@ export function createJupiterManagedTrading(input: {
       throw new JupiterManagedTradingFailure("Jupiter order expired. Review again for a current order.", 409);
     }
     if (row.status === "reviewed") {
+      const packet = decodeV0Transaction(row.transaction);
+      const messageHash = new Uint8Array(await crypto.subtle.digest("SHA-256", packet.messageBytes));
+      const messageCommitment = Array.from(messageHash, byte => byte.toString(16).padStart(2, "0")).join("");
       const [approved] = await sql.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders SET
-        status = 'approved', approved_at_ms = $1, updated_at_ms = $1
-        WHERE id = $2 AND user_id = $3 AND session_id = $4 AND wallet = $5 AND status = 'reviewed'
-          AND commitment = $6 RETURNING ${columnList}`,
-      [now(), id, owner.userId, owner.sessionId, owner.wallet, commitment]);
+        status = 'approved', approved_at_ms = $1, updated_at_ms = $1, message_commitment = $2
+        WHERE id = $3 AND user_id = $4 AND session_id = $5 AND wallet = $6 AND status = 'reviewed'
+          AND commitment = $7 RETURNING ${columnList}`,
+      [now(), messageCommitment, id, owner.userId, owner.sessionId, owner.wallet, commitment]);
       if (!approved) throw new JupiterManagedTradingFailure("Jupiter order was already claimed for signing.", 409);
     }
     const packet = decodeV0Transaction(row.transaction);
@@ -342,8 +350,16 @@ export function createJupiterManagedTrading(input: {
     if (row.provider_expires_at_ms !== null && now() >= Number(row.provider_expires_at_ms)) {
       throw new JupiterManagedTradingFailure("Jupiter order expired before submission. Review again for a current order.", 409);
     }
+    if (!row.message_commitment) {
+      throw new JupiterManagedTradingFailure("Jupiter order is missing message commitment. Please restart signing.", 409);
+    }
     try {
-      await validateWalletSignature(decodeTransactionBase64(row.transaction), decodeTransactionBase64(signedTransaction), wallet);
+      await validateManagedWalletSignature(
+        decodeTransactionBase64(row.transaction),
+        decodeTransactionBase64(signedTransaction),
+        wallet,
+        row.message_commitment
+      );
     } catch {
       throw new JupiterManagedTradingFailure(
         "The wallet response did not sign the exact Jupiter order. Reopen Review and approve the unchanged order.", 422);
@@ -420,6 +436,7 @@ export function createJupiterManagedTrading(input: {
       canResumeSigning: row.status === "approved" &&
         (row.provider_expires_at_ms === null || now() < Number(row.provider_expires_at_ms)),
       commitment: row.commitment,
+      messageCommitment: row.message_commitment,
       providerStatus: row.status,
       providerResult: execute,
       providerMessage: typeof execute?.message === "string" ? execute.message :
@@ -429,9 +446,11 @@ export function createJupiterManagedTrading(input: {
 
   async function status(token: string, wallet: string, id: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
     const verified = await authorize(token, wallet, identity);
+    // Allow cross-session status read for the same authenticated user and wallet.
+    // Signing/submission still require the original session (enforced in startSigning/submit).
     const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-      WHERE id = $1 AND environment = 'gecko-mainnet' AND user_id = $2 AND session_id = $3 AND wallet = $4`,
-    [id, verified.userId, verified.sessionId, wallet]);
+      WHERE id = $1 AND environment = 'gecko-mainnet' AND user_id = $2 AND wallet = $3`,
+    [id, verified.userId, wallet]);
     if (!row) return null;
     // If status is unresolved/pending with a signature, try to resolve via Jupiter
     if ((row.status === "unresolved" || row.status === "pending") && row.signature) {

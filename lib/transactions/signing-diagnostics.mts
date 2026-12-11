@@ -7,7 +7,7 @@ export const signingDiagnosticStages = [
 
 export const signingDiagnosticReasons = [
   "cancelled", "timeout", "unmounted", "sdk-rejected", "invalid-response",
-  "invalid-signature", "modified-message", "expired", "server-rejected",
+  "invalid-signature", "modified-message-bytes", "modified-signature-slot", "unapproved-message", "expired", "server-rejected",
 ] as const;
 
 export type SigningDiagnosticStage = typeof signingDiagnosticStages[number];

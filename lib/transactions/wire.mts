@@ -65,7 +65,7 @@ export function decodeV0Transaction(encoded: string) {
   return parseV0(decodeTransactionBase64(encoded));
 }
 
-async function verifySlot(signer: string, bytes: Uint8Array, message: Uint8Array) {
+export async function verifySlot(signer: string, bytes: Uint8Array, message: Uint8Array) {
   if (!await verifySignature(await getPublicKeyFromAddress(address(signer)), signatureBytes(bytes), message)) {
     throw new Error("invalid-transaction-signature");
   }
@@ -171,6 +171,7 @@ export async function inspectV0Transaction(encoded: string, expected: WireExpect
  * Only the wallet's own signature slot may change (from empty to filled).
  * All other signature slots must remain exactly as they were.
  * Message bytes must be unchanged.
+ * This strict version is retained for compatibility with existing tests and non-managed flows.
  */
 export async function validateWalletSignature(original: Uint8Array, signed: Uint8Array, wallet: string) {
   const before = parseV0(original);
@@ -193,6 +194,46 @@ export async function validateWalletSignature(original: Uint8Array, signed: Uint
     }
   }
   return after.slots.map(slot => slot.some(Boolean) ? getBase58Decoder().decode(slot) : null);
+}
+
+/**
+ * Validate a wallet's signature on a managed Jupiter transaction using message commitment.
+ * Verifies that the signed transaction's message commitment matches the original,
+ * and that the wallet's signature is valid. Does not require exact byte equality
+ * of the message or other signature slots, allowing for wallet re-serialization.
+ * Returns the wallet's signature if valid.
+ */
+export async function validateManagedWalletSignature(
+  original: Uint8Array,
+  signed: Uint8Array,
+  wallet: string,
+  expectedMessageCommitment: string
+): Promise<string> {
+  const before = parseV0(original);
+  const after = parseV0(signed);
+  
+  // Verify message commitment matches (semantic equality, not byte equality)
+  const afterMessageHash = new Uint8Array(await crypto.subtle.digest("SHA-256", after.messageBytes));
+  const afterMessageCommitment = Array.from(afterMessageHash, byte => byte.toString(16).padStart(2, "0")).join("");
+  if (afterMessageCommitment !== expectedMessageCommitment) {
+    throw new Error("changed-transaction-message");
+  }
+  
+  // Verify wallet is a signer
+  const walletIndex = before.signers.findIndex(signer => signer === wallet);
+  if (walletIndex < 0 || before.signers.lastIndexOf(address(wallet)) !== walletIndex) {
+    throw new Error("unexpected-wallet-signer");
+  }
+  
+  // Verify wallet's signature is present and valid
+  const walletSlot = after.slots[walletIndex];
+  if (!walletSlot.some(Boolean)) {
+    throw new Error("missing-wallet-signature");
+  }
+  await verifySlot(after.signers[walletIndex], walletSlot, after.messageBytes);
+  
+  // Return the wallet's signature
+  return getBase58Decoder().decode(walletSlot);
 }
 
 export function attachWalletSignature(original: Uint8Array, signature: Uint8Array, wallet: string) {

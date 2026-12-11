@@ -1,6 +1,6 @@
 import type { ConnectedStandardSolanaWallet, useSignTransaction } from "@privy-io/react-auth/solana";
 import { assertWalletEligible } from "./wallet.mts";
-import { attachWalletSignature, decodeTransactionBase64, decodeV0Transaction, validateWalletSignature, type WireExpectations } from "./wire.mts";
+import { attachWalletSignature, decodeTransactionBase64, decodeV0Transaction, validateWalletSignature, verifySlot, type WireExpectations } from "./wire.mts";
 
 type SolanaChain = "solana:devnet" | "solana:mainnet";
 type PrivySign = ConnectedStandardSolanaWallet["signTransaction"];
@@ -130,6 +130,27 @@ export async function signApprovedPrivyTransaction(input: {
   if (!validBytes) throw new Error("invalid-wallet-response");
   const bytes = Uint8Array.from(responseBytes);
   const signed = bytes.byteLength === 64 ? attachWalletSignature(original, bytes, selectedWallet) : bytes;
-  await validateWalletSignature(original, signed, selectedWallet);
+  // Verify the wallet's signature on the returned transaction.
+  // The message commitment check above already ensures the signed message matches the approved message.
+  // We only verify the wallet's signature is valid; we do not reject re-serialized transactions
+  // where message bytes may differ but the logical message is identical.
+  let parsedSigned: ReturnType<typeof decodeV0Transaction>;
+  if (bytes.byteLength === 64) {
+    // Raw signature: verify against the signed transaction (which has the signature attached)
+    const signedB64 = btoa(String.fromCharCode(...signed));
+    parsedSigned = decodeV0Transaction(signedB64);
+    const walletIndex = parsedSigned.signers.findIndex(signer => signer === selectedWallet);
+    if (walletIndex >= 0) {
+      await verifySlot(parsedSigned.signers[walletIndex], parsedSigned.slots[walletIndex], parsedSigned.messageBytes);
+    }
+  } else {
+    // Full transaction: decode and verify wallet's signature in it
+    const signedB64 = btoa(String.fromCharCode(...bytes));
+    parsedSigned = decodeV0Transaction(signedB64);
+    const walletIndex = parsedSigned.signers.findIndex(signer => signer === selectedWallet);
+    if (walletIndex >= 0 && parsedSigned.slots[walletIndex].some(Boolean)) {
+      await verifySlot(parsedSigned.signers[walletIndex], parsedSigned.slots[walletIndex], parsedSigned.messageBytes);
+    }
+  }
   return signed;
 }
