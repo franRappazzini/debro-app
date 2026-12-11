@@ -13,7 +13,7 @@ type GetContext = { budget?: JupiterGetBudget; optional?: boolean; diagnostic?: 
 type OrderResult =
   | { kind: "response"; status: number; body: unknown }
   | { kind: "missing-credentials" }
-  | { kind: "rate-limited" | "timeout" | "provider-failure" | "malformed-response"; status?: number; retryAt?: number };
+  | { kind: "rate-limited" | "timeout" | "provider-failure" | "coordination-failure" | "malformed-response"; status?: number; retryAt?: number };
 
 // Standalone callers use a conservative local schedule. The deployed canary
 // injects its PostgreSQL organization-bucket coordinator for every GET.
@@ -60,33 +60,48 @@ function createOrderGet({
     // A shared-store failure is coordination unavailability, not provider
     // throttling: report it distinctly so callers can show a truthful state.
     const acquired = await coordinator.acquire(id, optional, signal).catch(error => ({ failure: error }));
-    if (acquired && "failure" in acquired) return { kind: "provider-failure", retryAt: now() + 1000 };
+    if (acquired && "failure" in acquired) return { kind: "coordination-failure", retryAt: now() + 1000 };
     if (acquired) return { kind: "rate-limited", retryAt: acquired.retryAt };
     let response: Response | undefined;
+    let receivedAt: number | undefined;
+    let dispatched = false;
+    let result: OrderResult;
     try {
       signal.throwIfAborted();
+      dispatched = true;
       response = await fetcher(url, {
         method: "GET", headers: { "x-api-key": key, Accept: "application/json" },
         redirect: "error", cache: "no-store", signal,
       });
+      receivedAt = now();
       if (!([200, 400].includes(response.status))) {
         void response.body?.cancel().catch(() => {});
         const { resetAt, retryAt } = readJupiterRateHeaders(response.headers, now(), response.status);
         const retry = response.status === 429
           ? Math.max(now() + 25, resetAt ?? (retryAt === null ? now() + 1000 : 0), retryAt ?? 0)
           : [500, 502, 503, 504].includes(response.status) ? retryAt ?? now() : undefined;
-        return { kind: response.status === 429 ? "rate-limited" : "provider-failure", status: response.status, retryAt: retry };
-      }
-      try {
-        return { kind: "response", status: response.status, body: await readJupiterJson(response) };
-      } catch {
-        return signal.aborted ? { kind: "timeout", retryAt: now() } : { kind: "malformed-response", status: response.status };
+        result = { kind: response.status === 429 ? "rate-limited" : "provider-failure", status: response.status, retryAt: retry };
+      } else {
+        try {
+          result = { kind: "response", status: response.status, body: await readJupiterJson(response) };
+        } catch {
+          result = signal.aborted ? { kind: "timeout", retryAt: now() } : { kind: "malformed-response", status: response.status };
+        }
       }
     } catch {
-      return { kind: signal.aborted ? "timeout" : "provider-failure", retryAt: now() };
-    } finally {
-      await coordinator.release(id, response?.status, response?.headers).catch(() => {});
+      result = { kind: signal.aborted ? "timeout" : "provider-failure", retryAt: now() };
     }
+    // Repeating this exact release is idempotent even if the database
+    // committed but its acknowledgement was lost. Never repeat the GET.
+    for (let attempt = 0; attempt < 3; attempt++) {
+      try {
+        await coordinator.release(id, response?.status, response?.headers, receivedAt, dispatched);
+        return result;
+      } catch {
+        if (attempt < 2) await wait(50);
+      }
+    }
+    return { kind: "coordination-failure", retryAt: now() + 1000 };
   }
 
   async function subscribe(url: URL, key: string, signal: AbortSignal, share: boolean, optional: boolean) {
@@ -139,7 +154,7 @@ function createOrderGet({
     const signal = budget.signal ? AbortSignal.any([budget.signal, timeout]) : timeout;
     let result: OrderResult = { kind: "timeout" };
     let attempts = 0;
-    for (let admissions = 0; admissions < 8 && budget.remaining > 0 && now() < deadline && !signal.aborted;) {
+    for (let admissions = 0; admissions < 50 && budget.remaining > 0 && now() < deadline && !signal.aborted;) {
       result = await subscribe(url, key, signal, taker === undefined || shareOrder, optional || diagnostic || indicative);
       // Local admission deferrals have no HTTP status and never hit Jupiter.
       const deferred = result.kind === "rate-limited" && result.status === undefined;
@@ -147,12 +162,16 @@ function createOrderGet({
         budget.remaining--;
         attempts++;
       }
+      // A real 429 is surfaced with its provider deadline; retry requires a
+      // new user action rather than another automatic upstream request.
+      if (result.kind === "rate-limited" && result.status === 429) return result;
+      if (result.kind === "coordination-failure") return result;
       admissions++;
       if (!("retryAt" in result) || result.retryAt === undefined || optional && !deferred || attempts >= 2) return result;
       const retryAt = Math.max(result.retryAt, now() + (deferred ? 25 : 250 * 2 ** (attempts - 1))) + jitter();
       result = { ...result, retryAt };
       // Sleep only for short waits and leave time for another network attempt.
-      if (retryAt + 350 >= deadline || budget.remaining === 0 || retryAt - now() > 2200) return result;
+      if (retryAt + 350 >= deadline || budget.remaining === 0) return result;
       await delay(Math.max(0, retryAt - now()), signal).catch(() => {});
     }
     return result.kind === "timeout" && !budget.signal?.aborted ? { ...result, retryAt: now() + 450 } : result;

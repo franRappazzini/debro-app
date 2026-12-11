@@ -1,0 +1,475 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import vm from "node:vm";
+import ts from "typescript";
+import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { getI18n } from "../lib/i18n/index.mts";
+import * as investmentPreview from "../lib/transactions/investment-preview.mts";
+import * as slippageSettings from "../lib/transactions/slippage-settings.mts";
+import * as investmentReview from "../lib/transactions/investment-review.mts";
+import * as canaryDiagnostics from "../lib/transactions/canary-review-diagnostics.mts";
+import * as mintAmounts from "../lib/xstocks/mint-amounts.mts";
+import { walletNetworks } from "../lib/portfolio/networks.mts";
+import { resolveButtonState } from "../components/ui/state.mts";
+
+const asset = { assetId: "aaplx", mint: "AaplxMint1111111111111111111111111111111111", tokenProgram: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", decimals: 8, symbol: "AAPLx", name: "Apple xStock" };
+const usdcMint = walletNetworks.mainnet.usdcMint;
+const epoch = 1_796_300_000_000;
+
+function fakeClock(start = epoch) {
+  const clock = { value: start };
+  let nextId = 1;
+  const timers = new Map();
+  const setTimeout = (fn, ms = 0) => {
+    const id = nextId++;
+    timers.set(id, { fn, at: clock.value + Math.max(0, Number(ms) || 0) });
+    return id;
+  };
+  const clearTimeout = id => { timers.delete(id); };
+  const advance = ms => {
+    const target = clock.value + ms;
+    for (;;) {
+      const due = [...timers.entries()].filter(([, timer]) => timer.at <= target).sort((a, b) => a[1].at - b[1].at)[0];
+      if (!due) break;
+      timers.delete(due[0]);
+      clock.value = Math.max(clock.value, due[1].at);
+      due[1].fn();
+    }
+    clock.value = target;
+  };
+  return { clock, setTimeout, clearTimeout, advance };
+}
+
+function transpile(path) {
+  return ts.transpileModule(readFileSync(new URL(path, import.meta.url), "utf8"), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+  }).outputText;
+}
+
+function createHooks() {
+  const instances = new Map();
+  let active;
+  let pendingEffects = [];
+  let dirty = false;
+  const schedule = () => { dirty = true; };
+
+  function instance(key) {
+    let state = instances.get(key);
+    if (!state) { state = { cells: [], cursor: 0, cleanups: new Map() }; instances.set(key, state); }
+    return state;
+  }
+
+  const hooks = {
+    useState(initial) {
+      const state = active, index = state.cursor++;
+      let cell = state.cells[index];
+      if (!cell) {
+        cell = { value: typeof initial === "function" ? initial() : initial };
+        cell.set = next => {
+          const value = typeof next === "function" ? next(cell.value) : next;
+          if (Object.is(value, cell.value)) return;
+          cell.value = value;
+          schedule();
+        };
+        state.cells[index] = cell;
+      }
+      return [cell.value, cell.set];
+    },
+    useRef(initial) {
+      const state = active, index = state.cursor++;
+      state.cells[index] ??= { current: initial };
+      return state.cells[index];
+    },
+    useId() {
+      const state = active, index = state.cursor++;
+      state.cells[index] ??= `test-id-${index}`;
+      return state.cells[index];
+    },
+    useEffect(effect, deps) {
+      const state = active, index = state.cursor++;
+      const cell = state.cells[index];
+      const changed = !cell || deps === undefined || !cell.deps || deps.length !== cell.deps.length || deps.some((dep, i) => !Object.is(dep, cell.deps[i]));
+      if (!changed) return;
+      state.cells[index] = { deps };
+      pendingEffects.push({ state, index, effect });
+    },
+    useEffectEvent(fn) {
+      const state = active, index = state.cursor++;
+      let cell = state.cells[index];
+      if (!cell) {
+        cell = { fn, stable: (...args) => cell.fn(...args) };
+        state.cells[index] = cell;
+      }
+      cell.fn = fn;
+      return cell.stable;
+    },
+  };
+
+  return {
+    hooks, instance,
+    setActive(state) { active = state; },
+    takeEffects() { const effects = pendingEffects; pendingEffects = []; return effects; },
+    isDirty() { return dirty; },
+    clearDirty() { dirty = false; },
+    cleanup(key) {
+      const state = instance(key);
+      for (const cleanup of state.cleanups.values()) {
+        try { cleanup(); } catch { /* cleanup failures must not mask the assertion under test */ }
+      }
+      state.cleanups.clear();
+    },
+  };
+}
+
+function createRenderer(Component, runtime) {
+  const rendered = new Set();
+  let rootProps;
+  let tree;
+
+  function resolve(node, path) {
+    if (node === null || node === undefined || typeof node !== "object") return node;
+    if (Array.isArray(node)) return node.map((child, index) => resolve(child, `${path}/${index}`));
+    if (typeof node.type === "function") {
+      const key = `${path}${node.key === undefined || node.key === null ? "" : `#${node.key}`}`;
+      rendered.add(key);
+      const state = runtime.instance(key);
+      state.cursor = 0;
+      runtime.setActive(state);
+      const output = node.type(node.props);
+      runtime.setActive(undefined);
+      return resolve(output, key);
+    }
+    const props = node.props && typeof node.props === "object" ? { ...node.props } : node.props;
+    if (props && "children" in props) props.children = resolve(props.children, path);
+    return { ...node, props };
+  }
+
+  function runEffects() {
+    for (const { state, index, effect } of runtime.takeEffects()) {
+      const previous = state.cleanups.get(index);
+      if (previous) { try { previous(); } catch { /* cleanup failures are not under test */ } state.cleanups.delete(index); }
+      const cleanup = effect();
+      if (typeof cleanup === "function") state.cleanups.set(index, cleanup);
+    }
+  }
+
+  function flush(limit = 100) {
+    for (let round = 0; round < limit; round++) {
+      const before = new Set(rendered);
+      rendered.clear();
+      tree = resolve({ type: Component, props: rootProps }, "root");
+      runtime.clearDirty();
+      runEffects();
+      for (const key of before) if (!rendered.has(key)) runtime.cleanup(key);
+      if (!runtime.isDirty()) return tree;
+    }
+    throw new Error("render did not settle");
+  }
+
+  return {
+    render(props) { rootProps = props; return flush(); },
+    get tree() { return tree; },
+    flush,
+  };
+}
+
+function nodes(root) {
+  const found = [];
+  const walk = node => {
+    if (!node || typeof node !== "object") return;
+    if (Array.isArray(node)) return node.forEach(walk);
+    found.push(node);
+    walk(node.props?.children);
+  };
+  walk(root);
+  return found;
+}
+
+function ticket(root) {
+  return nodes(root).find(node => node.type === "ticket-probe");
+}
+
+function action(root) {
+  const current = ticket(root);
+  return current && (current.props.kind === "review" ? current.props.confirmation : current.props.action);
+}
+
+function actionButton(root) {
+  return nodes(root).filter(node => node.type === "Button" && node.props?.fullWidth === true).at(-1);
+}
+
+function walletFixture(address, kind) {
+  return { address, standardWallet: {
+    chains: ["solana:mainnet"],
+    accounts: [{ address, chains: ["solana:mainnet"], features: ["solana:signTransaction"] }],
+    features: kind === "external"
+      ? { "standard:connect": { version: "1.0.0" }, "solana:signTransaction": { version: "1.0.0" } }
+      : { "solana:signTransaction": { version: "1.0.0" } },
+  } };
+}
+
+function reviewBody(clock, { inputAtoms = "1800000", outputAtoms = "100000", minimumOutputAtoms = "99000" } = {}) {
+  const expiresAt = clock.clock.value + 30_000;
+  return {
+    terms: { inputAtoms, outputAtoms, minimumOutputAtoms, expiresAt,
+      display: { input: "1.80", output: "0.01", minimum: "0.0099", orderPrice: "180", tradingRate: "0",
+        additionalFees: "0", totalSettlement: "1.80", expiresAt } },
+    presentedAt: clock.clock.value, canConfirm: true, operationId: "operation-1", commitment: "c".repeat(64), slippageBps: 50,
+  };
+}
+
+function response(status, body) {
+  return { ok: status >= 200 && status < 300, status, json: async () => body };
+}
+
+function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses } = {}) {
+  const current = { wallet, kind };
+  const calls = [];
+  let generatedKeys = 0;
+  let buyEvidence = { cluster: "mainnet", wallet, mint: usdcMint, availableAtoms: "5000000", verifiedAt: clock.clock.value - 1, validUntil: clock.clock.value + 60_000 };
+  let sellEvidence = sell ?? { cluster: "mainnet", wallet, mint: asset.mint, availableAtoms: "0", verifiedAt: clock.clock.value - 1, validUntil: clock.clock.value + 60_000 };
+  let held;
+  let heldResolve;
+  let reviewIndex = 0;
+  const responses = reviewResponses ?? [() => response(200, reviewBody(clock))];
+  const fetchCalls = [];
+  const fetch = async (url, options = {}) => {
+    const path = String(url);
+    fetchCalls.push({ path, body: options.body ? JSON.parse(options.body) : undefined, signal: options.signal });
+    if (path.startsWith("/api/trading/canary-operation")) return response(200, { operationId: null });
+    if (path.startsWith("/api/trading/canary-review")) {
+      calls.push({ path, body: JSON.parse(options.body) });
+      if (held) return held;
+      const build = responses[Math.min(reviewIndex++, responses.length - 1)];
+      const result = build(calls.length, calls.at(-1));
+      return typeof result === "function" ? result() : result;
+    }
+    if (path.startsWith("/api/trading/quote")) {
+      calls.push({ path, body: undefined });
+      return response(200, {});
+    }
+    return response(200, {});
+  };
+
+  const runtime = createHooks();
+  const compiled = { exports: {} };
+  const queryClient = { invalidateQueries: async () => {}, fetchQuery: async () => ({}), setQueryData: () => {}, getQueryData: () => undefined };
+  const ui = {
+    Button: props => ({ type: "Button", props: { ...props, disabled: resolveButtonState({ disabled: props.disabled, loading: props.loading }).disabled } }),
+    CompactControl: props => ({ type: "CompactControl", props }),
+    CompactControlGroup: props => ({ type: "CompactControlGroup", props }),
+    FinancialText: props => ({ type: "FinancialText", props }),
+    Icon: props => ({ type: "Icon", props }),
+    Input: props => ({ type: "Input", props }),
+    KeyValueList: props => ({ type: "KeyValueList", props }),
+    StateMessage: props => ({ type: "StateMessage", props }),
+  };
+  const ticketModule = { exports: {} };
+  vm.runInNewContext(transpile("../components/ui/InvestmentTicket.tsx"), {
+    module: ticketModule, exports: ticketModule.exports, Error, Object,
+    require: id => {
+      if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+      if (id === "./BuySellSelector") return { __esModule: true, default: props => ({ type: "BuySellSelector", props }) };
+      if (id === "./Button") return { __esModule: true, default: ui.Button };
+      if (id === "./CompactControl") return { __esModule: true, default: ui.CompactControl, CompactControlGroup: ui.CompactControlGroup };
+      if (id === "./FinancialText") return { __esModule: true, default: ui.FinancialText };
+      if (id === "./Input") return { __esModule: true, default: ui.Input };
+      if (id === "./Icon") return { __esModule: true, default: ui.Icon };
+      if (id === "./KeyValueList") return { __esModule: true, default: ui.KeyValueList };
+      if (id === "./Surface") return { __esModule: true, default: props => ({ type: "Surface", props }) };
+      if (id === "./buy-sell.mts") return {};
+      throw new Error(`unresolved ticket module: ${id}`);
+    },
+  });
+  ui.InvestmentTicket = props => [{ type: "ticket-probe", props }, ticketModule.exports.default(props)];
+
+  const sessionStorage = new Map(), localStorage = new Map();
+  const document = { hidden: false, visibilityState: "visible", addEventListener() {}, removeEventListener() {}, getElementById() { return null; } };
+  vm.runInNewContext(transpile("../app/broker/investment-order.tsx"), {
+    module: compiled, exports: compiled.exports, console,
+    process: { env: { NEXT_PUBLIC_DEBRO_CANARY: "true" } },
+    fetch, crypto: { randomUUID: () => `key-${++generatedKeys}` },
+    AbortController, AbortSignal, URLSearchParams, URL,
+    Date: class extends Date { constructor(...args) { super(...(args.length ? args : [clock.clock.value])); } static now() { return clock.clock.value; } },
+    setTimeout: clock.setTimeout, clearTimeout: clock.clearTimeout,
+    document, window: { addEventListener() {}, removeEventListener() {} },
+    sessionStorage: { getItem: key => sessionStorage.get(key) ?? null, setItem: (key, value) => sessionStorage.set(key, value) },
+    localStorage: { getItem: key => localStorage.get(key) ?? null, setItem: (key, value) => localStorage.set(key, value) },
+    require: id => {
+      if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+      if (id === "react") return runtime.hooks;
+      if (id === "@privy-io/react-auth") return { usePrivy: () => ({ user: { id: "user-1" }, authenticated: true }) };
+      if (id === "@privy-io/react-auth/solana") return {
+        useWallets: () => ({ wallets: [walletFixture(current.wallet, current.kind)] }),
+        useSignTransaction: () => ({ signTransaction: async () => ({}) }),
+      };
+      if (id === "@tanstack/react-query") return {
+        useQuery: options => options.queryKey?.[1] === "investment-balances"
+          ? { data: { assetId: asset.assetId, buy: buyEvidence, sell: sellEvidence, planningAvailable: true, confirmationAvailable: true }, isError: false, isFetching: false, refetch: async () => {} }
+          : { data: undefined, isError: false, isFetching: false },
+        useQueryClient: () => queryClient,
+      };
+      if (id === "./wallet-session") return { useWalletSession: () => ({ selected: { address: current.wallet } }) };
+      if (id === "@/lib/data/queries.mts") return { privateJson: async () => ({}) };
+      if (id === "@/lib/data/investment-history.mts") return { investmentHistoryKey: address => ["private", "investment-history", address] };
+      if (id === "@/lib/data/portfolio.mts") return { applySettlementToCache: () => false, refreshAfterSettlement: async () => {} };
+      if (id === "@/lib/portfolio/settlement.mts") return { settlementPosition: () => undefined };
+      if (id === "./investment-completion") return { __esModule: true, default: () => null };
+      if (id === "@/lib/transactions/investment-completion.mts") return { claimCompletion: () => false, completesActiveInvestment: () => false, completionKey: () => "completion" };
+      if (id === "@/lib/transactions/privy-signing.mts") return { PrivySigningFailure: class extends Error {}, privySigningWallet: () => ({}), signApprovedPrivyTransaction: async () => new Uint8Array() };
+      if (id === "@/lib/i18n/index.mts") return { getI18n };
+      if (id === "@/lib/transactions/investment-preview.mts") return { ...investmentPreview,
+        createInvestmentQuoteReader: (...args) => investmentPreview.createInvestmentQuoteReader(fetch, ...args) };
+      if (id === "@/lib/transactions/slippage-settings.mts") return slippageSettings;
+      if (id === "@/lib/transactions/investment-review.mts") return investmentReview;
+      if (id === "@/lib/transactions/canary-review-diagnostics.mts") return canaryDiagnostics;
+      if (id === "@/lib/xstocks/mint-amounts.mts") return mintAmounts;
+      if (id === "@/components/ui") return ui;
+      if (id === "next/link") return { __esModule: true, default: props => ({ type: "Link", props }) };
+      throw new Error(`unresolved order module: ${id}`);
+    },
+  });
+
+  const renderer = createRenderer(compiled.exports.default, runtime);
+  const settle = async (rounds = 40) => {
+    for (let i = 0; i < rounds; i++) {
+      clock.advance(0);
+      await Promise.resolve();
+      renderer.flush();
+    }
+    return renderer.tree;
+  };
+  return {
+    clock, calls, fetchCalls,
+    render: () => renderer.render({ asset, logo: null }),
+    settle,
+    ticket: () => ticket(renderer.tree),
+    tree: () => renderer.tree,
+    action: () => action(renderer.tree),
+    switchWallet(address, nextKind = current.kind) {
+      current.wallet = address; current.kind = nextKind;
+      buyEvidence = { ...buyEvidence, wallet: address };
+      sellEvidence = { ...sellEvidence, wallet: address };
+    },
+    setSell(evidence) { sellEvidence = evidence; },
+    holdReview() {
+      held = new Promise(resolve => { heldResolve = resolve; });
+      return held;
+    },
+    resolveReview(body) { held = undefined; heldResolve?.(body); heldResolve = undefined; },
+  };
+}
+
+test("editing a Mainnet amount does not request Jupiter and Review sends one executable order", async () => {
+  for (const kind of ["external", "embedded"]) {
+    const h = harness({ kind });
+    h.render();
+    await h.settle();
+    const field = h.ticket().props.field;
+    field.change("1.80");
+    // Past the 500ms edit debounce: an automatic indicative quote would fire here.
+    h.clock.advance(600);
+    await h.settle();
+    assert.deepEqual(h.calls, [], `${kind}: editing must not request a quote or review`);
+    const review = h.action();
+    assert.equal(review.disabled, false, `${kind}: a valid amount with verified funds enables Review`);
+    review.run();
+    await h.settle();
+    assert.equal(h.calls.length, 1, `${kind}: one explicit Review sends exactly one order`);
+    assert.deepEqual(h.calls[0].body, {
+      assetId: "aaplx", wallet: "wallet-a", direction: "buy", inputAtoms: "1800000", key: "key-1",
+    }, `${kind}: the order uses the selected associated wallet and exact atoms`);
+    await h.settle();
+    assert.equal(h.ticket().props.kind, "review", `${kind}: the provider terms render for confirmation`);
+    assert.equal(h.calls.length, 1, `${kind}: rendering the review does not repeat the order`);
+    assert.equal(h.fetchCalls.some(call => call.path.startsWith("/api/trading/quote")), false);
+  }
+});
+
+test("a pending Review is disabled and cannot dispatch twice; a rate-limited retry keeps the intent key", async () => {
+  const h = harness({ reviewResponses: [() => response(429, { recovery: { retryAfterMs: 5_000 } }), () => response(200, reviewBody(h.clock))] });
+  h.render();
+  await h.settle();
+  h.ticket().props.field.change("1.80");
+  await h.settle();
+  const pending = h.holdReview();
+  h.action().run();
+  await h.settle();
+  assert.equal(h.action().loading, true);
+  assert.equal(actionButton(h.tree()).props.disabled, true, "the rendered ticket button is disabled while pending");
+  await h.settle();
+  assert.equal(h.calls.length, 1, "a pending Review cannot dispatch a second order");
+  h.resolveReview(response(429, { recovery: { retryAfterMs: 5_000 } }));
+  await pending;
+  await h.settle();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.action().disabled, true, "the cooldown disables another click");
+  assert.match(h.action().label, /retry/i);
+  h.clock.advance(5_000);
+  await h.settle();
+  assert.equal(h.action().disabled, false, "the real retry deadline re-enables Review");
+  h.action().run();
+  await h.settle();
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[1].body.key, h.calls[0].body.key, "a safe retry of the same intent reuses its idempotency key");
+  assert.equal(h.calls[1].body.inputAtoms, "1800000");
+});
+
+test("switching the selected wallet cancels the pending review and never publishes its result", async () => {
+  const h = harness();
+  h.render();
+  await h.settle();
+  h.ticket().props.field.change("1.80");
+  await h.settle();
+  const pending = h.holdReview();
+  h.action().run();
+  await h.settle();
+  assert.equal(h.calls.length, 1);
+  assert.equal(h.calls[0].body.wallet, "wallet-a");
+  h.switchWallet("wallet-b", "embedded");
+  await h.settle();
+  assert.equal(h.ticket().props.kind, "edit", "the other wallet does not inherit the pending review");
+  assert.equal(h.fetchCalls.find(call => call.path.startsWith("/api/trading/canary-review")).signal.aborted, true,
+    "unmounting the previous ticket cancels its request");
+  h.resolveReview(response(200, reviewBody(h.clock)));
+  await pending;
+  await h.settle();
+  assert.equal(h.ticket().props.kind, "edit", "a late response from the previous wallet is discarded");
+  h.ticket().props.field.change("1.00");
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  assert.equal(h.calls.length, 2);
+  assert.equal(h.calls[1].body.wallet, "wallet-b");
+  assert.notEqual(h.calls[1].body.key, h.calls[0].body.key);
+});
+
+test("a changed scaled multiplier refuses a sell retry instead of reusing stale raw atoms", async () => {
+  const clock = fakeClock();
+  const mintEvidence = { cluster: "mainnet", mint: asset.mint, tokenProgram: asset.tokenProgram, decimals: asset.decimals,
+    multiplier: 2, scaled: true, validUntil: clock.clock.value + 60_000,
+    clock: { unixTimestamp: BigInt(clock.clock.value / 1000), slot: BigInt(1), observedAt: clock.clock.value, validUntil: clock.clock.value + 60_000 } };
+  const sell = { cluster: "mainnet", wallet: "wallet-a", mint: asset.mint, availableAtoms: "100000000", verifiedAt: clock.clock.value - 1,
+    validUntil: clock.clock.value + 60_000, mintEvidence };
+  const h = harness({ clock, sell, reviewResponses: [() => response(429, { recovery: { retryAfterMs: 1_000 } })] });
+  h.render();
+  await h.settle();
+  h.ticket().props.changeSide("sell");
+  await h.settle();
+  h.ticket().props.field.change("0.5");
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  assert.equal(h.calls.length, 1);
+  const firstAtoms = h.calls[0].body.inputAtoms;
+  assert.ok(firstAtoms && firstAtoms !== "0");
+  h.setSell({ ...sell, mintEvidence: { ...mintEvidence, multiplier: 1 } });
+  h.clock.advance(1_000);
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  assert.equal(h.calls.length, 1, "the changed multiplier must not dispatch the frozen raw amount");
+  assert.equal(h.ticket().props.field.error ?? h.ticket().props.status.props.children[0].props.children,
+    getI18n().t("investment.expired"));
+});

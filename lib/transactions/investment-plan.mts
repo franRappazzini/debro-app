@@ -27,7 +27,7 @@ type PlanningBalance = {
 };
 const maximumOrderRequests = 12;
 /** Final discovery outcomes that mean "try again", never "no such route". */
-export const transientRouteCodes = new Set(["jupiter_quote_unavailable", "jupiter_timeout", "jupiter_provider_failure"]);
+export const transientRouteCodes = new Set(["jupiter_quote_unavailable", "jupiter_timeout", "jupiter_provider_failure", "jupiter_coordination_failure"]);
 const zero = BigInt(0);
 const noCost: NativeCost = Object.freeze({ payer: null, lamports: "0" });
 const disabled = { eligibleForExecution: false } as const;
@@ -39,6 +39,8 @@ type RouteAttempt = { router: Router | null; stage: "investment" | "alternative"
   result: "verified" | "conditional" | "quote" | "rejected";
   requestedSlippageBps: number | null;
   returnedSlippageBps: number | null;
+  budgetUsed?: number;
+  inspectionMs?: number;
   route: ReturnType<typeof jupiterRouteSummary>;
   diagnostic?: CanaryReviewDiagnostic };
 type Candidate = {
@@ -110,9 +112,9 @@ export function investmentFailureKind(code: string | undefined, reason?: Unavail
     case "simulation_rpc_error": return diagnostic?.metadata?.insufficientLamports === 1 ? "insufficient-network-funds" : "simulation-failure";
     case "policy_slippage": return "slippage-restriction";
     case "policy_minimum_output": return "slippage-restriction";
-    case "jupiter_rate_limited": case "review_rate_limited": return "rate-limit";
+    case "jupiter_rate_limited": case "jupiter_local_admission": case "review_rate_limited": return "rate-limit";
     case "jupiter_timeout": return "timeout";
-    case "jupiter_provider_failure": case "jupiter_missing_credentials": case "jupiter_http_rejection": return "provider-failure";
+    case "jupiter_provider_failure": case "jupiter_coordination_failure": case "jupiter_missing_credentials": case "jupiter_http_rejection": return "provider-failure";
     case "insufficient_balance": return "insufficient-balance";
     default: break;
   }
@@ -236,8 +238,9 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
     if (response.kind !== "response") {
       if (!optional && "retryAt" in response && response.retryAt !== undefined) retryAt = response.retryAt;
       const codes = { "rate-limited": "jupiter_rate_limited", "missing-credentials": "jupiter_missing_credentials",
-        timeout: "jupiter_timeout", "provider-failure": "jupiter_provider_failure", "malformed-response": "jupiter_malformed_response" } as const;
-      throw new CanaryReviewFailure(codes[response.kind], { metadata: { httpStatus: "status" in response ? response.status : undefined } });
+        timeout: "jupiter_timeout", "provider-failure": "jupiter_provider_failure", "coordination-failure": "jupiter_coordination_failure", "malformed-response": "jupiter_malformed_response" } as const;
+      const code = response.kind === "rate-limited" && response.status === undefined ? "jupiter_local_admission" : codes[response.kind];
+      throw new CanaryReviewFailure(code, { metadata: { httpStatus: "status" in response ? response.status : undefined } });
     }
     const raw = response.body;
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new CanaryReviewFailure("jupiter_malformed_response");
@@ -327,6 +330,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
   async function inspect(inMint: TradeMint, outMint: TradeMint, atoms: bigint, stage: RouteAttempt["stage"], options?: Requote | "jupiterz", optional = false) {
     const request = { inputMint: inMint.mint, outputMint: outMint.mint, inputAtoms: String(atoms) };
     const observation = attempt(stage, options);
+    const began = now();
     const inspectionSignal = optional ? AbortSignal.any([signal, AbortSignal.timeout(1_250)]) : signal;
     try {
       const response = await get(request, true, withSlippage(options), optional);
@@ -457,6 +461,8 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       observation.diagnostic = canaryReviewFailure(error, "unexpected_review_failure");
       return null;
     } finally {
+      observation.budgetUsed = requestLimit - orderBudget.remaining;
+      observation.inspectionMs = Math.max(0, Math.min(60_000, now() - began));
       if (observation.diagnostic || observation.router !== null) attempts.push(observation);
     }
   }
@@ -494,7 +500,7 @@ export async function planInvestment({ balance, direction, inputAtoms, asset, rp
       }
       const walletRequirement = code === "jupiter_wallet_requirement" && isJupiterRouter(row.router);
       if (code && (!compatibleFallback.has(code) && !walletRequirement || row.diagnostic?.reason === "order-intent-mismatch")) {
-        if (!["jupiter_rate_limited", "jupiter_timeout", "jupiter_provider_failure"].includes(code)) retryAt = previousRetry;
+        if (!["jupiter_rate_limited", "jupiter_local_admission", "jupiter_timeout", "jupiter_provider_failure", "jupiter_coordination_failure"].includes(code)) retryAt = previousRetry;
         break;
       }
       if (code && retryableRoute.has(code)) markTemporary();

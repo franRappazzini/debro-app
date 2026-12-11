@@ -96,3 +96,28 @@ test("review HTTP returns fixed diagnostics only after wallet authorization and 
   storageError = new CanaryReviewFailure("review_expired");
   assert.deepEqual((await (await send("test-token")).json()).recovery, { retryAfterMs: 100, newReviewKey: true });
 });
+
+test("review preparation bounds concurrent work and releases slots", async () => {
+  const wallet = address("11111111111111111111111111111111");
+  const body = JSON.stringify({ wallet, assetId: "aaplx", direction: "buy", inputAtoms: "1", key: "concurrent" });
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let entered = 0;
+  const fixture: Awaited<ReturnType<Parameters<typeof handleCanaryReview>[2]>> = {
+    reader: { async authorize(token, selectedWallet) { return { userId: token, sessionId: "session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet }; } },
+    storage: { async getReviewByRequest() { entered++; await gate; throw new Error("fixture"); }, async saveReview() { assert.fail(); } },
+    investment: { canConfirm: () => true, async prepareReview() { assert.fail(); } },
+  };
+  const send = (token = "fixture") => handleCanaryReview(new Request("http://localhost/api/trading/canary-review", { method: "POST", body,
+    headers: { "sec-fetch-site": "same-origin", "content-type": "application/json", "content-length": String(body.length) } }), token, async () => fixture);
+  const first = send(), second = send();
+  while (entered < 2) await new Promise(resolve => setImmediate(resolve));
+  const third = await send();
+  assert.equal(third.status, 503);
+  assert.equal((await third.json()).diagnostic.code, "review_busy");
+  const other = send("different-user");
+  while (entered < 3) await new Promise(resolve => setImmediate(resolve));
+  release();
+  await Promise.all([first, second, other]);
+  assert.equal((await send()).status, 422);
+});

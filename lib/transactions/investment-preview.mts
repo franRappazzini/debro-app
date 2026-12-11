@@ -254,7 +254,7 @@ export function createLatestInvestmentRequest<Request extends PreviewRequest, Re
       active?.abort();
       const controller = new AbortController();
       active = controller;
-      const signal = recover ? AbortSignal.any([controller.signal, AbortSignal.timeout(75_000)]) : controller.signal;
+      const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(75_000)]);
       const deadline = Date.now() + 75_000;
       let result = await read(request, signal);
       const retryAfterMs = "issue" in result ? result.retryAfterMs : undefined;

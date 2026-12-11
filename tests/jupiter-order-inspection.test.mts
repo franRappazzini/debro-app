@@ -24,7 +24,7 @@ import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { createCanaryReader, investmentAsset } from "../lib/transactions/mainnet-canary.mts";
 import { handleCanaryPlan } from "../lib/transactions/canary-plan-http.mts";
 import { handleCanaryReview } from "../lib/transactions/canary-review-http.mts";
-import { canaryReviewFailure, readCanaryReviewDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
+import { CanaryReviewFailure, canaryReviewFailure, readCanaryReviewDiagnostic } from "../lib/transactions/canary-review-diagnostics.mts";
 import { JUPITER_SWAP_PROGRAM } from "../lib/transactions/jupiter-managed-swap.mts";
 import { investmentCosts } from "../lib/transactions/investment-costs.mts";
 import { SOL_FEE_MINT } from "../lib/transactions/jupiter-economics.mts";
@@ -344,8 +344,8 @@ test("diagnostic HTTP GET is pinned to the order route, the supplied taker and e
     assert.equal(method, "GET");
     assert.equal(url.origin + url.pathname, "https://api.jup.ag/swap/v2/order");
     assert.equal(url.searchParams.get("taker"), useTaker ? taker : null);
-    assert.equal(url.searchParams.get("maxSupportedTransactionVersion"), "0");
-    assert.equal(url.searchParams.size, useTaker ? 6 : 5);
+    assert.equal(url.searchParams.get("maxSupportedTransactionVersion"), null);
+    assert.equal(url.searchParams.size, useTaker ? 4 : 3);
   }
 });
 
@@ -729,7 +729,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   metisSponsor = false, metisOutputReadonly = false, metisTransfer = false, metisSlippage = 100, reducedSponsored = false,
   managed = false, withheldMinimum = false, dangerousCpi = false, simulationMismatch = false, nativeExtras = false,
   returnedVersion = 0, managedRouter = "metis", unknownSigner = false, unsafeWritable = false,
-  transient = [], transientSkip = 0, throttleSuggestion = false, requestCapacity = Infinity,
+  transient = [], transientSkip = 0, throttleSuggestion = false, requestCapacity = Infinity, localDeferral = false,
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
   quotedOutput = amountOut, fallbackOutput, simulatedCredit = 0,
   platformFeeBps, inputFee = false, largePool = false,
@@ -742,7 +742,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   managed?: boolean; withheldMinimum?: boolean; dangerousCpi?: boolean; simulationMismatch?: boolean; nativeExtras?: boolean;
   returnedVersion?: number; managedRouter?: "metis" | "dflow" | "okx" | "future-router"; unknownSigner?: boolean; unsafeWritable?: boolean;
   transient?: ("no-route" | "quote-unavailable" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request" | "timeout" | "provider-failure")[];
-  throttleSuggestion?: boolean; requestCapacity?: number; transientSkip?: number;
+  throttleSuggestion?: boolean; requestCapacity?: number; transientSkip?: number; localDeferral?: boolean;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
   quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; inputFee?: boolean; largePool?: boolean } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
@@ -942,7 +942,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       const selectedSlippage = typeof only === "object" ? only.slippageBps : undefined;
       const excludes = typeof only === "object" ? only.excludeRouter : undefined;
       calls.push({ atoms: request.inputAtoms, only, taker: withTaker, funding });
-      if (calls.length > requestCapacity) return { kind: "rate-limited", status: 429, retryAt: timestamp + 60_000 };
+      if (calls.length > requestCapacity) return { kind: "rate-limited", ...(localDeferral ? {} : { status: 429 }), retryAt: timestamp + 60_000 };
       if (context?.optional && throttleSuggestion && request.inputAtoms === "9000000") {
         return { kind: "rate-limited", status: 429, retryAt: timestamp + 50_000 };
       }
@@ -1720,6 +1720,14 @@ test("executable orders recover from route-specific HTTP 400s", async () => {
   await assert.rejects(limited.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, canaryAsset, "buy", "1000000"),
     { message: "jupiter_rate_limited", retryAt: limited.now() + 60_000 });
   assert.equal(limited.calls.length, 2);
+  const local = planningFixture({ existing: true, transient: ["rfq-build"], requestCapacity: 1, localDeferral: true });
+  await assert.rejects(local.makeReader(async () => "0").prepareExecutionOrder("fixture", taker, canaryAsset, "buy", "1000000"), error => {
+    assert.ok(error instanceof CanaryReviewFailure);
+    assert.equal(error.diagnostic.code, "jupiter_route_build_unavailable");
+    assert.equal(error.attempts?.[0]?.router, "jupiterz");
+    assert.equal(error.attempts?.at(-1)?.diagnostic?.code, "jupiter_local_admission");
+    return true;
+  });
 });
 
 test("managed Jupiter acceptance uses the original request and admits a report above the protected floor", async () => {
@@ -1857,6 +1865,30 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       assert.ok(retry && retry.retryAt > Date.now() + 60_000);
       const isolated = createJupiterCoordinator(postgresJupiterQuota(other, "fixture-other-environment:main"), 1);
       assert.equal(await isolated.acquire("independent", false, signal), null);
+      const shared = postgresJupiterQuota(sql, "fixture-orphan:main");
+      const resumed = createJupiterCoordinator(postgresJupiterQuota(other, "fixture-orphan:main"), 10);
+      const original = createJupiterCoordinator(shared, 10);
+      assert.equal(await original.acquire("orphan", false, signal), null);
+      await shared(state => { state.active.orphan = 0; });
+      assert.equal(await resumed.acquire("recheck", false, signal), null);
+      const receivedAt = Date.now();
+      await original.release("orphan", 429, new Headers({ "retry-after": "30" }), receivedAt, true);
+      await original.release("orphan", 429, new Headers({ "retry-after": "30" }), receivedAt, true);
+      const deferred = await resumed.acquire("after-cooldown", false, signal);
+      assert.ok(deferred && deferred.retryAt >= receivedAt + 30_000);
+      const lateStore = postgresJupiterQuota(sql, "fixture-very-late:main");
+      const late = createJupiterCoordinator(lateStore, 10);
+      const lateOther = createJupiterCoordinator(postgresJupiterQuota(other, "fixture-very-late:main"), 10);
+      assert.equal(await late.acquire("old", false, signal), null);
+      await lateStore(state => { state.active.old = 0; });
+      assert.equal(await lateOther.acquire("probe", false, signal), null);
+      await lateStore(state => { if (state.orphan?.old) state.orphan.old.until = 0; });
+      await lateOther.release("probe", 200, new Headers());
+      await lateOther.acquire("prune", false, signal);
+      assert.equal(await lateStore(state => state.orphan?.old), undefined);
+      await late.release("old", 503, new Headers({ "retry-after": "3600" }), receivedAt, true);
+      const longDeferred = await lateOther.acquire("later", false, signal);
+      assert.ok(longDeferred && longDeferred.retryAt >= receivedAt + 3_600_000);
     } finally {
       await other.end();
     }

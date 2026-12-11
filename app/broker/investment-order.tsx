@@ -193,7 +193,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const [updated, setUpdated] = useState(false);
   const [diagnostic, setDiagnostic] = useState<CanaryReviewDiagnostic>();
   const [issue, setIssue] = useState<QuoteIssue>();
-  const [retryAfterMs, setRetryAfterMs] = useState<number>();
+  const [retryAt, setRetryAt] = useState<number>();
   const [pending, setPending] = useState(false);
   const [now, setNow] = useState(currentTime);
   const [requests] = useState(() => createLatestInvestmentRequest(async (request: PreviewRequest & {
@@ -203,7 +203,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     const { executable } = request;
     if (!executable) return readQuote(request, signal);
     const selected = executable.wallet;
-    if (!rawInput || !selected) return readQuote(request, signal);
+    if (!rawInput || !selected) return { issue: "balanceExpired" as const };
     const began = currentTime();
     try {
       const response = await fetch(executable ? "/api/trading/canary-review" : "/api/trading/investment-plan", {
@@ -264,7 +264,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     }
   }));
   const refreshedExpiry = useRef(false);
-  const executableTarget = useRef<{ request: PreviewRequest; previous: ReviewedQuote; requiresBalance: boolean } | null>(null);
+  const executableTarget = useRef<{ request: PreviewRequest; previous?: ReviewedQuote; requiresBalance: boolean; key: string; quantity?: string } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const headingId = useId();
   const inputId = useId();
@@ -292,6 +292,11 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   const evidenceFor = (direction: TradeSide) => (direction === "buy" ? verifiedBuy : verifiedSell) ?? balanceEvidence;
   const currentEvidence = evidenceFor(side);
   const displayed = review ?? preview;
+  useEffect(() => {
+    if (retryAt === undefined || now >= retryAt) return;
+    const timer = setTimeout(() => setNow(currentTime()), Math.min(1000, retryAt - now));
+    return () => clearTimeout(timer);
+  }, [retryAt, now]);
   useEffect(() => {
     if (!displayed && !currentEvidence) return;
     let timeout: ReturnType<typeof setTimeout>;
@@ -325,27 +330,42 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   }
 
   async function requestPrice(request: PreviewRequest, previous?: ReviewedQuote, requiresBalance = Boolean(shortcut),
-    slippageOverride?: SlippageSetting) {
+    slippageOverride?: SlippageSetting, direct = false, retryKey?: string) {
     if (document.hidden) return;
     const activeSlippage = slippageOverride ?? slippage;
     setPending(true);
     setIssue(undefined);
-    setRetryAfterMs(undefined);
+    setRetryAt(undefined);
     setDiagnostic(undefined);
     const sellMint = verifiedSell?.mintEvidence;
     const plannedInput = "inputAtoms" in request.input ? request.input.inputAtoms : sellMint
       ? rawInvestmentQuantity(request.input.inputQuantity, sellMint, currentTime()) : undefined;
-    const executable = previous && confirmationAvailable && wallet ? { wallet, key: crypto.randomUUID() } : undefined;
-    if (executable && previous) executableTarget.current = { request, previous, requiresBalance };
+    const quantity = retryKey ? executableTarget.current?.quantity : "inputQuantity" in request.input ? request.input.inputQuantity : undefined;
+    if (retryKey && quantity && (!sellMint || rawInvestmentQuantity(quantity, sellMint, currentTime()) !== plannedInput)) {
+      executableTarget.current = null;
+      setPending(false);
+      setIssue("expired");
+      return;
+    }
+    const executable = (direct || previous) && confirmationAvailable && wallet ? { wallet, key: retryKey ?? crypto.randomUUID() } : undefined;
+    if (direct) {
+      const funds = investmentBalance(asset, request.direction, wallet, evidenceFor(request.direction), currentTime());
+      if (!executable || !funds) { setPending(false); setIssue("balanceExpired"); return; }
+      if (!plannedInput || BigInt(plannedInput) === BigInt(0)) { setPending(false); setIssue("invalidAmount"); return; }
+      if (BigInt(plannedInput) > funds.available) { setPending(false); setIssue(request.direction === "buy" ? "insufficientFunds" : "insufficientQuantity"); return; }
+    }
+    if (executable) executableTarget.current = { request: plannedInput ? { ...request, input: { inputAtoms: plannedInput } } : request,
+      previous, requiresBalance, key: executable.key, quantity };
     const result = await requests.run({ ...request, plannedInput,
-      executable, slippage: activeSlippage }, true);
+      executable, slippage: activeSlippage }, !executable);
     if (!result) return;
+    if (executable && executableTarget.current) executableTarget.current.key = executable.key;
     setPending(false);
     const time = currentTime();
     setNow(time);
     if ("issue" in result) {
       setIssue(result.issue);
-      setRetryAfterMs("retryAfterMs" in result && typeof result.retryAfterMs === "number" ? result.retryAfterMs : undefined);
+      setRetryAt("retryAfterMs" in result && typeof result.retryAfterMs === "number" ? time + result.retryAfterMs : undefined);
       if ("diagnostic" in result) setDiagnostic(result.diagnostic);
       if (result.issue === "sessionExpired") {
         executableTarget.current = null;
@@ -369,7 +389,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       setIssue(request.direction === "buy" ? "insufficientFunds" : "insufficientQuantity");
       return;
     }
-    if (!previous) {
+    if (!previous && !executable) {
       setPreview(quote);
       return;
     }
@@ -378,9 +398,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setPreview(quote);
     setOperation(current => current && ["prepared", "signing", "pending"].includes(current.state) ? current : undefined);
     setReview(quote);
-    setUpdated(investmentTermsChanged(previous, quote) ||
+    setUpdated(Boolean(previous && (investmentTermsChanged(previous, quote) ||
       (JSON.stringify({ ...previous.costs, alternative: undefined }) !==
-        JSON.stringify({ ...quote.costs, alternative: undefined })));
+        JSON.stringify({ ...quote.costs, alternative: undefined })))));
   }
 
   const slippagePercent = (bps: number) => number(bps / 10_000, {
@@ -414,14 +434,14 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setReview(undefined);
     setUpdated(false);
     setIssue(undefined);
-    setRetryAfterMs(undefined);
+    setRetryAt(undefined);
     setDiagnostic(undefined);
     setPending(false);
     setNow(currentTime());
     const request = exact
       ? { asset, direction, input: { inputAtoms: exact } }
       : buildRequest(amount, direction, shortcut);
-    if (request && !document.hidden) {
+    if (request && !document.hidden && !canary) {
       setPending(true);
       timer.current = setTimeout(() => { void requestPrice(request, undefined, false, next); }, debounceMs);
     }
@@ -434,6 +454,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     refreshedExpiry.current = false;
     setPending(false);
     setIssue(undefined);
+    setRetryAt(undefined);
     setDiagnostic(undefined);
     setPreview(undefined);
     setSide(direction);
@@ -442,7 +463,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     setPercent(portion?.percent);
     setNow(currentTime());
     const request = buildRequest(text, direction, portion?.atoms);
-    if (request && !document.hidden) {
+    if (request && !document.hidden && !canary) {
       setPending(true);
       timer.current = setTimeout(() => { void requestPrice(request, undefined, Boolean(portion)); }, debounceMs);
     }
@@ -458,16 +479,16 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
       return;
     }
     if (executableTarget.current) {
-      const { request, previous, requiresBalance } = executableTarget.current;
-      void requestPrice(request, previous, requiresBalance);
+      const { request, previous, requiresBalance, key } = executableTarget.current;
+      void requestPrice(request, previous, requiresBalance, undefined, true, key);
       return;
     }
     const request = buildRequest(amount, side, shortcut);
-    if (request) void requestPrice(request);
+    if (request) void requestPrice(request, undefined, canary, undefined, canary);
   }
 
   const refreshIndicativeExpiry = useEffectEvent(() => {
-    if (!displayed || displayed.approval || review && confirmationAvailable || pending || issue ||
+    if (canary || !displayed || displayed.approval || review && confirmationAvailable || pending || issue ||
         document.hidden || refreshedExpiry.current || freshInvestmentQuote(displayed, now)) return;
     const request = buildRequest(amount, side, shortcut);
     if (!request) return;
@@ -484,7 +505,13 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   function openReview() {
     const request = buildRequest(amount, side, shortcut);
-    if (!request || !preview) return;
+    if (!request) return;
+    if (canary) {
+      const target = executableTarget.current;
+      void requestPrice(target?.request ?? request, undefined, true, undefined, true, target?.key);
+      return;
+    }
+    if (!preview) return;
     if (!freshInvestmentQuote(preview, currentTime())) {
       setNow(currentTime());
       return;
@@ -711,8 +738,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
   }
 
   function retryLabel() {
-    if (retryAfterMs === undefined) return undefined;
-    const seconds = Math.max(1, Math.ceil(retryAfterMs / 1000));
+    if (retryAt === undefined || retryAt <= now) return undefined;
+    const seconds = Math.ceil((retryAt - now) / 1000);
     return plural("investment.retryIn", seconds);
   }
 
@@ -730,7 +757,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   const balanceInvalid = Boolean(shortcut && (!balance || BigInt(shortcut) > balance.available));
   const live = displayed && !balanceInvalid && freshInvestmentQuote(displayed, now);
-  const statusIssue = pending ? undefined : issue ??
+  const statusIssue = pending ? undefined : (issue === "balanceExpired" && balance ? undefined : issue) ??
     (balanceInvalid ? "balanceExpired" : displayed && !live ? "expired" : undefined);
   const retry = statusIssue !== "sessionExpired" && statusIssue !== "invalidAmount" &&
     statusIssue !== "insufficientFunds" && statusIssue !== "insufficientQuantity" && statusIssue !== "balanceExpired";
@@ -843,7 +870,7 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
         {pending && <p className="ds-ticket__message" role="status">{t("investment.loading")}</p>}
         {statusIssue && <StateMessage kind={statusIssue === "expired" ? "stale" : "unavailable"}
           title={t(`investment.${statusIssue}`)}
-          action={retry && <Button variant="secondary" size="sm" loading={pending} onClick={refresh}>{retryLabel() ?? t("investment.refresh")}</Button>} />}
+          action={retry && <Button variant="secondary" size="sm" loading={pending} disabled={retryAt !== undefined && retryAt > now} onClick={refresh}>{retryLabel() ?? t("investment.refresh")}</Button>} />}
         {review.slippageBps !== undefined && review.slippageBps > slippageLimits.warningAboveBps &&
           <p className="ds-ticket__warning" role="alert">{t("investment.slippageHigherWarning")}</p>}
         {adverseImpact && priceImpact && <p className={(review.priceImpactBps ?? 0) > 100 ? "ds-ticket__warning" : "ds-ticket__message"} role="status">
@@ -899,7 +926,8 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
 
   const insufficient = Boolean(balance && parsed.kind === "valid" && parsed.input.inputAtoms !== undefined &&
     BigInt(parsed.input.inputAtoms) > balance.available);
-  const needsPrice = !live && (Boolean(shortcut) || parsed.kind === "valid") && !insufficient && retry;
+  const directReady = canary && authenticated && Boolean(wallet) && confirmationAvailable && Boolean(balance) && Boolean(buildRequest(amount, side, shortcut)) && !insufficient;
+  const needsPrice = !canary && !live && (Boolean(shortcut) || parsed.kind === "valid") && !insufficient && retry;
   const message = canary && Boolean(wallet) && !statusReady ? t("investment.checkingTitle") : pending ? t("investment.loading") : statusIssue ? t(`investment.${statusIssue}`)
     : live ? t("investment.available")
     : parsed.kind !== "valid" ? t(buying ? "investment.enterAmount" : "investment.enterQuantity") : undefined;
@@ -973,9 +1001,9 @@ function Order({ asset, logo, wallet, balanceEvidence, verifiedBuy, verifiedSell
     status={<><p className="ds-ticket__message" role="status">{message}</p>{signingStatus}{diagnosticDetails}
     </>}
     settings={settings}
-    action={{ label: t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
-      disabled: (canary && Boolean(wallet) && !statusReady) || (!live && !needsPrice) || (Boolean(statusIssue) && !retry) || slippageInvalid, loading: pending,
-      run: statusIssue || !live ? refresh : openReview }}
+    action={{ label: statusIssue && retryLabel() || t(!pending && (needsPrice || (live && statusIssue && retry)) ? "investment.refresh" : "investment.review"),
+      disabled: (canary && Boolean(wallet) && !statusReady) || (canary ? !directReady : !live && !needsPrice) || (Boolean(statusIssue) && !retry) || (retryAt !== undefined && retryAt > now) || slippageInvalid, loading: pending,
+      run: canary ? statusIssue ? refresh : openReview : statusIssue || !live ? refresh : openReview }}
   />
     {completion && <InvestmentCompletion settlement={completion.settlement} symbol={asset.symbol} reference={costPrices.data} returnFocusId={inputId} dismiss={() => {
       try { localStorage.setItem(completion.key, "1"); } catch { /* Storage can be unavailable. */ }

@@ -6,7 +6,7 @@ import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, readMintClock } from "../xstocks/mint-amounts.mts";
-import { CanaryReviewFailure, lastMeaningfulDiagnostic, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
+import { CanaryReviewFailure, firstMeaningfulDiagnostic, lastMeaningfulDiagnostic, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { digest, canonicalDigest } from "./reconciliation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { inspectJupiterDiagnosticOrder, inspectMintAtSlot, readOrderTokenAccount, takerTokenAddress } from "./jupiter-order-inspection.mts";
@@ -28,12 +28,13 @@ export function investmentAsset(assetId: string) {
 }
 
 type AttemptLike = { router: string | null; stage: string; result: string; diagnostic?: CanaryReviewDiagnostic;
-  route: readonly { label: string; bps: number | null }[]; requestedSlippageBps: number | null; returnedSlippageBps: number | null };
+  route: readonly { label: string; bps: number | null }[]; requestedSlippageBps: number | null; returnedSlippageBps: number | null;
+  budgetUsed?: number; inspectionMs?: number };
 
 /** Route attempts projected onto the closed diagnostic vocabulary. */
 function sanitizedAttempts(attempts: readonly AttemptLike[]) {
-  return attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps }) => ({
-    router, stage, result, route, requestedSlippageBps, returnedSlippageBps, diagnostic: readCanaryReviewDiagnostic(diagnostic),
+  return attempts.map(({ router, stage, result, diagnostic, route, requestedSlippageBps, returnedSlippageBps, budgetUsed, inspectionMs }) => ({
+    router, stage, result, route, requestedSlippageBps, returnedSlippageBps, budgetUsed, inspectionMs, diagnostic: readCanaryReviewDiagnostic(diagnostic),
   }));
 }
 
@@ -93,6 +94,8 @@ function checked<T>(code: CanaryReviewDiagnostic["code"], read: () => T): T {
 // no-route must not be presented as the reason the review could not proceed.
 function routeDiagnostic(plan: { reason: string; attempts: readonly AttemptLike[] }) {
   const last = plan.attempts.at(-1)?.diagnostic;
+  const first = firstMeaningfulDiagnostic(plan.attempts);
+  if (first) return first;
   return plan.reason === "provider-temporary" && last && transientRouteCodes.has(last.code)
     ? last : lastMeaningfulDiagnostic(plan.attempts);
 }
@@ -205,7 +208,9 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
       if (plan.reason === "invalid-budget") throw new CanaryReviewFailure("invalid_order_input", undefined, undefined, attempts);
       if (plan.reason === "native-funds-required") throw new CanaryReviewFailure("native_funds_required", undefined, undefined, attempts);
       if (plan.reason === "rate-limited") {
-        const diagnostic = plan.attempts.findLast(attempt => attempt.diagnostic?.code === "jupiter_rate_limited")?.diagnostic;
+        const meaningful = firstMeaningfulDiagnostic(plan.attempts) ?? lastMeaningfulDiagnostic(plan.attempts);
+        const diagnostic = meaningful && meaningful.code !== "jupiter_no_route" ? meaningful :
+          plan.attempts.findLast(attempt => attempt.diagnostic)?.diagnostic;
         throw new CanaryReviewFailure(diagnostic?.code ?? "jupiter_rate_limited", diagnostic, plan.retryAt, attempts);
       }
       const diagnostic = routeDiagnostic(plan);

@@ -65,7 +65,7 @@ test("live transport sends only GET /order, omits wallet and router options, and
       assert.equal(url.origin + url.pathname, "https://api.jup.ag/swap/v2/order");
       assert.equal(url.hash, "");
       assert.deepEqual(Object.fromEntries(url.searchParams), {
-        inputMint: usdc, outputMint: apple, amount: inputAtoms, swapMode: "ExactIn", maxSupportedTransactionVersion: "0",
+        inputMint: usdc, outputMint: apple, amount: inputAtoms,
       });
       assert.equal(init?.method, "GET");
       assert.equal(init?.body, undefined);
