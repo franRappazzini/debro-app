@@ -732,7 +732,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   transient = [], transientSkip = 0, throttleSuggestion = false, requestCapacity = Infinity, localDeferral = false,
   split = false, sharedRoute = false, belowMinimum = false, longWindow = false, stressRequests = false, avoidSponsoredFallback = false, worseSponsoredFallback = false,
   quotedOutput = amountOut, fallbackOutput, simulatedCredit = 0,
-  platformFeeBps, inputFee = false, largePool = false,
+  platformFeeBps, totalFeeBps, inputFee = false, largePool = false,
 }: { accounts?: typeof defaultAccounts; spendable?: string; requestSuffix?: string; nativeBalance?: number; sponsorship?: "taker" | "jupiter"; def?: string; existing?: boolean; idempotentAta?: boolean | "taker"; scaledMultiplier?: string; badFunding?: boolean;
   rejectFundingCpi?: boolean; inconsistentNative?: boolean; stale?: boolean; alternativeSponsorship?: boolean;
   reduceUnavailable?: boolean; unknownInstruction?: boolean; rejectFirst?: boolean; missingFee?: boolean; sell?: boolean;
@@ -744,7 +744,8 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
   transient?: ("no-route" | "quote-unavailable" | "quote-only" | "expired" | "balance" | "rfq-build" | "invalid-request" | "timeout" | "provider-failure")[];
   throttleSuggestion?: boolean; requestCapacity?: number; transientSkip?: number; localDeferral?: boolean;
   split?: boolean; sharedRoute?: boolean; belowMinimum?: boolean; longWindow?: boolean; stressRequests?: boolean; avoidSponsoredFallback?: boolean; worseSponsoredFallback?: boolean;
-  quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; inputFee?: boolean; largePool?: boolean } = {}) {
+  quotedOutput?: string; fallbackOutput?: string; simulatedCredit?: number; platformFeeBps?: number; totalFeeBps?: number;
+  inputFee?: boolean; largePool?: boolean } = {}) {
   const { token, snapshot } = fundedSimulationFixture();
   const rent = 1_559_560;
   const walletRent = 650_240;
@@ -1005,7 +1006,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
         data.writeBigUInt64LE(BigInt(request.inputAtoms), offset);
         data.writeBigUInt64LE(BigInt(quotedOutput), offset + 8);
         data.writeUInt16LE(withheldMinimum ? slippageBps + 1 : slippageBps, offset + 16);
-        data.writeUInt16LE(platformFeeBps ?? 0, offset + 18);
+        data.writeUInt16LE(totalFeeBps ?? platformFeeBps ?? raw.feeBps, offset + 18);
         data.writeUInt16LE(0, offset + 20);
         data.writeUInt32LE(split ? 3 : 1, vectorOffset);
         // Synthetic liquidity route bodies. The validator delegates their decoding to the router.
@@ -1044,7 +1045,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
           signatureFeePayer: feePayer, prioritizationFeePayer: null, prioritizationFeeLamports: 0,
           signatureFeeLamports: 5000 * signers.length, rentFeePayer: rentPayer, rentFeeLamports: rentPayer ? rent165 : 0,
           outAmount: quotedOutput, otherAmountThreshold: String(BigInt(quotedOutput) * BigInt(10_000 - slippageBps) / BigInt(10_000)), routePlan,
-          ...(platformFeeBps === undefined ? {} : { feeBps: platformFeeBps, feeMint: inputFee ? assetFrom.mint : assetTo.mint,
+          ...(platformFeeBps === undefined ? {} : { feeBps: totalFeeBps ?? platformFeeBps, feeMint: inputFee ? assetFrom.mint : assetTo.mint,
             platformFee: { feeBps: platformFeeBps, feeMint: inputFee ? assetFrom.mint : assetTo.mint } }) };
         currentOrder = body;
         orderPackets.set(body.transaction, body);
@@ -1674,6 +1675,23 @@ test("managed ExactIn verifies an input-mint fee within the authorized debit", a
     const rejected = await unsafe.run("1000000");
     assert.ok(rejected.attempts.every(attempt => attempt.result !== "verified"));
   }
+});
+
+test("gasless managed ExactIn keeps total input fee separate from platform fee through review", async () => {
+  const fixture = planningFixture({ managed: true, metisSponsor: true, existing: true, totalFeeBps: 460,
+    platformFeeBps: 10, inputFee: true, sharedRoute: true, quotedOutput: "278215", avoidSponsoredFallback: true });
+  const plan = await fixture.run("1000000");
+  assert.equal(plan.kind, "direct-sponsored", JSON.stringify(plan));
+  assert.equal(plan.investment.inputAtoms, "1000000");
+  assert.equal(plan.investment.minimumOutputAtoms, "275432");
+  assert.equal(plan.investment.costs.tradingFee.rateBps, 460);
+  assert.equal(plan.investment.costs.tradingFee.platformRateBps, 10);
+  assert.equal(plan.investment.costs.tradingFee.platformAtoms, null);
+  assert.equal(plan.investment.costs.upfrontLamports, "0");
+  assert.equal(plan.investment.costs.signature.payer, "jupiter");
+  assert.equal(plan.investment.costs.tradingFee.feeMint, plan.investment.inputMint);
+  assert.equal(plan.investment.verification, "simulated");
+  assert.deepEqual(fixture.simulations, ["investment"]);
 });
 
 test("a managed sale discovers its fee destination from the simulation", async () => {

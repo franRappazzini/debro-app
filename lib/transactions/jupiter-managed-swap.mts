@@ -28,21 +28,20 @@ type Terms = { taker: string; input: Leg; output: Leg; inputAtoms: string; outpu
 export type ManagedFeeAuthorization = {
   /** Total order fee rate. */
   rateBps: number;
-  /** Jupiter platform fee rate, independently encoded by the instruction. */
+  /** Jupiter platform fee rate, reported separately by the order. */
   platformRateBps: number;
   mint: string;
   tokenProgram: string;
   destination: string | null;
-  /** Platform fee rate decoded from the approved swap instruction data. */
+  /** Total fee rate decoded from the approved swap instruction data. */
   instructionRateBps: number;
 };
 type Rpc = SimulationRpc & Pick<ReturnType<typeof createSolanaRpc>, "getFeeForMessage">;
 type Instruction = ResolvedTransaction["instructions"][number];
 
 /**
- * Anchor IDL read from the Mainnet program account. The ExactIn V2 layouts put
- * the economic arguments before the route vector. Jupiter owns the vector ABI
- * and its downstream liquidity selection.
+ * The ExactIn V2 layout puts total fee economics before the route vector.
+ * Jupiter owns the vector ABI and its downstream liquidity selection.
  */
 export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
   const { accounts } = ix;
@@ -91,8 +90,8 @@ export function readManagedSwapIntent(ix: Instruction, terms: Terms) {
   // Inclusive floor, allowing the on-chain program to impose a stricter bound.
   requireEvidence(data.readBigUInt64LE(offset) === u64(terms.inputAtoms) &&
     expected >= netOutput && expected - netOutput <= expected * BigInt(inputFee ? 0 : platformFeeBps) / BigInt(10_000) &&
-    instructionFeeBps === platformFeeBps && integratorFeeBps === 0 &&
-    instructionFeeBps <= terms.feeBps && slippage === terms.slippageBps,
+    instructionFeeBps === terms.feeBps && platformFeeBps <= terms.feeBps &&
+    integratorFeeBps === 0 && slippage === terms.slippageBps,
     "unverified-managed-swap-bounds");
   const grossMinimum = slippageFloor(expected, slippage);
   const minimum = inputFee ? grossMinimum : grossMinimum - grossMinimum * BigInt(platformFeeBps) / BigInt(10_000);
