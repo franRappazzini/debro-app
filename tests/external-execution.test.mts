@@ -34,6 +34,9 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     let confirmed = false;
     let expired = false;
     let mismatch = false;
+    let missing = false;
+    let firstAvailable = BigInt(100);
+    let statusSlot = BigInt(300);
     let sessionId = "original";
     let walletKind: string | null = null;
     const userId = "test-owner";
@@ -46,6 +49,8 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     const slot = BigInt(110);
     const rpc = Object.assign(fixture.rpc, {
       getBlockHeight: () => ({ send: async () => BigInt(expired ? 201 : 100) }),
+      getEpochInfo: () => ({ send: async () => ({ absoluteSlot: BigInt(300), blockHeight: BigInt(expired ? 201 : 100) }) }),
+      getFirstAvailableBlock: () => ({ send: async () => firstAvailable }),
       isBlockhashValid: () => ({ send: async () => ({ value: !expired }) }),
       sendTransaction: (packet: string, config: unknown) => ({ send: async () => {
         sends.push(packet);
@@ -58,8 +63,9 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
         if (buy) throw new Error("lost acknowledgement");
         return stored.signature;
       } }),
-      getSignatureStatuses: () => ({ send: async () => ({ value: [confirmed ? { slot, confirmationStatus: "finalized", err: null } : null] }) }),
+      getSignatureStatuses: () => ({ send: async () => ({ context: { slot: statusSlot }, value: [confirmed ? { slot, confirmationStatus: "finalized", err: null } : null] }) }),
       getTransaction: (id: string, config: { encoding: string }) => ({ send: async () => {
+        if (missing) return null;
         const packet = sends[0];
         const wire = await resolveV0Transaction(decodeV0Transaction(packet));
         const meta = await actual.meta(packet);
@@ -171,5 +177,26 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     expired = true;
     await assert.rejects(trading.startSigning("token", wallet, stale.operationId, stale.commitment), /expired/);
     assert.deepEqual(sends, [packet]);
+
+    // A different review, with a fresh synthetic blockhash, is lost before landing.
+    expired = confirmed = false;
+    fixture.raw.blockhashWithMetadata.blockhash.fill(2);
+    const lost = await review("lost");
+    const next = await trading.startSigning("token", wallet, lost.operationId, lost.commitment);
+    const unsignedBytes = Buffer.from(next.transaction, "base64");
+    sign(null, unsignedBytes.subarray(65), privateKey).copy(unsignedBytes, 1);
+    await trading.submit("token", wallet, lost.operationId, lost.commitment, unsignedBytes.toString("base64"));
+    const recover = () => trading.status("token", wallet, lost.operationId);
+    expired = missing = true;
+    firstAvailable = BigInt(101);
+    assert.equal((await recover())?.status, "pending", "pruned history");
+    firstAvailable = BigInt(100);
+    statusSlot = BigInt(299);
+    assert.equal((await recover())?.status, "pending", "lagging history");
+    assert.equal(await storage.hasHeldReservations(wallet), true);
+    statusSlot = BigInt(300);
+    assert.equal((await recover())?.status, "failed", "expired with covered history");
+    assert.equal(await storage.hasHeldReservations(wallet), false);
+    assert.equal(sends.length, 2);
   });
 });

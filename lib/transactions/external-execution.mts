@@ -72,17 +72,21 @@ export async function reconcileExternalPacket(rpc: Rpc, row: ExternalOrder & {
   const status = statuses.value[0];
   const evidence = { signature: id, packetHash: proof.packetHash, messageCommitment: proof.messageCommitment };
   if (status === null && statuses.value.length === 1) {
-    const height = await rpc.getBlockHeight({ commitment: "finalized" }).send({ abortSignal });
-    if (height <= u64(row.last_valid_block_height)) return null;
+    const { blockHeight, absoluteSlot } = await rpc.getEpochInfo({ commitment: "finalized" }).send({ abortSignal });
+    if (typeof blockHeight !== "bigint" || blockHeight <= u64(row.last_valid_block_height) ||
+        typeof absoluteSlot !== "bigint" || absoluteSlot < u64(row.economics?.firstSlot)) return null;
     const hash = blockhash(decodeV0Transaction(proof.packet).message.lifetimeToken);
-    const valid = await rpc.isBlockhashValid(hash, { commitment: "finalized" }).send({ abortSignal });
+    const valid = await rpc.isBlockhashValid(hash, { commitment: "finalized", minContextSlot: absoluteSlot }).send({ abortSignal });
     if (valid.value !== false) return null;
-    // Recheck after the expiry barrier. Any contrary evidence keeps the hold.
-    const [late, transaction] = await Promise.all([
+    // Nulls from a stale node or pruned ledger are not evidence of absence.
+    const [firstAvailable, late, transaction] = await Promise.all([
+      rpc.getFirstAvailableBlock().send({ abortSignal }),
       rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal }),
       rpc.getTransaction(id, { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0 }).send({ abortSignal }),
     ]);
-    if (late.value[0] !== null || transaction !== null) return null;
+    if (typeof firstAvailable !== "bigint" || firstAvailable > u64(row.economics?.firstSlot) ||
+        typeof late.context?.slot !== "bigint" || late.context.slot < absoluteSlot ||
+        late.value.length !== 1 || late.value[0] !== null || transaction !== null) return null;
     return { ...evidence, status: "expired", message: "The transaction expired without confirmation." };
   }
   if (status?.confirmationStatus !== "finalized") return null;

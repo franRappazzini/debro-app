@@ -170,7 +170,7 @@ export async function buildExternalOrder(raw: Record<string, unknown>, intent: I
   return { transaction, outputAtoms, minimumOutputAtoms, lastValidBlockHeight: String(lifetime.lastValidBlockHeight),
     economics: { executionMode: "build", gasless: false, slippageBps, networkFeeLamports: effects.feeLamports,
       rentFeeLamports: effects.rentLamports, prioritizationFeeLamports: priority, signatureFeeLamports: 5000,
-      loadedAddresses: wire.loadedAddresses, effects, outputAtoms, instructionCount: wire.instructions.length } };
+      firstSlot: String(state.minContextSlot), loadedAddresses: wire.loadedAddresses, effects, outputAtoms, instructionCount: wire.instructions.length } };
 }
 
 export async function verifyExternalSimulation(rpc: Rpc, transaction: string,
