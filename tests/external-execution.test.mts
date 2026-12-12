@@ -108,7 +108,7 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
       staticAccounts: [...message.staticAccounts, address("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95")],
       instructions: [...message.instructions, ...assertions],
     });
-    const bytes = Buffer.concat([Buffer.of(1), Buffer.alloc(64), augmented]);
+    const bytes = Buffer.concat([Buffer.of(1), Buffer.alloc(64), Uint8Array.from(augmented)]);
     assert.equal(bytes.length - Buffer.from(issued.transaction, "base64").length, 74);
     sign(null, bytes.subarray(65), privateKey).copy(bytes, 1);
     const packet = bytes.toString("base64");
