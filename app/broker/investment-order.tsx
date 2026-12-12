@@ -46,12 +46,8 @@ function tokenAmount(atoms: unknown, decimals: number) {
   return (raw / unit).toString() + (fraction ? `.${fraction}` : "");
 }
 function solFee(lamports: unknown) {
-  if (typeof lamports !== "string" && typeof lamports !== "number" ||
-      !/^\d{1,40}$/u.test(String(lamports))) return undefined;
-  const raw = BigInt(String(lamports));
-  const solUnit = BigInt(1_000_000_000);
-  const fraction = (raw % solUnit).toString().padStart(9, "0").replace(/0+$/u, "");
-  return `${raw / solUnit}${fraction ? `.${fraction}` : ""} SOL`;
+  const sol = tokenAmount(lamports, 9);
+  return sol === undefined ? undefined : `${sol} SOL`;
 }
 
 type ReviewedQuote = InvestmentQuote & {
@@ -104,6 +100,7 @@ type OperationSummary = { input: string; output?: string; direction: TradeSide }
 type Operation = {
   id?: string; state: IntentStatus | "unavailable"; stage?: ExecutionStage; fundingId?: string;
   messageMismatch?: boolean;
+  executionMode?: "managed" | "build";
   expiredUnsubmitted?: boolean; canResumeSigning?: boolean; uncertain?: boolean; declined?: boolean;
   commitment?: string; messageCommitment?: string; providerStatus?: string; providerMessage?: string; providerResult?: Record<string, unknown>;
   settlement?: OrderAmounts & { additional: string | null; sponsored: boolean; scaled: boolean; nativeCosts?: string };
@@ -210,11 +207,15 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const [dismissedId, setDismissedId] = useState<string>();
   const [statusReady, setStatusReady] = useState(false);
   const dismissalKey = `debro:investment:dismissed:${asset.assetId}:${user?.id ?? ""}:${wallet ?? ""}`;
-  function dismiss(id: string) {
-    // Persist abandonment for unsubmitted managed orders. Terminal or already
-    // submitted orders reject this; the local dismissal still hides them.
-    if (wallet && operation?.id === id && (operation.state === "prepared" || operation.state === "signing")) {
-      void canaryAction(wallet, "dismiss", { operationId: id }).catch(() => undefined);
+  async function dismiss(id: string) {
+    if (wallet && operation?.id === id && operation.providerStatus === "approved") {
+      // Never locally hide a competing submission if the server refuses dismissal.
+      try {
+        await canaryAction(wallet, "dismiss", { operationId: id });
+      } catch {
+        setOperation(current => current?.id === id ? { ...current, providerMessage: t("investment.dismissFailed") } : current);
+        return;
+      }
     }
     try { sessionStorage.setItem(dismissalKey, id); } catch { /* Private browsing can disable storage. */ }
     setDismissedId(id);
@@ -629,6 +630,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       const chain = "solana:mainnet";
       stage = "validation";
       const signed = await signApprovedPrivyTransaction({
+        executionMode: packet.executionMode,
         authenticatedUserId: user.id, verifiedAssociatedAddresses: [wallet], selectedAddress: wallet,
         wallet: privySigningWallet(connected, signTransaction, {
           embedded: user.linkedAccounts.some(account => account.type === "wallet" && account.chainType === "solana" &&
@@ -656,7 +658,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       stage = "submission";
       const summary = review && { direction: review.direction, input: review.input, output: review.output };
       setReview(undefined);
-      setOperation({ id, state: "pending", observedAt: currentTime(), summary });
+      setOperation({ id, executionMode: packet.executionMode, state: "pending", observedAt: currentTime(), summary });
       const submitted = await canaryAction(wallet, "submit", { ...params, traceId,
         ...(commitment ? { commitment } : {}),
         signedTransaction: btoa(String.fromCharCode(...signed)) }, attempt.signal);
@@ -688,9 +690,19 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       console.warn("investment_signing_failed", { stage, reason });
       if (mounted.current && !attempt.signal.aborted) {
         setReview(undefined);
+        // The server only returns this rejection after atomically retiring
+        // an unsubmitted build. Conflicts and transport errors keep polling.
+        if (failureReason === "invalid-response" &&
+            (review?.providerEconomics?.executionMode === "build" || operation?.executionMode === "build")) {
+          setOperation({ id, state: "expired", executionMode: "build", providerStatus: "unavailable", providerMessage: message });
+          return;
+        }
         // A local message rejection precedes submit. Keep tracking this order so a
         // subsequent server observation of a real submission still takes precedence.
-        if (stage !== "submission" && !(error instanceof CanaryOperationError) && message === "changed-transaction-message" &&
+        const incompleteBuild = message === "invalid-wallet-response" &&
+          (review?.providerEconomics?.executionMode === "build" || operation?.executionMode === "build");
+        if (stage !== "submission" && !(error instanceof CanaryOperationError) &&
+            (message === "changed-transaction-message" || incompleteBuild) &&
             (approval?.managed || operation?.providerStatus === "approved")) {
           setOperation({ id, state: "prepared", messageMismatch: true });
           return;
@@ -811,6 +823,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
               observedAt: operationObservedAt ?? currentTime(),
               commitment: result.commitment ?? base?.commitment,
               messageCommitment: result.messageCommitment ?? base?.messageCommitment,
+              executionMode: result.executionMode ?? base?.executionMode,
               providerStatus: result.providerStatus ?? base?.providerStatus,
               providerResult: result.providerResult ?? base?.providerResult,
               providerMessage: result.providerMessage ?? base?.providerMessage };
@@ -950,8 +963,14 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       return includeSol && cost.sol !== undefined && `${cost.sol} SOL` !== usable ? `${usable} · ${cost.sol} SOL` : usable;
     };
     const primaryAmount = reviewPrimary(review);
+    const economics = review.providerEconomics;
+    const build = economics?.executionMode === "build";
+    const network = build ? solFee(economics.networkFeeLamports) : undefined;
+    const rent = build ? solFee(economics.rentFeeLamports) : undefined;
+    const requiredSol = network && rent && economics
+      ? solFee(String(BigInt(String(economics.networkFeeLamports)) + BigInt(String(economics.rentFeeLamports)))) : undefined;
     const minimum = reviewMinimum(review);
-    const totalRow = reviewTotalRow(review);
+    const totalRow = build ? null : reviewTotalRow(review);
     const costSummary = plan
       ? plan.sponsored ? t("investment.covered")
         : reviewCost(plan.additional, plan.additionalSol) ? costText(plan.additional, plan.additionalSol, false) : undefined
@@ -961,7 +980,6 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       parsed.input.inputQuantity !== review.input ? parsed.input.inputQuantity : undefined;
     const priceImpact = priceImpactText(review);
     const adverseImpact = review.priceImpactBps !== undefined && !review.priceImpactFavorable && review.priceImpactBps > 0;
-    const economics = review.providerEconomics;
     const platformFee = economics?.platformFee && typeof economics.platformFee === "object" &&
       !Array.isArray(economics.platformFee) ? economics.platformFee as Record<string, unknown> : undefined;
     const feeMint = typeof platformFee?.feeMint === "string" ? platformFee.feeMint :
@@ -969,7 +987,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     const feeDecimals = feeMint === asset.mint ? asset.decimals : feeMint === "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v" ? 6 : undefined;
     const payerText = (payer: unknown) => typeof payer === "string"
       ? payer === wallet ? t("investment.selectedWallet") : `${payer.slice(0, 4)}…${payer.slice(-4)}` : undefined;
-    const providerRows = [
+    const providerRows = build ? [] : [
       ...(typeof economics?.router === "string" ? [{ label: t("investment.jupiterRouter"), value: economics.router }] : []),
       ...(typeof economics?.gasless === "boolean" ? [{ label: t("investment.jupiterGasless"),
         value: economics.gasless ? t("investment.yes") : t("investment.no") }] : []),
@@ -997,16 +1015,19 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     const rows = [
       ...(requested ? [{ label: t("investment.requestedQuantity"), value: financial(format(requested, false)) }] : []),
       { label: outputLabel, value: financial(format(review.output, !buying)) },
+      ...(build ? [
+        { label: t(buying ? "investment.verifiedMinimumShares" : "investment.verifiedMinimumProceeds"),
+          value: financial(format(review.minimum, !buying)) },
+        { label: t("investment.requiredSol"), value: financial(requiredSol) },
+      ] : []),
     ];
-    // Exact floor and effective tolerance stay one native disclosure away; the
-    // default view keeps only the resulting estimate.
     const orderDetails = <details className="ds-ticket__details">
       <summary>{t("investment.orderDetails")}</summary>
       <KeyValueList items={[
-        ...(moneyPrice ? [{ label: t(plan ? "investment.verifiedOrderPrice" : "investment.estimatedPrice"), value: financial(moneyPrice) }] : []),
+        ...(moneyPrice ? [{ label: t(plan || build ? "investment.verifiedOrderPrice" : "investment.estimatedPrice"), value: financial(moneyPrice) }] : []),
         ...(buying && primaryAmount.key === "investment.usdcDebit" && primaryAmount.value !== review.input
           ? [{ label: t("investment.buyAmount"), value: financial(format(review.input, true)) }] : []),
-        ...(minimum ? [{ label: t(minimum.key), value: financial(format(minimum.value, !buying)) }] : []),
+        ...(!build && minimum ? [{ label: t(minimum.key), value: financial(format(minimum.value, !buying)) }] : []),
         { label: t("investment.slippageRow"), value: financial(slippageText(review)) },
         ...(priceImpact ? [{ label: t("investment.priceImpactRow"), value: financial(priceImpact) }] : []),
         ...(totalRow ? [{ label: t(totalRow.key), value: "value" in totalRow
@@ -1015,7 +1036,13 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     </details>;
     const costDetails = <details className="ds-ticket__details">
       <summary>{t("investment.costDetails")}{costSummary ? ` · ${costSummary}` : ""}</summary>
-      {plan ? <>
+      {build ? <>
+        <KeyValueList items={[
+          { label: t("investment.networkCost"), value: financial(network) },
+          { label: t("investment.rentDeposit"), value: financial(rent) },
+        ]} />
+        <p className="ds-ticket__message">{t("investment.solPayer")}</p>
+      </> : plan ? <>
         <p>{t("investment.embeddedFee")} {decimal(plan.tradingRate, { style: "percent", maximumFractionDigits: 2 })}. {t("investment.embeddedInQuote")}</p>
         {!plan.sponsored && <p>{t("investment.additionalNetworkFees")} {costText(plan.network, plan.networkSol, true)}</p>}
         {plan.setupRequired && <p>{t("investment.accountDeposit")} {plan.setup === "0" ? t("investment.covered") : costText(plan.setup, plan.setupSol, true)}</p>}
@@ -1045,7 +1072,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
         {signingStatus}
         {providerMessage && <p className="ds-ticket__message" role="alert">{providerMessage}</p>}
         {fundingActions}
-        {!plan && live && !statusIssue && !pending && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}
+        {!build && !plan && live && !statusIssue && !pending && <p className="ds-ticket__message">{plural("investment.validFor", seconds)}</p>}
         {updated && live && !statusIssue && !pending && <p className="ds-ticket__message" role="status">{t("investment.updated")}</p>}
         {pending && <p className="ds-ticket__message" role="status">{t("investment.loading")}</p>}
         {statusIssue && <StateMessage kind={statusIssue === "expired" ? "stale" : "unavailable"}
@@ -1070,11 +1097,16 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     (began !== undefined && now - began >= extendedProcessingMs));
   const summary = operation?.summary ?? (review && { input: review.input, output: review.output, direction: review.direction });
   const sale = summary?.direction === "sell";
+  const built = operation?.executionMode === "build";
+  const notSubmitted = built && operation.providerStatus === "unavailable";
   const statusRows = summary ? [
     { label: t(sale ? "investment.sellAmount" : "investment.buyAmount"), value: financial(format(summary.input, !sale)) },
     ...(summary.output === undefined ? [] : [
-      { label: t(sale ? "investment.estimatedProceeds" : "investment.estimatedShares"), value: financial(format(summary.output, sale)) },
+      { label: t(built && operation?.state === "finalized" ? "investment.received" : sale ? "investment.estimatedProceeds" : "investment.estimatedShares"), value: financial(format(summary.output, sale)) },
     ]),
+    ...(built && operation?.settlement?.nativeCosts ? [{
+      label: t("investment.additionalFees"), value: financial(`${operation.settlement.nativeCosts} SOL`),
+    }] : []),
   ] : undefined;
 
   if (operation?.providerStatus && ["succeeded", "failed"].includes(operation.providerStatus) &&
@@ -1082,7 +1114,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     const success = operation.providerStatus === "succeeded";
     return <InvestmentTicket {...shared} kind="status" state="notice"
       title={t(success ? sale ? "investment.saleSuccessTitle" : "investment.successTitle" : "investment.failedTitle")}
-      description={operation.providerMessage ?? t(success ? "investment.providerSuccess" : "investment.orderUnsuccessful")}
+      description={operation.providerMessage ?? t(!success ? "investment.orderUnsuccessful" : built ? "investment.chainSuccess" : "investment.providerSuccess")}
       rows={statusRows}
       actions={<>
         {operation.providerResult && typeof operation.providerResult.signature === "string" &&
@@ -1091,7 +1123,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
           {t("broker.portfolio.link")}
         </Link>
         <Button size="md" variant="secondary" fullWidth onClick={() => {
-          dismiss(operation.id!);
+          void dismiss(operation.id!);
           back();
         }}>{t("investment.backToOrder")}</Button>
       </>} />;
@@ -1129,23 +1161,25 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       ["funding-finalized", "partial-completion", "refreshed-investment-review"].includes(operation.stage ?? "");
     return <InvestmentTicket {...shared} kind="status" state={checking ? "checking" : processing ? "processing" : "notice"}
       title={t(checking ? "investment.checkingTitle" : processing ? "investment.orderProcessing"
+        : notSubmitted ? "investment.notSubmitted"
         : operation?.state === "expired" ? "investment.expiredTitle" : operation?.state === "failed" ? "investment.failedTitle" : "investment.orderStatus")}
       description={checking ? t("investment.checkingDescription") : processing
         ? t(sale ? "investment.processingSale" : "investment.processingDescription")
+        : notSubmitted ? operation.providerMessage
         : operation?.expiredUnsubmitted ? t("investment.expiredUnsubmitted")
         : operation?.state === "signing" ? t("investment.signingAwaitingExpiry") : operationTitle}
       rows={processing ? statusRows : undefined}
       actions={<>
         {continues && <p className="ds-ticket__message">{t("investment.fundsRemain")}</p>}
         {signingStatus}
-        {operation?.providerMessage && <p className="ds-ticket__message" role="status">{operation.providerMessage}</p>}
+        {operation?.providerMessage && !notSubmitted && <p className="ds-ticket__message" role="status">{operation.providerMessage}</p>}
         {fundingActions}
         {issue && !processing && <StateMessage kind="unavailable" title={t(`investment.${issue}`)} />}
         {processing && !checking && <Button size="lg" fullWidth disabled>{t("investment.processingAction")}</Button>}
         {checking && <Link href="/portfolio"
           className="ds-button ds-button--primary ds-button--lg ds-button--full">{t("broker.portfolio.link")}</Link>}
         {dismissible && <Button size="md" variant="secondary" fullWidth onClick={() => {
-          dismiss(id);
+          void dismiss(id);
           back();
         }}>{t("investment.backToOrder")}</Button>}
       </>} />;
