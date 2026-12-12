@@ -1,5 +1,6 @@
 import { isDeepStrictEqual } from "node:util";
 import { getBase58Decoder, type createSolanaRpc } from "@solana/kit";
+import { instructionChange, type ExternalCheck } from "./external-diagnostics.mts";
 import { checkLoadedAddresses, requireEvidence } from "./jupiter-simulation.mts";
 import { readReferencedLookupTables } from "./lookup-tables.mts";
 import { decodeV0Transaction, resolveV0Transaction, type ResolvedTransaction } from "./wire.mts";
@@ -43,7 +44,7 @@ export function readonlyAssertionTargets(wire: ResolvedTransaction, count: numbe
 }
 
 export async function verifyExternalSignature(rpc: Rpc, original: string, signed: string, wallet: string,
-  messageCommitment: string, economics: Record<string, unknown>) {
+  messageCommitment: string, economics: Record<string, unknown>, check?: ExternalCheck) {
   const before = decodeV0Transaction(original);
   const after = decodeV0Transaction(signed);
   requireEvidence(before.signers.length === 1 && before.signers[0] === wallet && !before.slots[0].some(Boolean) &&
@@ -66,8 +67,12 @@ export async function verifyExternalSignature(rpc: Rpc, original: string, signed
     requireEvidence(isDeepStrictEqual(actual, account), "changed-account-permissions");
     remaining.delete(account.address);
   }
-  requireEvidence(isDeepStrictEqual(approved.instructions, wire.instructions.slice(0, count)),
-    "changed-original-instructions");
+  const changed = approved.instructions.findIndex((ix, index) => !isDeepStrictEqual(ix, wire.instructions[index]));
+  if (changed !== -1 && check) {
+    check.instructionIndex = changed;
+    check.change = instructionChange(approved, wire, changed);
+  }
+  requireEvidence(changed === -1, "changed-original-instructions");
   for (const ix of additions) checkAssertion(ix);
   if (additions.length) {
     const program = remaining.get(lighthouse);

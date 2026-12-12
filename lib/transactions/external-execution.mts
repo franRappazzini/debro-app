@@ -44,7 +44,7 @@ export async function externalLifetimeValid(rpc: Rpc, row: ExternalOrder) {
 export async function authorizeExternalPacket(rpc: Rpc, row: ExternalOrder, packet: string,
   check: ExternalCheck = { stage: "wallet-validation" }) {
   const { wire, signature, lookupTables } = await verifyExternalSignature(rpc, row.transaction!, packet, row.wallet,
-    row.message_commitment!, row.economics!);
+    row.message_commitment!, row.economics!, check);
   check.stage = "signed-simulation";
   await verifyExternalSimulation(rpc, packet, {
     id: row.id, wallet: row.wallet, inputMint: row.input_mint, outputMint: row.output_mint,

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import type { Base64EncodedWireTransaction, Slot } from "@solana/kit";
 import { logExternal, type ExternalCheck } from "../lib/transactions/external-diagnostics.mts";
 import { buildExternalOrder, ExternalFundingRequired, verifyExternalSimulation } from "../lib/transactions/external-build.mts";
 import { decodeV0Transaction, resolveV0Transaction } from "../lib/transactions/wire.mts";
@@ -21,7 +22,7 @@ test("unsigned /build buy response fields, exact raw USDC input, RTSE, V0, prior
   assert.equal(wire.version, 0);
   assert.deepEqual(wire.signers, [wallet]);
   assert.deepEqual(wire.occupiedSignatureSlots, [false]);
-  assert.equal(Buffer.from(wire.instructions[0].data!).readUInt32LE(1), 120000);
+  assert.equal(Buffer.from(wire.instructions[0].data!).readUInt32LE(1), 132000);
   assert.equal(wire.instructions[2].program, raw.setupInstructions[0].programId);
   assert.equal(wire.instructions[2].data?.length ?? 0, 0);
   assert.equal(Buffer.from(wire.instructions[3].data!).toString("base64"), raw.swapInstruction.data);
@@ -111,7 +112,8 @@ test("simulation diagnostics bound Kit bigint indexes and never expose custom va
     const check: ExternalCheck = { stage: "build-response" };
     await assert.rejects(buildExternalOrder(raw, intent, { ...rpc,
       simulateTransaction: (_: string, config: { accounts?: unknown }) => ({ send: async () => ({
-        context: { slot: BigInt(100) }, value: { err: config.accounts ? err : null, unitsConsumed: BigInt(100000) },
+        context: { slot: BigInt(100) }, value: { err: config.accounts ? err : null, unitsConsumed: BigInt(100000),
+          replacementBlockhash: config.accounts ? null : { blockhash: wallet, lastValidBlockHeight: BigInt(200) } },
       }) }),
     } as unknown as typeof rpc, check));
     logExternal(wallet, check, "rejected");
@@ -120,4 +122,60 @@ test("simulation diagnostics bound Kit bigint indexes and never expose custom va
     phase: "simulation-rpc", reason: "managed-simulation-error" };
   assert.deepEqual(events, [{ ...base, instructionIndex: 2, rpcError: "Custom" },
     { ...base, instructionIndex: 3, rpcError: "ComputationalBudgetExceeded" }, base, { ...base, rpcError: "BlockhashNotFound" }]);
+});
+
+test("low-CU builds reserve wallet headroom without raising the original rounded priority fee", async () => {
+  // Offline swaps with the measured CU limits and prices. No rejected wallet data was retained.
+  for (const [side, units, bid, priorLimit, priority] of [
+    ["buy", 79389, 3633, 95267, 347], ["buy", 79389, 10001, 95267, 953],
+    ["sell", 68226, 4127, 81872, 338], ["sell", 68866, 3000, 82640, 248],
+    ["buy", null, 5915, 1400000, 8281], ["buy", 1200000, 2197, 1400000, 3076],
+    ["sell", 68226, 0, 81872, 0],
+  ] as const) {
+    const { raw, intent, rpc } = await externalFixture(wallet, side, side === "sell" ? "142570" : "1000000",
+      "270000", 100, side === "buy", 10000000, { units, fee: 5000 + priority });
+    const price = Buffer.alloc(9);
+    price[0] = 3;
+    price.writeBigUInt64LE(BigInt(bid), 1);
+    raw.computeBudgetInstructions[0].data = price.toString("base64");
+    const order = await buildExternalOrder(raw, intent, rpc);
+    const wire = await resolveV0Transaction(decodeV0Transaction(order.transaction));
+    const limit = Buffer.from(wire.instructions[0].data!).readUInt32LE(1);
+    const rate = Buffer.from(wire.instructions[1].data!).readBigUInt64LE(1);
+    assert.equal(limit, Math.min(priorLimit + 12000, 1400000));
+    assert.ok(rate <= BigInt(bid));
+    assert.equal((BigInt(limit) * rate + BigInt(999999)) / BigInt(1000000), BigInt(priority));
+    assert.equal(order.economics.networkFeeLamports, String(5000 + priority));
+    assert.equal(order.economics.effects.terms.inputAtoms, raw.inAmount);
+    assert.equal(Buffer.from(wire.instructions.at(-1)!.data!).toString("base64"), raw.swapInstruction.data);
+  }
+});
+
+test("only the unsigned estimate replaces the Jupiter blockhash and review uses its paired RPC height", async () => {
+  const { raw, intent, rpc } = await externalFixture(wallet, "sell");
+  const calls: string[] = [];
+  const replacement = { blockhash: wallet, lastValidBlockHeight: BigInt(182) };
+  const node = { ...rpc, simulateTransaction(encoded: Base64EncodedWireTransaction, config: {
+    encoding: "base64"; replaceRecentBlockhash: boolean; sigVerify: false; commitment: "confirmed"; minContextSlot: Slot;
+  }) {
+    const hash = decodeV0Transaction(encoded).message.lifetimeToken;
+    calls.push(hash);
+    assert.equal(config.commitment, "confirmed");
+    assert.equal(config.sigVerify, false);
+    assert.equal(config.minContextSlot, BigInt(100));
+    if (config.replaceRecentBlockhash) return { send: async () => ({ context: { slot: BigInt(100) },
+      value: { err: null, unitsConsumed: BigInt(100000), replacementBlockhash: replacement } }) };
+    if (hash !== replacement.blockhash) return { send: async () => ({ context: { slot: BigInt(100) },
+      value: { err: "BlockhashNotFound" } }) };
+    return rpc.simulateTransaction(encoded, config);
+  } } as unknown as typeof rpc;
+  const order = await buildExternalOrder(raw, intent, node);
+  assert.equal(calls.length, 2);
+  assert.notEqual(calls[0], replacement.blockhash);
+  assert.equal(calls[1], replacement.blockhash);
+  assert.equal(decodeV0Transaction(order.transaction).message.lifetimeToken, replacement.blockhash);
+  assert.equal(order.lastValidBlockHeight, "182");
+  replacement.lastValidBlockHeight = BigInt(99);
+  await assert.rejects(buildExternalOrder(raw, intent, node), /expired-build/);
+  assert.equal(calls.length, 3);
 });

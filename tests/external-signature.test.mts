@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { test } from "node:test";
 import { address, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
+import { logExternal, type ExternalCheck } from "../lib/transactions/external-diagnostics.mts";
 import { verifyExternalSignature } from "../lib/transactions/external-signature.mts";
 import { LOOKUP_TABLE_PROGRAM, validateManagedWalletSignature } from "../lib/transactions/wire.mts";
 
@@ -136,4 +137,36 @@ test("new readonly ALT targets must be used by protections and cannot change the
     addressTableLookups: [{ ...lookup, writableIndexes: [1, 0], readonlyIndexes: [2, 3] }] })), /changed-account-permissions/);
   await assert.rejects(verify(packet({ ...extra, instructions: [compute,
     { ...swap, accountIndices: [0, 5, 7, 6] }, instructions[2]] })), /changed-original-instructions/);
+});
+
+test("signed compute and economic edits fail closed with only the first resolved difference logged", async t => {
+  const events: unknown[] = [];
+  t.mock.method(console, "info", (line: string) => events.push(JSON.parse(line)));
+  const compute = address("ComputeBudget111111111111111111111111111111");
+  const jupiter = address("JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4");
+  const price = { programAddressIndex: 1, accountIndices: [], data: Uint8Array.of(3, 232, 3, 0, 0, 0, 0, 0, 0) };
+  const [limit, swap] = message.instructions;
+  const source = packet({ ...message, staticAccounts: [wallet, compute, jupiter], instructions: [limit, price, swap] }, false);
+  const commitment = createHash("sha256").update(source.subarray(65)).digest("hex");
+  const before = { limit: 65536, microLamportsPerCU: "1000" };
+  const [, routeIx, ...assertions] = augmented.instructions;
+  for (const [index, updated, after, dataEqual] of [
+    [0, { ...limit, data: limit.data.with(1, 1) }, { ...before, limit: 65537 }, false],
+    [1, { ...price, data: price.data.with(1, 233) }, { ...before, microLamportsPerCU: "1001" }, false],
+    [2, { ...routeIx, data: routeIx.data.with(0, 99) }, before, false],
+    [2, { ...routeIx, accountIndices: [0, 4, 5, 6] }, before, true],
+  ] satisfies [number, typeof swap, typeof before, boolean][]) {
+    const returned = packet({ ...augmented, staticAccounts: [wallet, compute, jupiter, lighthouse],
+      instructions: [limit, price, routeIx, ...assertions].with(index, updated) });
+    const check: ExternalCheck = { stage: "wallet-validation" };
+    await assert.rejects(verifyExternalSignature(fixtureRpc().rpc, source.toString("base64"),
+      returned.toString("base64"), wallet, commitment, economics, check), error => {
+      logExternal(wallet, check, "rejected", error);
+      return error instanceof Error && error.message === "changed-original-instructions";
+    });
+    const program = index === 2 ? "jupiter" : "compute-budget";
+    assert.deepEqual(events.at(-1), { event: "external_build_diagnostic", stage: "wallet-validation",
+      reason: "changed-original-instructions", outcome: "rejected", instructionIndex: index,
+      change: { beforeProgram: program, afterProgram: program, dataEqual, accountsEqual: !dataEqual, before, after } });
+  }
 });

@@ -1,4 +1,4 @@
-import { address, getAddressEncoder, type createSolanaRpc } from "@solana/kit";
+import { address, getAddressEncoder, getBase58Decoder, type createSolanaRpc } from "@solana/kit";
 import { verifiedAssets } from "../../lib/market-data/verified-assets.mts";
 import { walletNetworks } from "../../lib/portfolio/networks.mts";
 import { JUPITER_SWAP_PROGRAM } from "../../lib/transactions/jupiter-managed-swap.mts";
@@ -18,7 +18,8 @@ function snapshot(owner: string, lamports: number, bytes = Buffer.alloc(0)) {
 }
 
 export async function externalFixture(wallet: string, direction: "buy" | "sell" = "buy",
-  inputAtoms = "1000000", outputAtoms = "270000", slippageBps = 100, createAta = false, sol = 10000000) {
+  inputAtoms = "1000000", outputAtoms = "270000", slippageBps = 100, createAta = false, sol = 10000000,
+  budget: { units: number | null; fee: number } = { units: 100000, fee: 5120 }) {
   const [input, output] = await Promise.all((direction === "buy" ? [usdc, stock] : [stock, usdc]).map(async leg =>
     ({ ...leg, ata: await takerTokenAddress(wallet, leg) })));
   const inputMint = input.mint;
@@ -50,7 +51,7 @@ export async function externalFixture(wallet: string, direction: "buy" | "sell" 
   };
   const size = outputMint === stock.mint ? 170 : 165;
   const rent = createAta ? 1500000 : 0;
-  const fee = 5120;
+  const fee = budget.fee;
   function token(leg: typeof input, atoms: string) {
     const bytes = Buffer.alloc(leg.mint === stock.mint ? 170 : 165);
     bytes.set(getAddressEncoder().encode(address(leg.mint)));
@@ -107,10 +108,15 @@ export async function externalFixture(wallet: string, direction: "buy" | "sell" 
       response(keys.map(key => (options.encoding === "jsonParsed" ? parsed : before).get(key) ?? null)),
     getMinimumBalanceForRentExemption: (bytes: bigint) => ({ send: async () => BigInt(bytes ? 1500000 : 650000) }),
     getFeeForMessage: () => response(BigInt(fee)),
-    simulateTransaction: (encoded: string, options: { accounts?: { addresses: string[] } }) => ({ send: async () => ({
-      context, value: { err: null, unitsConsumed: BigInt(100000), ...options.accounts ? {
-        ...await meta(encoded), accounts: options.accounts.addresses.map(key => after.get(key) ?? null),
-      } : {} },
+    simulateTransaction: (encoded: string, options: { replaceRecentBlockhash?: boolean; accounts?: { addresses: string[] } }) => ({ send: async () => ({
+      context, value: { err: budget.units === null ? "InsufficientFundsForFee" : null, unitsConsumed: BigInt(budget.units ?? 100000),
+        ...options.replaceRecentBlockhash ? { replacementBlockhash: {
+          blockhash: getBase58Decoder().decode(Uint8Array.from(raw.blockhashWithMetadata.blockhash)),
+          lastValidBlockHeight: BigInt(raw.blockhashWithMetadata.lastValidBlockHeight),
+        } } : {},
+        ...options.accounts ? {
+          ...await meta(encoded), accounts: options.accounts.addresses.map(key => after.get(key) ?? null),
+        } : {} },
     }) }),
   } as unknown as ReturnType<typeof createSolanaRpc>;
   return { raw, rpc, inputMint, outputMint, intent, meta, observation };
