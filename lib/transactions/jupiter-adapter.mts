@@ -1,5 +1,7 @@
 import { env } from "node:process";
-import { address, createSolanaRpc, isSolanaError, signature, type createSolanaRpc as CreateSolanaRpc } from "@solana/kit";
+import { address, signature } from "@solana/kit";
+// Minimal interface for the RPC subset we need. Using unknown avoids branded-type contravariance issues.
+type StatusLookupRpc = unknown;
 import { integer, u64 } from "./amounts.mts";
 import { exactInOrderParams, jupiterNetworkCosts, jupiterPayer, jupiterRequestId, jupiterResponseObject, normalizeJupiterOrder, type JupiterOrder, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 import { readJupiterJson } from "./jupiter-quote-transport.mts";
@@ -263,11 +265,12 @@ function readExecute(response: { status: number; body: unknown }, knownSignature
  * Note: For sponsored transactions, the user's signature may not be the transaction ID.
  * This lookup only works when the provided signature IS the transaction ID.
  */
-export function createJupiterStatusLookup(rpc: ReturnType<CreateSolanaRpc>, fetcher: typeof fetch = fetch) {
+export function createJupiterStatusLookup(rpc: StatusLookupRpc, fetcher: typeof fetch = fetch) {
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
+  const rpcClient = rpc as { getSignatureStatuses: (signatures: string[], options: { searchTransactionHistory: boolean }) => { send: () => Promise<{ readonly value: ReadonlyArray<{ err: unknown; confirmationStatus: string | null; slot: bigint } | null> }> } };
   return async (sig: string): Promise<ExecuteResult | null> => {
     try {
-      const result = await rpc.getSignatureStatuses([sig], { searchTransactionHistory: true }).send();
+      const result = await rpcClient.getSignatureStatuses([sig], { searchTransactionHistory: true }).send();
       const status = result.value[0];
       if (!status) return null;
       if (status.err) {
@@ -286,8 +289,6 @@ export function createJupiterStatusLookup(rpc: ReturnType<CreateSolanaRpc>, fetc
     return null;
   };
 }
-
-type CreateSolanaRpc = ReturnType<typeof createSolanaRpc>;
 
 /** Dispatch once after a committed claim. Every provider response is correlation evidence. */
 export function createManagedJupiterExecute(apiKey: string, fetcher: typeof fetch = fetch) {
