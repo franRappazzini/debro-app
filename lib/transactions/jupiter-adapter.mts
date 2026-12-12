@@ -61,7 +61,8 @@ export type OrderResult =
   | { readonly kind: "rate-limited" | "timeout" | "provider-failure" | "malformed-response" | "expired" };
 
 export type ExecuteResult =
-  | { readonly kind: "reported-success"; readonly signature: string; readonly slot: string; readonly inputAtoms: string; readonly outputAtoms: string }
+  | { readonly kind: "reported-success"; readonly signature: string; readonly slot: string;
+      readonly inputAtoms?: string; readonly outputAtoms?: string }
   | { readonly kind: "rejected"; readonly code: number; readonly message: string }
   | { readonly kind: "ambiguous"; readonly reason: "timeout" | "rate-limited" | "transport" | "response"; readonly signature?: string };
 
@@ -280,8 +281,9 @@ export function createJupiterStatusLookup(rpc: StatusLookupRpc, fetcher: typeof 
           message: `Transaction failed on-chain: ${JSON.stringify(status.err)}` };
       }
       if (status.confirmationStatus === "finalized" || status.confirmationStatus === "confirmed") {
-        return { kind: "reported-success", signature: sig, slot: String(status.slot),
-          inputAtoms: "0", outputAtoms: "0" };
+        // The RPC status proves the signature landed; it does not provide the
+        // executed token amounts, so they stay absent rather than fabricated.
+        return { kind: "reported-success", signature: sig, slot: String(status.slot) };
       }
     } catch {
       // Ignore lookup failures

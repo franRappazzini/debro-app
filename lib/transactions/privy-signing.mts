@@ -1,6 +1,6 @@
 import type { ConnectedStandardSolanaWallet, useSignTransaction } from "@privy-io/react-auth/solana";
 import { assertWalletEligible } from "./wallet.mts";
-import { attachWalletSignature, decodeTransactionBase64, decodeV0Transaction, validateWalletSignature, verifySlot, type WireExpectations } from "./wire.mts";
+import { attachWalletSignature, decodeTransactionBase64, decodeV0Transaction, verifySlot, type WireExpectations } from "./wire.mts";
 
 type SolanaChain = "solana:devnet" | "solana:mainnet";
 type PrivySign = ConnectedStandardSolanaWallet["signTransaction"];
@@ -129,28 +129,30 @@ export async function signApprovedPrivyTransaction(input: {
   });
   if (!validBytes) throw new Error("invalid-wallet-response");
   const bytes = Uint8Array.from(responseBytes);
-  const signed = bytes.byteLength === 64 ? attachWalletSignature(original, bytes, selectedWallet) : bytes;
-  // Verify the wallet's signature on the returned transaction.
-  // The message commitment check above already ensures the signed message matches the approved message.
-  // We only verify the wallet's signature is valid; we do not reject re-serialized transactions
-  // where message bytes may differ but the logical message is identical.
-  let parsedSigned: ReturnType<typeof decodeV0Transaction>;
   if (bytes.byteLength === 64) {
-    // Raw signature: verify against the signed transaction (which has the signature attached)
-    const signedB64 = btoa(String.fromCharCode(...signed));
-    parsedSigned = decodeV0Transaction(signedB64);
-    const walletIndex = parsedSigned.signers.findIndex(signer => signer === selectedWallet);
-    if (walletIndex >= 0) {
-      await verifySlot(parsedSigned.signers[walletIndex], parsedSigned.slots[walletIndex], parsedSigned.messageBytes);
-    }
-  } else {
-    // Full transaction: decode and verify wallet's signature in it
-    const signedB64 = btoa(String.fromCharCode(...bytes));
-    parsedSigned = decodeV0Transaction(signedB64);
-    const walletIndex = parsedSigned.signers.findIndex(signer => signer === selectedWallet);
-    if (walletIndex >= 0 && parsedSigned.slots[walletIndex].some(Boolean)) {
-      await verifySlot(parsedSigned.signers[walletIndex], parsedSigned.slots[walletIndex], parsedSigned.messageBytes);
-    }
+    // Raw signature: attach it to the exact approved packet and verify it.
+    const signed = attachWalletSignature(original, bytes, selectedWallet);
+    const parsed = decodeV0Transaction(btoa(String.fromCharCode(...signed)));
+    const index = parsed.signers.findIndex(signer => signer === selectedWallet);
+    await verifySlot(parsed.signers[index], parsed.slots[index], parsed.messageBytes);
+    return signed;
   }
-  return signed;
+  // Full transaction: the wallet's message must be byte-identical to the
+  // approved message because its signature covers those exact bytes. Keep the
+  // original packet's other signature slots; only the wallet's verified
+  // signature is taken from the response. This preserves sponsor signatures
+  // even when a wallet re-encodes or clears slots it does not own.
+  const before = decodeV0Transaction(encodedTransaction);
+  const after = decodeV0Transaction(btoa(String.fromCharCode(...bytes)));
+  const sameMessage = before.messageBytes.length === after.messageBytes.length &&
+    before.messageBytes.every((byte, index) => byte === after.messageBytes[index]);
+  if (!sameMessage) throw new Error("changed-transaction-message");
+  const walletIndex = before.signers.findIndex(signer => signer === selectedWallet);
+  if (walletIndex < 0 || before.signers.filter(signer => signer === selectedWallet).length !== 1) {
+    throw new Error("unexpected-wallet-signer");
+  }
+  const walletSlot = after.slots[walletIndex];
+  if (!walletSlot.some(Boolean)) throw new Error("missing-wallet-signature");
+  await verifySlot(after.signers[walletIndex], walletSlot, after.messageBytes);
+  return attachWalletSignature(original, Uint8Array.from(walletSlot), selectedWallet);
 }

@@ -56,7 +56,7 @@ function solFee(lamports: unknown) {
 
 type ReviewedQuote = InvestmentQuote & {
   verifiedCosts?: { total: string };
-  approval?: { operationId: string; commitment: string; messageCommitment?: string };
+  approval?: { operationId: string; commitment: string; messageCommitment?: string; managed?: boolean };
   requestInputAtoms?: string;
   costs?: InvestmentPresentation["costs"];
   requestedSlippageBps?: number;
@@ -74,10 +74,11 @@ function parseSlippagePercent(text: string): number | undefined {
   return Number.isSafeInteger(bps) && bps >= slippageLimits.minimumBps && bps <= slippageLimits.maximumBps ? bps : undefined;
 }
 
-function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment, messageCommitment, requestInputAtoms, presentation }: {
+function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment, messageCommitment, managed, requestInputAtoms, presentation }: {
   terms: { inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string; expiresAt: number; display: GeneralCanaryOrder["display"];
     requestedSlippageBps?: number | null; returnedSlippageBps?: number | null; priceImpactBps?: number; priceImpactFavorable?: boolean };
   presentedAt: number; canConfirm: boolean; operationId: string; commitment: string; messageCommitment?: string;
+  managed?: boolean;
   requestInputAtoms?: string; presentation?: InvestmentPresentation;
 }, assetId: string, direction: TradeSide, began: number): ReviewedQuote {
   const shown = presentation ?? terms;
@@ -90,7 +91,7 @@ function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment
   return { assetId, direction, inputAtoms: terms.inputAtoms, outputAtoms: shown.outputAtoms,
     minimumAtoms: shown.minimumOutputAtoms, input: display.input, output: display.output, minimum: display.minimum,
     price: display.orderPrice, tradingRate: display.tradingRate, presentedAt, quoteUntil: deadline, mintUntil: deadline,
-    ...(canConfirm ? { approval: { operationId, commitment, messageCommitment } } : {}), requestInputAtoms, costs: presentation?.costs,
+    ...(canConfirm ? { approval: { operationId, commitment, messageCommitment, ...(managed ? { managed: true } : {}) } } : {}), requestInputAtoms, costs: presentation?.costs,
     ...(requestedSlippageBps === undefined ? {} : { requestedSlippageBps }),
     ...(slippageBps === undefined ? {} : { slippageBps }),
     ...(priceImpactBps === undefined ? {} : { priceImpactBps, priceImpactFavorable: shown.priceImpactFavorable === true }),
@@ -99,17 +100,26 @@ function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment
 }
 
 type OrderAmounts = { input: string; output: string; direction: TradeSide };
+type OperationSummary = { input: string; output?: string; direction: TradeSide };
 type Operation = {
   id?: string; state: IntentStatus | "unavailable"; stage?: ExecutionStage; fundingId?: string;
   expiredUnsubmitted?: boolean; canResumeSigning?: boolean; uncertain?: boolean; declined?: boolean;
   commitment?: string; messageCommitment?: string; providerStatus?: string; providerMessage?: string; providerResult?: Record<string, unknown>;
   settlement?: OrderAmounts & { additional: string | null; sponsored: boolean; scaled: boolean; nativeCosts?: string };
-  summary?: OrderAmounts;
+  summary?: OperationSummary;
   submittedAt?: number;
   observedAt?: number;
 };
 type ExecutionStage = "reviewing-terms" | "funding-authorization" | "funding-pending" | "funding-finalized" |
   "refreshed-investment-review" | "investment-pending" | "investment-finalized" | "partial-completion" | "recovery-required";
+
+class CanaryOperationError extends Error {
+  readonly reason?: SigningDiagnosticReason;
+  constructor(message: string, reason?: SigningDiagnosticReason) {
+    super(message);
+    this.reason = reason;
+  }
+}
 
 async function canaryAction(wallet: string | null, action: string, input: object = {}, signal?: AbortSignal) {
   // Submission includes server-side validation and Jupiter's 30-second execute wait.
@@ -121,7 +131,8 @@ async function canaryAction(wallet: string | null, action: string, input: object
   });
   if (!response.ok) {
     const body = await response.json().catch(() => null);
-    throw new Error(typeof body?.message === "string" ? body.message : "canary-operation-unavailable");
+    throw new CanaryOperationError(typeof body?.message === "string" ? body.message : "canary-operation-unavailable",
+      typeof body?.reason === "string" ? body.reason as SigningDiagnosticReason : undefined);
   }
   return response.json();
 }
@@ -199,6 +210,11 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const [statusReady, setStatusReady] = useState(false);
   const dismissalKey = `debro:investment:dismissed:${asset.assetId}:${user?.id ?? ""}:${wallet ?? ""}`;
   function dismiss(id: string) {
+    // Persist abandonment for unsubmitted managed orders. Terminal or already
+    // submitted orders reject this; the local dismissal still hides them.
+    if (wallet && operation?.id === id && (operation.state === "prepared" || operation.state === "signing")) {
+      void canaryAction(wallet, "dismiss", { operationId: id }).catch(() => undefined);
+    }
     try { sessionStorage.setItem(dismissalKey, id); } catch { /* Private browsing can disable storage. */ }
     setDismissedId(id);
     setSigningIssue(undefined);
@@ -280,7 +296,9 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
           diagnostic: primary,
         };
       }
-      const quote = reviewedQuote(executable ? body : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
+      const quote = reviewedQuote(executable
+        ? { ...body, ...(body.managed === true ? { managed: true } : {}) }
+        : { ...body, presentation: body.terms, requestInputAtoms: rawInput },
         request.asset.assetId, request.direction, began);
       if (executable) {
         quote.providerEconomics = body.providerEconomics ?? null;
@@ -594,7 +612,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     const commitment = approval?.commitment ?? operation?.commitment;
     const messageCommitment = approval?.messageCommitment ?? operation?.messageCommitment;
     try {
-      if (approval && !approval.messageCommitment) {
+      if (approval && !approval.managed && !approval.messageCommitment) {
         const result = await canaryAction(wallet, "approve", approval, attempt.signal);
         if (result.status !== "prepared") throw new Error("investment-already-started");
       }
@@ -647,18 +665,19 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       const reason = attempt.signal.aborted ? "unmounted" : error instanceof PrivySigningFailure ? error.reason :
         error instanceof DOMException && error.name === "TimeoutError" ? "timeout" : "failed";
       const message = error instanceof Error ? error.message : "";
+      const failureReason = error instanceof CanaryOperationError ? error.reason : undefined;
       if (attempt.signal.aborted) report("signing-cancelled", "unmounted");
       else if (reason === "cancelled") report("signing-cancelled", "cancelled");
-      else if (message === "invalid-wallet-response") report("signing-failed", "invalid-response");
-      else if (message === "invalid-transaction-signature" || message === "invalid-wallet-signature") {
+      else if (failureReason === "invalid-response" || message === "invalid-wallet-response") report("signing-failed", "invalid-response");
+      else if (failureReason === "invalid-signature" || message === "invalid-transaction-signature" || message === "invalid-wallet-signature") {
         report("signature-verification-failed", "invalid-signature");
-      } else if (message === "changed-transaction-message") {
+      } else if (failureReason === "modified-message-bytes" || message === "changed-transaction-message") {
         report("signature-verification-failed", "modified-message-bytes");
-      } else if (message === "changed-signature-slot") {
+      } else if (failureReason === "modified-signature-slot" || message === "changed-signature-slot") {
         report("signature-verification-failed", "modified-signature-slot");
-      } else if (message === "unapproved-transaction-message") {
+      } else if (failureReason === "unapproved-message" || message === "unapproved-transaction-message") {
         report("signature-verification-failed", "unapproved-message");
-      } else if (message === "expired-canary-order" || message === "expired-or-changed-canary-packet") {
+      } else if (failureReason === "expired" || message === "expired-canary-order" || message === "expired-or-changed-canary-packet") {
         report("expired-before-submit", "expired");
       } else if (stage === "submission") report("submission-failed", "server-rejected");
       else report("signing-failed", reason === "timeout" ? "timeout" : reason === "unmounted" ? "unmounted" : "sdk-rejected");
@@ -771,10 +790,20 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
         if (id && id !== dismissed && confirming.current) repeat = true;
         if (id && id !== dismissed && (result.status !== operationState || result.stage !== operationStage || result.uncertain !== operationUncertain ||
             result.canResumeSigning !== operationCanResume) && !confirming.current) {
-          setOperation({ id, state: result.status, stage: result.stage, fundingId: result.fundingId,
-            expiredUnsubmitted: result.expiredUnsubmitted, uncertain: result.uncertain, declined: result.declined,
-            canResumeSigning: result.canResumeSigning, settlement: result.settlement, summary: result.summary,
-            submittedAt: result.submittedAt, observedAt: operationObservedAt ?? currentTime() });
+          setOperation(previous => {
+            const base = previous?.id === id ? previous : undefined;
+            return { ...base, id, state: result.status, stage: result.stage,
+              fundingId: result.fundingId ?? base?.fundingId,
+              expiredUnsubmitted: result.expiredUnsubmitted, uncertain: result.uncertain, declined: result.declined,
+              canResumeSigning: result.canResumeSigning, settlement: result.settlement ?? base?.settlement,
+              summary: result.summary ?? base?.summary, submittedAt: result.submittedAt ?? base?.submittedAt,
+              observedAt: operationObservedAt ?? currentTime(),
+              commitment: result.commitment ?? base?.commitment,
+              messageCommitment: result.messageCommitment ?? base?.messageCommitment,
+              providerStatus: result.providerStatus ?? base?.providerStatus,
+              providerResult: result.providerResult ?? base?.providerResult,
+              providerMessage: result.providerMessage ?? base?.providerMessage };
+          });
           const tracked = Boolean(operationId);
           finish(id, result, tracked);
           // `current` can return an older finalized investment; only the operation
@@ -1032,7 +1061,9 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const sale = summary?.direction === "sell";
   const statusRows = summary ? [
     { label: t(sale ? "investment.sellAmount" : "investment.buyAmount"), value: financial(format(summary.input, !sale)) },
-    { label: t(sale ? "investment.estimatedProceeds" : "investment.estimatedShares"), value: financial(format(summary.output, sale)) },
+    ...(summary.output === undefined ? [] : [
+      { label: t(sale ? "investment.estimatedProceeds" : "investment.estimatedShares"), value: financial(format(summary.output, sale)) },
+    ]),
   ] : undefined;
 
   if (operation?.providerStatus && ["succeeded", "failed"].includes(operation.providerStatus) &&
@@ -1057,8 +1088,9 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
 
   if (processing || operation?.id && operation.id !== dismissedId && operation.stage !== "investment-finalized") {
     const id = operation?.id;
-    const dismissible = id && !processing && !canDecline && !operation.canResumeSigning &&
-      (operation.state === "expired" || operation.state === "failed" || operation.state === "finalized");
+    const dismissible = id && !processing && !canDecline &&
+      (operation.state === "expired" || operation.state === "failed" || operation.state === "finalized" ||
+        operation.state === "prepared");
     const continues = operation?.fundingId && !processing &&
       ["funding-finalized", "partial-completion", "refreshed-investment-review"].includes(operation.stage ?? "");
     return <InvestmentTicket {...shared} kind="status" state={checking ? "checking" : processing ? "processing" : "notice"}

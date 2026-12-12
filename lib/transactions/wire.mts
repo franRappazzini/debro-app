@@ -182,7 +182,6 @@ export async function validateWalletSignature(original: Uint8Array, signed: Uint
   for (const [index, slot] of after.slots.entries()) {
     const beforeSlot = before.slots[index];
     const afterHasSig = slot.some(Boolean);
-    const beforeHasSig = beforeSlot.some(Boolean);
     if (index === walletIndex) {
       // Wallet's slot: must now have a valid signature
       if (!afterHasSig) throw new Error("missing-wallet-signature");
@@ -197,11 +196,19 @@ export async function validateWalletSignature(original: Uint8Array, signed: Uint
 }
 
 /**
- * Validate a wallet's signature on a managed Jupiter transaction using message commitment.
- * Verifies that the signed transaction's message commitment matches the original,
- * and that the wallet's signature is valid. Does not require exact byte equality
- * of the message or other signature slots, allowing for wallet re-serialization.
- * Returns the wallet's signature if valid.
+ * Validate a wallet's signature on a managed Jupiter transaction against the
+ * exact order that was issued.
+ *
+ * The wallet signature covers the serialized message bytes, so a message that
+ * is merely "logically equivalent" under a different serialization is not a
+ * valid signature over the issued order. Only signature slots may differ: the
+ * wallet's own slot may be filled, every other slot must be unchanged.
+ *
+ * Errors are intentionally distinct so callers can report whether the wallet
+ * changed the message or only a signature slot:
+ * - unapproved-transaction-message: the stored order commitment does not match
+ * - changed-transaction-message: the returned message differs from the order
+ * - changed-signature-slot: a slot other than the wallet's changed
  */
 export async function validateManagedWalletSignature(
   original: Uint8Array,
@@ -210,29 +217,29 @@ export async function validateManagedWalletSignature(
   expectedMessageCommitment: string
 ): Promise<string> {
   const before = parseV0(original);
+  const issuedHash = new Uint8Array(await crypto.subtle.digest("SHA-256", before.messageBytes));
+  const issuedCommitment = Array.from(issuedHash, byte => byte.toString(16).padStart(2, "0")).join("");
+  if (issuedCommitment !== expectedMessageCommitment) {
+    throw new Error("unapproved-transaction-message");
+  }
+
   const after = parseV0(signed);
-  
-  // Verify message commitment matches (semantic equality, not byte equality)
-  const afterMessageHash = new Uint8Array(await crypto.subtle.digest("SHA-256", after.messageBytes));
-  const afterMessageCommitment = Array.from(afterMessageHash, byte => byte.toString(16).padStart(2, "0")).join("");
-  if (afterMessageCommitment !== expectedMessageCommitment) {
+  if (!equal(before.messageBytes, after.messageBytes)) {
     throw new Error("changed-transaction-message");
   }
-  
-  // Verify wallet is a signer
+
   const walletIndex = before.signers.findIndex(signer => signer === wallet);
   if (walletIndex < 0 || before.signers.lastIndexOf(address(wallet)) !== walletIndex) {
     throw new Error("unexpected-wallet-signer");
   }
-  
-  // Verify wallet's signature is present and valid
-  const walletSlot = after.slots[walletIndex];
-  if (!walletSlot.some(Boolean)) {
-    throw new Error("missing-wallet-signature");
+  for (const [index, slot] of after.slots.entries()) {
+    if (index !== walletIndex && !equal(before.slots[index], slot)) {
+      throw new Error("changed-signature-slot");
+    }
   }
+  const walletSlot = after.slots[walletIndex];
+  if (!walletSlot.some(Boolean)) throw new Error("missing-wallet-signature");
   await verifySlot(after.signers[walletIndex], walletSlot, after.messageBytes);
-  
-  // Return the wallet's signature
   return getBase58Decoder().decode(walletSlot);
 }
 

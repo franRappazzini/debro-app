@@ -25,6 +25,7 @@ CREATE TABLE debro_transactions.jupiter_managed_orders (
   economics jsonb CHECK (economics IS NULL OR jsonb_typeof(economics) = 'object'),
   display jsonb CHECK (display IS NULL OR jsonb_typeof(display) = 'object'),
   commitment text CHECK (commitment IS NULL OR commitment ~ '^[a-f0-9]{64}$'),
+  message_commitment text CHECK (message_commitment IS NULL OR message_commitment ~ '^[a-f0-9]{64}$'),
   status text NOT NULL CHECK (status IN ('ordering', 'unavailable', 'reviewed', 'approved', 'pending', 'succeeded', 'failed', 'unresolved')),
   order_error text CHECK (order_error IS NULL OR length(order_error) BETWEEN 1 AND 400),
   approved_at_ms bigint,

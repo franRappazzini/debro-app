@@ -19,6 +19,7 @@ function logSigningDiagnostic(traceId: string, stage: SigningDiagnosticStage, re
 }
 
 function signingFailureReason(error: unknown): SigningDiagnosticReason {
+  if (error instanceof JupiterManagedTradingFailure && error.reason) return error.reason;
   const message = error instanceof Error ? error.message : "";
   if (["expired-canary-order", "expired-or-changed-canary-packet", "canary-review-or-funds-expired"].includes(message)) return "expired";
   if (message === "invalid-wallet-response") return "invalid-response";
@@ -90,6 +91,7 @@ export async function POST(request: NextRequest) {
       return json(id ? { operationId: id, ...await runtime.investment.reconcile(token, wallet, id, identity) } : { operationId: null }, 200);
     }
     if (action === "decline") return json(await runtime.investment.cancelInvestment(token, wallet, operationId, identity), 200);
+    if (action === "dismiss") return json(await runtime.managedTrading.dismiss(token, wallet, operationId, identity), 200);
     if (action === "status") {
       const managed = await runtime.managedTrading.status(token, wallet, operationId, identity);
       return json(managed ?? await runtime.investment.reconcile(token, wallet, operationId, identity), 200);
@@ -103,7 +105,8 @@ export async function POST(request: NextRequest) {
     }
     // Policy rejections keep their own exact observed and allowed values.
     return error instanceof JupiterManagedTradingFailure
-      ? json({ error: error.status === 429 ? "rate_limited" : "order_unavailable", message: error.message }, error.status)
+      ? json({ error: error.status === 429 ? "rate_limited" : "order_unavailable", message: error.message,
+        ...(error.reason ? { reason: error.reason } : {}) }, error.status)
       : error instanceof CanaryReviewFailure
       ? json({ error: "order_unavailable", diagnostic: error.diagnostic }, 422)
       : json({ error: "order_unavailable" }, 422);

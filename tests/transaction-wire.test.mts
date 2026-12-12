@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { address, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
 import type { ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
-import { attachWalletSignature, inspectV0Transaction, validateWalletSignature, type WireExpectations } from "../lib/transactions/wire.mts";
+import { attachWalletSignature, inspectV0Transaction, validateManagedWalletSignature, validateWalletSignature, type WireExpectations } from "../lib/transactions/wire.mts";
 
 // Deterministic, public test-only seeds and addresses. No RPC or real wallet is involved.
 function fixtureKey(byte: number) {
@@ -120,6 +120,23 @@ test("verifies the selected signature and preserves messages and all other signa
   const badSignature = withSignature(original, extraSigner);
   await assert.rejects(validateWalletSignature(original, badSignature, payer.address), /invalid-transaction-signature/);
   await assert.rejects(inspectV0Transaction(badSignature.toString("base64"), expected), /invalid-transaction-signature/);
+});
+
+test("managed signature validation binds the issued commitment and distinguishes message from slot changes", async () => {
+  const commitment = createHash("sha256").update(messageBytes).digest("hex");
+  const partial = withSignature(original, payer);
+  assert.equal(await validateManagedWalletSignature(original, partial, payer.address, commitment),
+    getBase58Decoder().decode(partial.subarray(1, 65)));
+  await assert.rejects(validateManagedWalletSignature(original, partial, payer.address, "0".repeat(64)),
+    /unapproved-transaction-message/u);
+  const presigned = withSignature(original, extraSigner, 1);
+  const signed = withSignature(presigned, payer);
+  await assert.rejects(validateManagedWalletSignature(original, signed, payer.address, commitment),
+    /changed-signature-slot/u);
+  const changedMessage = encoder.encode({ ...message, lifetimeToken: program });
+  const tampered = Buffer.concat([partial.subarray(0, 129), Buffer.from(changedMessage)]);
+  await assert.rejects(validateManagedWalletSignature(original, tampered, payer.address, commitment),
+    /changed-transaction-message/u);
 });
 
 test("attaches a raw wallet signature to its original sponsored v0 packet without changing other slots", async () => {
