@@ -81,6 +81,7 @@ export async function signApprovedPrivyTransaction(input: {
   readonly wallet: PrivySigningWallet;
   readonly chain: SolanaChain;
   readonly encodedTransaction: string;
+  readonly executionMode?: "managed" | "build";
   readonly expected: WireExpectations;
   readonly approval: MessageApproval | null;
   readonly onMismatch?: (comparison: SigningComparison) => void;
@@ -131,6 +132,14 @@ export async function signApprovedPrivyTransaction(input: {
   });
   if (!validBytes) throw new Error("invalid-wallet-response");
   const bytes = Uint8Array.from(responseBytes);
+  if (input.executionMode === "build") {
+    // The server verifies the complete returned packet, including resolved
+    // account permissions and wallet assertions, before it can dispatch.
+    if (chain !== "solana:mainnet" || bytes.byteLength <= 64 || bytes.byteLength > 1232) {
+      throw new Error("invalid-wallet-response");
+    }
+    return bytes;
+  }
   if (bytes.byteLength === 64) {
     // Raw signature: attach it to the exact approved packet and verify it.
     const signed = attachWalletSignature(original, bytes, selectedWallet);

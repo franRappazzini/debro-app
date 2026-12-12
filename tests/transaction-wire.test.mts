@@ -211,6 +211,32 @@ function packet(changes: Partial<typeof message> = {}) {
 }
 const decode = (bytes: Buffer) => decodeV0Transaction(bytes.toString("base64"));
 
+test("Privy build signing preserves the entire returned packet for server verification only", async () => {
+  const mainnet = "solana:mainnet" as const;
+  const build = { ...message, header: { ...message.header, numSignerAccounts: 1, numReadonlySignerAccounts: 0 } };
+  const unsigned = Buffer.from(encoder.encode(build));
+  const returned = Buffer.from(encoder.encode({ ...build, staticAccounts: [...build.staticAccounts, lighthouse],
+    instructions: [...build.instructions, ...[0, 1].map(index => ({
+      programAddressIndex: 3, accountIndices: [index], data: new Uint8Array(17),
+    }))] }));
+  const signed = Buffer.concat([Buffer.of(1), sign(null, returned, payer.key), returned]);
+  const input = {
+    authenticatedUserId: "user", verifiedAssociatedAddresses: [payer.address], selectedAddress: payer.address, chain: mainnet,
+    wallet: { address: payer.address, standardWallet: { ...standardWallet, chains: [mainnet],
+      accounts: [{ ...standardWallet.accounts[0], chains: [mainnet] }] }, signTransaction: async () => ({ signedTransaction: signed }) },
+    encodedTransaction: Buffer.concat([Buffer.of(1), Buffer.alloc(64), unsigned]).toString("base64"),
+    expected: { ...expected, signers: [payer.address] },
+    approval: { userId: "user", chain: mainnet, wallet: payer.address,
+      messageCommitment: createHash("sha256").update(unsigned).digest("hex") },
+  };
+  assert.equal(returned.length - unsigned.length, 74);
+  await assert.rejects(signApprovedPrivyTransaction(input), /changed-transaction-message/);
+  const result = await signApprovedPrivyTransaction({ ...input, executionMode: "build" });
+  assert.deepEqual(Buffer.from(result), signed);
+  await assert.rejects(signApprovedPrivyTransaction({ ...input, executionMode: "build",
+    wallet: { ...input.wallet, signTransaction: async () => ({ signedTransaction: signed.subarray(1, 65) }) } }), /invalid-wallet-response/);
+});
+
 test("comparison distinguishes unchanged messages, sponsor slots and returned wallet signatures", async () => {
   const partial = withSignature(original, payer);
   const signed = withSignature(partial, extraSigner, 1);
