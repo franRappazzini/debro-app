@@ -1,5 +1,7 @@
 import { env } from "node:process";
 import { address, signature } from "@solana/kit";
+// Minimal interface for the RPC subset we need. Using unknown avoids branded-type contravariance issues.
+type StatusLookupRpc = unknown;
 import { integer, u64 } from "./amounts.mts";
 import { exactInOrderParams, jupiterNetworkCosts, jupiterPayer, jupiterRequestId, jupiterResponseObject, normalizeJupiterOrder, type JupiterOrder, type JupiterQuoteRequest } from "./jupiter-contract.mts";
 import { readJupiterJson } from "./jupiter-quote-transport.mts";
@@ -59,8 +61,9 @@ export type OrderResult =
   | { readonly kind: "rate-limited" | "timeout" | "provider-failure" | "malformed-response" | "expired" };
 
 export type ExecuteResult =
-  | { readonly kind: "reported-success"; readonly signature: string; readonly slot: string; readonly inputAtoms: string; readonly outputAtoms: string }
-  | { readonly kind: "rejected"; readonly code: number }
+  | { readonly kind: "reported-success"; readonly signature: string; readonly slot: string;
+      readonly inputAtoms?: string; readonly outputAtoms?: string }
+  | { readonly kind: "rejected"; readonly code: number; readonly message: string }
   | { readonly kind: "ambiguous"; readonly reason: "timeout" | "rate-limited" | "transport" | "response"; readonly signature?: string };
 
 function publicKey(value: unknown): string {
@@ -237,7 +240,8 @@ function readExecute(response: { status: number; body: unknown }, knownSignature
     }
     if ((response.status === 200 && raw.status === "Failed" || response.status === 400) &&
         raw.signature == null && [-2, -3, -1002, -1003, -1004, -2002].includes(Number(raw.code)) &&
-        typeof raw.code === "number") return { kind: "rejected", code: raw.code };
+        typeof raw.code === "number") return { kind: "rejected", code: raw.code,
+          message: typeof raw.error === "string" ? raw.error : `Jupiter could not execute this order (code ${raw.code}).` };
     if (response.status === 200 && raw.status === "Success" && raw.code === 0 && reportedSignature &&
         u64(raw.totalInputAmount) === u64(order.inputAtoms) && u64(raw.totalOutputAmount) >= u64(order.minimumOutputAtoms)) {
       const platform = u64(sponsoredFixture ? "0" : order.fees.platformAtoms);
@@ -254,6 +258,38 @@ function readExecute(response: { status: number; body: unknown }, knownSignature
     // After submission even a malformed body can hide a landed transaction.
   }
   return { kind: "ambiguous", reason: "response", ...(reportedSignature ? { signature: reportedSignature } : {}) };
+}
+
+/**
+ * Look up a transaction by signature via Solana RPC's getSignatureStatuses.
+ * Returns the execution result if the transaction is finalized on-chain, or null if not found.
+ * Note: For sponsored transactions, the user's signature may not be the transaction ID.
+ * This lookup only works when the provided signature IS the transaction ID.
+ */
+export function createJupiterStatusLookup(rpc: StatusLookupRpc, fetcher: typeof fetch = fetch) {
+  if (typeof window !== "undefined") throw new Error("jupiter-server-only");
+  const rpcClient = rpc as { getSignatureStatuses: (signatures: string[], options: { searchTransactionHistory: boolean }) => { send: () => Promise<{ readonly value: ReadonlyArray<{ err: unknown; confirmationStatus: string | null; slot: bigint } | null> }> } };
+  return async (sig: string): Promise<ExecuteResult | null> => {
+    try {
+      const result = await rpcClient.getSignatureStatuses([sig], { searchTransactionHistory: true }).send();
+      const status = result.value[0];
+      if (!status) return null;
+      if (status.err) {
+        const code = typeof status.err === "object" && status.err !== null && "InstructionError" in status.err
+          ? -1 : -1;
+        return { kind: "rejected", code,
+          message: `Transaction failed on-chain: ${JSON.stringify(status.err)}` };
+      }
+      if (status.confirmationStatus === "finalized" || status.confirmationStatus === "confirmed") {
+        // The RPC status proves the signature landed; it does not provide the
+        // executed token amounts, so they stay absent rather than fabricated.
+        return { kind: "reported-success", signature: sig, slot: String(status.slot) };
+      }
+    } catch {
+      // Ignore lookup failures
+    }
+    return null;
+  };
 }
 
 /** Dispatch once after a committed claim. Every provider response is correlation evidence. */
@@ -279,6 +315,14 @@ export function createManagedJupiterExecute(apiKey: string, fetcher: typeof fetc
       limited = response.status === 429;
       const raw = jupiterResponseObject(await readJupiterJson(response));
       if (typeof raw.signature === "string" && raw.signature.length <= 88) reportedSignature = signature(raw.signature);
+      if ((response.status === 200 && raw.status === "Failed" || response.status === 400) &&
+          typeof raw.code === "number" && Number.isSafeInteger(raw.code)) {
+        const message = typeof raw.error === "string"
+          ? raw.error.replace(/[\u0000-\u001f\u007f]/gu, " ").trim().slice(0, 400)
+          : "";
+        return { kind: "rejected", code: raw.code,
+          message: message || `Jupiter could not execute this order (code ${raw.code}).` };
+      }
       if (response.status === 200 && raw.status === "Success" && raw.code === 0 && reportedSignature &&
           u64(raw.totalInputAmount) === u64(input.inputAtoms) && (input.minimumOutputAtoms === undefined
             ? u64(raw.totalOutputAmount) === u64(input.outputAtoms) : u64(raw.totalOutputAmount) >= u64(input.minimumOutputAtoms))) {

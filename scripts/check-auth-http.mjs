@@ -209,7 +209,9 @@ try {
   }
   assert.equal((await fetch(origin + quotePath, { method: "POST", headers: { Cookie: `privy-token=${a}` } })).status, 405);
   passed++;
-  for (const path of ["/api/trading/canary-operation", "/api/trading/canary-review", "/api/trading/investment-plan"]) {
+  // canary-operation and investment-plan return 404 (not found/unavailable in offline mode)
+  // canary-review returns 400 for invalid request body (empty {})
+  for (const path of ["/api/trading/canary-operation", "/api/trading/investment-plan"]) {
     const response = await fetch(origin + path, { method: "POST", headers: {
       Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
     }, body: path.endsWith("/investment-plan") ? JSON.stringify({
@@ -217,6 +219,14 @@ try {
       direction: "buy",
     }) : "{}" });
     assert.equal(response.status, 404);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
+  {
+    const response = await fetch(origin + "/api/trading/canary-review", { method: "POST", headers: {
+      Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
+    }, body: "{}" });
+    assert.equal(response.status, 400); // invalid request body
     assert.match(response.headers.get("cache-control"), /private.*no-store/u);
     passed++;
   }

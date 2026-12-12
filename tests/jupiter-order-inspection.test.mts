@@ -8,6 +8,7 @@ import postgres from "postgres";
 import { createJupiterCoordinator } from "../lib/transactions/jupiter-request-coordinator.mts";
 import { postgresJupiterQuota } from "../lib/transactions/jupiter-postgres-quota.mts";
 import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter.mts";
+import { createJupiterManagedTrading } from "../lib/transactions/jupiter-managed-trading.mts";
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
 import { assertCanarySchema, openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { parseHistoryCursor } from "../lib/transactions/investment-history.mts";
@@ -1785,6 +1786,175 @@ test("managed execute accepts a response after five seconds without redispatchin
   assert.equal(calls, 1);
 });
 
+test("managed Jupiter service runs the real migration through review, signing, submission and result persistence", {
+  skip: !process.env.DEBRO_TEST_POSTGRES_SOCKET,
+}, async t => {
+  const host = process.env.DEBRO_TEST_POSTGRES_SOCKET!;
+  const admin = postgres({ host, port: 5432, database: "postgres", user: "debro_fixture", password: "", ssl: false, onnotice() {} });
+  await admin`DROP DATABASE IF EXISTS debro_managed_fixture WITH (FORCE)`;
+  await admin`CREATE DATABASE debro_managed_fixture`;
+  await admin.end();
+  const sql = postgres({ host, port: 5432, database: "debro_managed_fixture", user: "debro_fixture", password: "",
+    ssl: false, max: 4, onnotice() {} });
+  t.after(() => sql.end());
+  const migration = await sql.reserve();
+  try {
+    // The actual deployment migrations, with no test-only ALTER TABLE.
+    for (const name of ["0001_transaction_journal", "0011_jupiter_managed_orders"]) {
+      await migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
+    }
+  } finally {
+    migration.release();
+  }
+  const [column] = await sql`SELECT 1 AS present FROM pg_attribute
+    WHERE attrelid = to_regclass('debro_transactions.jupiter_managed_orders')
+      AND attname = 'message_commitment' AND NOT attisdropped`;
+  assert.ok(column, "message_commitment must come from migration 0011");
+
+  const at = now;
+  const wallet = taker;
+  const owner = "managed-owner";
+  let session = "managed-session-a";
+  const identity = (selectedWallet: string) => ({ userId: owner, sessionId: session, selectedWallet,
+    expiresAt: Math.floor(at / 1000) + 3600 });
+  const mint = { cluster: "mainnet" as const, mint: canaryAsset.mint, decimals: canaryAsset.decimals,
+    tokenProgram: canaryAsset.tokenProgram,
+    clock: { unixTimestamp: BigInt(Math.floor(at / 1000)), slot: BigInt(200), observedAt: at, validUntil: at + 60_000 },
+    multiplier: 1, scaled: false, validUntil: at + 60_000 };
+  const usdcMint = { ...mint, mint: walletNetworks.mainnet.usdcMint, decimals: 6,
+    tokenProgram: walletNetworks.mainnet.usdcProgram };
+  const reader = {
+    authorize: async (_token: string, selected: string) => identity(selected),
+    balance: async () => ({ environment: "gecko-mainnet", network: "mainnet", userId: owner, sessionId: session,
+      wallet, observedAt: at, expiresAt: at + 60_000, slot: "200",
+      usdc: { account: key(31), atoms: "10000000", availableAtoms: "10000000", mint: usdcMint },
+      xstock: { account: key(32), atoms: "0", availableAtoms: "0", mint } }),
+  } as unknown as Parameters<typeof createJupiterManagedTrading>[0]["reader"];
+
+  let providerSequence = 0;
+  let executeCalls = 0;
+  let statusLookups = 0;
+  const requestIds: string[] = [];
+  const trading = createJupiterManagedTrading({
+    config: { environment: "gecko-mainnet", network: "mainnet", tradingEnabled: true, jupiterApiKey: "fixture" },
+    reader, sql,
+    orderGet: selected => {
+      assert.equal(selected, wallet);
+      return (async () => {
+        const requestId = `managed-request-${++providerSequence}`;
+        requestIds.push(requestId);
+        return { kind: "response" as const, status: 200, body: {
+          router: "metis", inputMint: walletNetworks.mainnet.usdcMint, outputMint: canaryAsset.mint,
+          inAmount: "10000000", outAmount: "2800000", otherAmountThreshold: "2772000", taker: wallet,
+          swapMode: "ExactIn", transaction: packet(baseMessage), requestId,
+          priceImpact: 0, slippageBps: 50, lastValidBlockHeight: "500",
+        } };
+      }) as unknown as ReturnType<typeof createJupiterDiagnosticOrderGet>;
+    },
+    execute: async input => {
+      executeCalls++;
+      assert.equal(input.requestId, requestIds.at(-1));
+      if (executeCalls === 1) {
+        return { kind: "reported-success", signature: getBase58Decoder().decode(new Uint8Array(64).fill(4)),
+          slot: "500", inputAtoms: input.inputAtoms, outputAtoms: "2790000" };
+      }
+      return { kind: "ambiguous", reason: "timeout", signature: getBase58Decoder().decode(new Uint8Array(64).fill(5)) };
+    },
+    statusLookup: async signature => {
+      statusLookups++;
+      assert.equal(signature, getBase58Decoder().decode(new Uint8Array(64).fill(5)));
+      // RPC status proves landing and slot, not token amounts.
+      return { kind: "reported-success", signature, slot: "600" };
+    },
+    now: () => at,
+  });
+
+  const prepare = (key: string) => trading.prepareReview("fixture-token", wallet, canaryAsset, "buy", "10000000", key);
+  const signOrder = async (operationId: string, commitment: string) => {
+    const signing = await trading.startSigning("fixture-token", wallet, operationId, commitment);
+    const parsed = decodeV0Transaction(signing.transaction);
+    const bytes = Uint8Array.from(Buffer.from(signing.transaction, "base64"));
+    const index = parsed.signers.indexOf(wallet);
+    assert.ok(index >= 0);
+    bytes.set(sign(null, parsed.messageBytes, fixtureKey(2)), 1 + 64 * index);
+    return { signing, signed: Buffer.from(bytes).toString("base64") };
+  };
+
+  // 1. Review -> signing -> submission -> provider result persistence.
+  const first = await prepare("managed-key-1");
+  assert.equal(first.managed, true);
+  assert.equal("messageCommitment" in first, false, "review does not fabricate a signing commitment");
+  assert.equal((await prepare("managed-key-1")).operationId, first.operationId);
+  const firstSigned = await signOrder(first.operationId, first.commitment);
+  assert.match(firstSigned.signing.messageCommitment, /^[a-f0-9]{64}$/u);
+  // A changed message is rejected with its precise diagnostic, not a generic failure.
+  const firstParsed = decodeV0Transaction(firstSigned.signing.transaction);
+  const firstMessageOffset = 1 + firstParsed.slots.length * 64;
+  const changedMessage = encoder.encode({ ...firstParsed.message, lifetimeToken: key(90) });
+  const tampered = Buffer.concat([Buffer.from(firstSigned.signed, "base64").subarray(0, firstMessageOffset),
+    Buffer.from(changedMessage)]).toString("base64");
+  await assert.rejects(trading.submit("fixture-token", wallet, first.operationId, first.commitment, tampered),
+    error => error instanceof Error && /different transaction message/u.test(error.message) &&
+      (error as { reason?: string }).reason === "modified-message-bytes");
+
+  // Discovery is owner+wallet scoped, but signing stays bound to the session.
+  session = "managed-session-b";
+  const discovered = await trading.current("fixture-token", wallet, canaryAsset.assetId);
+  assert.equal(discovered.operationId, first.operationId);
+  assert.equal(discovered.canResumeSigning, false);
+  await assert.rejects(trading.startSigning("fixture-token", wallet, first.operationId, first.commitment),
+    /jupiter-order-unavailable/u);
+  session = "managed-session-a";
+
+  const submitted = await trading.submit("fixture-token", wallet, first.operationId, first.commitment, firstSigned.signed);
+  assert.equal(submitted.status, "finalized");
+  assert.equal(submitted.providerStatus, "succeeded");
+  assert.equal(submitted.commitment, first.commitment);
+  assert.equal(submitted.messageCommitment, firstSigned.signing.messageCommitment);
+  assert.equal(submitted.providerResult?.outputAtoms, "2790000");
+  const [firstStored] = await sql`SELECT status, message_commitment, execute_result
+    FROM debro_transactions.jupiter_managed_orders WHERE id = ${first.operationId}`;
+  assert.equal(firstStored.status, "succeeded");
+  assert.equal(firstStored.message_commitment, firstSigned.signing.messageCommitment);
+  assert.equal(firstStored.execute_result.outputAtoms, "2790000");
+  session = "managed-session-b";
+  const observed = await trading.status("fixture-token", wallet, first.operationId);
+  assert.ok(observed);
+  assert.equal(observed.providerStatus, "succeeded");
+  assert.equal(observed.messageCommitment, firstSigned.signing.messageCommitment);
+  assert.equal(observed.providerResult?.signature, getBase58Decoder().decode(new Uint8Array(64).fill(4)));
+
+  // 2. An abandoned, unsubmitted order can be dismissed from another session.
+  const second = await prepare("managed-key-2");
+  await signOrder(second.operationId, second.commitment);
+  session = "managed-session-a";
+  const dismissed = await trading.dismiss("fixture-token", wallet, second.operationId);
+  assert.equal(dismissed.status, "expired");
+  assert.match(String(dismissed.providerMessage), /dismissed before submission/u);
+  assert.equal((await trading.current("fixture-token", wallet, canaryAsset.assetId)).operationId, null);
+  const [secondStored] = await sql`SELECT status, submission_id FROM debro_transactions.jupiter_managed_orders
+    WHERE id = ${second.operationId}`;
+  assert.equal(secondStored.status, "unavailable");
+  assert.equal(secondStored.submission_id, null);
+
+  // 3. A recovered on-chain success keeps amounts explicitly unknown.
+  session = "managed-session-a";
+  const third = await prepare("managed-key-3");
+  const thirdSigned = await signOrder(third.operationId, third.commitment);
+  const recovered = await trading.submit("fixture-token", wallet, third.operationId, third.commitment, thirdSigned.signed);
+  assert.equal(statusLookups, 1);
+  assert.equal(recovered.status, "finalized");
+  assert.equal(recovered.providerStatus, "succeeded");
+  assert.equal(recovered.summary?.output, undefined);
+  assert.equal(recovered.summary?.input, "10");
+  assert.equal(recovered.providerResult?.inputAtoms, undefined);
+  assert.equal(recovered.providerResult?.outputAtoms, undefined);
+  const [thirdStored] = await sql`SELECT execute_result FROM debro_transactions.jupiter_managed_orders
+    WHERE id = ${third.operationId}`;
+  assert.equal("inputAtoms" in thirdStored.execute_result, false);
+  assert.equal("outputAtoms" in thirdStored.execute_result, false);
+});
+
 test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TEST_POSTGRES_SOCKET }, async t => {
   const host = process.env.DEBRO_TEST_POSTGRES_SOCKET!;
   assert.match(host, /^\/tmp\/debro-tx-pg\.[a-zA-Z0-9]{8}$/u);
@@ -1796,7 +1966,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
   try {
     const apply = async (name: string) => migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
     for (const name of ["0001_transaction_journal", "0002_offline_investment_lifecycle", "0003_mainnet_readiness",
-      "0004_canary_investment_lifecycle", "0008_canary_consent_provenance"]) await apply(name);
+      "0004_canary_investment_lifecycle", "0008_canary_consent_provenance", "0011_jupiter_managed_orders"]) await apply(name);
     await sql`INSERT INTO debro_transactions.canary_environment VALUES ('gecko-mainnet', ${walletNetworks.mainnet.genesis}, 'fixture')`;
     await assert.rejects(assertCanarySchema(sql, true), /canary-journal-migration-required/u);
     await t.test("the normal read-only planner works on the existing Preview schema", async () => {
@@ -1825,6 +1995,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       await tx`GRANT SELECT, INSERT ON debro_transactions.canary_finalized_receipts TO d4a_fixture_runtime`;
       await tx`GRANT SELECT ON debro_transactions.canary_legacy_provenance TO d4a_fixture_runtime`;
       await tx`GRANT SELECT, INSERT ON debro_transactions.canary_reviews TO d4a_fixture_runtime`;
+      await tx`GRANT SELECT, INSERT, UPDATE ON debro_transactions.jupiter_managed_orders TO d4a_fixture_runtime`;
       await tx`SET LOCAL ROLE d4a_fixture_runtime`;
       await assert.rejects(assertCanarySchema(tx, true), /canary-quota-migration-or-grants-required/u);
       await tx`RESET ROLE`;
@@ -2041,7 +2212,7 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       try {
         for (const name of ["0001_transaction_journal", "0002_offline_investment_lifecycle", "0003_mainnet_readiness",
           "0004_canary_investment_lifecycle", "0005_general_canary_execution", "0006_replace_unsubmitted_continuations",
-          "0007_jupiter_main_quota"]) await migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
+          "0007_jupiter_main_quota", "0011_jupiter_managed_orders"]) await migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
       } finally {
         migration.release();
       }

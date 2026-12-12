@@ -186,6 +186,17 @@ function nodes(root) {
   return found;
 }
 
+function allText(root) {
+  const found = [];
+  const walk = node => {
+    if (typeof node === "string") { found.push(node); return; }
+    if (Array.isArray(node)) return node.forEach(walk);
+    if (node && typeof node === "object") walk(node.props?.children);
+  };
+  walk(root);
+  return found;
+}
+
 function ticket(root) {
   return nodes(root).find(node => node.type === "ticket-probe");
 }
@@ -211,13 +222,16 @@ function walletFixture(address, kind) {
 
 function reviewBody(clock, { inputAtoms = "1800000", outputAtoms = "100000", minimumOutputAtoms = "99000" } = {}) {
   const expiresAt = clock.clock.value + 30_000;
+  // Mirrors the actual managed review response: it carries the managed
+  // discriminator and a commitment, but no message commitment yet (that is
+  // issued by signing preparation) and no approval object.
   return {
+    operationId: "operation-1", commitment: "c".repeat(64), managed: true,
     terms: { inputAtoms, outputAtoms, minimumOutputAtoms, expiresAt,
       display: { input: "1.80", output: "0.01", minimum: "0.0099", orderPrice: "180", tradingRate: "0",
         additionalFees: "0", totalSettlement: "1.80", expiresAt } },
-    presentedAt: clock.clock.value, canConfirm: true, operationId: "operation-1", commitment: "c".repeat(64),
-    messageCommitment: "m".repeat(64), approval: { operationId: "operation-1", commitment: "c".repeat(64),
-      messageCommitment: "m".repeat(64) }, slippageBps: 50,
+    presentedAt: clock.clock.value, canConfirm: true, requestInputAtoms: inputAtoms,
+    providerEconomics: { slippageBps: 50 }, slippageBps: 50,
   };
 }
 
@@ -225,7 +239,7 @@ function response(status, body) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
-function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved } = {}) {
+function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved, statusBody } = {}) {
   const current = { wallet, kind };
   const calls = [];
   let generatedKeys = 0;
@@ -242,6 +256,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
     fetchCalls.push({ path, body, signal: options.signal });
     if (path.startsWith("/api/trading/canary-operation")) {
       if (body?.action === "current") return response(200, { operationId: null });
+      if (body?.action === "status") return response(200, statusBody ?? { recorded: true });
       if (body?.action === "approve") return response(200, { status: "prepared" });
       if (body?.action === "sign") return response(200, { transaction: "unsigned", expiresAt: clock.clock.value + 60_000,
         messageCommitment: "m".repeat(64), expected: {}, lookupTables: [] });
@@ -417,6 +432,53 @@ test("editing a Mainnet amount does not request Jupiter and Review sends one exe
     assert.equal(h.calls.length, 1, `${kind}: rendering the review does not repeat the order`);
     assert.equal(h.fetchCalls.some(call => call.path.startsWith("/api/trading/quote")), false);
   }
+});
+
+test("external and embedded wallet flows sign and submit the committed Jupiter order without an approval round trip", async () => {
+  for (const kind of ["external", "embedded"]) {
+    const h = harness({ kind });
+    h.render();
+    await h.settle();
+    h.ticket().props.field.change("1.80");
+    await h.settle();
+    h.action().run();
+    await h.settle();
+    assert.equal(h.ticket().props.kind, "review", `${kind}: Jupiter order is ready for consent`);
+    h.action().run();
+    await h.settle();
+    const calls = h.fetchCalls.filter(call => call.body?.action);
+    const sign = calls.find(call => call.body.action === "sign");
+    const submit = calls.find(call => call.body.action === "submit");
+    assert.ok(sign, `${kind}: wallet signing starts after consent`);
+    assert.ok(submit, `${kind}: signed order is submitted immediately`);
+    assert.equal(calls.some(call => call.body.action === "approve"), false, `${kind}: no redundant approval request`);
+    assert.equal(sign.body.commitment, "c".repeat(64));
+    assert.equal(submit.body.commitment, sign.body.commitment);
+    assert.equal(typeof submit.body.signedTransaction, "string");
+  }
+});
+
+test("polling keeps the managed operation's commitment, provider status, result and message", async () => {
+  const messageCommitment = "m".repeat(64);
+  const h = harness({ statusBody: { operationId: "operation-1", status: "finalized", stage: "investment-finalized",
+    commitment: "c".repeat(64), messageCommitment, providerStatus: "succeeded",
+    providerMessage: "Settled by the provider", providerResult: { signature: "provider-signature", outputAtoms: "100000" },
+    summary: { direction: "buy", input: "1.8", output: "0.01" } } });
+  h.render();
+  await h.settle();
+  h.ticket().props.field.change("1.80");
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  h.clock.advance(1_000);
+  await h.settle();
+  assert.equal(h.ticket().props.kind, "status");
+  assert.equal(h.ticket().props.title, getI18n().t("investment.successTitle"));
+  assert.equal(h.ticket().props.description, "Settled by the provider");
+  assert.ok(allText(h.tree()).some(text => text.includes("provider-signature")),
+    "the provider result survives polling");
 });
 
 test("a pending Review is disabled and cannot dispatch twice; a rate-limited retry keeps the intent key", async () => {

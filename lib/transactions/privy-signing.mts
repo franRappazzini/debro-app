@@ -1,6 +1,6 @@
 import type { ConnectedStandardSolanaWallet, useSignTransaction } from "@privy-io/react-auth/solana";
 import { assertWalletEligible } from "./wallet.mts";
-import { attachWalletSignature, decodeTransactionBase64, inspectV0Transaction, validateWalletSignature, type WireExpectations } from "./wire.mts";
+import { attachWalletSignature, decodeTransactionBase64, decodeV0Transaction, verifySlot, type WireExpectations } from "./wire.mts";
 
 type SolanaChain = "solana:devnet" | "solana:mainnet";
 type PrivySign = ConnectedStandardSolanaWallet["signTransaction"];
@@ -30,20 +30,21 @@ export function isPrivySigningCancellation(error: unknown) {
 /** Use Privy's embedded sign-only path after app consent. External wallets keep their own prompts. */
 export function privySigningWallet(wallet: ConnectedStandardSolanaWallet,
   signTransaction: ReturnType<typeof useSignTransaction>["signTransaction"], options: {
-    embedded: boolean; timeoutMs: number; expiresAt?: number; signal?: AbortSignal;
+    embedded: boolean; timeoutMs?: number; expiresAt?: number; signal?: AbortSignal;
   }): PrivySigningWallet {
   return { address: wallet.address, standardWallet: wallet.standardWallet, async signTransaction(input) {
     const { signal, embedded } = options;
-    const timeoutMs = Math.min(options.timeoutMs, (options.expiresAt ?? Infinity) - Date.now());
+    const timeoutMs = options.timeoutMs === undefined ? undefined
+      : Math.min(options.timeoutMs, (options.expiresAt ?? Infinity) - Date.now());
     let timer: ReturnType<typeof setTimeout> | undefined;
     let abort = () => {};
     try {
       if (signal?.aborted) throw new PrivySigningFailure("unmounted");
-      if (timeoutMs <= 0) throw new PrivySigningFailure("timeout");
+      if (timeoutMs !== undefined && timeoutMs <= 0) throw new PrivySigningFailure("timeout");
       const stopped = new Promise<never>((_, reject) => {
         abort = () => reject(new PrivySigningFailure("unmounted"));
         signal?.addEventListener("abort", abort, { once: true });
-        timer = setTimeout(() => reject(new PrivySigningFailure("timeout")), timeoutMs);
+        if (timeoutMs !== undefined) timer = setTimeout(() => reject(new PrivySigningFailure("timeout")), timeoutMs);
       });
       const signing = Promise.resolve().then(() => {
         if (signal?.aborted) throw new PrivySigningFailure("unmounted");
@@ -103,7 +104,15 @@ export async function signApprovedPrivyTransaction(input: {
   });
 
   const approvedCommitment = approval?.messageCommitment;
-  const { messageCommitment, signers } = await inspectV0Transaction(encodedTransaction, expected);
+  const decoded = decodeV0Transaction(encodedTransaction);
+  const signers = decoded.signers;
+  const messageHash = new Uint8Array(await crypto.subtle.digest("SHA-256", decoded.messageBytes));
+  const messageCommitment = Array.from(messageHash, byte => byte.toString(16).padStart(2, "0")).join("");
+  if (signers[0] !== expected.feePayer || signers.length !== expected.signers.length ||
+      signers.some((signer, index) => signer !== expected.signers[index]) ||
+      decoded.message.lifetimeToken !== expected.recentBlockhash) {
+    throw new Error("unapproved-transaction-message");
+  }
   if (messageCommitment !== approvedCommitment) throw new Error("unapproved-transaction-message");
   if (!signers.some(signer => signer === selectedWallet) || wallet.address !== selectedWallet) {
     throw new Error("unexpected-wallet-signer");
@@ -120,7 +129,30 @@ export async function signApprovedPrivyTransaction(input: {
   });
   if (!validBytes) throw new Error("invalid-wallet-response");
   const bytes = Uint8Array.from(responseBytes);
-  const signed = bytes.byteLength === 64 ? attachWalletSignature(original, bytes, selectedWallet) : bytes;
-  await validateWalletSignature(original, signed, selectedWallet);
-  return signed;
+  if (bytes.byteLength === 64) {
+    // Raw signature: attach it to the exact approved packet and verify it.
+    const signed = attachWalletSignature(original, bytes, selectedWallet);
+    const parsed = decodeV0Transaction(btoa(String.fromCharCode(...signed)));
+    const index = parsed.signers.findIndex(signer => signer === selectedWallet);
+    await verifySlot(parsed.signers[index], parsed.slots[index], parsed.messageBytes);
+    return signed;
+  }
+  // Full transaction: the wallet's message must be byte-identical to the
+  // approved message because its signature covers those exact bytes. Keep the
+  // original packet's other signature slots; only the wallet's verified
+  // signature is taken from the response. This preserves sponsor signatures
+  // even when a wallet re-encodes or clears slots it does not own.
+  const before = decodeV0Transaction(encodedTransaction);
+  const after = decodeV0Transaction(btoa(String.fromCharCode(...bytes)));
+  const sameMessage = before.messageBytes.length === after.messageBytes.length &&
+    before.messageBytes.every((byte, index) => byte === after.messageBytes[index]);
+  if (!sameMessage) throw new Error("changed-transaction-message");
+  const walletIndex = before.signers.findIndex(signer => signer === selectedWallet);
+  if (walletIndex < 0 || before.signers.filter(signer => signer === selectedWallet).length !== 1) {
+    throw new Error("unexpected-wallet-signer");
+  }
+  const walletSlot = after.slots[walletIndex];
+  if (!walletSlot.some(Boolean)) throw new Error("missing-wallet-signature");
+  await verifySlot(after.signers[walletIndex], walletSlot, after.messageBytes);
+  return attachWalletSignature(original, Uint8Array.from(walletSlot), selectedWallet);
 }

@@ -74,7 +74,7 @@ type Row = {
   payload: { order?: { terms?: { assetMint?: string; assetDecimals?: number;
     quantityScale?: { numerator: string; denominator: string } } } };
   review_commitment: string;
-  format: "current-v2" | "legacy";
+  format: "current-v2" | "legacy" | "managed";
 };
 
 function historyLeg(receipt: Receipt, canonical: string | null, usdc: unknown,
@@ -95,7 +95,8 @@ function historyLeg(receipt: Receipt, canonical: string | null, usdc: unknown,
 function toTrade(row: Row): InvestmentHistoryPage["trades"][number] {
   const { receipt, side } = row;
   const asset = verifiedAssets.find(asset => asset.mint === row.mint);
-  const terms = row.format === "legacy" || canonicalDigest({ reviewId: row.id, payload: row.payload }) === row.review_commitment
+  const terms = row.format === "legacy" || row.format === "managed" ||
+    canonicalDigest({ reviewId: row.id, payload: row.payload }) === row.review_commitment
     ? row.payload.order?.terms : undefined;
   const decimals = terms?.assetDecimals, scale = terms?.quantityScale;
   const numerator = scaleFactor(scale?.numerator), denominator = scaleFactor(scale?.denominator);
@@ -161,7 +162,7 @@ export async function readInvestmentHistory(sql: Sql, owner: { userId: string; w
           p.original_snapshot #>> '{intent,status}' = 'finalized'
           AND p.original_snapshot #>> '{intent,attempt_id}' = i.attempt_id::text
         ))
-    ), finalized AS (
+    ), legacy_finalized AS (
       SELECT *, coalesce(leg->>'kind', CASE WHEN format = 'legacy' THEN 'direct' END) AS kind,
         CASE WHEN format = 'legacy' THEN payload #>> '{order,terms,assetMint}'
           WHEN side = 'buy' THEN output_mint ELSE input_mint END AS mint,
@@ -169,6 +170,26 @@ export async function readInvestmentHistory(sql: Sql, owner: { userId: string; w
           AND (length(receipt->>'slot') < 20 OR receipt->>'slot' <= '18446744073709551615')
           THEN (receipt->>'slot')::numeric ELSE 0 END AS slot
       FROM evidence WHERE receipt->>'kind' = 'finalized-success'
+    ), managed_finalized AS (
+      SELECT id, 'managed'::text AS format, commitment AS review_commitment,
+        jsonb_build_object('order', jsonb_build_object('terms', jsonb_build_object(
+          'assetMint', asset_mint, 'assetDecimals', asset_decimals, 'quantityScale', quantity_scale))) AS payload,
+        NULL::jsonb AS leg, direction AS side, input_mint, output_mint,
+        jsonb_build_object('kind', 'finalized-success', 'slot', execute_result->>'slot',
+          'signature', signature, 'inputDebitAtoms', execute_result->>'inputAtoms',
+          'outputCreditAtoms', execute_result->>'outputAtoms') AS receipt,
+        signature, 'direct'::text AS kind, asset_mint AS mint,
+        (execute_result->>'slot')::numeric AS slot
+      FROM debro_transactions.jupiter_managed_orders
+      WHERE environment = 'gecko-mainnet' AND user_id = ${owner.userId} AND wallet = ${owner.wallet}
+        AND status = 'succeeded' AND signature IS NOT NULL
+        AND execute_result->>'status' = 'reported-success'
+        AND execute_result->>'slot' ~ '^(0|[1-9][0-9]{0,19})$'
+        AND (length(execute_result->>'slot') < 20 OR execute_result->>'slot' <= '18446744073709551615')
+    ), finalized AS (
+      SELECT * FROM legacy_finalized
+      UNION ALL
+      SELECT * FROM managed_finalized
     ), page AS (
       SELECT * FROM finalized
       WHERE kind IN ('direct', 'investment') AND side IN ('buy', 'sell') AND mint IS NOT NULL
