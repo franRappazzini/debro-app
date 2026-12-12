@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from "node:util";
+import type { ResolvedTransaction } from "./wire.mts";
 import { isSigningTraceId } from "./signing-diagnostics.mts";
 
 export type ExternalCheck = {
@@ -7,7 +9,42 @@ export type ExternalCheck = {
   reason?: string;
   instructionIndex?: number;
   rpcError?: string;
+  change?: ReturnType<typeof instructionChange>;
 };
+
+const compute = "ComputeBudget111111111111111111111111111111";
+function programClass(id?: string) {
+  switch (id) {
+    case compute: return "compute-budget";
+    case "JUP6LkbZbjS1jKKwapdHNy74zcZ3tLUZoi5QNyVTaV4": return "jupiter";
+    case "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL": return "ata";
+    case "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95": return "lighthouse";
+    case undefined: return "missing";
+    default: return "other";
+  }
+}
+
+// Only canonical compute operands cross the diagnostic boundary. Never emit arbitrary data.
+function budget(wire: ResolvedTransaction) {
+  let limit: number | undefined;
+  let microLamportsPerCU: string | undefined;
+  for (const ix of wire.instructions) {
+    if (ix.program !== compute || ix.accounts.length || !ix.data) continue;
+    const data = Buffer.from(ix.data);
+    if (data[0] === 2 && data.length === 5) limit ??= data.readUInt32LE(1);
+    if (data[0] === 3 && data.length === 9) microLamportsPerCU ??= String(data.readBigUInt64LE(1));
+  }
+  return { limit, microLamportsPerCU };
+}
+
+export function instructionChange(before: ResolvedTransaction, after: ResolvedTransaction, index: number) {
+  const original = before.instructions[index];
+  const returned = after.instructions[index];
+  return { beforeProgram: programClass(original.program), afterProgram: programClass(returned?.program),
+    dataEqual: Boolean(returned && isDeepStrictEqual(original.data, returned.data)),
+    accountsEqual: Boolean(returned && isDeepStrictEqual(original.accounts, returned.accounts)),
+    before: budget(before), after: budget(after) };
+}
 
 const phases = new Set(["instruction-policy", "simulation-pre-accounts", "simulation-rpc", "simulation-effects"]);
 // Only exact local categories may cross the log boundary, including evidence failures.
@@ -83,6 +120,7 @@ export function logExternal(id: string, check: ExternalCheck | { stage: "rpc-sub
     const stage = check.stage === "wallet-validation" && reason?.includes("-lighthouse-") ? "lighthouse" : check.stage;
     console.info(JSON.stringify({ event: "external_build_diagnostic", orderId: isSigningTraceId(id) ? id : undefined,
       stage, outcome, phase, reason,
+      change: reason === "changed-original-instructions" && "change" in check ? check.change : undefined,
       instructionIndex: "instructionIndex" in check ? instructionIndex(check.instructionIndex) : undefined,
       rpcError: "rpcError" in check && check.rpcError && rpcErrors.has(check.rpcError) ? check.rpcError : undefined }));
   } catch {
