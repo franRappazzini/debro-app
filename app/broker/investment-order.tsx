@@ -638,6 +638,9 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
         chain, encodedTransaction: packet.transaction, expected: { ...packet.expected,
           ...(packet.lookupTables ? { lookupTables: new Map(packet.lookupTables) } : {}) },
         approval: { userId: user.id, wallet, chain, messageCommitment: packet.messageCommitment },
+        onMismatch: comparison => reportSigningDiagnostic(wallet, id, {
+          traceId, stage: "message-comparison", reason: "modified-message-bytes", comparison,
+        }),
         onStage: (value, detail) => {
           stage = value;
           if (value === "requesting") report("signing-requested");

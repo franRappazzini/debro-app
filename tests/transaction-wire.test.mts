@@ -4,7 +4,9 @@ import { test } from "node:test";
 import { address, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
 import type { ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
 import { signApprovedPrivyTransaction } from "../lib/transactions/privy-signing.mts";
-import { attachWalletSignature, inspectV0Transaction, validateManagedWalletSignature, validateWalletSignature, type WireExpectations } from "../lib/transactions/wire.mts";
+import { compareSigningPackets, type SigningComparison } from "../lib/transactions/signing-comparison.mts";
+import { parseSigningDiagnostic } from "../lib/transactions/signing-diagnostics.mts";
+import { decodeV0Transaction, attachWalletSignature, inspectV0Transaction, validateManagedWalletSignature, validateWalletSignature, type WireExpectations } from "../lib/transactions/wire.mts";
 
 // Deterministic, public test-only seeds and addresses. No RPC or real wallet is involved.
 function fixtureKey(byte: number) {
@@ -152,16 +154,17 @@ test("attaches a raw wallet signature to its original sponsored v0 packet withou
   assert.throws(() => attachWalletSignature(sponsored, rawSignature, program), /unexpected-wallet-signer/);
 });
 
+const chain = "solana:devnet" as const;
+const feature = "solana:signTransaction" as const;
+type StandardWallet = ConnectedStandardSolanaWallet["standardWallet"];
+const standardWallet: StandardWallet = {
+  version: "1.0.0", name: "Offline fixture", icon: "data:image/svg+xml;base64,AA==",
+  chains: [chain],
+  accounts: [{ address: payer.address, publicKey: new Uint8Array(32), chains: [chain], features: [feature] }],
+  features: { [feature]: { version: "1.0.0", supportedTransactionVersions: [0], signTransaction: async () => [] } },
+};
+
 test("Privy adapter signs only an approved message for an explicitly selected, verified V0 wallet", async () => {
-  const chain = "solana:devnet" as const;
-  const feature = "solana:signTransaction" as const;
-  type StandardWallet = ConnectedStandardSolanaWallet["standardWallet"];
-  const standardWallet: StandardWallet = {
-    version: "1.0.0", name: "Offline fixture", icon: "data:image/svg+xml;base64,AA==",
-    chains: [chain],
-    accounts: [{ address: payer.address, publicKey: new Uint8Array(32), chains: [chain], features: [feature] }],
-    features: { [feature]: { version: "1.0.0", supportedTransactionVersions: [0], signTransaction: async () => [] } },
-  };
   let calls = 0;
   const mockSign = async (input: { transaction: Uint8Array; chain?: string } | undefined,
     ...rest: { transaction: Uint8Array; chain?: string }[]) => {
@@ -191,9 +194,109 @@ test("Privy adapter signs only an approved message for an explicitly selected, v
   await assert.rejects(signApprovedPrivyTransaction({ ...input, wallet: { ...wallet, standardWallet: legacyOnly } }),
     /wallet-v0-unsupported/);
   assert.equal(calls, 0);
-  assert.deepEqual(Buffer.from(await signApprovedPrivyTransaction(input)), withSignature(original, payer));
+  let comparisons = 0;
+  const result = await signApprovedPrivyTransaction({ ...input, onMismatch: () => { comparisons++; } });
+  assert.deepEqual(Buffer.from(result), withSignature(original, payer));
+  assert.equal(comparisons, 0);
   assert.equal(calls, 1);
   const badSigner = async () => ({ signedTransaction: withSignature(original, extraSigner) });
   await assert.rejects(signApprovedPrivyTransaction({ ...input, wallet: { ...wallet, signTransaction: badSigner } }),
     /invalid-transaction-signature/);
+});
+
+const lighthouse = address("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95");
+const compute = address("ComputeBudget111111111111111111111111111111");
+function packet(changes: Partial<typeof message> = {}) {
+  return Buffer.concat([original.subarray(0, 129), Buffer.from(encoder.encode({ ...message, ...changes }))]);
+}
+const decode = (bytes: Buffer) => decodeV0Transaction(bytes.toString("base64"));
+
+test("comparison distinguishes unchanged messages, sponsor slots and returned wallet signatures", async () => {
+  const partial = withSignature(original, payer);
+  const signed = withSignature(partial, extraSigner, 1);
+  const diff = await compareSigningPackets(decode(partial), decode(signed), extraSigner.address, standardWallet);
+  assert.equal(diff.messageEqual, true);
+  assert.deepEqual(diff.originalOccupied, [true, false]);
+  assert.deepEqual(diff.returnedOccupied, [true, true]);
+  assert.deepEqual(diff.slotsEqual, [true, false]);
+  assert.equal(diff.signatureOnOriginal, "valid");
+  assert.equal(diff.signatureOnReturned, "valid");
+  assert.equal(diff.instructions[0].change, "unchanged");
+});
+
+test("in-memory comparison distinguishes insertions, moves, removals and modified instruction data", async () => {
+  const ix = message.instructions[0];
+  const before = packet({ staticAccounts: [...message.staticAccounts, compute],
+    instructions: [ix, { ...ix, programAddressIndex: 3, accountIndices: [] }] });
+  const after = packet({ staticAccounts: [...message.staticAccounts, compute, lighthouse],
+    instructions: [{ ...ix, programAddressIndex: 4 }, { ...ix, programAddressIndex: 3, accountIndices: [], data: Uint8Array.of(2, 3) },
+      { ...ix, accountIndices: [0, 3, 5] }] });
+  const diff = await compareSigningPackets(decode(before), decode(after), payer.address, standardWallet);
+  assert.deepEqual(diff.instructions.map(i => [i.program, i.change]), [
+    ["lighthouse", "added"], ["compute-budget", "modified"], ["other", "reindexed"],
+  ]);
+  assert.deepEqual(diff.instructions[1].dataBytes, [1, 2]);
+  assert.equal(diff.instructions[1].dataEqual, false);
+  assert.equal(diff.instructions[2].accountsEqual, true);
+  assert.equal(diff.instructions[2].to, 2);
+  assert.equal(diff.staticAccountsEqual, false);
+  assert.equal(diff.signatureOnReturned, "missing");
+  const reverse = await compareSigningPackets(decode(after), decode(before), payer.address, standardWallet);
+  assert.equal(reverse.instructions.find(i => i.program === "lighthouse")?.change, "removed");
+  const reversed = packet({ instructions: [{ ...ix, data: Uint8Array.of(7) }, ix] });
+  const moved = await compareSigningPackets(decode(original), decode(reversed), payer.address, standardWallet);
+  assert.equal(moved.instructions[1].change, "moved");
+});
+
+test("account, header, payer, blockhash and lookup changes are visible without resolving tables", async () => {
+  const changed = packet({ staticAccounts: [writable, extraSigner.address, program], lifetimeToken: readonly,
+    header: { ...message.header, numReadonlySignerAccounts: 0 },
+    addressTableLookups: [{ ...message.addressTableLookups[0], lookupTableAddress: readonly, writableIndexes: [2] }] });
+  const diff = await compareSigningPackets(decode(original), decode(changed), payer.address, standardWallet);
+  assert.equal(diff.payerEqual || diff.blockhashEqual || diff.tablesEqual || diff.writableIndexesEqual, false);
+  assert.equal(diff.readonlyIndexesEqual, true);
+  assert.equal(diff.returned.readonlySigners, 0);
+  assert.equal(diff.instructions[0].accountsEqual, false);
+  assert.equal(diff.instructions[0].indicesEqual, true);
+});
+
+test("mismatch always rejects even if reporting throws, and only bounded sanitized detail can reach logs", async () => {
+  // Synthetic +74 bytes, not a reconstruction of the missing Phantom response.
+  const changed = withSignature(packet({ instructions: [...message.instructions,
+    { programAddressIndex: 2, accountIndices: [], data: new Uint8Array(71).fill(123) }] }), payer);
+  const reported = Promise.withResolvers<SigningComparison>();
+  const wallet = { address: payer.address, standardWallet: { ...standardWallet, isWalletConnectSolana: true },
+    signTransaction: async () => ({ signedTransaction: changed }) };
+  const input = { authenticatedUserId: "user", verifiedAssociatedAddresses: [payer.address],
+    selectedAddress: payer.address, chain, wallet, encodedTransaction, expected,
+    approval: { userId: "user", chain, wallet: payer.address, messageCommitment: createHash("sha256").update(messageBytes).digest("hex") } };
+  await assert.rejects(signApprovedPrivyTransaction({ ...input, onMismatch: diff => {
+    reported.resolve(diff);
+    throw new Error("report failed");
+  } }), /changed-transaction-message/);
+  const comparison = await reported.promise;
+  assert.equal(comparison.returned.packetBytes - comparison.original.packetBytes, 74);
+  assert.equal(comparison.returned.messageBytes - comparison.original.messageBytes, 74);
+  assert.equal(comparison.signatureOnOriginal, "invalid");
+  assert.equal(comparison.signatureOnReturned, "valid");
+  assert.equal(comparison.connector, "wallet-connect");
+  assert.equal(comparison.featureVersion, "1.0.0");
+  assert.equal(comparison.messageEqual, false);
+  const event = { stage: "message-comparison", reason: "modified-message-bytes", comparison,
+    traceId: "d1f164e0-0e8a-4a2d-b910-f5826c3691bd" };
+  const parsed = parseSigningDiagnostic({ ...event, wallet: payer.address, operationId: event.traceId, action: "signing-diagnostic" });
+  assert.deepEqual(parsed, event);
+  for (const secret of [payer.address, program, tableAddress, blockhash, "123,123", changed.toString("base64"),
+    changed.subarray(1, 65).toString("base64")]) assert.ok(!JSON.stringify(parsed).includes(secret));
+  for (const extra of [{ connector: payer.address }, { featureVersion: "secret" }, { raw: "secret" },
+    { original: { ...comparison.original, packetBytes: 1233 } }, { slotsEqual: ["secret"] },
+    { instructions: [{ ...comparison.instructions[0], data: "secret" }] },
+    { instructions: [{ ...comparison.instructions[0], program }] }, { instructions: Array(8).fill(comparison.instructions[0]) }]) {
+    assert.equal(parseSigningDiagnostic({ ...event, comparison: { ...comparison, ...extra } }), null);
+  }
+  const many = packet({ instructions: Array(30).fill(message.instructions[0]) });
+  const bounded = await compareSigningPackets(decode(original), decode(many), payer.address, standardWallet);
+  assert.equal(bounded.truncated, true);
+  assert.ok(Buffer.byteLength(JSON.stringify({ ...event, comparison: bounded, wallet: payer.address,
+    operationId: event.traceId, action: "signing-diagnostic" })) <= 3000);
 });

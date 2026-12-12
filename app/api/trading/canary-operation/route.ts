@@ -3,7 +3,7 @@ import { privateHeaders } from "@/lib/portfolio/api.mts";
 import { createCanaryOperationLimit } from "@/lib/transactions/canary-operation-limit.mts";
 import { CanaryReviewFailure } from "@/lib/transactions/canary-review-diagnostics.mts";
 import {
-  isSigningTraceId, parseSigningDiagnostic, type SigningDiagnosticReason, type SigningDiagnosticStage,
+  isSigningTraceId, parseSigningDiagnostic, type SigningDiagnosticReason, type SigningDiagnosticStage, type SigningDiagnostic,
 } from "@/lib/transactions/signing-diagnostics.mts";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
 import { JupiterManagedTradingFailure } from "@/lib/transactions/jupiter-managed-trading.mts";
@@ -13,9 +13,8 @@ import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 const allow = createCanaryOperationLimit();
 
 function logSigningDiagnostic(traceId: string, stage: SigningDiagnosticStage, reason?: SigningDiagnosticReason,
-  responseKind?: "transaction" | "signature" | "invalid", byteLength?: number) {
-  console.info(JSON.stringify({ event: "investment_signing_diagnostic", traceId, stage,
-    ...(reason ? { reason } : {}), ...(responseKind ? { responseKind } : {}), ...(byteLength === undefined ? {} : { byteLength }) }));
+  detail?: Pick<SigningDiagnostic, "responseKind" | "byteLength" | "comparison">) {
+  console.info(JSON.stringify({ event: "investment_signing_diagnostic", traceId, stage, reason, ...detail }));
 }
 
 function signingFailureReason(error: unknown): SigningDiagnosticReason {
@@ -61,7 +60,8 @@ export async function POST(request: NextRequest) {
       } catch {
         return json({ error: "unavailable" }, 404);
       }
-      logSigningDiagnostic(diagnostic.traceId, diagnostic.stage, diagnostic.reason, diagnostic.responseKind, diagnostic.byteLength);
+      const { traceId, stage, reason, ...detail } = diagnostic;
+      logSigningDiagnostic(traceId, stage, reason, detail);
       return json({ recorded: true }, 200);
     }
     if (action === "approve" && typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment)) {

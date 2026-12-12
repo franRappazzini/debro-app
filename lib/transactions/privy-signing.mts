@@ -1,4 +1,5 @@
 import type { ConnectedStandardSolanaWallet, useSignTransaction } from "@privy-io/react-auth/solana";
+import { compareSigningPackets, type SigningComparison } from "./signing-comparison.mts";
 import { assertWalletEligible } from "./wallet.mts";
 import { attachWalletSignature, decodeTransactionBase64, decodeV0Transaction, verifySlot, type WireExpectations } from "./wire.mts";
 
@@ -82,6 +83,7 @@ export async function signApprovedPrivyTransaction(input: {
   readonly encodedTransaction: string;
   readonly expected: WireExpectations;
   readonly approval: MessageApproval | null;
+  readonly onMismatch?: (comparison: SigningComparison) => void;
   readonly onStage?: (stage: "requesting" | "signature", detail?: {
     responseKind: "transaction" | "signature" | "invalid"; byteLength: number | null;
   }) => void;
@@ -146,7 +148,15 @@ export async function signApprovedPrivyTransaction(input: {
   const after = decodeV0Transaction(btoa(String.fromCharCode(...bytes)));
   const sameMessage = before.messageBytes.length === after.messageBytes.length &&
     before.messageBytes.every((byte, index) => byte === after.messageBytes[index]);
-  if (!sameMessage) throw new Error("changed-transaction-message");
+  if (!sameMessage) {
+    // Keep diagnostics outside the signing decision, including crypto and reporting failures.
+    const report = input.onMismatch;
+    if (report) {
+      void Promise.resolve().then(() => compareSigningPackets(before, after, selectedWallet, wallet.standardWallet))
+        .then(report).catch(() => undefined);
+    }
+    throw new Error("changed-transaction-message");
+  }
   const walletIndex = before.signers.findIndex(signer => signer === selectedWallet);
   if (walletIndex < 0 || before.signers.filter(signer => signer === selectedWallet).length !== 1) {
     throw new Error("unexpected-wallet-signer");

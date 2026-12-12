@@ -325,7 +325,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
     getElementById() { return null; },
   };
   vm.runInNewContext(transpile("../app/broker/investment-order.tsx"), {
-    module: compiled, exports: compiled.exports, console,
+    module: compiled, exports: compiled.exports, console, Error,
     process: { env: { NEXT_PUBLIC_DEBRO_CANARY: "true" } },
     fetch, crypto: { randomUUID: () => `key-${++generatedKeys}` },
     AbortController, AbortSignal, URLSearchParams, URL, btoa,
@@ -456,6 +456,32 @@ test("external and embedded wallet flows sign and submit the committed Jupiter o
     assert.equal(submit.body.commitment, sign.body.commitment);
     assert.equal(typeof submit.body.signedTransaction, "string");
   }
+});
+
+test("a late wallet mismatch comparison uses the rejected signing trace without submitting", async () => {
+  let report;
+  const h = harness({ signApproved: async ({ onStage, onMismatch }) => {
+    report = onMismatch;
+    onStage("signature", { responseKind: "transaction", byteLength: 653 });
+    throw new Error("changed-transaction-message");
+  } });
+  h.render();
+  await h.settle();
+  h.ticket().props.field.change("1.80");
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  const failure = h.fetchCalls.find(call => call.body?.stage === "signature-verification-failed");
+  assert.equal(failure.body.reason, "modified-message-bytes");
+  report({ messageEqual: false });
+  const event = h.fetchCalls.find(call => call.body?.stage === "message-comparison");
+  assert.equal(event.body.action, "signing-diagnostic");
+  assert.equal(event.body.traceId, failure.body.traceId);
+  assert.equal(event.body.operationId, failure.body.operationId);
+  assert.equal(event.body.comparison.messageEqual, false);
+  assert.equal(h.fetchCalls.some(call => call.body?.action === "submit"), false);
 });
 
 test("polling keeps the managed operation's commitment, provider status, result and message", async () => {
