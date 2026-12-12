@@ -171,6 +171,8 @@ export function inspectManagedInstructions(wire: ResolvedTransaction, terms: Ter
 }
 
 type Evidence = Terms & {
+  assertionTargets?: ReadonlySet<string>;
+  onSimulationError?: (error: unknown) => void;
   wire: ResolvedTransaction; encoded: string; outputExists: boolean; outputAccountExtensions: readonly number[];
   minContextSlot: Slot; expiresAt: number; now: () => number; requestSignal?: AbortSignal;
 };
@@ -311,7 +313,8 @@ export type ManagedEffects = {
   feeLamports: string;
 };
 
-export function managedBalanceEffects(effects: ReturnType<typeof readFinalizedBalanceEffects>, evidence: ManagedEffects) {
+export function managedBalanceEffects(effects: ReturnType<typeof readFinalizedBalanceEffects>, evidence: ManagedEffects,
+  assertionTargets?: ReadonlySet<string>) {
   const { terms, plan, feeLamports, rentLamports } = evidence;
   const rent = u64(rentLamports);
   const fee = terms.fee;
@@ -343,6 +346,11 @@ export function managedBalanceEffects(effects: ReturnType<typeof readFinalizedBa
       return null;
     }
     if (!leg) {
+      if (assertionTargets?.has(change.address)) {
+        requireEvidence(change.lamports === "0" && JSON.stringify(before) === JSON.stringify(after),
+          "changed-assertion-target");
+        return null;
+      }
       requireEvidence(before?.owner !== terms.taker && after?.owner !== terms.taker, "unexpected-token-balance-accounts");
       return null;
     }
@@ -459,6 +467,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
     const v = sim.value as Record<string, unknown>;
     requireEvidence(sim.context.slot >= slot && sim.context.slot - slot <= BigInt(4) && e.now() < e.expiresAt &&
       v.replacementBlockhash == null, "stale-or-replaced-simulation");
+    if (v.err != null) e.onSimulationError?.(v.err);
     requireEvidence(v.err === null, "managed-simulation-error");
     checkLoadedAddresses(v.loadedAddresses, wire);
     phase = "simulation-effects";
@@ -543,13 +552,14 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
       preRows.delete(index);
       postRows.delete(index);
     }
-    requireEvidence([...preRows.values(), ...postRows.values()].every(row => row.owner !== taker), "unexpected-token-balance-accounts");
+    requireEvidence([...preRows, ...postRows].every(([index, row]) =>
+      row.owner !== taker || e.assertionTargets?.has(wire.accounts[index].address)), "unexpected-token-balance-accounts");
     const managed: ManagedEffects = { terms: { taker, input, output, inputAtoms: e.inputAtoms,
       minimumOutputAtoms: e.minimumOutputAtoms, effectiveMinimumOutputAtoms: String(effectiveMinimum), fee: feeAuthorization },
       plan: { routeIndex: plan.routeIndex, setupIndex: plan.setupIndex, setupPayer: plan.setupPayer,
         minimumOutputAtoms: plan.minimumOutputAtoms },
       rentLamports: String(rent), size, feeLamports: String(totalFee) };
-    const commitment = managedBalanceEffects(readFinalizedBalanceEffects(v, wire), managed);
+    const commitment = managedBalanceEffects(readFinalizedBalanceEffects(v, wire), managed, e.assertionTargets);
     requireEvidence(commitment.outputCreditAtoms === String(received) &&
       commitment.platformFeeAtoms === String(trace.platformFeeAtoms), "unexpected-managed-swap-effects");
     return { status: "verified" as const, slot: String(sim.context.slot), setupPayer: plan.setupPayer,

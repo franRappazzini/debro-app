@@ -1,6 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
 import { getBase58Decoder, type createSolanaRpc } from "@solana/kit";
-import type { ManagedEffects } from "./jupiter-managed-swap.mts";
 import { checkLoadedAddresses, requireEvidence } from "./jupiter-simulation.mts";
 import { readReferencedLookupTables } from "./lookup-tables.mts";
 import { decodeV0Transaction, resolveV0Transaction, type ResolvedTransaction } from "./wire.mts";
@@ -8,41 +7,39 @@ import { decodeV0Transaction, resolveV0Transaction, type ResolvedTransaction } f
 type Rpc = Pick<ReturnType<typeof createSolanaRpc>, "getMultipleAccounts">;
 const lighthouse = "L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95";
 
-// https://github.com/Jac0xb/lighthouse/tree/9590da87a77f0f32091b6e5bf10d257d2f1d236f/programs/lighthouse/src
-// instruction.rs, types/assert/{token_account,account_info,operator,log_level,assertion_result}.rs.
-// Only balance protections on the reviewed accounts. No memory instructions or CPI logging.
-// The exact signed simulation enforces the wallet's additional bounds against post-swap state.
-function checkAssertion(ix: ResolvedTransaction["instructions"][number], terms: ManagedEffects["terms"]) {
-  const data = Buffer.from(ix.data ?? []);
-  const target = ix.accounts[0];
-  const token = data[0] === 9 || data[0] === 10; // AssertTokenAccount / Multi
-  const native = data[0] === 5; // AssertAccountInfo
-  requireEvidence(ix.program === lighthouse && ix.accounts.length === 1 && target.writable &&
-    (token && !target.signer && [terms.input.ata, terms.output.ata].includes(target.address) ||
-      native && target.signer && target.address === terms.taker) &&
-    [0, 1, 2, 4, 5].includes(data[1]), "unsupported-lighthouse-assertion");
-
-  let cursor = 2;
-  // Multi uses unsigned LEB128. Our supported subset fits in one canonical byte.
-  const count = data[0] === 10 ? data[cursor++] : 1;
-  const seen = new Set<number>();
-  requireEvidence(count >= 1 && count <= 5, "invalid-lighthouse-count");
-  for (let i = 0; i < count; i++) {
-    const field = data[cursor++];
-    requireEvidence(!seen.has(field), "duplicate-lighthouse-field");
-    seen.add(field);
-    if (field === (token ? 2 : 0)) { // Amount / Lamports: u64 LE followed by ==, > or >=
-      cursor += 8;
-      requireEvidence([0, 2, 4].includes(data[cursor++]), "invalid-lighthouse-bound");
-    } else if (token && (field === 3 || field === 7)) { // Delegate / CloseAuthority == None
-      requireEvidence(data[cursor++] === 0 && data[cursor++] === 0, "invalid-lighthouse-authority");
-    } else if (token && field === 4) { // State == Initialized
-      requireEvidence(data[cursor++] === 1 && data[cursor++] === 0, "invalid-lighthouse-state");
-    } else {
-      requireEvidence(token && field === 8, "unsupported-lighthouse-field"); // TokenAccountOwnerIsDerived
-    }
+// Immutable Mainnet deployment (slot 294179293). OtterSec verifies the repository
+// but omits the commit. The program source is unchanged since this v2.0.0 tag.
+// https://github.com/Jac0xb/lighthouse/tree/90ac9750d362a2eabb983a6b238c5bf287640d18/programs/lighthouse/src
+// instruction.rs + lib.rs dispatch these single-target assertions to read-only evaluators.
+// Borsh 0.10 serializes enum ordinals. Log modes 3/6 invoke SPL Noop (assertion_result.rs).
+// Leave field/value decoding and evaluation to the program in mandatory signed simulation.
+function checkAssertion(ix: ResolvedTransaction["instructions"][number]) {
+  requireEvidence(ix.program === lighthouse, "unsupported-additional-instruction");
+  const data = ix.data;
+  requireEvidence(data && data.length >= 3 && ix.accounts.length === 1, "unsupported-lighthouse-structure");
+  const [kind, log] = data;
+  // AccountData, AccountInfo, MintAccount and TokenAccount (single and multi).
+  // Excludes memory operations, Merkle CPI, and all other/unknown capabilities.
+  requireEvidence([2, 3, 5, 6, 7, 8, 9, 10].includes(kind) && [0, 1, 2, 4, 5].includes(log),
+    "unsupported-lighthouse-capability");
+  if ([3, 6, 8, 10].includes(kind)) {
+    // A nonempty vector needs a count and at least one assertion.
+    requireEvidence(data[2] !== 0 && data.length >= 4, "unsupported-lighthouse-structure");
   }
-  requireEvidence(cursor === data.length, "invalid-lighthouse-length");
+}
+
+// Only for a validated signed packet (including the exact packet recovered at finality).
+export function readonlyAssertionTargets(wire: ResolvedTransaction, count: number) {
+  const targets = new Set<string>();
+  for (const ix of wire.instructions.slice(count)) {
+    const target = ix.accounts[0];
+    if (ix.program === lighthouse && target && !target.writable && !target.signer) targets.add(target.address);
+  }
+  for (const ix of wire.instructions.slice(0, count)) {
+    targets.delete(ix.program);
+    for (const account of ix.accounts) targets.delete(account.address);
+  }
+  return targets;
 }
 
 export async function verifyExternalSignature(rpc: Rpc, original: string, signed: string, wallet: string,
@@ -59,18 +56,28 @@ export async function verifyExternalSignature(rpc: Rpc, original: string, signed
   requireEvidence(approved.messageCommitment === messageCommitment, "unapproved-transaction-message");
   checkLoadedAddresses(economics.loadedAddresses, approved);
 
-  // Compare resolved instructions including ordered accounts, global permissions and data.
-  // Check all account roles separately too, covering programs and unreferenced keys.
-  const additions = wire.instructions.slice(approved.instructions.length);
-  const roles = new Map(approved.accounts.map(account => [account.address, account]));
-  if (additions.length) {
-    requireEvidence(!roles.has(lighthouse), "unexpected-lighthouse-program");
-    roles.set(lighthouse, { address: lighthouse, signer: false, writable: false });
+  // Recompilation may reorder keys and ALT indexes, never the resolved economic instructions.
+  const count = approved.instructions.length;
+  const additions = wire.instructions.slice(count);
+  const remaining = new Map(wire.accounts.map(account => [account.address, account]));
+  for (const account of approved.accounts) {
+    const actual = remaining.get(account.address);
+    requireEvidence(actual, "changed-account-set");
+    requireEvidence(isDeepStrictEqual(actual, account), "changed-account-permissions");
+    remaining.delete(account.address);
   }
-  requireEvidence(wire.accounts.length === roles.size &&
-    wire.accounts.every(account => isDeepStrictEqual(account, roles.get(account.address))) &&
-    isDeepStrictEqual(approved.instructions, wire.instructions.slice(0, approved.instructions.length)),
-    "changed-transaction-message");
-  for (const ix of additions) checkAssertion(ix, (economics.effects as ManagedEffects).terms);
+  requireEvidence(isDeepStrictEqual(approved.instructions, wire.instructions.slice(0, count)),
+    "changed-original-instructions");
+  for (const ix of additions) checkAssertion(ix);
+  if (additions.length) {
+    const program = remaining.get(lighthouse);
+    requireEvidence(program && !program.signer && !program.writable, "unexpected-lighthouse-program");
+    remaining.delete(lighthouse);
+  }
+  const targets = readonlyAssertionTargets(wire, count);
+  for (const account of remaining.values()) {
+    requireEvidence(!account.writable && !account.signer, "changed-account-permissions");
+    requireEvidence(targets.has(account.address), "changed-account-set");
+  }
   return { wire, signature: getBase58Decoder().decode(after.slots[0]), lookupTables: [...tables] };
 }

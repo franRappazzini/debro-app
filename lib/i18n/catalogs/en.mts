@@ -16,6 +16,9 @@ export const en = {
   "investment.execution.partial-completion": "Your account is ready. Any converted funds remain in your wallet.",
   "investment.execution.recovery-required": "Settlement is unresolved. Recovery is required.",
   "investment.declinePurchase": "Decline purchase",
+  "investment.connectToConfirm": "Reconnect your selected wallet to confirm this order.",
+  "investment.anotherOrder": "Another order is still active. Go back to check its status before confirming.",
+  "investment.orderNoLongerAvailable": "This order is no longer available. Go back to check its status.",
   "investment.confirmationUnavailable": "Order confirmation is unavailable in this environment.",
   "investment.verifiedFeeRate": "Included in the order price",
 

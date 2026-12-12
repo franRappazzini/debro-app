@@ -1,4 +1,4 @@
-import type { ExternalCheck } from "./external-diagnostics.mts";
+import { recordSimulationError, type ExternalCheck } from "./external-diagnostics.mts";
 import {
   AccountRole, address, appendTransactionMessageInstructions, blockhash, compileTransaction,
   compressTransactionMessageUsingAddressLookupTables, createTransactionMessage, getBase58Decoder,
@@ -11,6 +11,7 @@ import { walletNetworks } from "../portfolio/networks.mts";
 import { object } from "../xstocks/catalog.mts";
 import { clockAddress, decimalAmount, mintQuantityRatio, readMintClock } from "../xstocks/mint-amounts.mts";
 import { integer, u64 } from "./amounts.mts";
+import { readonlyAssertionTargets } from "./external-signature.mts";
 import { slippageFloor } from "./jupiter-contract.mts";
 import { JUPITER_SWAP_PROGRAM, simulateManagedSwap } from "./jupiter-managed-swap.mts";
 import { inspectMintAtSlot, takerTokenAddress } from "./jupiter-order-inspection.mts";
@@ -68,13 +69,13 @@ async function swapState(rpc: Rpc, intent: Intent) {
 
 async function simulate(rpc: Rpc, encoded: string, wire: ResolvedTransaction, intent: Intent,
   outputAtoms: string, minimumOutputAtoms: string, slippageBps: number, priorityFee: number,
-  state: Awaited<ReturnType<typeof swapState>>, check: ExternalCheck) {
+  state: Awaited<ReturnType<typeof swapState>>, check: ExternalCheck, assertionTargets?: ReadonlySet<string>) {
   // Reuse the ExactIn instruction, CPI, writable authority and balance checks. RPC checks
   // the complete message including any previously verified trailing wallet assertions.
   const result = await simulateManagedSwap(rpc, {
     ...state, wire, encoded, taker: intent.wallet, inputAtoms: intent.inputAtoms, outputAtoms,
     minimumOutputAtoms, slippageBps, feeBps: 0, signatureFee: 5000, priorityFee, rentPayer: intent.wallet,
-    now: Date.now,
+    now: Date.now, assertionTargets, onSimulationError: error => recordSimulationError(check, error),
   });
   if (result.status === "requires-funding") {
     check.reason = "requires-funding";
@@ -191,7 +192,7 @@ export async function verifyExternalSimulation(rpc: Rpc, transaction: string,
   const count = integer(economics.instructionCount, 1, wire.instructions.length);
   const effects = await simulate(rpc, transaction, { ...wire, instructions: wire.instructions.slice(0, count) },
     intent, String(u64(economics.outputAtoms)), intent.minimumOutputAtoms, integer(economics.slippageBps, 0, 9999),
-    integer(economics.prioritizationFeeLamports, 0), await swapState(rpc, intent), check);
+    integer(economics.prioritizationFeeLamports, 0), await swapState(rpc, intent), check, readonlyAssertionTargets(wire, count));
   requireEvidence(effects.feeLamports === economics.networkFeeLamports &&
     effects.rentLamports === economics.rentFeeLamports, "changed-swap-cost");
 }

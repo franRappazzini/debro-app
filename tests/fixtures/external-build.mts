@@ -74,18 +74,21 @@ export async function externalFixture(wallet: string, direction: "buy" | "sell" 
     [output.ata, before.get(output.ata)],
   ]);
 
+  const observation = address("11111111111111111111111111111113");
   async function meta(encoded: string) {
     const wire = await resolveV0Transaction(decodeV0Transaction(encoded));
     const balance = (leg: typeof input, amount: string) => ({ owner: wallet, programId: leg.tokenProgram, mint: leg.mint,
       accountIndex: wire.accounts.findIndex(a => a.address === leg.ata), uiTokenAmount: { amount, decimals: leg.decimals } });
+    const readonly = wire.accounts.some(a => a.address === observation)
+      ? [balance({ ...input, ata: observation }, "42")] : [];
     const cpi = (programId: string, type: string, info: object) => ({ programId, stackHeight: 2, parsed: { type, info } });
     const transfer = (leg: typeof input, source: string, destination: string, authority: string, amount: string) =>
       cpi(leg.tokenProgram, "transferChecked", { source, destination, authority, mint: leg.mint, tokenAmount: { amount, decimals: leg.decimals } });
     return { err: null, fee, loadedAddresses: wire.loadedAddresses,
       preBalances: wire.accounts.map(a => before.get(a.address)?.lamports ?? 0),
       postBalances: wire.accounts.map(a => after.get(a.address)?.lamports ?? 0),
-      preTokenBalances: [balance(input, inputAtoms), ...createAta ? [] : [balance(output, "0")]],
-      postTokenBalances: [balance(input, "0"), balance(output, outputAtoms)],
+      preTokenBalances: [...readonly, balance(input, inputAtoms), ...createAta ? [] : [balance(output, "0")]],
+      postTokenBalances: [...readonly, balance(input, "0"), balance(output, outputAtoms)],
       innerInstructions: [...createAta ? [{ index: 2, instructions: [
         cpi(output.tokenProgram, "getAccountDataSize", { mint: outputMint }),
         cpi(system, "createAccount", { source: wallet, newAccount: output.ata, owner: output.tokenProgram, space: size, lamports: rent }),
@@ -110,5 +113,5 @@ export async function externalFixture(wallet: string, direction: "buy" | "sell" 
       } : {} },
     }) }),
   } as unknown as ReturnType<typeof createSolanaRpc>;
-  return { raw, rpc, inputMint, outputMint, intent, meta };
+  return { raw, rpc, inputMint, outputMint, intent, meta, observation };
 }

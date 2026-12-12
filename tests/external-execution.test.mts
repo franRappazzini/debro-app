@@ -39,6 +39,8 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     let confirmed = false;
     let expired = false;
     let mismatch = false;
+    let changedObservation = false;
+    let extraCpi = false;
     let missing = false;
     let firstAvailable = BigInt(100);
     let statusSlot = BigInt(300);
@@ -75,6 +77,9 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
         const wire = await resolveV0Transaction(decodeV0Transaction(packet));
         const meta = await actual.meta(packet);
         if (mismatch) meta.postBalances[0]--;
+        if (changedObservation) meta.postTokenBalances[0] = { ...meta.postTokenBalances[0],
+          uiTokenAmount: { ...meta.postTokenBalances[0].uiTokenAmount, amount: "41" } };
+        if (extraCpi) meta.innerInstructions.push({ index: wire.instructions.length - 1, instructions: [] });
         const accountKeys = wire.accounts.map(({ address: pubkey, signer, writable }) => ({ pubkey, signer, writable }));
         return { version: 0, slot, meta, blockTime: 1800000000, transaction: config.encoding === "base64"
           ? [packet, "base64"] : { signatures: [id], message: { accountKeys } } };
@@ -107,20 +112,28 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     const issued = await start();
     assert.equal(issued.executionMode, "build");
     assert.equal(await storage.hasHeldReservations(wallet), true);
-    // Synthetic Phantom-style postconditions on the two reviewed ATAs.
+    // Public finalized slot 480776296 included trailing one-target 26/27-byte
+    // AccountInfoMulti and TokenAccountMulti. All values here are synthetic.
     const { message } = decodeV0Transaction(issued.transaction);
     const route = message.instructions.at(-1)!;
-    const assertions = route.accountIndices!.slice(1, 3).map(index => ({
-      programAddressIndex: message.staticAccounts.length, accountIndices: [index],
-      data: Uint8Array.of(10, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 0, 0, 8),
-    }));
+    const programAddressIndex = message.staticAccounts.length;
+    const zero = Array(8).fill(0);
+    const info = Uint8Array.of(6, 4, 3, 0, ...zero, 4, 1, ...zero, 0, 5, 1, 0);
+    const token = Uint8Array.of(10, 4, 4, 2, ...zero, 4, 6, ...zero, 0, 3, 0, 0, 8);
+    assert.deepEqual([info.length, token.length], [26, 27]);
+    const assertions = [
+      { programAddressIndex, accountIndices: [0], data: info },
+      { programAddressIndex, accountIndices: [route.accountIndices![1]], data: token },
+    ];
+    // Also exercise an extra readonly wallet token account on the sell path.
+    if (!buy) assertions.push({ programAddressIndex, accountIndices: [programAddressIndex + 1],
+      data: Uint8Array.of(9, 5, 2, ...zero, 4) });
+    const extra = [address("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95"), ...buy ? [] : [fixture.observation]];
     const augmented = getCompiledTransactionMessageEncoder().encode({
-      ...message, header: { ...message.header, numReadonlyNonSignerAccounts: message.header.numReadonlyNonSignerAccounts + 1 },
-      staticAccounts: [...message.staticAccounts, address("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95")],
-      instructions: [...message.instructions, ...assertions],
+      ...message, header: { ...message.header, numReadonlyNonSignerAccounts: message.header.numReadonlyNonSignerAccounts + extra.length },
+      staticAccounts: [...message.staticAccounts, ...extra], instructions: [...message.instructions, ...assertions],
     });
     const bytes = Buffer.concat([Buffer.of(1), Buffer.alloc(64), Uint8Array.from(augmented)]);
-    assert.equal(bytes.length - Buffer.from(issued.transaction, "base64").length, 74);
     sign(null, bytes.subarray(65), privateKey).copy(bytes, 1);
     const packet = bytes.toString("base64");
     const submit = () => trading.submit("token", wallet, id, commitment, packet);
@@ -151,7 +164,18 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     assert.equal((await status())?.status, "pending");
     assert.equal((await storage.investmentHistory({ userId, wallet }, null, null)).trades.length, 0);
     assert.equal(events.at(-1)?.outcome, "pending");
+    assert.equal(events.at(-1)?.reason, "unexpected-managed-native-cost");
     mismatch = false;
+    extraCpi = true;
+    assert.equal((await status())?.status, "pending");
+    assert.equal(events.at(-1)?.reason, "unsupported-cpi-groups");
+    extraCpi = false;
+    if (!buy) {
+      changedObservation = true;
+      assert.equal((await status())?.status, "pending");
+      assert.equal(events.at(-1)?.reason, "changed-assertion-target");
+      changedObservation = false;
+    }
     const settled = await status();
     assert.equal(settled?.status, "finalized");
     assert.equal(events.at(-1)?.outcome, "succeeded");
@@ -193,6 +217,30 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
       event: "external_build_diagnostic", orderId: changed.operationId, stage: "signed-simulation",
       outcome: "rejected", phase: "simulation-pre-accounts", reason: "unexpected-network-fee",
     });
+    fixture.raw.blockhashWithMetadata.blockhash.fill(3);
+    const rejected = await review("failed-assertion");
+    const fresh = await trading.startSigning("token", wallet, rejected.operationId, rejected.commitment);
+    const invalid = Uint8Array.from(getCompiledTransactionMessageEncoder().encode({
+      ...decodeV0Transaction(fresh.transaction).message,
+      header: { ...message.header, numReadonlyNonSignerAccounts: message.header.numReadonlyNonSignerAccounts + 1 },
+      staticAccounts: [...message.staticAccounts, extra[0]],
+      // A truncated balance assertion has a supported capability but fails program decoding.
+      instructions: [...message.instructions, { programAddressIndex, accountIndices: [0], data: Uint8Array.of(5, 0, 0) }],
+    }));
+    const malformed = Buffer.concat([Buffer.of(1), sign(null, invalid, privateKey), invalid]).toString("base64");
+    const simulation = t.mock.method(rpc, "simulateTransaction", () => ({
+      send: async () => ({ context: { slot: BigInt(100) }, value: {
+        err: { InstructionError: [message.instructions.length, { Custom: 12345 }] },
+      } }),
+    }));
+    await assert.rejects(trading.submit("token", wallet, rejected.operationId, rejected.commitment, malformed), /Nothing was submitted/);
+    simulation.mock.restore();
+    assert.deepEqual(events.at(-1), {
+      event: "external_build_diagnostic", orderId: rejected.operationId, stage: "signed-simulation",
+      outcome: "rejected", phase: "simulation-rpc", reason: "managed-simulation-error",
+      instructionIndex: message.instructions.length, rpcError: "Custom",
+    });
+    assert.deepEqual(sends, [packet]);
     const abandoned = await review("abandoned");
     await trading.startSigning("token", wallet, abandoned.operationId, abandoned.commitment);
     expired = true;

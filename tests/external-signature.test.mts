@@ -105,14 +105,35 @@ test("rejects stale approval, invalid signatures, changed roles, account referen
   ]) await assert.rejects(verify(packet({ ...augmented, ...changes })));
 });
 
-test("only exact Lighthouse assertions on reviewed targets may follow the swap", async () => {
+test("only supported non-CPI assertion capabilities may follow the unchanged swap", async () => {
   const [compute, swap, ix] = augmented.instructions;
   const check = (changes: Partial<typeof ix>) => verify(packet({ ...augmented, instructions: [compute, swap, { ...ix, ...changes }] }));
   await check({ data: Uint8Array.of(5, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4), accountIndices: [0] });
-  for (const changes of [
-    { accountIndices: [6] }, { accountIndices: [0] }, { accountIndices: [4, 5] },
-    { programAddressIndex: 2 }, { data: ix.data.slice(0, -1) }, { data: Uint8Array.of(...ix.data, 0) },
-    ...[[0, 0], [0, 1], [0, 4], [1, 3], [1, 9], [2, 2], [2, 131], [3, 6], [12, 8], [14, 1], [15, 1], [16, 0]]
-      .map(([index, value]) => ({ data: ix.data.with(index, value) })),
-  ]) await assert.rejects(check(changes));
+  await check({ data: ix.data.with(12, 5) }); // <= is a predicate, not permission to spend
+  await check({ accountIndices: [6] });
+  await assert.rejects(check({ programAddressIndex: 2 }), /unsupported-additional-instruction/);
+  for (const kind of [0, 1, 4, 16, 255]) {
+    await assert.rejects(check({ data: ix.data.with(0, kind) }), /unsupported-lighthouse-capability/);
+  }
+  for (const log of [3, 6, 255]) {
+    await assert.rejects(check({ data: ix.data.with(1, log) }), /unsupported-lighthouse-capability/);
+  }
+  for (const changes of [{ accountIndices: [] }, { accountIndices: [4, 5] },
+    { data: Uint8Array.of(10, 0, 1) }, { data: ix.data.with(2, 0) }, { data: Uint8Array.of(9) }]) {
+    await assert.rejects(check(changes), /unsupported-lighthouse-structure/);
+  }
+});
+
+test("new readonly ALT targets must be used by protections and cannot change the original roles or swap", async () => {
+  const [compute, swap, ix] = augmented.instructions;
+  const extra = { ...augmented, addressTableLookups: [{ ...augmented.addressTableLookups[0], readonlyIndexes: [3] }] };
+  const instructions = [compute, swap, { ...ix, accountIndices: [7] }];
+  await verify(packet({ ...extra, instructions }));
+  await assert.rejects(verify(packet(extra)), /changed-account-set/);
+  await assert.rejects(verify(packet({ ...extra, instructions,
+    addressTableLookups: [{ ...lookup, writableIndexes: [1, 0, 2, 3] }] })), /changed-account-permissions/);
+  await assert.rejects(verify(packet({ ...extra, instructions,
+    addressTableLookups: [{ ...lookup, writableIndexes: [1, 0], readonlyIndexes: [2, 3] }] })), /changed-account-permissions/);
+  await assert.rejects(verify(packet({ ...extra, instructions: [compute,
+    { ...swap, accountIndices: [0, 5, 7, 6] }, instructions[2]] })), /changed-original-instructions/);
 });
