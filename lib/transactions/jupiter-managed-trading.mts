@@ -201,7 +201,7 @@ export function createJupiterManagedTrading(input: {
     const spend = direction === "buy" ? balance.usdc : balance.xstock;
     if (amount > u64(spend.availableAtoms)) throw new JupiterManagedTradingFailure(
       direction === "buy" ? "Insufficient USDC balance." : "Insufficient share balance.", 422);
-    const scale = mintQuantityRatio("1", balance.xstock.mint, balance.observedAt);
+    const scale = mintQuantityRatio("1", balance.xstock.mint, now());
     const inputMint = direction === "buy" ? walletNetworks.mainnet.usdcMint : asset.mint;
     const outputMint = direction === "buy" ? asset.mint : walletNetworks.mainnet.usdcMint;
     const id = randomUUID();

@@ -1826,7 +1826,7 @@ test("managed Jupiter service runs the real migration through review, signing, s
   const reader = {
     authorize: async (_token: string, selected: string) => identity(selected),
     balance: async () => ({ environment: "gecko-mainnet", network: "mainnet", userId: owner, sessionId: session,
-      wallet, observedAt: at, expiresAt: at + 60_000, slot: "200",
+      wallet, observedAt: at - 100, expiresAt: at + 60_000, slot: "200",
       usdc: { account: key(31), atoms: "10000000", availableAtoms: "10000000", mint: usdcMint },
       xstock: { account: key(32), atoms: "0", availableAtoms: "0", mint } }),
   } as unknown as Parameters<typeof createJupiterManagedTrading>[0]["reader"];
