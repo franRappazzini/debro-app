@@ -89,15 +89,35 @@ test("external diagnostics preserve simulation evidence and discard untrusted de
     logExternal(wallet, check, "rejected", error);
     return true;
   });
-  logExternal(wallet, { stage: "wallet-validation" }, "rejected", new Error("invalid-lighthouse-bound"));
+  logExternal(wallet, { stage: "wallet-validation" }, "rejected", new Error("unsupported-lighthouse-capability"));
   logExternal(wallet, { stage: "signed-simulation", phase: wallet, reason: raw.swapInstruction.data },
     "rejected", new Error("secret"));
   logExternal(wallet, { stage: "reconciliation" }, "pending", new Error("invalid-submission secret"));
   const event = "external_build_diagnostic";
   assert.deepEqual(events, [
     { event, stage: "initial-simulation", outcome: "rejected", phase: "simulation-pre-accounts", reason: "unexpected-network-fee" },
-    { event, stage: "lighthouse", outcome: "rejected", reason: "invalid-lighthouse-bound" },
+    { event, stage: "lighthouse", outcome: "rejected", reason: "unsupported-lighthouse-capability" },
     { event, stage: "signed-simulation", outcome: "rejected", reason: "unclassified" },
     { event, stage: "reconciliation", outcome: "pending", reason: "unclassified" },
   ]);
+});
+
+test("simulation diagnostics bound Kit bigint indexes and never expose custom values or arbitrary categories", async t => {
+  const events: unknown[] = [];
+  t.mock.method(console, "info", (line: string) => events.push(JSON.parse(line)));
+  const { raw, intent, rpc } = await externalFixture(wallet);
+  for (const err of [{ InstructionError: [BigInt(2), { Custom: 999 }] },
+    { InstructionError: [3, "ComputationalBudgetExceeded"] }, { InstructionError: [256, wallet] }, "BlockhashNotFound"]) {
+    const check: ExternalCheck = { stage: "build-response" };
+    await assert.rejects(buildExternalOrder(raw, intent, { ...rpc,
+      simulateTransaction: (_: string, config: { accounts?: unknown }) => ({ send: async () => ({
+        context: { slot: BigInt(100) }, value: { err: config.accounts ? err : null, unitsConsumed: BigInt(100000) },
+      }) }),
+    } as unknown as typeof rpc, check));
+    logExternal(wallet, check, "rejected");
+  }
+  const base = { event: "external_build_diagnostic", stage: "initial-simulation", outcome: "rejected",
+    phase: "simulation-rpc", reason: "managed-simulation-error" };
+  assert.deepEqual(events, [{ ...base, instructionIndex: 2, rpcError: "Custom" },
+    { ...base, instructionIndex: 3, rpcError: "ComputationalBudgetExceeded" }, base, { ...base, rpcError: "BlockhashNotFound" }]);
 });

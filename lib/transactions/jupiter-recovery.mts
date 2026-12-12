@@ -1,6 +1,8 @@
 import { address, getBase58Decoder, isSolanaError, signature, type Slot, type createSolanaRpc } from "@solana/kit";
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { object } from "../xstocks/catalog.mts";
+import { readonlyAssertionTargets } from "./external-signature.mts";
+import { EvidenceFailure } from "./jupiter-simulation.mts";
 import { integer, u64 } from "./amounts.mts";
 import { decodeV0Transaction, inspectV0Transaction, verifyV0Signatures, type LookupTableSnapshot, type ResolvedTransaction } from "./wire.mts";
 
@@ -307,8 +309,11 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget |
   const portfolioEffects = finalizedWalletEffects(effects, parsedEffects, target.wallet);
   if (target.managed) {
     try {
-      const actual = managedBalanceEffects(effects, target.managed);
-      const parsedActual = managedBalanceEffects(parsedEffects, target.managed);
+      // The reviewed /build swap is the last economic instruction. The packet above
+      // must match the exact signed bytes authorized before dispatch.
+      const targets = "statuses" in target ? readonlyAssertionTargets(wire, target.managed.plan.routeIndex + 1) : undefined;
+      const actual = managedBalanceEffects(effects, target.managed, targets);
+      const parsedActual = managedBalanceEffects(parsedEffects, target.managed, targets);
       const trace = inspectManagedTrace(parsedEffects.innerInstructions, target.managed.plan, target.managed.terms,
         u64(target.managed.rentLamports), target.managed.size);
       // Variable-output settlement changes the gross credit, fee and net
@@ -326,7 +331,8 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget |
       }
       return { kind: "finalized-success", signature: id, slot, feeLamports: effects.feeLamports, ...actual, ...observation,
         ...(portfolioEffects && { portfolioEffects }) } as const;
-    } catch {
+    } catch (error) {
+      if ("statuses" in target && error instanceof EvidenceFailure) throw error;
       throw new FinalizedMismatch("unexpected-finalized-managed-effects", slot);
     }
   }
