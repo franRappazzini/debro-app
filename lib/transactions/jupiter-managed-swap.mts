@@ -453,7 +453,7 @@ export async function simulateManagedSwap(rpc: Rpc, e: Evidence) {
 
     phase = "simulation-rpc";
     const sim = await rpc.simulateTransaction(e.encoded as Base64EncodedWireTransaction, {
-      encoding: "base64", commitment: "confirmed", sigVerify: false, replaceRecentBlockhash: false,
+      encoding: "base64", commitment: "confirmed", sigVerify: wire.occupiedSignatureSlots.every(Boolean), replaceRecentBlockhash: false,
       innerInstructions: true, minContextSlot: slot, accounts: { addresses: simulationKeys, encoding: "base64" },
     }).send({ abortSignal });
     const v = sim.value as Record<string, unknown>;
