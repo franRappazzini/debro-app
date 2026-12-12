@@ -4,6 +4,7 @@ import {
   getBase64EncodedWireTransaction, pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
   type createSolanaRpc, type Instruction,
 } from "@solana/kit";
+import { ASSOCIATED_TOKEN_PROGRAM_ADDRESS } from "@solana-program/token";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import { walletNetworks } from "../portfolio/networks.mts";
 import { object } from "../xstocks/catalog.mts";
@@ -45,8 +46,7 @@ function instruction(value: unknown): Instruction {
   };
 }
 
-async function simulate(rpc: Rpc, encoded: string, wire: ResolvedTransaction, intent: Intent,
-  outputAtoms: string, minimumOutputAtoms: string, slippageBps: number, priorityFee: number) {
+async function swapState(rpc: Rpc, intent: Intent) {
   const buy = intent.inputMint === usdc.mint;
   const stock = verifiedAssets.find(item => item.mint === (buy ? intent.outputMint : intent.inputMint));
   requireEvidence(stock && (buy || intent.outputMint === usdc.mint), "unexpected-swap-pair");
@@ -61,13 +61,19 @@ async function simulate(rpc: Rpc, encoded: string, wire: ResolvedTransaction, in
   requireEvidence(scale.numerator * BigInt(intent.quantityScale.denominator) ===
     scale.denominator * BigInt(intent.quantityScale.numerator), "changed-mint-multiplier");
 
+  return { input, output, outputExists: state.value[0] != null, outputAccountExtensions: buy ? mint.accountExtensions : [],
+    minContextSlot: state.context.slot, expiresAt: mint.evidence.validUntil, requestSignal: abortSignal };
+}
+
+async function simulate(rpc: Rpc, encoded: string, wire: ResolvedTransaction, intent: Intent,
+  outputAtoms: string, minimumOutputAtoms: string, slippageBps: number, priorityFee: number,
+  state: Awaited<ReturnType<typeof swapState>>) {
   // Reuse the ExactIn instruction, CPI, writable authority and balance checks. RPC checks
   // the complete message including any previously verified trailing wallet assertions.
   const result = await simulateManagedSwap(rpc, {
-    wire, encoded, taker: intent.wallet, input, output, inputAtoms: intent.inputAtoms, outputAtoms,
+    ...state, wire, encoded, taker: intent.wallet, inputAtoms: intent.inputAtoms, outputAtoms,
     minimumOutputAtoms, slippageBps, feeBps: 0, signatureFee: 5000, priorityFee, rentPayer: intent.wallet,
-    outputExists: state.value[0] != null, outputAccountExtensions: buy ? mint.accountExtensions : [],
-    minContextSlot: state.context.slot, expiresAt: mint.evidence.validUntil, now: Date.now, requestSignal: abortSignal,
+    now: Date.now,
   });
   if (result.status === "requires-funding") {
     const fee = BigInt(5000 + priorityFee);
@@ -100,7 +106,19 @@ export async function buildExternalOrder(raw: Record<string, unknown>, intent: I
     price.data[0] === 3, "unexpected-compute-price");
   const swap = instruction(raw.swapInstruction);
   requireEvidence(swap.programAddress === JUPITER_SWAP_PROGRAM, "unexpected-swap-program");
-  const instructions = [...raw.setupInstructions.map(instruction), swap];
+  const abortSignal = intent.signal ? AbortSignal.any([intent.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000);
+  const state = await swapState(rpc, { ...intent, signal: abortSignal });
+  const instructions = [swap];
+  if (raw.setupInstructions.length) {
+    const setup = instruction(raw.setupInstructions[0]);
+    requireEvidence(setup.programAddress === ASSOCIATED_TOKEN_PROGRAM_ADDRESS &&
+      setup.data?.length === 1 && setup.data[0] === 1 && setup.accounts?.[1]?.address === state.output.ata,
+    "unexpected-build-setup");
+    // Bind rent before consent. Omit redundant setup. For a missing ATA,
+    // SPL's empty-data Create fails if the account appears before execution.
+    // Full payer, mint, owner and program checks run on the compiled packet.
+    if (!state.outputExists) instructions.unshift({ ...setup, data: new Uint8Array() });
+  }
   const alts = Object.fromEntries(Object.entries(object(raw.addressesByLookupTableAddress ?? {})).map(([key, list]) => {
     requireEvidence(Array.isArray(list) && list.length <= 256, "invalid-build-lookup");
     return [address(key), list.map(item => address(item))];
@@ -125,7 +143,6 @@ export async function buildExternalOrder(raw: Record<string, unknown>, intent: I
     );
   }
 
-  const abortSignal = intent.signal ? AbortSignal.any([intent.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000);
   const [estimate, height] = await Promise.all([
     rpc.simulateTransaction(compile(maximumUnits, []), { encoding: "base64", commitment: "confirmed",
       replaceRecentBlockhash: false, sigVerify: false }).send({ abortSignal }),
@@ -149,7 +166,7 @@ export async function buildExternalOrder(raw: Record<string, unknown>, intent: I
   requireEvidence(wire.signers.length === 1 && wire.feePayer === intent.wallet &&
     Number.isSafeInteger(priority + 5000), "unexpected-build-payer-or-fees");
   const minimumOutputAtoms = String(floor);
-  const effects = await simulate(rpc, transaction, wire, { ...intent, signal: abortSignal }, outputAtoms, minimumOutputAtoms, slippageBps, priority);
+  const effects = await simulate(rpc, transaction, wire, intent, outputAtoms, minimumOutputAtoms, slippageBps, priority, state);
   return { transaction, outputAtoms, minimumOutputAtoms, lastValidBlockHeight: String(lifetime.lastValidBlockHeight),
     economics: { executionMode: "build", gasless: false, slippageBps, networkFeeLamports: effects.feeLamports,
       rentFeeLamports: effects.rentLamports, prioritizationFeeLamports: priority, signatureFeeLamports: 5000,
@@ -162,7 +179,7 @@ export async function verifyExternalSimulation(rpc: Rpc, transaction: string,
   const count = integer(economics.instructionCount, 1, wire.instructions.length);
   const effects = await simulate(rpc, transaction, { ...wire, instructions: wire.instructions.slice(0, count) },
     intent, String(u64(economics.outputAtoms)), intent.minimumOutputAtoms, integer(economics.slippageBps, 0, 9999),
-    integer(economics.prioritizationFeeLamports, 0));
+    integer(economics.prioritizationFeeLamports, 0), await swapState(rpc, intent));
   requireEvidence(effects.feeLamports === economics.networkFeeLamports &&
     effects.rentLamports === economics.rentFeeLamports, "changed-swap-cost");
 }

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { buildExternalOrder, ExternalFundingRequired } from "../lib/transactions/external-build.mts";
+import { buildExternalOrder, ExternalFundingRequired, verifyExternalSimulation } from "../lib/transactions/external-build.mts";
 import { decodeV0Transaction, resolveV0Transaction } from "../lib/transactions/wire.mts";
 import { externalFixture } from "./fixtures/external-build.mts";
 
@@ -22,6 +22,7 @@ test("unsigned /build buy response fields, exact raw USDC input, RTSE, V0, prior
   assert.deepEqual(wire.occupiedSignatureSlots, [false]);
   assert.equal(Buffer.from(wire.instructions[0].data!).readUInt32LE(1), 120000);
   assert.equal(wire.instructions[2].program, raw.setupInstructions[0].programId);
+  assert.equal(wire.instructions[2].data?.length ?? 0, 0);
   assert.equal(Buffer.from(wire.instructions[3].data!).toString("base64"), raw.swapInstruction.data);
 });
 
@@ -62,4 +63,16 @@ test("reject extra fees, economic edits, recipient changes, bad lifetime and fai
   await assert.rejects(buildExternalOrder(raw, intent, { ...rpc,
     getFeeForMessage: () => ({ send: async () => ({ context: { slot: BigInt(100) }, value: BigInt(5121) }) }),
   } as unknown as typeof rpc));
+});
+
+test("review fixes ATA rent and rejects either account-state race before dispatch", async () => {
+  const absent = await externalFixture(wallet, "buy", "1000000", "270000", 100, true);
+  const present = await externalFixture(wallet);
+  for (const [initial, changed] of [[absent, present], [present, absent]]) {
+    const order = await buildExternalOrder(absent.raw, initial.intent, initial.rpc);
+    const wire = await resolveV0Transaction(decodeV0Transaction(order.transaction));
+    assert.equal(wire.instructions.length, initial === absent ? 4 : 3);
+    assert.equal(order.economics.rentFeeLamports, initial === absent ? "1500000" : "0");
+    await assert.rejects(verifyExternalSimulation(changed.rpc, order.transaction, { ...initial.intent, ...order }, wire));
+  }
 });
