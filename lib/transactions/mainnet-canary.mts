@@ -3,7 +3,7 @@ import { address, createSolanaRpc, type Slot } from "@solana/kit";
 import { createIdentityVerifier } from "../auth/identity.mts";
 import { verifiedAssets, type VerifiedAsset } from "../market-data/verified-assets.mts";
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
-import { createWalletResolver } from "../portfolio/wallets.mts";
+import { createWalletKindResolver } from "../portfolio/wallets.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { clockAddress, readMintClock } from "../xstocks/mint-amounts.mts";
 import { CanaryReviewFailure, firstMeaningfulDiagnostic, lastMeaningfulDiagnostic, readCanaryReviewDiagnostic, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
@@ -107,14 +107,14 @@ type Reservations = (input: { environment: "gecko-mainnet"; network: "mainnet"; 
 export function createCanaryReader(config: Configuration, heldAtoms: Reservations, {
   rpc = createSolanaRpc(config.rpcUrl), now = Date.now, latestFinalizedSlot = async () => null,
   verify = createIdentityVerifier({ appId: config.appId, appSecret: config.appSecret }),
-  associated = createWalletResolver({ appId: config.appId, appSecret: config.appSecret }),
+  associated = createWalletKindResolver({ appId: config.appId, appSecret: config.appSecret }),
   orderGet = (wallet: string) => createJupiterDiagnosticOrderGet(wallet, { apiKey: () => config.jupiterApiKey }),
 }: {
   rpc?: CanaryRpc;
   now?: () => number;
   latestFinalizedSlot?: (wallet: string) => Promise<Slot | null>;
   verify?: ReturnType<typeof createIdentityVerifier>;
-  associated?: ReturnType<typeof createWalletResolver>;
+  associated?: ReturnType<typeof createWalletKindResolver>;
   orderGet?: (wallet: string) => ReturnType<typeof createJupiterDiagnosticOrderGet>;
 } = {}) {
   if (typeof window !== "undefined") throw new Error("canary-server-only");
@@ -126,9 +126,10 @@ export function createCanaryReader(config: Configuration, heldAtoms: Reservation
     if (identity.expiresAt * 1000 <= observedAt) throw new CanaryReviewFailure("session_expired");
     checked("wallet_selection_mismatch", () => address(selectedWallet));
     const wallets = await associated(identity.userId).catch(() => { throw new CanaryReviewFailure("wallet_association_unavailable"); });
-    if (!wallets.includes(selectedWallet)) throw new CanaryReviewFailure("wallet_not_associated");
+    const walletKind = wallets.get(selectedWallet);
+    if (walletKind === undefined) throw new CanaryReviewFailure("wallet_not_associated");
     if (identity.expiresAt * 1000 <= now()) throw new CanaryReviewFailure("session_expired");
-    return { ...identity, selectedWallet };
+    return { ...identity, selectedWallet, walletKind };
   }
   async function balance(token: string, selectedWallet: string, asset: VerifiedAsset, requestSignal?: AbortSignal,
     authorizedIdentity?: Awaited<ReturnType<typeof authorize>>) {

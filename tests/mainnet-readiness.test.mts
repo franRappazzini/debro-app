@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import vercel from "../vercel.json" with { type: "json" };
 import { getAddressEncoder, address, type createSolanaRpc } from "@solana/kit";
+import { associatedWalletKinds } from "../lib/portfolio/wallets.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { deriveIndependentUsdBound, valueInMicrodollars } from "../lib/transactions/financial-limits.mts";
@@ -46,13 +47,36 @@ test("persistent trading uses one fail-closed switch inside the protected Mainne
   await assert.rejects(service.submit("fixture", stock.mint, "id", "packet"), /mainnet-trading-disabled/u);
 });
 
+test("the verified selected Solana address alone determines the new-order wallet kind", async () => {
+  const userId = "did:privy:fixture";
+  const embedded = { type: "wallet", chain_type: "solana", address: stock.mint,
+    wallet_client: "privy", wallet_client_type: "privy", connector_type: "embedded" };
+  const external = { type: "wallet", chain_type: "solana", address: cash.usdcMint, wallet_client: "unknown" };
+  const linked = [embedded, external, { type: "google_oauth" }];
+  const reader = createCanaryReader(readCanaryConfiguration(env())!, async () => "0", {
+    now: () => now, verify: async () => ({ userId, sessionId: "fixture", expiresAt: now / 1000 + 10 }),
+    associated: async id => associatedWalletKinds({ id: userId, linked_accounts: linked }, id),
+  });
+  assert.equal((await reader.authorize("token", embedded.address)).walletKind, "embedded");
+  assert.equal((await reader.authorize("token", external.address)).walletKind, "external");
+  linked.push({ ...external, wallet_client_type: "another-wallet", connector_type: "injected" });
+  assert.equal((await reader.authorize("token", external.address)).walletKind, "external");
+  linked.push({ ...embedded, address: external.address });
+  assert.equal((await reader.authorize("token", external.address)).walletKind, null);
+  assert.equal((await reader.authorize("token", embedded.address)).walletKind, "embedded");
+  for (const wallet of [{ ...embedded, connector_type: "injected" }, { ...external, wallet_client_type: "privy" },
+    { ...external, wallet_client: undefined }]) {
+    assert.equal(associatedWalletKinds({ id: userId, linked_accounts: [wallet] }, userId).get(wallet.address), null);
+  }
+});
+
 test("unassociated, malformed wallet and expired sessions cannot reach balance RPC", async () => {
   const config = readCanaryConfiguration(env())!;
   const rpc = { getGenesisHash: () => assert.fail("Unexpected RPC request") } as unknown as ReturnType<typeof createSolanaRpc>;
   const verify = async () => ({ userId: "did:privy:fixture", sessionId: "fixture", expiresAt: now / 1000 + 10 });
-  const opts = { now: () => now, rpc, verify, associated: async () => [address(stock.mint)] };
+  const opts = { now: () => now, rpc, verify, associated: async () => new Map([[address(stock.mint), null]]) };
   const held = async () => assert.fail("Unexpected reservation observation");
-  for (const patch of [{ associated: async () => [] },
+  for (const patch of [{ associated: async () => new Map() },
     { verify: async () => null },
     { verify: async () => ({ ...await verify(), sessionId: "" }) },
     { verify: async () => ({ ...await verify(), expiresAt: now / 1000 }) }]) {
@@ -69,7 +93,7 @@ test("Devnet cannot satisfy Mainnet balance evidence and reservations preserve e
     getMultipleAccounts: () => assert.fail("Wrong cluster must be rejected first") } as unknown as ReturnType<typeof createSolanaRpc>;
   const reader = createCanaryReader(config, async () => "0", { rpc,
     verify: async () => ({ userId: "did:privy:fixture", sessionId: "fixture", expiresAt: now / 1000 + 10 }),
-    associated: async () => [address(stock.mint)], now: () => now });
+    associated: async () => new Map([[address(stock.mint), null]]), now: () => now });
   await assert.rejects(reader.balance("synthetic-session", stock.mint, stock), /balance_network/);
   assert.equal(availableInvestmentAtoms("18446744073709551615", "2"), "18446744073709551613");
   assert.equal(availableInvestmentAtoms("101", "2", 50), "49");
@@ -132,7 +156,7 @@ test("selected-wallet raw balance verifies matching parsed and binary accounts a
     return reads++ === 0 ? "101" : "0";
   }, { rpc, now: () => now,
     verify: async () => ({ userId: "did:privy:fixture", sessionId: "fixture", expiresAt: now / 1000 + 10 }),
-    associated: async () => [address(stock.mint)] });
+    associated: async () => new Map([[address(stock.mint), null]]) });
   const result = await reader.balance("synthetic-session", stock.mint, stock);
   assert.equal(result.usdc.atoms, "1001");
   assert.equal(result.usdc.availableAtoms, "900");

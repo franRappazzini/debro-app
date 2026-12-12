@@ -1131,7 +1131,7 @@ function planningFixture({ accounts = defaultAccounts, spendable = "10000000", r
       ? { userId, sessionId, expiresAt: (expiry + 120_000) / 1000 }
       : token === "other-user-same-wallet" ? { userId: "did:privy:shared", sessionId, expiresAt: (expiry + 120_000) / 1000 }
       : null,
-    associated: async id => id === userId || id === "did:privy:shared" ? [taker] : [],
+    associated: async id => new Map(id === userId || id === "did:privy:shared" ? [[taker, "embedded" as const]] : []),
     orderGet: wallet => { assert.equal(wallet, taker); return orderGet; },
   });
   const reader = makeReader(async () => "0");
@@ -1349,7 +1349,7 @@ test("ticket endpoint keeps successful presentation routing-free and exposes fai
     const runtime = {
       config: { capabilities: { orders: true, balances: true } },
       reader: {
-        async authorize(_token: string, selectedWallet: string) { return { userId, sessionId: "ticket-session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet }; },
+        async authorize(_token: string, selectedWallet: string) { return { userId, sessionId: "ticket-session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet, walletKind: null }; },
         planTicket(_token: string, _wallet: string, _asset: typeof canaryAsset, _direction: "buy" | "sell", atoms: string) {
           return planner.planTicket(atoms);
         },
@@ -1815,7 +1815,7 @@ test("managed Jupiter service runs the real migration through review, signing, s
   const wallet = taker;
   const owner = "managed-owner";
   let session = "managed-session-a";
-  const identity = (selectedWallet: string) => ({ userId: owner, sessionId: session, selectedWallet,
+  const identity = (selectedWallet: string) => ({ userId: owner, sessionId: session, selectedWallet, walletKind: "embedded" as const,
     expiresAt: Math.floor(at / 1000) + 3600 });
   const mint = { cluster: "mainnet" as const, mint: canaryAsset.mint, decimals: canaryAsset.decimals,
     tokenProgram: canaryAsset.tokenProgram,
@@ -1836,6 +1836,7 @@ test("managed Jupiter service runs the real migration through review, signing, s
   let statusLookups = 0;
   const requestIds: string[] = [];
   const trading = createJupiterManagedTrading({
+    rpc: {} as ReturnType<typeof createSolanaRpc>,
     config: { environment: "gecko-mainnet", network: "mainnet", tradingEnabled: true, jupiterApiKey: "fixture" },
     reader, sql,
     orderGet: selected => {
