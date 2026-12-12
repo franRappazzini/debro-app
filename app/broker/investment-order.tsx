@@ -207,11 +207,22 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const [dismissedId, setDismissedId] = useState<string>();
   const [statusReady, setStatusReady] = useState(false);
   const dismissalKey = `debro:investment:dismissed:${asset.assetId}:${user?.id ?? ""}:${wallet ?? ""}`;
+  function clearUnsubmitted(id: string) {
+    setOperation(current => current?.id === id && current.state === "prepared" &&
+      !current.uncertain && current.submittedAt === undefined &&
+      (current.providerStatus === "approved" || current.messageMismatch && !current.providerStatus)
+      ? undefined : current);
+  }
   async function dismiss(id: string) {
     if (wallet && operation?.id === id && operation.providerStatus === "approved") {
       // Never locally hide a competing submission if the server refuses dismissal.
       try {
         await canaryAction(wallet, "dismiss", { operationId: id });
+        // Clear only the retired approval. Never suppress polling for a newer submission.
+        clearUnsubmitted(id);
+        setSigningIssue(undefined);
+        setProviderMessage(undefined);
+        return;
       } catch {
         setOperation(current => current?.id === id ? { ...current, providerMessage: t("investment.dismissFailed") } : current);
         return;
@@ -725,7 +736,11 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   }
 
   function confirm() {
-    if (!statusReady || confirming.current || operation?.state === "pending" || !review?.approval || !freshInvestmentQuote(review, currentTime())) return;
+    const time = currentTime();
+    if (confirmationBlock(time) || !review?.approval) {
+      setNow(time);
+      return;
+    }
     void dispatch(review.approval.operationId, review.approval);
   }
 
@@ -906,6 +921,23 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const live = displayed && !balanceInvalid && freshInvestmentQuote(displayed, now);
   const statusIssue = pending ? undefined : (issue === "balanceExpired" && balance ? undefined : issue) ??
     (balanceInvalid ? "balanceExpired" : displayed && !live ? "expired" : undefined);
+  function confirmationBlock(time: number) {
+    if (!review?.approval) return "confirmationUnavailable";
+    if (!authenticated || !user) return "sessionExpired";
+    if (!wallet || !wallets.some(entry => entry.address === wallet)) return "connectToConfirm";
+    if (!statusReady) return "checkingTitle";
+    if (pending || signingInProgress) return "loading";
+    if (statusIssue) return statusIssue;
+    if (!freshInvestmentQuote(review, time)) return "expired";
+    if (shortcut) {
+      const funds = investmentBalance(asset, side, wallet, currentEvidence, time);
+      if (!funds || BigInt(shortcut) > funds.available) return "balanceExpired";
+    }
+    if (operation?.state === "pending" || operation?.uncertain || operation?.state === "signing" ||
+        operation?.state === "prepared" && operation.id !== review.approval.operationId) return "anotherOrder";
+    if (operation?.id === review.approval.operationId && operation &&
+        (operation.state !== "prepared" || operation.submittedAt !== undefined)) return "orderNoLongerAvailable";
+  }
   const retry = statusIssue !== "sessionExpired" && statusIssue !== "invalidAmount" &&
     statusIssue !== "insufficientFunds" && statusIssue !== "insufficientQuantity" && statusIssue !== "balanceExpired";
   const formatAmount = (value: string, cash: boolean) => decimal(value, {
@@ -950,7 +982,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     const seconds = Math.max(1, Math.ceil((Math.min(review.quoteUntil, review.mintUntil) - now) / 1000));
     const plan = review.costs;
     const label = t(buying ? "investment.confirmBuy" : "investment.confirmSell");
-    const busy = operation?.id !== review.approval?.operationId && operation && ["prepared", "signing"].includes(operation.state);
+    const blocked = confirmationBlock(now);
     // Additional costs use the existing USDC presentation estimate first and
     // keep the exact SOL amount reachable. A tiny nonzero cost never rounds to
     // zero, and an amount that is actually spent is never described as free.
@@ -1085,11 +1117,12 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
         </p>}
         {diagnosticDetails}
       </>}
-      instrumentNote={t("investment.instrumentNote")} notice={review.approval ? "" : t(review.verifiedCosts ? "investment.confirmationUnavailable" : "investment.tradingUnavailable")}
+      instrumentNote={t("investment.instrumentNote")} notice={review.approval
+        ? blocked && !pending && !statusIssue ? t(`investment.${blocked}`) : ""
+        : t(review.verifiedCosts ? "investment.confirmationUnavailable" : "investment.tradingUnavailable")}
       confirm={label}
       confirmation={review.approval ? { label,
-        run: () => void confirm(), disabled: (canary && Boolean(wallet) && !statusReady) || !live || Boolean(statusIssue) || pending || Boolean(busy) ||
-          (operation?.id === review.approval.operationId && operation.state === "finalized") } : undefined} />;
+        run: confirm, disabled: Boolean(blocked) } : undefined} />;
   }
 
   const processing = signingInProgress || operation?.state === "pending";
@@ -1142,7 +1175,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
             // Don't hide a concurrent submission if the server refuses dismissal.
             await canaryAction(wallet, "dismiss", { operationId: id });
             setProviderMessage(undefined);
-            setOperation(undefined);
+            clearUnsubmitted(id);
             back();
           } catch {
             setProviderMessage(t("investment.dismissFailed"));

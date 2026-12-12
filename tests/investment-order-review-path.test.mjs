@@ -255,7 +255,11 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
     const body = options.body ? JSON.parse(options.body) : undefined;
     fetchCalls.push({ path, body, signal: options.signal });
     if (path.startsWith("/api/trading/canary-operation")) {
-      if (body?.action === "dismiss" && dismissResponse) return dismissResponse;
+      if (body?.action === "dismiss" && dismissResponse) {
+        const result = await dismissResponse;
+        if (result.ok && body.operationId === currentBody?.operationId) currentBody = undefined;
+        return result;
+      }
       if (body?.action === "current") return response(200, currentBody ?? { operationId: null });
       if (body?.action === "status") return response(200, statusBody ?? { recorded: true });
       if (body?.action === "approve") return response(200, { status: "prepared" });
@@ -340,7 +344,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
       if (id === "react") return runtime.hooks;
       if (id === "@privy-io/react-auth") return { usePrivy: () => ({ user: { id: "user-1", linkedAccounts: [] }, authenticated: true }) };
       if (id === "@privy-io/react-auth/solana") return {
-        useWallets: () => ({ wallets: [walletFixture(current.wallet, current.kind)] }),
+        useWallets: () => ({ wallets: current.disconnected ? [] : [walletFixture(current.wallet, current.kind)] }),
         useSignTransaction: () => ({ signTransaction: async () => ({}) }),
       };
       if (id === "@tanstack/react-query") return {
@@ -388,6 +392,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
     ticket: () => ticket(renderer.tree),
     tree: () => renderer.tree,
     action: () => action(renderer.tree),
+    disconnect() { current.disconnected = true; },
     switchWallet(address, nextKind = current.kind) {
       current.wallet = address; current.kind = nextKind;
       buyEvidence = { ...buyEvidence, wallet: address };
@@ -811,4 +816,65 @@ test("a resumed external approval cannot be dismissed over a concurrent dispatch
   await h.settle();
   assert.equal(h.ticket().props.state, "processing");
   assert.equal(h.calls.length, 0);
+});
+
+const olderApproval = { operationId: "older", status: "prepared", executionMode: "build",
+  providerStatus: "approved", canResumeSigning: true, commitment: "c".repeat(64) };
+
+test("dismissing a recovered approval allows a fresh build to confirm exactly once", async () => {
+  const h = externalTicket({ currentBody: olderApproval, dismissResponse: response(200, { status: "expired" }) });
+  h.render();
+  await h.settle();
+  actionButton(h.tree()).props.onClick();
+  await h.settle();
+  await openExternalReview(h);
+  assert.equal(h.action().disabled, false);
+  h.action().run();
+  h.action().run();
+  await h.settle();
+  assert.deepEqual(h.fetchCalls.filter(c => c.body?.action === "sign").map(c => c.body.operationId), ["operation-1"]);
+  assert.equal(h.fetchCalls.filter(c => c.body?.action === "submit").length, 1);
+});
+
+test("a late dismissal response cannot clear a concurrently observed submission", async () => {
+  const { promise, resolve } = Promise.withResolvers();
+  const h = externalTicket({ currentBody: olderApproval, dismissResponse: promise,
+    statusBody: { status: "pending", uncertain: true, providerStatus: "pending", submittedAt: epoch } });
+  h.render();
+  await h.settle();
+  actionButton(h.tree()).props.onClick();
+  h.clock.advance(1000);
+  await h.settle();
+  resolve(response(200, { status: "expired" }));
+  await h.settle();
+  assert.equal(h.ticket().props.state, "processing");
+  h.clock.advance(2000);
+  await h.settle();
+  assert.ok(h.fetchCalls.filter(c => c.body?.action === "status").length >= 2);
+});
+
+test("an unavailable selected wallet explains disabled confirmation and blocks the handler", async () => {
+  const h = externalTicket();
+  await openExternalReview(h);
+  h.disconnect();
+  h.render();
+  await h.settle();
+  assert.equal(h.action().disabled, true);
+  assert.ok(allText(h.tree()).includes(getI18n().t("investment.connectToConfirm")));
+  h.action().run();
+  await h.settle();
+  assert.equal(h.fetchCalls.some(c => c.body?.action === "sign"), false);
+});
+
+test("an expired review explains the block and refuses even a previously enabled handler", async () => {
+  const h = harness();
+  await openExternalReview(h);
+  const confirm = h.action();
+  assert.equal(confirm.disabled, false);
+  h.clock.advance(31_000);
+  confirm.run();
+  await h.settle();
+  assert.equal(h.action().disabled, true);
+  assert.ok(nodes(h.tree()).some(n => n.type === "StateMessage" && n.props.title === getI18n().t("investment.expired")));
+  assert.equal(h.fetchCalls.some(c => c.body?.action === "sign"), false);
 });
