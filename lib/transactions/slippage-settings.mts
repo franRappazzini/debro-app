@@ -1,6 +1,6 @@
 /**
  * Owner-approved Buy/Sell slippage settings. Automatic slippage stays the
- * default and is never represented by a request parameter. An explicit custom
+ * default (omitted on /order, explicit rtse on /build). An explicit custom
  * value is an exact integer tolerance in basis points.
  */
 export const slippageLimits = Object.freeze({

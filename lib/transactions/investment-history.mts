@@ -177,7 +177,9 @@ export async function readInvestmentHistory(sql: Sql, owner: { userId: string; w
         NULL::jsonb AS leg, direction AS side, input_mint, output_mint,
         jsonb_build_object('kind', 'finalized-success', 'slot', execute_result->>'slot',
           'signature', signature, 'inputDebitAtoms', execute_result->>'inputAtoms',
-          'outputCreditAtoms', execute_result->>'outputAtoms') AS receipt,
+          'outputCreditAtoms', execute_result->>'outputAtoms', 'blockTimeMs', execute_result->'blockTimeMs',
+          'userNetworkLamports', execute_result->>'userNetworkLamports',
+          'userSetupLamports', execute_result->>'userSetupLamports') AS receipt,
         signature, 'direct'::text AS kind, asset_mint AS mint,
         (execute_result->>'slot')::numeric AS slot
       FROM debro_transactions.jupiter_managed_orders

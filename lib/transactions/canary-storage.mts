@@ -1,6 +1,7 @@
+import { releaseExpiredApproval } from "./external-execution.mts";
 import { readInvestmentHistory } from "./investment-history.mts";
 import { randomUUID } from "node:crypto";
-import type { Slot } from "@solana/kit";
+import type { Slot, createSolanaRpc } from "@solana/kit";
 import type { Sql, TransactionSql } from "postgres";
 import { walletNetworks } from "../portfolio/networks.mts";
 import { integer, u64 } from "./amounts.mts";
@@ -117,7 +118,7 @@ export async function assertCanarySchema(sql: Sql | TransactionSql, financial: b
 }
 
 /** The operator enrolls a dedicated database once. No implicit connection or enrollment. */
-export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date.now) {
+export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date.now, rpc?: ReturnType<typeof createSolanaRpc>) {
   const [enrolled] = await sql`
     SELECT id FROM debro_transactions.canary_environment
     WHERE id = ${environment} AND genesis = ${walletNetworks.mainnet.genesis} AND privy_app_id = ${privyAppId}
@@ -371,9 +372,12 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
   return {
     async latestFinalizedSlot(wallet: string) {
       const [{ slot }] = await sql<{ slot: string | null }[]>`
-        SELECT max((reconciliation->>'slot')::numeric)::text AS slot
-        FROM debro_transactions.intents WHERE wallet = ${wallet} AND canary_policy IS NOT NULL
-          AND status IN ('finalized', 'failed')
+        SELECT greatest(
+          (SELECT max((reconciliation->>'slot')::numeric) FROM debro_transactions.intents
+            WHERE wallet = ${wallet} AND canary_policy IS NOT NULL AND status IN ('finalized', 'failed')),
+          (SELECT max((execute_result->>'slot')::numeric) FROM debro_transactions.jupiter_managed_orders
+            WHERE wallet = ${wallet} AND economics->>'executionMode' = 'build' AND status IN ('succeeded', 'failed'))
+        )::text AS slot
       `;
       return slot === null ? null : u64(slot) as Slot;
     },
@@ -385,6 +389,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
      * the reservation and blocks an independent outgoing transfer.
      */
     async hasHeldReservations(wallet: string) {
+      if (rpc) await releaseExpiredApproval(sql, rpc, wallet, now);
       const at = now();
       return sql.begin(async tx => {
         const candidates = await tx<{ id: string }[]>`
@@ -400,6 +405,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
             SELECT 1 FROM debro_transactions.intents
             WHERE network = 'mainnet' AND wallet = ${wallet} AND canary_policy IS NOT NULL
               AND reservation = 'held'
+            UNION ALL SELECT 1 FROM debro_transactions.jupiter_managed_orders
+              WHERE wallet = ${wallet} AND economics->>'executionMode' = 'build' AND status IN ('approved', 'pending')
           ) AS held
         `;
         return row?.held === true;
@@ -505,6 +512,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const [unresolved] = await tx`
           SELECT 1 FROM debro_transactions.intents
           WHERE wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND reservation = 'held'
+          UNION ALL SELECT 1 FROM debro_transactions.jupiter_managed_orders
+            WHERE wallet = ${owner.wallet} AND economics->>'executionMode' = 'build' AND status IN ('approved', 'pending')
         `;
         if (unresolved) throw new Error("unresolved-wallet-operation");
         const { order, execution, at, spend, deadline: reviewDeadline } = authorizeFresh(owner, review, balance);

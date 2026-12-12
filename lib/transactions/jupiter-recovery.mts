@@ -85,7 +85,7 @@ const maxFailures = 6;
 const emptyScanDelayMs = 30_000;
 const base58 = getBase58Decoder();
 
-function validateRecoverySigners(target: RecoveryTarget, original: ReturnType<typeof decodeV0Transaction>) {
+function validateRecoverySigners(target: RecoveryTarget | ExternalSettlementTarget, original: ReturnType<typeof decodeV0Transaction>) {
   const index = original.signers.indexOf(address(target.wallet));
   if (target.submittedSlots.length !== original.signers.length || index < 0 || !target.submittedSlots[index] ||
       (!target.managed && original.message.addressTableLookups?.length)) {
@@ -216,7 +216,15 @@ class FinalizedMismatch extends Error {
   }
 }
 
-export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, finalSignature: string) {
+// A fully signed direct submission already identifies the only possible
+// transaction. Its finalized signature status supplies the exact slot.
+export type ExternalSettlementTarget = Pick<SettlementTarget,
+  "wallet" | "originalTransaction" | "submittedSlots" | "lookupTables" | "messageCommitment" | "feeLamports"> & {
+  managed: ManagedEffects;
+  statuses: Awaited<ReturnType<ReturnType<Rpc["getSignatureStatuses"]>["send"]>>;
+};
+
+export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget | ExternalSettlementTarget, finalSignature: string) {
   const id = signature(finalSignature);
   const original = decodeV0Transaction(target.originalTransaction);
   validateRecoverySigners(target, original);
@@ -225,7 +233,7 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
   const [result, parsed, statuses] = await readRpc(() => Promise.all([
     rpc.getTransaction(id, { commitment: "finalized", encoding: "base64", maxSupportedTransactionVersion: 0 }).send({ abortSignal }),
     rpc.getTransaction(id, { commitment: "finalized", encoding: "jsonParsed", maxSupportedTransactionVersion: 0 }).send({ abortSignal }),
-    rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal }),
+    "statuses" in target ? target.statuses : rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal }),
   ]));
   if (!Array.isArray(statuses?.value) || statuses.value.length !== 1) {
     throw new RecoveryCheck("unsupported-response", "invalid-finalized-status-response");
@@ -262,7 +270,7 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
     lookupTables: new Map(target.lookupTables),
   });
   if (target.submittedSlots.some((slot, i) => slot !== null && slot !== slots[i]) ||
-      result.slot < u64(target.firstSlot) || result.slot > u64(target.lastSlot)) {
+      "firstSlot" in target && (result.slot < u64(target.firstSlot) || result.slot > u64(target.lastSlot))) {
     throw new FinalizedMismatch("changed-finalized-packet", slot);
   }
   if (target.managed) {
@@ -282,12 +290,13 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
   if (wire.messageCommitment !== target.messageCommitment) throw new Error("changed-finalized-message");
   if (effects.status === "failure") {
     const feeOnly = (value: typeof effects) => value.feeLamports === target.feeLamports &&
-      value.innerInstructions.length === 0 && value.changes.every((change, i) =>
+      // A failed swap can have a CPI trace even though Solana rolls back its effects.
+      ("statuses" in target || value.innerInstructions.length === 0) && value.changes.every((change, i) =>
         change.lamports === (i === 0 ? String(-u64(value.feeLamports)) : "0") &&
         JSON.stringify(change.tokenBefore) === JSON.stringify(change.tokenAfter));
     if (!feeOnly(effects) || !feeOnly(parsedEffects)) throw new FinalizedMismatch("unexpected-finalized-failure-effects", slot);
     return { kind: "finalized-failure", signature: id, slot,
-      ...(target.managed || target.transfer ? { feeLamports: effects.feeLamports,
+      ...(target.managed || ("transfer" in target && target.transfer) ? { feeLamports: effects.feeLamports,
         userNetworkLamports: wire.feePayer === target.wallet ? effects.feeLamports : "0" } : {}) } as const;
   }
   // Optional observation for the portfolio indexer. Financial reconciliation
@@ -321,7 +330,7 @@ export async function reconcileManagedOrder(rpc: Rpc, target: SettlementTarget, 
       throw new FinalizedMismatch("unexpected-finalized-managed-effects", slot);
     }
   }
-  if (balanceEffectCommitment(effects) !== target.balanceEffectCommitment ||
+  if (!("balanceEffectCommitment" in target) || balanceEffectCommitment(effects) !== target.balanceEffectCommitment ||
       balanceEffectCommitment(parsedEffects) !== target.balanceEffectCommitment ||
       cpiCommitment(parsedEffects.innerInstructions) !== target.cpiCommitment) throw new FinalizedMismatch("unexpected-finalized-effects", slot);
   if (target.transfer) {

@@ -15,6 +15,7 @@ test("readiness rejects a runtime that can create triggers on canary reviews", {
   try {
     await db.sql.begin(async tx => {
       await tx.unsafe(`GRANT USAGE ON SCHEMA debro_transactions TO ${role}`);
+      await tx.unsafe(`GRANT SELECT, INSERT, UPDATE ON debro_transactions.jupiter_managed_orders TO ${role}`);
       await tx.unsafe(`GRANT SELECT, INSERT, UPDATE ON debro_transactions.jupiter_main_quota TO ${role}`);
       await tx.unsafe(`GRANT SELECT, INSERT ON debro_transactions.canary_approval_seals TO ${role}`);
       await tx.unsafe(`GRANT SELECT, INSERT ON debro_transactions.canary_finalized_receipts TO ${role}`);

@@ -19,7 +19,7 @@ test("review HTTP returns fixed diagnostics only after wallet authorization and 
     reader: {
       async authorize(_token, selectedWallet) {
         if (!authorized) throw new CanaryReviewFailure("wallet_not_associated");
-        return { userId: "test-owner", sessionId: "test-session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet };
+        return { userId: "test-owner", sessionId: "test-session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet, walletKind: null };
       },
     },
     storage: {
@@ -104,7 +104,7 @@ test("review preparation bounds concurrent work and releases slots", async () =>
   const gate = new Promise<void>(resolve => { release = resolve; });
   let entered = 0;
   const fixture: Awaited<ReturnType<Parameters<typeof handleCanaryReview>[2]>> = {
-    reader: { async authorize(token, selectedWallet) { return { userId: token, sessionId: "session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet }; } },
+    reader: { async authorize(token, selectedWallet) { return { userId: token, sessionId: "session", expiresAt: Number.MAX_SAFE_INTEGER, selectedWallet, walletKind: null }; } },
     storage: { async getReviewByRequest() { entered++; await gate; throw new Error("fixture"); }, async saveReview() { assert.fail(); } },
     investment: { canConfirm: () => true, async prepareReview() { assert.fail(); } },
   };

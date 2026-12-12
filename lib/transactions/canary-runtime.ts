@@ -31,7 +31,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
   const sql = postgres(config.databaseUrl, { max: 2, connect_timeout: 6, idle_timeout: 20, prepare: false });
   try {
     await assertRpcNetwork(rpc, walletNetworks.mainnet, AbortSignal.timeout(6000));
-    const storage = await openCanaryStorage(sql, config.appId);
+    const storage = await openCanaryStorage(sql, config.appId, Date.now, rpc);
     await assertCanarySchema(sql, true);
     // The isolated Preview database owns one main bucket across its serverless
     // instances and keys. Use an Owner-provisioned organization allocation when known.
@@ -49,7 +49,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const readPnl = createCoinGeckoWalletPnlReader();
     const investment = createCanaryInvestment(config, reader, storage, rpc);
     const managedTrading = createJupiterManagedTrading({
-      config, reader, sql, orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter),
+      config, reader, sql, rpc, orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter),
       execute: createManagedJupiterExecute(config.jupiterApiKey),
       statusLookup: createJupiterStatusLookup(rpc),
     });

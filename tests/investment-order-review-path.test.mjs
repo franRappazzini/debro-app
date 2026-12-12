@@ -239,7 +239,7 @@ function response(status, body) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
-function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved, statusBody, dismissResponse } = {}) {
+function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved, statusBody, dismissResponse, executionMode, submitResponse, currentBody } = {}) {
   const current = { wallet, kind };
   const calls = [];
   let generatedKeys = 0;
@@ -256,12 +256,12 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
     fetchCalls.push({ path, body, signal: options.signal });
     if (path.startsWith("/api/trading/canary-operation")) {
       if (body?.action === "dismiss" && dismissResponse) return dismissResponse;
-      if (body?.action === "current") return response(200, { operationId: null });
+      if (body?.action === "current") return response(200, currentBody ?? { operationId: null });
       if (body?.action === "status") return response(200, statusBody ?? { recorded: true });
       if (body?.action === "approve") return response(200, { status: "prepared" });
-      if (body?.action === "sign") return response(200, { transaction: "unsigned", expiresAt: clock.clock.value + 60_000,
+      if (body?.action === "sign") return response(200, { executionMode, transaction: "unsigned", expiresAt: clock.clock.value + 60_000,
         messageCommitment: "m".repeat(64), expected: {}, lookupTables: [] });
-      if (body?.action === "submit") return response(200, { status: "pending" });
+      if (body?.action === "submit") return submitResponse ?? response(200, { executionMode, status: "pending" });
       return response(200, { recorded: true });
     }
     if (path.startsWith("/api/trading/canary-review")) {
@@ -704,4 +704,111 @@ test("a changed scaled multiplier refuses a sell retry instead of reusing stale 
   assert.equal(h.calls.length, 1, "the changed multiplier must not dispatch the frozen raw amount");
   assert.equal(h.ticket().props.field.error ?? h.ticket().props.status.props.children[0].props.children,
     getI18n().t("investment.expired"));
+});
+
+function externalTicket(options = {}, sale = false) {
+  const clock = fakeClock();
+  const validUntil = epoch + 60_000;
+  const sell = { cluster: "mainnet", wallet: "wallet-a", mint: asset.mint, availableAtoms: "100000000",
+    verifiedAt: epoch - 1, validUntil, mintEvidence: {
+      cluster: "mainnet", mint: asset.mint, tokenProgram: asset.tokenProgram, decimals: asset.decimals,
+      multiplier: 2, scaled: true, validUntil,
+      clock: { unixTimestamp: BigInt(epoch / 1000), slot: BigInt(1), observedAt: epoch, validUntil },
+    } };
+  const reviewed = reviewBody(clock);
+  reviewed.terms.expiresAt = Number.MAX_SAFE_INTEGER;
+  if (sale) {
+    reviewed.requestInputAtoms = "25000000";
+    reviewed.terms = { inputAtoms: "25000000", outputAtoms: "90000000", minimumOutputAtoms: "89550000",
+      expiresAt: Number.MAX_SAFE_INTEGER, display: { input: "0.5", output: "90", minimum: "89.55", orderPrice: "180" } };
+  }
+  reviewed.providerEconomics = { executionMode: "build", networkFeeLamports: "5001", rentFeeLamports: "2039280" };
+  return harness({ clock, sell, executionMode: "build", reviewResponses: [() => response(200, reviewed)], ...options });
+}
+
+async function openExternalReview(h, sale = false) {
+  h.render();
+  await h.settle();
+  if (sale) {
+    h.ticket().props.changeSide("sell");
+    await h.settle();
+  }
+  h.ticket().props.field.change(sale ? "0.5" : "1.8");
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  assert.equal(h.calls.length, 1);
+}
+
+test("build review renders an exact floor, network and rent in SOL, preserves returned bytes and polls actual settlement", async () => {
+  for (const sale of [false, true]) {
+    const h = externalTicket({
+      signApproved: async input => {
+        assert.equal(input.executionMode, "build");
+        return Uint8Array.of(1, 2, 3, 4);
+      },
+      statusBody: { status: "finalized", executionMode: "build", providerStatus: "succeeded", stage: "investment-finalized",
+        settlement: { nativeCosts: "0.002044281" },
+        summary: sale ? { direction: "sell", input: "0.5", output: "90.03" } : { direction: "buy", input: "1.8", output: "0.0101" } },
+    }, sale);
+    await openExternalReview(h, sale);
+    assert.equal(h.calls[0].body.inputAtoms, sale ? "25000000" : "1800000");
+    assert.equal(h.ticket().props.kind, "review");
+    const rows = nodes(h.tree()).filter(node => node.type === "KeyValueList").flatMap(node => node.props.items);
+    const value = label => rows.find(row => row.label === label)?.value.props.children;
+    assert.equal(value(sale ? "Minimum proceeds" : "Minimum shares"), sale ? "89.55 USDC" : "0.0099 AAPLx");
+    assert.equal(value("Required from your wallet"), "0.002044281 SOL");
+    assert.equal(value("Network and priority fees"), "0.000005001 SOL");
+    assert.equal(value("Token account rent"), "0.00203928 SOL");
+    assert.doesNotMatch(allText(h.tree()).join(" "), /Fees not yet confirmed|Price valid for/);
+    h.action().run();
+    await h.settle();
+    assert.equal(h.fetchCalls.find(call => call.body?.action === "submit").body.signedTransaction, "AQIDBA==");
+    assert.equal(h.ticket().props.state, "processing");
+    h.clock.advance(1000);
+    await h.settle();
+    assert.equal(h.ticket().props.description, "Your order was finalized on Solana.");
+    assert.equal(h.ticket().props.rows[1].label, "Received");
+    assert.equal(h.ticket().props.rows[2].value.props.children, "0.002044281 SOL");
+    assert.equal(h.ticket().props.rows[1].value.props.children, sale ? "90.03 USDC" : "0.0101 AAPLx");
+    assert.equal(h.calls.length, 1);
+  }
+});
+
+test("external insufficient SOL and rejected assertions keep a fresh review explicit", async () => {
+  const insufficient = "Add SOL to cover the network fee and account rent.";
+  const blocked = externalTicket({ reviewResponses: [() => response(422, { message: insufficient })] });
+  await openExternalReview(blocked);
+  assert.ok(allText(blocked.tree()).includes(insufficient));
+  assert.equal(blocked.fetchCalls.some(call => call.body?.action === "sign"), false);
+
+  const message = "Wallet changes could not be verified. Review again.";
+  const h = externalTicket({ submitResponse: response(422, { reason: "invalid-response", message }),
+    statusBody: { status: "expired", executionMode: "build", providerStatus: "unavailable", providerMessage: message } });
+  await openExternalReview(h);
+  h.action().run();
+  await h.settle();
+  assert.equal(h.ticket().props.title, "Order not submitted");
+  assert.equal(h.ticket().props.description, message);
+  actionButton(h.tree()).props.onClick();
+  await h.settle();
+  assert.equal(h.ticket().props.kind, "edit");
+  assert.equal(h.calls.length, 1);
+});
+
+test("a resumed external approval cannot be dismissed over a concurrent dispatch", async () => {
+  const h = externalTicket({ currentBody: { operationId: "operation-1", status: "prepared", executionMode: "build",
+    providerStatus: "approved", canResumeSigning: true, commitment: "c".repeat(64) },
+    dismissResponse: response(409, {}), statusBody: { status: "pending", executionMode: "build", providerStatus: "pending",
+      stage: "investment-pending", uncertain: true, submittedAt: epoch } });
+  h.render();
+  await h.settle();
+  assert.ok(allText(h.tree()).includes(getI18n().t("investment.resume")));
+  actionButton(h.tree()).props.onClick();
+  await h.settle();
+  assert.ok(allText(h.tree()).includes(getI18n().t("investment.dismissFailed")));
+  h.clock.advance(1000);
+  await h.settle();
+  assert.equal(h.ticket().props.state, "processing");
+  assert.equal(h.calls.length, 0);
 });
