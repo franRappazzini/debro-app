@@ -1,0 +1,160 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { generateKeyPairSync, sign } from "node:crypto";
+import { readFile } from "node:fs/promises";
+import { getBase58Decoder } from "@solana/kit";
+import postgres from "postgres";
+import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
+import { walletNetworks } from "../lib/portfolio/networks.mts";
+import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
+import { createJupiterManagedTrading } from "../lib/transactions/jupiter-managed-trading.mts";
+import { createJupiterDiagnosticOrderGet } from "../lib/transactions/jupiter-quote-transport.mts";
+import { decodeV0Transaction, resolveV0Transaction } from "../lib/transactions/wire.mts";
+import { externalFixture } from "./fixtures/external-build.mts";
+
+const asset = verifiedAssets.find(a => a.assetId === "aaplx")!;
+const host = process.env.DEBRO_TEST_POSTGRES_SOCKET;
+
+test("external AAPLx review, signed dispatch and finalized recovery on disposable PostgreSQL", { skip: !host }, async t => {
+  assert.match(host!, /^\/tmp\/debro-tx-pg\.[a-zA-Z0-9]{8}$/u);
+  const options = { host, port: 5432, user: "debro_fixture", password: "", ssl: false, onnotice() {} };
+  const admin = postgres({ ...options, database: "postgres" });
+  await admin`DROP DATABASE IF EXISTS debro_external_fixture WITH (FORCE)`;
+  await admin`CREATE DATABASE debro_external_fixture`;
+  await admin.end();
+  const sql = postgres({ ...options, database: "debro_external_fixture", max: 4 });
+  t.after(() => sql.end());
+  const migration = await sql.reserve();
+  for (const name of ["0001_transaction_journal", "0002_offline_investment_lifecycle", "0003_mainnet_readiness",
+    "0004_canary_investment_lifecycle", "0005_general_canary_execution", "0006_replace_unsubmitted_continuations",
+    "0007_jupiter_main_quota", "0008_canary_consent_provenance", "0011_jupiter_managed_orders"]) {
+    await migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
+  }
+  migration.release();
+  await sql`INSERT INTO debro_transactions.canary_environment VALUES ('gecko-mainnet', ${walletNetworks.mainnet.genesis}, 'fixture')`;
+  const storage = await openCanaryStorage(sql, "fixture");
+  for (const direction of ["buy", "sell"] as const) await t.test(direction, async () => {
+    const { publicKey, privateKey } = generateKeyPairSync("ed25519");
+    const wallet = getBase58Decoder().decode(publicKey.export({ type: "spki", format: "der" }).subarray(-32));
+    const buy = direction === "buy";
+    const amount = buy ? "1000000" : "270000";
+    const output = buy ? "270000" : "1000000";
+    const fixture = await externalFixture(wallet, direction, amount, output, 100, buy);
+    const actual = await externalFixture(wallet, direction, amount, buy ? "271000" : "1001000", 100, buy);
+    const urls: URL[] = [];
+    const sends: string[] = [];
+    let verifiedDispatch = false;
+    let confirmed = false;
+    let expired = false;
+    let mismatch = false;
+    let sessionId = "original";
+    let walletKind: string | null = null;
+    const userId = "test-owner";
+    const now = Date.now();
+    const reader = {
+      authorize: async () => ({ userId, sessionId, walletKind, selectedWallet: wallet, expiresAt: Math.floor(now / 1000) + 3600 }),
+      balance: async () => ({ usdc: { availableAtoms: amount }, xstock: { availableAtoms: amount,
+        mint: { ...asset, scaled: true, multiplier: 1.5, validUntil: now + 60000, clock: { observedAt: now } } } }),
+    } as unknown as Parameters<typeof createJupiterManagedTrading>[0]["reader"];
+    const slot = BigInt(110);
+    const rpc = Object.assign(fixture.rpc, {
+      isBlockhashValid: () => ({ send: async () => ({ value: !expired }) }),
+      sendTransaction: (packet: string, config: unknown) => ({ send: async () => {
+        sends.push(packet);
+        const [stored] = await sql`SELECT signature, execute_result FROM debro_transactions.jupiter_managed_orders
+          WHERE wallet = ${wallet} AND status = 'pending'`;
+        assert.equal(stored.signature, getBase58Decoder().decode(decodeV0Transaction(packet).slots[0]));
+        assert.equal(stored.execute_result.packet, packet);
+        assert.deepEqual(config, { encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed", maxRetries: BigInt(0) });
+        verifiedDispatch = true;
+        if (buy) throw new Error("lost acknowledgement");
+        return stored.signature;
+      } }),
+      getSignatureStatuses: () => ({ send: async () => ({ value: [confirmed ? { slot, confirmationStatus: "finalized", err: null } : null] }) }),
+      getTransaction: (id: string, config: { encoding: string }) => ({ send: async () => {
+        const packet = sends[0];
+        const wire = await resolveV0Transaction(decodeV0Transaction(packet));
+        const meta = await actual.meta(packet);
+        if (mismatch) meta.postBalances[0]--;
+        const accountKeys = wire.accounts.map(({ address: pubkey, signer, writable }) => ({ pubkey, signer, writable }));
+        return { version: 0, slot, meta, blockTime: 1800000000, transaction: config.encoding === "base64"
+          ? [packet, "base64"] : { signatures: [id], message: { accountKeys } } };
+      } }),
+    });
+    const trading = createJupiterManagedTrading({
+      config: { environment: "gecko-mainnet", network: "mainnet", tradingEnabled: true, jupiterApiKey: "fixture" },
+      reader, rpc, sql, execute: async () => assert.fail("unexpected /execute"), statusLookup: async () => assert.fail("managed status"),
+      orderGet: selected => createJupiterDiagnosticOrderGet(selected, { apiKey: () => "fixture", fetcher: async url => {
+        urls.push(new URL(String(url)));
+        return Response.json(fixture.raw);
+      } }),
+    });
+    const review = (key: string) => trading.prepareReview("token", wallet, asset, direction, amount, key,
+      undefined, buy ? undefined : { mode: "custom", bps: 100 });
+    await assert.rejects(review("ambiguous"), /wallet type/);
+    walletKind = "external";
+    const order = await review("first");
+    const { operationId: id, commitment } = order;
+    assert.equal((await review("first")).operationId, id);
+    assert.equal(urls.length, 1);
+    assert.equal(urls[0].pathname, "/swap/v2/build");
+    assert.deepEqual(Object.fromEntries(urls[0].searchParams), { inputMint: fixture.inputMint, outputMint: fixture.outputMint,
+      amount, taker: wallet, slippageBps: buy ? "rtse" : "100", wrapAndUnwrapSol: "false" });
+    assert.equal(order.terms.display[buy ? "output" : "input"], "0.00405");
+    assert.equal(order.providerEconomics?.rentFeeLamports, buy ? "1500000" : "0");
+    assert.ok(!JSON.stringify(order).includes(wallet));
+    const start = () => trading.startSigning("token", wallet, id, commitment);
+    const issued = await start();
+    assert.equal(issued.executionMode, "build");
+    assert.equal(await storage.hasHeldReservations(wallet), true);
+    const bytes = Buffer.from(issued.transaction, "base64");
+    sign(null, bytes.subarray(65), privateKey).copy(bytes, 1);
+    const packet = bytes.toString("base64");
+    const submit = () => trading.submit("token", wallet, id, commitment, packet);
+    sessionId = "other";
+    await assert.rejects(submit());
+    sessionId = "original";
+    const results = await Promise.allSettled([submit(), submit()]);
+    assert.equal(results.filter(r => r.status === "fulfilled").length, 1, JSON.stringify(results));
+    assert.deepEqual(sends, [packet]);
+    assert.ok(verifiedDispatch);
+    await assert.rejects(trading.dismiss("token", wallet, id));
+    walletKind = "embedded";
+    sessionId = "other";
+    assert.equal((await trading.current("token", wallet, asset.assetId)).operationId, id);
+    const status = () => trading.status("token", wallet, id);
+    const pending = await status();
+    assert.equal(pending?.status, "pending");
+    assert.ok(!JSON.stringify(pending).includes(packet));
+    confirmed = mismatch = true;
+    assert.equal((await status())?.status, "pending");
+    assert.equal((await storage.investmentHistory({ userId, wallet }, null, null)).trades.length, 0);
+    mismatch = false;
+    const settled = await status();
+    assert.equal(settled?.status, "finalized");
+    assert.equal(settled?.settlement?.output, buy ? "0.004065" : "1.001");
+    assert.equal(settled?.settlement?.nativeCosts, buy ? "0.00150512" : "0.00000512");
+    assert.equal(settled?.settlementSlot, "110");
+    assert.ok(settled?.portfolioEffects);
+    assert.equal(await storage.latestFinalizedSlot(wallet), slot);
+    assert.equal(await storage.hasHeldReservations(wallet), false);
+    const history = await storage.investmentHistory({ userId, wallet }, null, null);
+    assert.equal(history.trades.length, 1);
+    assert.equal(history.trades[0].quantity, buy ? "0.004065" : "0.00405");
+    assert.equal(history.trades[0].investment.usdc, buy ? "1" : "1.001");
+    assert.equal(history.trades[0].investment.nativeCosts, settled?.settlement?.nativeCosts);
+    assert.equal(urls.length, 1);
+    walletKind = "external";
+    const cancelled = await review("cancel");
+    await trading.dismiss("token", wallet, cancelled.operationId);
+    await assert.rejects(trading.startSigning("token", wallet, cancelled.operationId, cancelled.commitment));
+    const bad = await review("invalid");
+    const unsigned = await trading.startSigning("token", wallet, bad.operationId, bad.commitment);
+    await assert.rejects(trading.submit("token", wallet, bad.operationId, bad.commitment, unsigned.transaction), /Nothing was submitted/);
+    assert.equal(await storage.hasHeldReservations(wallet), false);
+    const stale = await review("expired");
+    expired = true;
+    await assert.rejects(trading.startSigning("token", wallet, stale.operationId, stale.commitment), /expired/);
+    assert.deepEqual(sends, [packet]);
+  });
+});

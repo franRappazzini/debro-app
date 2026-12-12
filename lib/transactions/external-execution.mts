@@ -1,0 +1,86 @@
+import { createHash } from "node:crypto";
+import { blockhash, signature, type Base64EncodedWireTransaction, type createSolanaRpc } from "@solana/kit";
+import { u64 } from "./amounts.mts";
+import { decodeV0Transaction } from "./wire.mts";
+import { reconcileManagedOrder, type ExternalSettlementTarget } from "./jupiter-recovery.mts";
+import { verifyExternalSignature } from "./external-signature.mts";
+import { verifyExternalSimulation } from "./external-build.mts";
+
+type Rpc = ReturnType<typeof createSolanaRpc>;
+type ExternalOrder = {
+  id: string; wallet: string; input_mint: string; output_mint: string; input_atoms: string;
+  quantity_scale: { numerator: string; denominator: string };
+  transaction: string | null; minimum_output_atoms: string | null; last_valid_block_height: string | null;
+  message_commitment: string | null; economics: Record<string, unknown> | null;
+};
+
+const hashPacket = (packet: string) => createHash("sha256").update(packet, "base64").digest("hex");
+
+export async function externalLifetimeValid(rpc: Rpc, row: ExternalOrder) {
+  const hash = blockhash(decodeV0Transaction(row.transaction!).message.lifetimeToken);
+  const abortSignal = AbortSignal.timeout(6000);
+  const [height, valid] = await Promise.all([
+    rpc.getBlockHeight({ commitment: "confirmed" }).send({ abortSignal }),
+    rpc.isBlockhashValid(hash, { commitment: "confirmed" }).send({ abortSignal }),
+  ]);
+  return valid.value === true && height <= u64(row.last_valid_block_height);
+}
+
+export async function authorizeExternalPacket(rpc: Rpc, row: ExternalOrder, packet: string) {
+  const { wire, signature, lookupTables } = await verifyExternalSignature(rpc, row.transaction!, packet, row.wallet,
+    row.message_commitment!, row.economics!);
+  await verifyExternalSimulation(rpc, packet, {
+    id: row.id, wallet: row.wallet, inputMint: row.input_mint, outputMint: row.output_mint,
+    quantityScale: row.quantity_scale, inputAtoms: row.input_atoms, minimumOutputAtoms: row.minimum_output_atoms!,
+    economics: row.economics!,
+  }, wire);
+  if (!await externalLifetimeValid(rpc, row)) throw new Error("expired-blockhash");
+  // Private until finality. Keep the lookup snapshot so later deactivation
+  // cannot prevent verification of a legitimate finalized transaction.
+  return { signature, packet, packetHash: hashPacket(packet), lookupTables, messageCommitment: wire.messageCommitment };
+}
+
+export async function broadcastExternalPacket(rpc: Rpc, packet: string) {
+  // Even a lost acknowledgement has a known signature. Never retry here.
+  await rpc.sendTransaction(packet as Base64EncodedWireTransaction, {
+    encoding: "base64", skipPreflight: false, preflightCommitment: "confirmed", maxRetries: BigInt(0),
+  }).send({ abortSignal: AbortSignal.timeout(15000) });
+}
+
+export async function reconcileExternalPacket(rpc: Rpc, row: ExternalOrder & {
+  signature: string | null; execute_result: Record<string, unknown> | null;
+}) {
+  const proof = row.execute_result as Awaited<ReturnType<typeof authorizeExternalPacket>>;
+  const id = signature(row.signature!);
+  if (proof.signature !== id || hashPacket(proof.packet) !== proof.packetHash) throw new Error("invalid-submission");
+  const abortSignal = AbortSignal.timeout(8000);
+  const statuses = await rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal });
+  const status = statuses.value[0];
+  const evidence = { signature: id, packetHash: proof.packetHash, messageCommitment: proof.messageCommitment };
+  if (status === null && statuses.value.length === 1) {
+    const height = await rpc.getBlockHeight({ commitment: "finalized" }).send({ abortSignal });
+    if (height <= u64(row.last_valid_block_height)) return null;
+    const hash = blockhash(decodeV0Transaction(proof.packet).message.lifetimeToken);
+    const valid = await rpc.isBlockhashValid(hash, { commitment: "finalized" }).send({ abortSignal });
+    if (valid.value !== false) return null;
+    // Recheck after the expiry barrier. Any contrary evidence keeps the hold.
+    const [late, transaction] = await Promise.all([
+      rpc.getSignatureStatuses([id], { searchTransactionHistory: true }).send({ abortSignal }),
+      rpc.getTransaction(id, { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 0 }).send({ abortSignal }),
+    ]);
+    if (late.value[0] !== null || transaction !== null) return null;
+    return { ...evidence, status: "expired", message: "The transaction expired without confirmation." };
+  }
+  if (status?.confirmationStatus !== "finalized") return null;
+  const managed = row.economics!.effects as ExternalSettlementTarget["managed"];
+  const receipt = await reconcileManagedOrder(rpc, {
+    wallet: row.wallet, originalTransaction: proof.packet, submittedSlots: [id], statuses,
+    lookupTables: proof.lookupTables, messageCommitment: proof.messageCommitment,
+    feeLamports: managed.feeLamports, managed,
+  }, id);
+  if (receipt.kind === "finalized-failure") return { ...evidence, ...receipt, status: "failed",
+    message: "The transaction failed on Solana. A network fee was charged." };
+  if (!("outputCreditAtoms" in receipt)) throw new Error("missing-settlement-amounts");
+  return { ...evidence, ...receipt, status: "reported-success",
+    inputAtoms: receipt.inputDebitAtoms, outputAtoms: receipt.outputCreditAtoms };
+}

@@ -147,7 +147,10 @@ function createOrderGet({
       const routes = options?.excludeRouters ?? (options?.excludeRouter ? [options.excludeRouter] : []);
       if (routes.length) params.set("excludeRouters", [...new Set(routes)].sort().join(","));
     }
-    if (context.build && !params.has("slippageBps")) params.set("slippageBps", "rtse");
+    if (context.build) {
+      params.set("wrapAndUnwrapSol", "false");
+      if (!params.has("slippageBps")) params.set("slippageBps", "rtse");
+    }
     url.search = params.toString();
     const { budget = { remaining: 2, deadline: Infinity }, optional = false, diagnostic = false, indicative = false, shareOrder = false } = context;
     const deadline = Math.min(now() + jupiterGetDeadlineMs, budget.deadline);

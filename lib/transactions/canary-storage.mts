@@ -371,9 +371,12 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
   return {
     async latestFinalizedSlot(wallet: string) {
       const [{ slot }] = await sql<{ slot: string | null }[]>`
-        SELECT max((reconciliation->>'slot')::numeric)::text AS slot
-        FROM debro_transactions.intents WHERE wallet = ${wallet} AND canary_policy IS NOT NULL
-          AND status IN ('finalized', 'failed')
+        SELECT greatest(
+          (SELECT max((reconciliation->>'slot')::numeric) FROM debro_transactions.intents
+            WHERE wallet = ${wallet} AND canary_policy IS NOT NULL AND status IN ('finalized', 'failed')),
+          (SELECT max((execute_result->>'slot')::numeric) FROM debro_transactions.jupiter_managed_orders
+            WHERE wallet = ${wallet} AND economics->>'executionMode' = 'build' AND status IN ('succeeded', 'failed'))
+        )::text AS slot
       `;
       return slot === null ? null : u64(slot) as Slot;
     },
@@ -400,6 +403,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
             SELECT 1 FROM debro_transactions.intents
             WHERE network = 'mainnet' AND wallet = ${wallet} AND canary_policy IS NOT NULL
               AND reservation = 'held'
+            UNION ALL SELECT 1 FROM debro_transactions.jupiter_managed_orders
+              WHERE wallet = ${wallet} AND economics->>'executionMode' = 'build' AND status IN ('approved', 'pending')
           ) AS held
         `;
         return row?.held === true;
@@ -505,6 +510,8 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         const [unresolved] = await tx`
           SELECT 1 FROM debro_transactions.intents
           WHERE wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND reservation = 'held'
+          UNION ALL SELECT 1 FROM debro_transactions.jupiter_managed_orders
+            WHERE wallet = ${owner.wallet} AND economics->>'executionMode' = 'build' AND status IN ('approved', 'pending')
         `;
         if (unresolved) throw new Error("unresolved-wallet-operation");
         const { order, execution, at, spend, deadline: reviewDeadline } = authorizeFresh(owner, review, balance);
