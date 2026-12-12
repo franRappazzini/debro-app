@@ -1,6 +1,7 @@
+import { releaseExpiredApproval } from "./external-execution.mts";
 import { readInvestmentHistory } from "./investment-history.mts";
 import { randomUUID } from "node:crypto";
-import type { Slot } from "@solana/kit";
+import type { Slot, createSolanaRpc } from "@solana/kit";
 import type { Sql, TransactionSql } from "postgres";
 import { walletNetworks } from "../portfolio/networks.mts";
 import { integer, u64 } from "./amounts.mts";
@@ -117,7 +118,7 @@ export async function assertCanarySchema(sql: Sql | TransactionSql, financial: b
 }
 
 /** The operator enrolls a dedicated database once. No implicit connection or enrollment. */
-export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date.now) {
+export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date.now, rpc?: ReturnType<typeof createSolanaRpc>) {
   const [enrolled] = await sql`
     SELECT id FROM debro_transactions.canary_environment
     WHERE id = ${environment} AND genesis = ${walletNetworks.mainnet.genesis} AND privy_app_id = ${privyAppId}
@@ -388,6 +389,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
      * the reservation and blocks an independent outgoing transfer.
      */
     async hasHeldReservations(wallet: string) {
+      if (rpc) await releaseExpiredApproval(sql, rpc, wallet, now);
       const at = now();
       return sql.begin(async tx => {
         const candidates = await tx<{ id: string }[]>`

@@ -19,7 +19,7 @@ export const now = Date.parse("2026-12-02T12:00:00Z");
 export const migrations = [
   "0001_transaction_journal", "0002_offline_investment_lifecycle", "0003_mainnet_readiness",
   "0004_canary_investment_lifecycle", "0005_general_canary_execution", "0006_replace_unsubmitted_continuations",
-  "0007_jupiter_main_quota", "0008_canary_consent_provenance",
+  "0007_jupiter_main_quota", "0008_canary_consent_provenance", "0011_jupiter_managed_orders",
 ] as const;
 
 const canaryAsset = investmentAsset("aaplx")!;

@@ -1,3 +1,4 @@
+import type { Sql } from "postgres";
 import { createHash } from "node:crypto";
 import { blockhash, signature, type Base64EncodedWireTransaction, type createSolanaRpc } from "@solana/kit";
 import { u64 } from "./amounts.mts";
@@ -15,6 +16,19 @@ type ExternalOrder = {
 };
 
 const hashPacket = (packet: string) => createHash("sha256").update(packet, "base64").digest("hex");
+
+// No wall-clock approximation. Never release a claimed submission, even
+// when the user has changed sessions or the blockhash is no longer valid.
+export async function releaseExpiredApproval(sql: Sql, rpc: Rpc, wallet: string, now: () => number) {
+  const [approval] = await sql`SELECT id, last_valid_block_height FROM debro_transactions.jupiter_managed_orders
+    WHERE wallet = ${wallet} AND status = 'approved' AND economics->>'executionMode' = 'build' LIMIT 1`;
+  if (!approval) return;
+  const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send({ abortSignal: AbortSignal.timeout(6000) });
+  if (height <= u64(approval.last_valid_block_height)) return;
+  await sql`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable', updated_at_ms = ${now()},
+    order_error = 'Order expired before submission. Review again.'
+    WHERE id = ${approval.id} AND status = 'approved' AND submission_id IS NULL`;
+}
 
 export async function externalLifetimeValid(rpc: Rpc, row: ExternalOrder) {
   const hash = blockhash(decodeV0Transaction(row.transaction!).message.lifetimeToken);

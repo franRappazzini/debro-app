@@ -14,7 +14,7 @@ import type { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.
 import { type ExecuteResult } from "./jupiter-adapter.mts";
 import { slippageRequestBps, type SlippageSetting } from "./slippage-settings.mts";
 import { buildExternalOrder, ExternalFundingRequired } from "./external-build.mts";
-import { authorizeExternalPacket, broadcastExternalPacket, externalLifetimeValid, reconcileExternalPacket } from "./external-execution.mts";
+import { authorizeExternalPacket, broadcastExternalPacket, externalLifetimeValid, reconcileExternalPacket, releaseExpiredApproval } from "./external-execution.mts";
 import type { SigningDiagnosticReason } from "./signing-diagnostics.mts";
 
 type JSONValue = Parameters<Sql["json"]>[0];
@@ -364,15 +364,7 @@ export function createJupiterManagedTrading(input: {
     if (!packet.signers.includes(address(wallet))) throw new Error("Jupiter order no longer requires the selected wallet.");
     const digest = await commitmentOf(packet.messageBytes);
     if (row.status === "reviewed") {
-      // An abandoned approval has no wall-clock deadline. Its actual block
-      // lifetime releases the reservation, including across sessions/assets.
-      const [abandoned] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-        WHERE wallet = $1 AND status = 'approved' AND economics->>'executionMode' = 'build' LIMIT 1`, [wallet]);
-      if (abandoned && !await externalLifetimeValid(input.rpc, abandoned)) {
-        await sql`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable', updated_at_ms = ${now()},
-          order_error = 'Order expired before submission.'
-          WHERE id = ${abandoned.id} AND status = 'approved' AND submission_id IS NULL`;
-      }
+      await releaseExpiredApproval(sql, input.rpc, wallet, now);
       await sql.begin(async tx => {
         // Serialize the reservation with legacy approvals and other sessions.
         await tx`SELECT pg_advisory_xact_lock(38142097, hashtext(${wallet}))`;
@@ -562,6 +554,7 @@ export function createJupiterManagedTrading(input: {
 
   async function status(token: string, wallet: string, id: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
     const verified = await authorize(token, wallet, identity);
+    await releaseExpiredApproval(sql, input.rpc, wallet, now);
     // Allow cross-session status read for the same authenticated user and wallet.
     // Signing/submission still require the original session (enforced in startSigning/submit).
     const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
@@ -612,6 +605,7 @@ export function createJupiterManagedTrading(input: {
   async function current(token: string, wallet: string, assetId: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
     const verified = await authorize(token, wallet, identity);
     await releaseExpiredOrders({ userId: verified.userId, wallet });
+    await releaseExpiredApproval(sql, input.rpc, wallet, now);
     // Discovery is owner+wallet scoped so a new session can see an outstanding
     // order. Signing and submission still load by the original session.
     const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders

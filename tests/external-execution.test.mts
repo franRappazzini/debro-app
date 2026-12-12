@@ -1,11 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { readFile } from "node:fs/promises";
-import { getBase58Decoder } from "@solana/kit";
-import postgres from "postgres";
+import { address, getBase58Decoder, getCompiledTransactionMessageEncoder } from "@solana/kit";
+import { appId, createDatabase, enroll } from "./financial-regression/fixtures.mts";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
-import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { createJupiterManagedTrading } from "../lib/transactions/jupiter-managed-trading.mts";
 import { createJupiterDiagnosticOrderGet } from "../lib/transactions/jupiter-quote-transport.mts";
@@ -17,22 +15,11 @@ const host = process.env.DEBRO_TEST_POSTGRES_SOCKET;
 
 test("external AAPLx review, signed dispatch and finalized recovery on disposable PostgreSQL", { skip: !host }, async t => {
   assert.match(host!, /^\/tmp\/debro-tx-pg\.[a-zA-Z0-9]{8}$/u);
-  const options = { host, port: 5432, user: "debro_fixture", password: "", ssl: false, onnotice() {} };
-  const admin = postgres({ ...options, database: "postgres" });
-  await admin`DROP DATABASE IF EXISTS debro_external_fixture WITH (FORCE)`;
-  await admin`CREATE DATABASE debro_external_fixture`;
-  await admin.end();
-  const sql = postgres({ ...options, database: "debro_external_fixture", max: 4 });
-  t.after(() => sql.end());
-  const migration = await sql.reserve();
-  for (const name of ["0001_transaction_journal", "0002_offline_investment_lifecycle", "0003_mainnet_readiness",
-    "0004_canary_investment_lifecycle", "0005_general_canary_execution", "0006_replace_unsubmitted_continuations",
-    "0007_jupiter_main_quota", "0008_canary_consent_provenance", "0011_jupiter_managed_orders"]) {
-    await migration.unsafe(await readFile(new URL(`../db/migrations/${name}.sql`, import.meta.url), "utf8"));
-  }
-  migration.release();
-  await sql`INSERT INTO debro_transactions.canary_environment VALUES ('gecko-mainnet', ${walletNetworks.mainnet.genesis}, 'fixture')`;
-  const storage = await openCanaryStorage(sql, "fixture");
+  const db = await createDatabase("external");
+  t.after(() => db.close());
+  await db.apply();
+  const { sql } = db;
+  await enroll(sql);
   for (const direction of ["buy", "sell"] as const) await t.test(direction, async () => {
     const { publicKey, privateKey } = generateKeyPairSync("ed25519");
     const wallet = getBase58Decoder().decode(publicKey.export({ type: "spki", format: "der" }).subarray(-32));
@@ -58,6 +45,7 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     } as unknown as Parameters<typeof createJupiterManagedTrading>[0]["reader"];
     const slot = BigInt(110);
     const rpc = Object.assign(fixture.rpc, {
+      getBlockHeight: () => ({ send: async () => BigInt(expired ? 201 : 100) }),
       isBlockhashValid: () => ({ send: async () => ({ value: !expired }) }),
       sendTransaction: (packet: string, config: unknown) => ({ send: async () => {
         sends.push(packet);
@@ -81,6 +69,7 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
           ? [packet, "base64"] : { signatures: [id], message: { accountKeys } } };
       } }),
     });
+    const storage = await openCanaryStorage(sql, appId, Date.now, rpc);
     const trading = createJupiterManagedTrading({
       config: { environment: "gecko-mainnet", network: "mainnet", tradingEnabled: true, jupiterApiKey: "fixture" },
       reader, rpc, sql, execute: async () => assert.fail("unexpected /execute"), statusLookup: async () => assert.fail("managed status"),
@@ -107,7 +96,20 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     const issued = await start();
     assert.equal(issued.executionMode, "build");
     assert.equal(await storage.hasHeldReservations(wallet), true);
-    const bytes = Buffer.from(issued.transaction, "base64");
+    // Synthetic Phantom-style postconditions on the two reviewed ATAs.
+    const { message } = decodeV0Transaction(issued.transaction);
+    const route = message.instructions.at(-1)!;
+    const assertions = route.accountIndices!.slice(1, 3).map(index => ({
+      programAddressIndex: message.staticAccounts.length, accountIndices: [index],
+      data: Uint8Array.of(10, 0, 3, 2, 0, 0, 0, 0, 0, 0, 0, 0, 4, 3, 0, 0, 8),
+    }));
+    const augmented = getCompiledTransactionMessageEncoder().encode({
+      ...message, header: { ...message.header, numReadonlyNonSignerAccounts: message.header.numReadonlyNonSignerAccounts + 1 },
+      staticAccounts: [...message.staticAccounts, address("L2TExMFKdjpN9kozasaurPirfHy9P8sbXoAN1qA3S95")],
+      instructions: [...message.instructions, ...assertions],
+    });
+    const bytes = Buffer.concat([Buffer.of(1), Buffer.alloc(64), augmented]);
+    assert.equal(bytes.length - Buffer.from(issued.transaction, "base64").length, 74);
     sign(null, bytes.subarray(65), privateKey).copy(bytes, 1);
     const packet = bytes.toString("base64");
     const submit = () => trading.submit("token", wallet, id, commitment, packet);
@@ -126,6 +128,11 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     const pending = await status();
     assert.equal(pending?.status, "pending");
     assert.ok(!JSON.stringify(pending).includes(packet));
+    expired = true;
+    // Neither a missing ACK nor a stale status index overrides transaction evidence.
+    assert.equal((await status())?.status, "pending");
+    assert.equal(await storage.hasHeldReservations(wallet), true);
+    expired = false;
     confirmed = mismatch = true;
     assert.equal((await status())?.status, "pending");
     assert.equal((await storage.investmentHistory({ userId, wallet }, null, null)).trades.length, 0);
@@ -152,6 +159,14 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     const unsigned = await trading.startSigning("token", wallet, bad.operationId, bad.commitment);
     await assert.rejects(trading.submit("token", wallet, bad.operationId, bad.commitment, unsigned.transaction), /Nothing was submitted/);
     assert.equal(await storage.hasHeldReservations(wallet), false);
+    const abandoned = await review("abandoned");
+    await trading.startSigning("token", wallet, abandoned.operationId, abandoned.commitment);
+    expired = true;
+    if (buy) assert.equal(await storage.hasHeldReservations(wallet), false);
+    else assert.equal((await trading.current("token", wallet, asset.assetId)).operationId, null);
+    assert.equal((await trading.status("token", wallet, abandoned.operationId))?.status, "expired");
+    assert.equal(await storage.hasHeldReservations(wallet), false);
+    expired = false;
     const stale = await review("expired");
     expired = true;
     await assert.rejects(trading.startSigning("token", wallet, stale.operationId, stale.commitment), /expired/);
