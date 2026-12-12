@@ -239,7 +239,7 @@ function response(status, body) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
-function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved, statusBody } = {}) {
+function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved, statusBody, dismissResponse } = {}) {
   const current = { wallet, kind };
   const calls = [];
   let generatedKeys = 0;
@@ -255,6 +255,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
     const body = options.body ? JSON.parse(options.body) : undefined;
     fetchCalls.push({ path, body, signal: options.signal });
     if (path.startsWith("/api/trading/canary-operation")) {
+      if (body?.action === "dismiss" && dismissResponse) return dismissResponse;
       if (body?.action === "current") return response(200, { operationId: null });
       if (body?.action === "status") return response(200, statusBody ?? { recorded: true });
       if (body?.action === "approve") return response(200, { status: "prepared" });
@@ -460,11 +461,14 @@ test("external and embedded wallet flows sign and submit the committed Jupiter o
 
 test("a late wallet mismatch comparison uses the rejected signing trace without submitting", async () => {
   let report;
-  const h = harness({ signApproved: async ({ onStage, onMismatch }) => {
-    report = onMismatch;
-    onStage("signature", { responseKind: "transaction", byteLength: 653 });
-    throw new Error("changed-transaction-message");
-  } });
+  const h = harness({
+    statusBody: { status: "prepared", providerStatus: "approved", canResumeSigning: true },
+    signApproved: async ({ onStage, onMismatch }) => {
+      report = onMismatch;
+      onStage("signature", { responseKind: "transaction", byteLength: 653 });
+      throw new Error("changed-transaction-message");
+    },
+  });
   h.render();
   await h.settle();
   h.ticket().props.field.change("1.80");
@@ -473,6 +477,12 @@ test("a late wallet mismatch comparison uses the rejected signing trace without 
   await h.settle();
   h.action().run();
   await h.settle();
+  assert.equal(h.ticket().props.title, "Order not submitted");
+  assert.match(h.ticket().props.description, /wallet changed the transaction/i);
+  h.clock.advance(1_000);
+  await h.settle();
+  assert.equal(h.ticket().props.title, "Order not submitted");
+  assert.doesNotMatch(allText(h.tree()).join(" "), /Resume investment|verify the result|changed-transaction-message/);
   const failure = h.fetchCalls.find(call => call.body?.stage === "signature-verification-failed");
   assert.equal(failure.body.reason, "modified-message-bytes");
   report({ messageEqual: false });
@@ -481,6 +491,43 @@ test("a late wallet mismatch comparison uses the rejected signing trace without 
   assert.equal(event.body.traceId, failure.body.traceId);
   assert.equal(event.body.operationId, failure.body.operationId);
   assert.equal(event.body.comparison.messageEqual, false);
+  assert.equal(actionButton(h.tree()).props.children, "Back to order");
+  actionButton(h.tree()).props.onClick();
+  await h.settle();
+  assert.equal(h.ticket().props.kind, "edit");
+  assert.equal(h.fetchCalls.find(call => call.body?.action === "dismiss").body.operationId, failure.body.operationId);
+  assert.equal(h.calls.length, 1, "dismissing never creates an order");
+  h.action().run();
+  await h.settle();
+  assert.equal(h.calls.length, 2);
+  assert.notEqual(h.calls[0].body.key, h.calls[1].body.key);
+  assert.equal(h.ticket().props.kind, "review");
+  assert.equal(h.fetchCalls.filter(call => call.body?.action === "sign").length, 1);
+  assert.equal(h.fetchCalls.some(call => call.body?.action === "submit"), false);
+});
+
+test("a failed dismissal keeps tracking a concurrent submission after a local mismatch", async () => {
+  const h = harness({
+    signApproved: async () => { throw new Error("changed-transaction-message"); },
+    dismissResponse: response(409, {}),
+    statusBody: { status: "pending", uncertain: true, stage: "investment-pending", submittedAt: epoch },
+  });
+  h.render();
+  await h.settle();
+  h.ticket().props.field.change("1.80");
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  h.action().run();
+  await h.settle();
+  assert.equal(h.ticket().props.title, "Order not submitted");
+  await actionButton(h.tree()).props.onClick();
+  await h.settle();
+  assert.ok(allText(h.tree()).includes(getI18n().t("investment.dismissFailed")));
+  h.clock.advance(1_000);
+  await h.settle();
+  assert.equal(h.ticket().props.state, "processing");
+  assert.equal(h.calls.length, 1);
   assert.equal(h.fetchCalls.some(call => call.body?.action === "submit"), false);
 });
 

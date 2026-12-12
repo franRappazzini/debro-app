@@ -103,6 +103,7 @@ type OrderAmounts = { input: string; output: string; direction: TradeSide };
 type OperationSummary = { input: string; output?: string; direction: TradeSide };
 type Operation = {
   id?: string; state: IntentStatus | "unavailable"; stage?: ExecutionStage; fundingId?: string;
+  messageMismatch?: boolean;
   expiredUnsubmitted?: boolean; canResumeSigning?: boolean; uncertain?: boolean; declined?: boolean;
   commitment?: string; messageCommitment?: string; providerStatus?: string; providerMessage?: string; providerResult?: Record<string, unknown>;
   settlement?: OrderAmounts & { additional: string | null; sponsored: boolean; scaled: boolean; nativeCosts?: string };
@@ -687,6 +688,13 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       console.warn("investment_signing_failed", { stage, reason });
       if (mounted.current && !attempt.signal.aborted) {
         setReview(undefined);
+        // A local message rejection precedes submit. Keep tracking this order so a
+        // subsequent server observation of a real submission still takes precedence.
+        if (stage !== "submission" && !(error instanceof CanaryOperationError) && message === "changed-transaction-message" &&
+            (approval?.managed || operation?.providerStatus === "approved")) {
+          setOperation({ id, state: "prepared", messageMismatch: true });
+          return;
+        }
         if (message && message !== "canary-operation-unavailable") setProviderMessage(message);
         if (stage === "submission" && message) {
           setOperation(current => current ? { ...current, providerMessage: message } : current);
@@ -1085,6 +1093,29 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
         <Button size="md" variant="secondary" fullWidth onClick={() => {
           dismiss(operation.id!);
           back();
+        }}>{t("investment.backToOrder")}</Button>
+      </>} />;
+  }
+
+  if (operation?.messageMismatch && operation.id && operation.id !== dismissedId && operation.state === "prepared" &&
+      !processing && !operation.uncertain && operation.submittedAt === undefined) {
+    const id = operation.id;
+    return <InvestmentTicket {...shared} kind="status" state="notice"
+      title={t("investment.notSubmitted")} description={t("investment.walletChangedOrder")}
+      actions={<>
+        {providerMessage && <p className="ds-ticket__message" role="alert">{providerMessage}</p>}
+        <Button size="md" fullWidth loading={pending} onClick={async () => {
+          setPending(true);
+          try {
+            // Don't hide a concurrent submission if the server refuses dismissal.
+            await canaryAction(wallet, "dismiss", { operationId: id });
+            setProviderMessage(undefined);
+            setOperation(undefined);
+            back();
+          } catch {
+            setProviderMessage(t("investment.dismissFailed"));
+            setPending(false);
+          }
         }}>{t("investment.backToOrder")}</Button>
       </>} />;
   }
