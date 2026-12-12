@@ -36,9 +36,15 @@ export async function readReferencedLookupTables(
   rpc: Pick<ReturnType<typeof createSolanaRpc>, "getMultipleAccounts">,
   decoded: ReturnType<typeof decodeV0Transaction>,
   abortSignal: AbortSignal,
+  returned?: ReturnType<typeof decodeV0Transaction>,
 ) {
-  const keys = (decoded.message.addressTableLookups ?? []).map(lookup => lookup.lookupTableAddress);
-  if (keys.length > 32 || new Set(keys).size !== keys.length) throw new Error("invalid-lookup-references");
+  function references(packet: typeof decoded) {
+    const keys = (packet.message.addressTableLookups ?? []).map(lookup => lookup.lookupTableAddress);
+    if (keys.length > 32 || new Set(keys).size !== keys.length) throw new Error("invalid-lookup-references");
+    return keys;
+  }
+  // Resolve a recompiled wallet packet and its approved original at one slot.
+  const keys = [...new Set([...references(decoded), ...(returned ? references(returned) : [])])];
   const tables = new Map<string, LookupTableSnapshot>();
   if (!keys.length) return { tables, slot: undefined };
   const response = await rpc.getMultipleAccounts(keys, { commitment: "confirmed", encoding: "base64" }).send({ abortSignal });
