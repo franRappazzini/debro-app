@@ -9,7 +9,7 @@ const orderUrl = "https://api.jup.ag/swap/v2/order";
 const maxResponseBytes = 128 * 1024;
 export type OrderOptions = { slippageBps?: number; excludeRouter?: JupiterRouter; excludeRouters?: readonly JupiterRouter[] };
 export type JupiterGetBudget = { remaining: number; deadline: number; signal?: AbortSignal };
-type GetContext = { budget?: JupiterGetBudget; optional?: boolean; diagnostic?: boolean; indicative?: boolean; shareOrder?: boolean };
+type GetContext = { build?: boolean; budget?: JupiterGetBudget; optional?: boolean; diagnostic?: boolean; indicative?: boolean; shareOrder?: boolean };
 type OrderResult =
   | { kind: "response"; status: number; body: unknown }
   | { kind: "missing-credentials" }
@@ -137,7 +137,7 @@ function createOrderGet({
     const key = apiKey()?.trim();
     if (!key) return { kind: "missing-credentials" };
 
-    const url = new URL(orderUrl);
+    const url = new URL(context.build ? "https://api.jup.ag/swap/v2/build" : orderUrl);
     const params = exactInOrderParams(request);
     if (taker !== undefined) params.set("taker", taker);
     if (typeof options === "string") {
@@ -147,6 +147,7 @@ function createOrderGet({
       const routes = options?.excludeRouters ?? (options?.excludeRouter ? [options.excludeRouter] : []);
       if (routes.length) params.set("excludeRouters", [...new Set(routes)].sort().join(","));
     }
+    if (context.build && !params.has("slippageBps")) params.set("slippageBps", "rtse");
     url.search = params.toString();
     const { budget = { remaining: 2, deadline: Infinity }, optional = false, diagnostic = false, indicative = false, shareOrder = false } = context;
     const deadline = Math.min(now() + jupiterGetDeadlineMs, budget.deadline);

@@ -49,7 +49,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const readPnl = createCoinGeckoWalletPnlReader();
     const investment = createCanaryInvestment(config, reader, storage, rpc);
     const managedTrading = createJupiterManagedTrading({
-      config, reader, sql, orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter),
+      config, reader, sql, rpc, orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter),
       execute: createManagedJupiterExecute(config.jupiterApiKey),
       statusLookup: createJupiterStatusLookup(rpc),
     });

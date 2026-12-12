@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
-import { address } from "@solana/kit";
+import { address, type createSolanaRpc } from "@solana/kit";
 import { decimalAmount, mintQuantityRatio, rawAtomsToScaledUi } from "../xstocks/mint-amounts.mts";
 import type { VerifiedAsset } from "../market-data/verified-assets.mts";
 import { walletNetworks } from "../portfolio/networks.mts";
@@ -13,6 +13,7 @@ import type { createCanaryReader } from "./mainnet-canary.mts";
 import type { createJupiterDiagnosticOrderGet } from "./jupiter-quote-transport.mts";
 import { type ExecuteResult } from "./jupiter-adapter.mts";
 import { slippageRequestBps, type SlippageSetting } from "./slippage-settings.mts";
+import { buildExternalOrder, ExternalFundingRequired } from "./external-build.mts";
 import type { SigningDiagnosticReason } from "./signing-diagnostics.mts";
 
 type JSONValue = Parameters<Sql["json"]>[0];
@@ -118,6 +119,7 @@ function orderDisplay(inputAtoms: string, outputAtoms: string, minimumOutputAtom
 export function createJupiterManagedTrading(input: {
   config: { environment: "gecko-mainnet"; network: "mainnet"; tradingEnabled: boolean; jupiterApiKey: string };
   reader: Reader;
+  rpc: ReturnType<typeof createSolanaRpc>;
   sql: Sql;
   orderGet: (wallet: string) => OrderGet;
   execute: (input: { requestId: string; signedTransaction: string; lastValidBlockHeight: string | null;
@@ -152,8 +154,7 @@ export function createJupiterManagedTrading(input: {
     return {
       operationId: row.id,
       commitment: row.commitment,
-      // Explicit discriminator: this order is owned by the managed Jupiter
-      // flow and must never enter the legacy approve/signing service.
+      // Both modes use this journal and bypass the legacy approval service.
       managed: true as const,
       terms: {
         inputAtoms: row.input_atoms,
@@ -165,7 +166,10 @@ export function createJupiterManagedTrading(input: {
       presentedAt: Number(row.created_at_ms),
       canConfirm: config.tradingEnabled,
       requestInputAtoms: row.input_atoms,
-      providerEconomics: row.economics,
+      providerEconomics: row.economics?.executionMode === "build" ? {
+        executionMode: "build", networkFeeLamports: row.economics.networkFeeLamports,
+        rentFeeLamports: row.economics.rentFeeLamports, slippageBps: row.economics.slippageBps,
+      } : row.economics,
       ...(typeof row.economics?.slippageBps === "number" ? { slippageBps: row.economics.slippageBps } : {}),
       ...(typeof row.economics?.priceImpact === "number" ? { priceImpactPercent: row.economics.priceImpact } : {}),
       ...(row.requested_slippage_bps === null ? {} : { requestedSlippageBps: row.requested_slippage_bps }),
@@ -177,6 +181,23 @@ export function createJupiterManagedTrading(input: {
     const verified = identity ?? await reader.authorize(token, wallet);
     if (verified.selectedWallet !== wallet || verified.expiresAt * 1000 <= now()) throw new Error("unauthorized-wallet");
     return verified;
+  }
+
+  function managedOrder(raw: Record<string, unknown>, wallet: string, inputMint: string, outputMint: string, inputAtoms: string) {
+    const normalized = normalizeJupiterOrder(raw, now());
+    if (normalized.inputMint !== inputMint || normalized.outputMint !== outputMint ||
+        normalized.inputAtoms !== inputAtoms || raw.taker !== wallet || raw.swapMode !== "ExactIn" ||
+        !normalized.transaction || raw.transactionVersion !== undefined && raw.transactionVersion !== 0 ||
+        !normalized.outputAtoms || !normalized.minimumOutputAtoms ||
+        u64(normalized.minimumOutputAtoms) > u64(normalized.outputAtoms)) {
+      throw new Error("Jupiter order did not match the requested wallet, mints and amount.");
+    }
+    const packet = decodeV0Transaction(normalized.transaction);
+    if (!packet.signers.includes(address(wallet))) throw new Error("Jupiter order does not require the selected wallet signature.");
+    const lastValidBlockHeight = raw.lastValidBlockHeight == null ? null : String(u64(raw.lastValidBlockHeight));
+    return { ...normalized, transaction: normalized.transaction, outputAtoms: normalized.outputAtoms,
+      minimumOutputAtoms: normalized.minimumOutputAtoms, lastValidBlockHeight,
+      economics: { ...orderEconomics(raw), executionMode: "managed" } };
   }
 
   async function prepareReview(token: string, wallet: string, asset: VerifiedAsset, direction: Direction,
@@ -195,6 +216,10 @@ export function createJupiterManagedTrading(input: {
       return review(existing);
     }
 
+    if (verified.walletKind !== "external" && verified.walletKind !== "embedded") {
+      throw new JupiterManagedTradingFailure("Could not verify the selected wallet type. Reconnect it and review again.");
+    }
+    const build = verified.walletKind === "external";
     const amount = u64(inputAtoms);
     if (amount <= BigInt(0)) throw new JupiterManagedTradingFailure("Enter a positive amount.", 400);
     const balance = await reader.balance(token, wallet, asset, signal, verified);
@@ -226,7 +251,7 @@ export function createJupiterManagedTrading(input: {
     try {
       response = await input.orderGet(wallet)({ inputMint, outputMint, inputAtoms }, true,
         slippageRequestBps(slippage) === undefined ? undefined : { slippageBps: slippageRequestBps(slippage) }, {
-        budget: { remaining: 1, deadline: now() + jupiterGetDeadlineMs, signal },
+        build, budget: { remaining: 1, deadline: now() + jupiterGetDeadlineMs, signal },
       });
     } catch {
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
@@ -265,38 +290,34 @@ export function createJupiterManagedTrading(input: {
     }
 
     try {
-      const normalized = normalizeJupiterOrder(raw, now());
-      if (normalized.inputMint !== inputMint || normalized.outputMint !== outputMint ||
-          normalized.inputAtoms !== inputAtoms || raw.taker !== wallet || raw.swapMode !== "ExactIn" ||
-          !normalized.transaction || raw.transactionVersion !== undefined && raw.transactionVersion !== 0 ||
-          !normalized.outputAtoms || !normalized.minimumOutputAtoms ||
-          u64(normalized.minimumOutputAtoms) > u64(normalized.outputAtoms)) {
-        throw new Error("Jupiter order did not match the requested wallet, mints and amount.");
-      }
-      const packet = decodeV0Transaction(normalized.transaction);
-      if (!packet.signers.includes(address(wallet))) throw new Error("Jupiter order does not require the selected wallet signature.");
-      const lastValidBlockHeight = raw.lastValidBlockHeight == null ? null : String(u64(raw.lastValidBlockHeight));
-      const providerExpiresAt = normalized.expiresAt;
+      const order = build
+        ? { ...await buildExternalOrder(raw, { id, wallet, inputMint, outputMint, inputAtoms,
+          slippageBps: slippageRequestBps(slippage), signal, quantityScale }, input.rpc),
+          // /build has no managed execution ID. Namespace our local correlation key.
+          requestId: "build-" + id, expiresAt: null }
+        : managedOrder(raw, wallet, inputMint, outputMint, inputAtoms);
+      const { lastValidBlockHeight, expiresAt: providerExpiresAt, economics } = order;
       const expiresAt = providerExpiresAt ?? Number.MAX_SAFE_INTEGER;
-      const display = orderDisplay(inputAtoms, normalized.outputAtoms, normalized.minimumOutputAtoms, direction, balance, expiresAt, now());
-      const economics = orderEconomics(raw);
+      const display = orderDisplay(inputAtoms, order.outputAtoms, order.minimumOutputAtoms, direction, balance, expiresAt, now());
       const commitment = canonicalDigest({ environment: config.environment, owner, assetId: asset.assetId, mint: asset.mint,
-        direction, inputMint, outputMint, inputAtoms, outputAtoms: normalized.outputAtoms,
-        minimumOutputAtoms: normalized.minimumOutputAtoms, requestId: normalized.requestId,
-        transaction: normalized.transaction, lastValidBlockHeight, providerExpiresAt, display, economics });
+        direction, inputMint, outputMint, inputAtoms, outputAtoms: order.outputAtoms,
+        minimumOutputAtoms: order.minimumOutputAtoms, requestId: order.requestId,
+        transaction: order.transaction, lastValidBlockHeight, providerExpiresAt, display, economics });
       const updatedAt = now();
       const [saved] = await sql.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders SET
         output_atoms = $1, minimum_output_atoms = $2, provider_request_id = $3, transaction = $4,
         last_valid_block_height = $5, provider_expires_at_ms = $6, economics = $7::jsonb, display = $8::jsonb,
         commitment = $9, status = 'reviewed', updated_at_ms = $10
         WHERE id = $11 AND status = 'ordering' RETURNING ${columnList}`,
-      [normalized.outputAtoms, normalized.minimumOutputAtoms, jupiterRequestId(normalized.requestId),
-        normalized.transaction, lastValidBlockHeight, providerExpiresAt, sql.json(economics as JSONValue),
+      [order.outputAtoms, order.minimumOutputAtoms, jupiterRequestId(order.requestId),
+        order.transaction, lastValidBlockHeight, providerExpiresAt, sql.json(economics as JSONValue),
         sql.json(display as JSONValue), commitment, updatedAt, id]);
       if (!saved) throw new Error("Jupiter order review was already completed.");
       return review(saved);
     } catch (error) {
-      const message = providerMessage(error instanceof Error ? error.message : null, "Jupiter returned an unusable order.");
+      const message = build && !(error instanceof ExternalFundingRequired)
+        ? "The transaction or its costs could not be verified. Review again."
+        : providerMessage(error instanceof Error ? error.message : null, "Jupiter returned an unusable order.");
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
         order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`, [message, now(), id]);
       throw new JupiterManagedTradingFailure(message, 422);
