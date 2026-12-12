@@ -1,3 +1,4 @@
+import type { ExternalCheck } from "./external-diagnostics.mts";
 import type { Sql } from "postgres";
 import { createHash } from "node:crypto";
 import { blockhash, signature, type Base64EncodedWireTransaction, type createSolanaRpc } from "@solana/kit";
@@ -40,14 +41,17 @@ export async function externalLifetimeValid(rpc: Rpc, row: ExternalOrder) {
   return valid.value === true && height <= u64(row.last_valid_block_height);
 }
 
-export async function authorizeExternalPacket(rpc: Rpc, row: ExternalOrder, packet: string) {
+export async function authorizeExternalPacket(rpc: Rpc, row: ExternalOrder, packet: string,
+  check: ExternalCheck = { stage: "wallet-validation" }) {
   const { wire, signature, lookupTables } = await verifyExternalSignature(rpc, row.transaction!, packet, row.wallet,
     row.message_commitment!, row.economics!);
+  check.stage = "signed-simulation";
   await verifyExternalSimulation(rpc, packet, {
     id: row.id, wallet: row.wallet, inputMint: row.input_mint, outputMint: row.output_mint,
     quantityScale: row.quantity_scale, inputAtoms: row.input_atoms, minimumOutputAtoms: row.minimum_output_atoms!,
     economics: row.economics!,
-  }, wire);
+  }, wire, check);
+  check.stage = "lifetime";
   if (!await externalLifetimeValid(rpc, row)) throw new Error("expired-blockhash");
   // Private until finality. Keep the lookup snapshot so later deactivation
   // cannot prevent verification of a legitimate finalized transaction.

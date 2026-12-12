@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { logExternal, type ExternalCheck } from "../lib/transactions/external-diagnostics.mts";
 import { buildExternalOrder, ExternalFundingRequired, verifyExternalSimulation } from "../lib/transactions/external-build.mts";
 import { decodeV0Transaction, resolveV0Transaction } from "../lib/transactions/wire.mts";
 import { externalFixture } from "./fixtures/external-build.mts";
@@ -75,4 +76,28 @@ test("review fixes ATA rent and rejects either account-state race before dispatc
     assert.equal(order.economics.rentFeeLamports, initial === absent ? "1500000" : "0");
     await assert.rejects(verifyExternalSimulation(changed.rpc, order.transaction, { ...initial.intent, ...order }, wire));
   }
+});
+
+test("external diagnostics preserve simulation evidence and discard untrusted details", async t => {
+  const events: unknown[] = [];
+  t.mock.method(console, "info", (line: string) => events.push(JSON.parse(line)));
+  const { raw, intent, rpc } = await externalFixture(wallet);
+  const check: ExternalCheck = { stage: "build-response" };
+  await assert.rejects(buildExternalOrder(raw, intent, { ...rpc,
+    getFeeForMessage: () => ({ send: async () => ({ context: { slot: BigInt(100) }, value: BigInt(5121) }) }),
+  } as unknown as typeof rpc, check), error => {
+    logExternal(wallet, check, "rejected", error);
+    return true;
+  });
+  logExternal(wallet, { stage: "wallet-validation" }, "rejected", new Error("invalid-lighthouse-bound"));
+  logExternal(wallet, { stage: "signed-simulation", phase: wallet, reason: raw.swapInstruction.data },
+    "rejected", new Error("secret"));
+  logExternal(wallet, { stage: "reconciliation" }, "pending", new Error("invalid-submission secret"));
+  const event = "external_build_diagnostic";
+  assert.deepEqual(events, [
+    { event, stage: "initial-simulation", outcome: "rejected", phase: "simulation-pre-accounts", reason: "unexpected-network-fee" },
+    { event, stage: "lighthouse", outcome: "rejected", reason: "invalid-lighthouse-bound" },
+    { event, stage: "signed-simulation", outcome: "rejected", reason: "unclassified" },
+    { event, stage: "reconciliation", outcome: "pending", reason: "unclassified" },
+  ]);
 });

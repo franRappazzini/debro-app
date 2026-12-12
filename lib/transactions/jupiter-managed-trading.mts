@@ -1,3 +1,4 @@
+import { logExternal, type ExternalCheck } from "./external-diagnostics.mts";
 import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
 import { address, type createSolanaRpc } from "@solana/kit";
@@ -255,6 +256,7 @@ export function createJupiterManagedTrading(input: {
         build, budget: { remaining: 1, deadline: now() + jupiterGetDeadlineMs, signal },
       });
     } catch {
+      if (build) logExternal(id, { stage: "build-request", reason: "request-failed" }, "rejected");
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
         order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`,
       ["Jupiter order request failed. Review again to retry.", now(), id]);
@@ -266,6 +268,10 @@ export function createJupiterManagedTrading(input: {
       try { raw = jupiterResponseObject(response.body); } catch { raw = null; }
     }
     if (!raw || response.kind !== "response" || ![200, 400].includes(response.status)) {
+      if (build) logExternal(id, {
+        stage: response.kind === "response" || response.kind === "malformed-response" ? "build-response" : "build-request",
+        reason: response.kind !== "response" ? response.kind : !raw ? "malformed-response" : "http-error",
+      }, "rejected");
       const message = response.kind === "rate-limited" ? "Jupiter rate limit reached. Wait for the provider's cooldown, then review again."
         : response.kind === "timeout" ? "Jupiter did not return an order before its request deadline. Review again."
         : response.kind === "coordination-failure" ? "Jupiter request coordination is temporarily unavailable."
@@ -278,25 +284,29 @@ export function createJupiterManagedTrading(input: {
           ? Math.max(100, response.retryAt - now()) : undefined);
     }
     if (jupiterNoRoute(raw)) {
+      if (build) logExternal(id, { stage: "build-response", reason: "no-route" }, "rejected");
       const message = providerMessage(build ? null : raw.errorMessage ?? raw.error, "Jupiter found no route for this order.");
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
         order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`, [message, now(), id]);
       throw new JupiterManagedTradingFailure(message, 422);
     }
     if (response.status !== 200 || raw.transaction === "" || raw.errorMessage != null || raw.error != null) {
+      if (build) logExternal(id, { stage: "build-response", reason: "provider-error" }, "rejected");
       const message = providerMessage(build ? null : raw.errorMessage ?? raw.error, "Jupiter could not build a transaction for this order.");
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
         order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`, [message, now(), id]);
       throw new JupiterManagedTradingFailure(message, 422);
     }
 
+    const check: ExternalCheck = { stage: "build-response" };
     try {
       const order = build
         ? { ...await buildExternalOrder(raw, { id, wallet, inputMint, outputMint, inputAtoms,
-          slippageBps: slippageRequestBps(slippage), signal, quantityScale }, input.rpc),
+          slippageBps: slippageRequestBps(slippage), signal, quantityScale }, input.rpc, check),
           // /build has no managed execution ID. Namespace our local correlation key.
           requestId: "build-" + id, expiresAt: null }
         : managedOrder(raw, wallet, inputMint, outputMint, inputAtoms);
+      check.stage = "review";
       const { lastValidBlockHeight, expiresAt: providerExpiresAt, economics } = order;
       const expiresAt = providerExpiresAt ?? Number.MAX_SAFE_INTEGER;
       const display = orderDisplay(inputAtoms, order.outputAtoms, order.minimumOutputAtoms, direction, balance, expiresAt, now());
@@ -316,6 +326,7 @@ export function createJupiterManagedTrading(input: {
       if (!saved) throw new Error("Jupiter order review was already completed.");
       return review(saved);
     } catch (error) {
+      if (build) logExternal(id, check, "rejected", error);
       const message = build && !(error instanceof ExternalFundingRequired)
         ? "The transaction or its costs could not be verified. Review again."
         : providerMessage(error instanceof Error ? error.message : null, "Jupiter returned an unusable order.");
@@ -358,6 +369,7 @@ export function createJupiterManagedTrading(input: {
     }
     const build = row.economics?.executionMode === "build";
     if (build && !await externalLifetimeValid(input.rpc, row)) {
+      logExternal(row.id, { stage: "lifetime", reason: "expired-blockhash" }, "rejected");
       return rejectUnsigned(row, "The transaction expired. Nothing was submitted. Review again.");
     }
     const packet = decodeV0Transaction(row.transaction);
@@ -410,23 +422,31 @@ export function createJupiterManagedTrading(input: {
       throw new JupiterManagedTradingFailure("Jupiter order is missing message commitment. Please restart signing.", 409);
     }
     if (row.economics?.executionMode === "build") {
+      const check: ExternalCheck = { stage: "wallet-validation" };
       let proof;
       try {
-        proof = await authorizeExternalPacket(input.rpc, row, signedTransaction);
+        proof = await authorizeExternalPacket(input.rpc, row, signedTransaction, check);
       } catch (error) {
+        logExternal(row.id, check, "rejected", error);
         const message = error instanceof ExternalFundingRequired ? error.message :
           error instanceof Error && error.message === "expired-blockhash" ? "The transaction expired." :
           "The signed transaction or its effects could not be verified.";
         return rejectUnsigned(row, message + " Nothing was submitted. Review again.");
       }
       const at = now();
-      if (at >= verified.expiresAt * 1000) return rejectUnsigned(row, "Session expired. Nothing was submitted. Review again.");
+      if (at >= verified.expiresAt * 1000) {
+        logExternal(row.id, { stage: "session", reason: "session-expired" }, "rejected");
+        return rejectUnsigned(row, "Session expired. Nothing was submitted. Review again.");
+      }
       const [claimed] = await sql.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'pending',
         submission_id = $1, submission_at_ms = $2, updated_at_ms = $2, signature = $3, execute_result = $4::jsonb
         WHERE id = $5 AND commitment = $6 AND status = 'approved' AND submission_id IS NULL
         RETURNING ${columnList}`, [randomUUID(), at, proof.signature, sql.json(proof as JSONValue), id, commitment]);
       if (!claimed) throw new JupiterManagedTradingFailure("Check the status of this order before continuing.", 409);
-      await broadcastExternalPacket(input.rpc, signedTransaction).catch(() => undefined);
+      await broadcastExternalPacket(input.rpc, signedTransaction).then(
+        () => logExternal(row.id, { stage: "rpc-submission" }, "acknowledged"),
+        () => logExternal(row.id, { stage: "rpc-submission" }, "ambiguous"),
+      );
       return operationStatus(claimed);
     }
     try {
@@ -564,13 +584,20 @@ export function createJupiterManagedTrading(input: {
     if (row.economics?.executionMode === "build") {
       if (row.status === "pending" && row.signature) {
         // Unknown status, missing metadata or contradictory evidence must keep the hold.
-        const receipt = await reconcileExternalPacket(input.rpc, row).catch(() => null);
+        const receipt = await reconcileExternalPacket(input.rpc, row).catch(error => {
+          logExternal(row.id, { stage: "reconciliation" }, "pending", error);
+          return null;
+        });
         if (receipt) {
           const [updated] = await sql.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders
             SET status = $1, execute_result = $2::jsonb, updated_at_ms = $3
             WHERE id = $4 AND status = 'pending' AND signature = $5 RETURNING ${columnList}`,
           [receipt.status === "reported-success" ? "succeeded" : "failed", sql.json(receipt as JSONValue), now(), id, row.signature]);
-          if (updated) return operationStatus(updated, verified.sessionId);
+          if (updated) {
+            logExternal(row.id, { stage: "reconciliation" },
+              receipt.status === "reported-success" ? "succeeded" : receipt.status === "expired" ? "expired" : "failed");
+            return operationStatus(updated, verified.sessionId);
+          }
         }
       }
       return operationStatus(row, verified.sessionId);

@@ -15,6 +15,11 @@ const host = process.env.DEBRO_TEST_POSTGRES_SOCKET;
 
 test("external AAPLx review, signed dispatch and finalized recovery on disposable PostgreSQL", { skip: !host }, async t => {
   assert.match(host!, /^\/tmp\/debro-tx-pg\.[a-zA-Z0-9]{8}$/u);
+  const events: { orderId: string; stage: string; outcome: string; reason?: string }[] = [];
+  t.mock.method(console, "info", (line: string) => {
+    const event = JSON.parse(line);
+    if (event.event === "external_build_diagnostic") events.push(event);
+  });
   const db = await createDatabase("external");
   t.after(() => db.close());
   await db.apply();
@@ -126,6 +131,9 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     assert.equal(results.filter(r => r.status === "fulfilled").length, 1, JSON.stringify(results));
     assert.deepEqual(sends, [packet]);
     assert.ok(verifiedDispatch);
+    assert.deepEqual(events.filter(e => e.orderId === id && e.stage === "rpc-submission"), [{
+      event: "external_build_diagnostic", orderId: id, stage: "rpc-submission", outcome: buy ? "ambiguous" : "acknowledged",
+    }]);
     await assert.rejects(trading.dismiss("token", wallet, id));
     walletKind = "embedded";
     sessionId = "other";
@@ -142,9 +150,11 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     confirmed = mismatch = true;
     assert.equal((await status())?.status, "pending");
     assert.equal((await storage.investmentHistory({ userId, wallet }, null, null)).trades.length, 0);
+    assert.equal(events.at(-1)?.outcome, "pending");
     mismatch = false;
     const settled = await status();
     assert.equal(settled?.status, "finalized");
+    assert.equal(events.at(-1)?.outcome, "succeeded");
     assert.equal(settled?.settlement?.output, buy ? "0.004065" : "1.001");
     assert.equal(settled?.settlement?.nativeCosts, buy ? "0.00150512" : "0.00000512");
     assert.equal(settled?.settlementSlot, "110");
@@ -165,6 +175,24 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     const unsigned = await trading.startSigning("token", wallet, bad.operationId, bad.commitment);
     await assert.rejects(trading.submit("token", wallet, bad.operationId, bad.commitment, unsigned.transaction), /Nothing was submitted/);
     assert.equal(await storage.hasHeldReservations(wallet), false);
+    assert.deepEqual(events.at(-1), {
+      event: "external_build_diagnostic", orderId: bad.operationId, stage: "wallet-validation",
+      outcome: "rejected", reason: "invalid-external-signing-envelope",
+    });
+    const changed = await review("changed-fee");
+    const prepared = await trading.startSigning("token", wallet, changed.operationId, changed.commitment);
+    const signed = Buffer.from(prepared.transaction, "base64");
+    sign(null, signed.subarray(65), privateKey).copy(signed, 1);
+    const fee = t.mock.method(rpc, "getFeeForMessage", () => ({
+      send: async () => ({ context: { slot: BigInt(100) }, value: BigInt(5121) }),
+    }));
+    await assert.rejects(trading.submit("token", wallet, changed.operationId, changed.commitment,
+      signed.toString("base64")), /Nothing was submitted/);
+    fee.mock.restore();
+    assert.deepEqual(events.at(-1), {
+      event: "external_build_diagnostic", orderId: changed.operationId, stage: "signed-simulation",
+      outcome: "rejected", phase: "simulation-pre-accounts", reason: "unexpected-network-fee",
+    });
     const abandoned = await review("abandoned");
     await trading.startSigning("token", wallet, abandoned.operationId, abandoned.commitment);
     expired = true;
@@ -197,6 +225,7 @@ test("external AAPLx review, signed dispatch and finalized recovery on disposabl
     statusSlot = BigInt(300);
     assert.equal((await recover())?.status, "failed", "expired with covered history");
     assert.equal(await storage.hasHeldReservations(wallet), false);
+    assert.equal(events.at(-1)?.outcome, "expired");
     assert.equal(sends.length, 2);
   });
 });

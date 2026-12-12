@@ -1,3 +1,4 @@
+import type { ExternalCheck } from "./external-diagnostics.mts";
 import {
   AccountRole, address, appendTransactionMessageInstructions, blockhash, compileTransaction,
   compressTransactionMessageUsingAddressLookupTables, createTransactionMessage, getBase58Decoder,
@@ -67,7 +68,7 @@ async function swapState(rpc: Rpc, intent: Intent) {
 
 async function simulate(rpc: Rpc, encoded: string, wire: ResolvedTransaction, intent: Intent,
   outputAtoms: string, minimumOutputAtoms: string, slippageBps: number, priorityFee: number,
-  state: Awaited<ReturnType<typeof swapState>>) {
+  state: Awaited<ReturnType<typeof swapState>>, check: ExternalCheck) {
   // Reuse the ExactIn instruction, CPI, writable authority and balance checks. RPC checks
   // the complete message including any previously verified trailing wallet assertions.
   const result = await simulateManagedSwap(rpc, {
@@ -76,17 +77,23 @@ async function simulate(rpc: Rpc, encoded: string, wire: ResolvedTransaction, in
     now: Date.now,
   });
   if (result.status === "requires-funding") {
+    check.reason = "requires-funding";
     const fee = BigInt(5000 + priorityFee);
     const needed = fee + u64(result.rent) + u64(result.residual);
     throw new ExternalFundingRequired(`Add SOL to this wallet. You need ${decimalAmount(needed, 9)} SOL including ` +
       `${decimalAmount(fee, 9)} for network fees, ${decimalAmount(u64(result.rent), 9)} for account rent and ` +
       `${decimalAmount(u64(result.residual), 9)} to keep the wallet rent-exempt. Then review again.`);
   }
+  if (result.status === "inconclusive") {
+    check.phase = result.phase;
+    check.reason = result.reason;
+  }
   requireEvidence(result.status === "verified", "swap-simulation-unverified");
   return result.effects.managed;
 }
 
-export async function buildExternalOrder(raw: Record<string, unknown>, intent: Intent, rpc: Rpc) {
+export async function buildExternalOrder(raw: Record<string, unknown>, intent: Intent, rpc: Rpc,
+  check: ExternalCheck = { stage: "build-response" }) {
   const slippageBps = integer(raw.slippageBps, 0, 9999);
   const outputAtoms = String(u64(raw.outAmount));
   const threshold = u64(raw.otherAmountThreshold);
@@ -107,7 +114,9 @@ export async function buildExternalOrder(raw: Record<string, unknown>, intent: I
   const swap = instruction(raw.swapInstruction);
   requireEvidence(swap.programAddress === JUPITER_SWAP_PROGRAM, "unexpected-swap-program");
   const abortSignal = intent.signal ? AbortSignal.any([intent.signal, AbortSignal.timeout(8000)]) : AbortSignal.timeout(8000);
+  check.stage = "construction";
   const state = await swapState(rpc, { ...intent, signal: abortSignal });
+  check.stage = "build-response";
   const instructions = [swap];
   if (raw.setupInstructions.length) {
     const setup = instruction(raw.setupInstructions[0]);
@@ -143,6 +152,7 @@ export async function buildExternalOrder(raw: Record<string, unknown>, intent: I
     );
   }
 
+  check.stage = "construction";
   const [estimate, height] = await Promise.all([
     rpc.simulateTransaction(compile(maximumUnits, []), { encoding: "base64", commitment: "confirmed",
       replaceRecentBlockhash: false, sigVerify: false }).send({ abortSignal }),
@@ -166,7 +176,8 @@ export async function buildExternalOrder(raw: Record<string, unknown>, intent: I
   requireEvidence(wire.signers.length === 1 && wire.feePayer === intent.wallet &&
     Number.isSafeInteger(priority + 5000), "unexpected-build-payer-or-fees");
   const minimumOutputAtoms = String(floor);
-  const effects = await simulate(rpc, transaction, wire, intent, outputAtoms, minimumOutputAtoms, slippageBps, priority, state);
+  check.stage = "initial-simulation";
+  const effects = await simulate(rpc, transaction, wire, intent, outputAtoms, minimumOutputAtoms, slippageBps, priority, state, check);
   return { transaction, outputAtoms, minimumOutputAtoms, lastValidBlockHeight: String(lifetime.lastValidBlockHeight),
     economics: { executionMode: "build", gasless: false, slippageBps, networkFeeLamports: effects.feeLamports,
       rentFeeLamports: effects.rentLamports, prioritizationFeeLamports: priority, signatureFeeLamports: 5000,
@@ -174,12 +185,13 @@ export async function buildExternalOrder(raw: Record<string, unknown>, intent: I
 }
 
 export async function verifyExternalSimulation(rpc: Rpc, transaction: string,
-  intent: Intent & { minimumOutputAtoms: string; economics: Record<string, unknown> }, wire: ResolvedTransaction) {
+  intent: Intent & { minimumOutputAtoms: string; economics: Record<string, unknown> }, wire: ResolvedTransaction,
+  check: ExternalCheck = { stage: "signed-simulation" }) {
   const { economics } = intent;
   const count = integer(economics.instructionCount, 1, wire.instructions.length);
   const effects = await simulate(rpc, transaction, { ...wire, instructions: wire.instructions.slice(0, count) },
     intent, String(u64(economics.outputAtoms)), intent.minimumOutputAtoms, integer(economics.slippageBps, 0, 9999),
-    integer(economics.prioritizationFeeLamports, 0), await swapState(rpc, intent));
+    integer(economics.prioritizationFeeLamports, 0), await swapState(rpc, intent), check);
   requireEvidence(effects.feeLamports === economics.networkFeeLamports &&
     effects.rentLamports === economics.rentFeeLamports, "changed-swap-cost");
 }
