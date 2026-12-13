@@ -835,6 +835,7 @@ export const en = {
   "financials.retry": "Retry",
   "financials.stale": "These financials may be outdated.",
   "financials.mode": "Period",
+  "financials.keyMetrics": "Key metrics",
   "financials.mode.annual": "Annual",
   "financials.mode.quarterly": "Quarterly",
   "financials.mode.ttm": "TTM",
