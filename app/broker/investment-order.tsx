@@ -9,6 +9,7 @@ import { privateJson } from "@/lib/data/queries.mts";
 import type { InvestmentBalances } from "@/lib/portfolio/holdings.mts";
 import { claimCompletion, completesActiveInvestment, completionKey } from "@/lib/transactions/investment-completion.mts";
 import InvestmentCompletion from "./investment-completion";
+import TransactionSignatureLink from "./transaction-signature-link";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
 import { Button, CompactControl, CompactControlGroup, FinancialText, Icon, Input, InvestmentTicket, KeyValueList, StateMessage, type TradeSide } from "@/components/ui";
 import { automaticSlippage, signedPriceImpactBps, slippageLimits, slippageWarningVisible, type SlippageSetting } from "@/lib/transactions/slippage-settings.mts";
@@ -199,7 +200,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const { signTransaction } = useSignTransaction();
   const queryClient = useQueryClient();
   const [operation, setOperation] = useState<Operation>();
-  const [completion, setCompletion] = useState<{ key: string; settlement: NonNullable<Operation["settlement"]> }>();
+  const [completion, setCompletion] = useState<{ key: string; settlement: NonNullable<Operation["settlement"]>; signature?: unknown }>();
   const costPrices = useQuery({ queryKey: ["private", "settled-cost-reference"],
     queryFn: ({ signal }): Promise<{ solUsd: number; usdcUsd: number }> => privateJson("/api/trading/reference-costs", signal),
     enabled: completion?.settlement.nativeCosts !== undefined && completion.settlement.nativeCosts !== "0",
@@ -761,7 +762,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
 
   const finish = useEffectEvent((id: string, result: {
     status: IntentStatus; stage?: ExecutionStage; settlement?: Operation["settlement"]; wasPending?: boolean; submittedAt?: number; settledAt?: number;
-    portfolioEffects?: PortfolioSettlement; settlementSlot?: string; providerStatus?: string;
+    portfolioEffects?: PortfolioSettlement; settlementSlot?: string; providerStatus?: string; providerResult?: Operation["providerResult"];
   }, tracked: boolean) => {
     if (!mounted.current || result.status !== "finalized" || !(tracked || result.wasPending)) return;
     if (wallet && result.stage === "investment-finalized") {
@@ -790,7 +791,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     setPreview(undefined);
     setShortcut(undefined);
     setPercent(undefined);
-    setCompletion({ key, settlement: result.settlement });
+    setCompletion({ key, settlement: result.settlement, signature: result.providerResult?.signature });
   });
   const operationId = operation?.id;
   const operationState = operation?.state;
@@ -880,6 +881,8 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const canDecline = operation?.stage === "funding-finalized" ||
     operation?.stage === "partial-completion" && operation.expiredUnsubmitted;
   const signingStatus = signingIssue && <p className="ds-ticket__message" role="status">{t(`investment.${signingIssue}`)}</p>;
+  const transactionLink = <TransactionSignatureLink signature={operation?.providerResult?.signature}
+    cluster="mainnet" label={t("investment.transactionSignature")} />;
   const fundingActions = canDecline || operation?.canResumeSigning ? <>
     {!review && operation?.canResumeSigning && operation.id && <Button variant="secondary" size="sm"
       loading={pending || signingInProgress} onClick={() => void dispatch(operation.id!)}>{t("investment.resume")}</Button>}
@@ -1101,6 +1104,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       details={<>{orderDetails}{costDetails}{providerDetails}</>}
       validity={<>
         {showOperationTitle && operationTitle && <p className="ds-ticket__message" role="status">{operationTitle}</p>}
+        {showOperationTitle && transactionLink}
         {signingStatus}
         {providerMessage && <p className="ds-ticket__message" role="alert">{providerMessage}</p>}
         {fundingActions}
@@ -1150,8 +1154,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       description={operation.providerMessage ?? t(!success ? "investment.orderUnsuccessful" : built ? "investment.chainSuccess" : "investment.providerSuccess")}
       rows={statusRows}
       actions={<>
-        {operation.providerResult && typeof operation.providerResult.signature === "string" &&
-          <p className="ds-ticket__message">{t("investment.transactionSignature")}: {operation.providerResult.signature}</p>}
+        {transactionLink}
         <Link href="/portfolio" className="ds-button ds-button--primary ds-button--lg ds-button--full">
           {t("broker.portfolio.link")}
         </Link>
@@ -1206,6 +1209,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
         {continues && <p className="ds-ticket__message">{t("investment.fundsRemain")}</p>}
         {signingStatus}
         {operation?.providerMessage && !notSubmitted && <p className="ds-ticket__message" role="status">{operation.providerMessage}</p>}
+        {transactionLink}
         {fundingActions}
         {issue && !processing && <StateMessage kind="unavailable" title={t(`investment.${issue}`)} />}
         {processing && !checking && <Button size="lg" fullWidth disabled>{t("investment.processingAction")}</Button>}
@@ -1301,7 +1305,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       disabled: (canary && Boolean(wallet) && !statusReady) || (canary ? !directReady : !live && !needsPrice) || (Boolean(statusIssue) && !retry) || (retryAt !== undefined && retryAt > now) || slippageInvalid, loading: pending,
       run: canary ? statusIssue ? refresh : openReview : statusIssue || !live ? refresh : openReview }}
   />
-    {completion && <InvestmentCompletion settlement={completion.settlement} symbol={asset.symbol} reference={costPrices.data} returnFocusId={inputId} dismiss={() => {
+    {completion && <InvestmentCompletion settlement={completion.settlement} signature={completion.signature} symbol={asset.symbol} reference={costPrices.data} returnFocusId={inputId} dismiss={() => {
       try { localStorage.setItem(completion.key, "1"); } catch { /* Storage can be unavailable. */ }
       setCompletion(undefined);
     }} />}

@@ -91,7 +91,6 @@ export const en = {
   "wallet.withdrawDone": "Done",
   "wallet.withdrawNewTransfer": "New transfer",
   "wallet.withdrawRecipient": "To",
-  "wallet.withdrawExplorer": "View on Solana Explorer",
   "wallet.withdrawChanged": "Your available funds changed. Review the transfer again.",
   "wallet.withdrawSessionChanged": "Your session or wallet changed. Reopen transfers.",
   "wallet.withdrawCancelled": "Transfer cancelled.",

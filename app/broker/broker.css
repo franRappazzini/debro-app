@@ -285,6 +285,22 @@
 .detail-market:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; }
 .detail-about p { white-space:pre-wrap; overflow-wrap:anywhere; }
 .detail-about a, .detail-link { font-size:13px; }
+.transaction-signature-link {
+  display: inline-flex;
+  align-items: center;
+  justify-self: start;
+  align-self: start;
+  gap: 4px;
+  min-height: 24px;
+  color: var(--ds-color-brand);
+  font-size: var(--ds-font-size-auxiliary);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.transaction-signature-link__value { font-family: ui-monospace, monospace; }
+.transaction-signature-link:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
+.ds-ticket > .transaction-signature-link, .investment-completion .transaction-signature-link,
+.transfer-dialog .transaction-signature-link { justify-self: center; align-self: center; }
 .detail-holdings-mobile { display:none; }
 @container detail (max-width:959px) {
   /* Leave room for the compact trade action above the mobile navigation. */
@@ -370,8 +386,6 @@
 .transfer-dialog__success h3 { margin: 0; font-size: var(--type-heading-3); font-weight: 600; }
 .transfer-dialog__successIcon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 999px; background: var(--ds-color-surface-secondary); color: var(--ds-color-positive); }
 .transfer-dialog__amount { margin: 0; font-size: var(--type-heading-2); font-weight: 600; font-variant-numeric: tabular-nums; }
-.transfer-dialog__explorer { justify-self: center; color: var(--ds-color-brand); font-size: var(--ds-font-size-auxiliary); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
-.transfer-dialog__explorer:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
 .transfer-dialog :where(button, a, input, [tabindex]):focus-visible { outline-width: 2px; outline-offset: 2px; }
 
 .investment-completion { width: min(400px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
@@ -667,13 +681,13 @@
 .history-table td, .history-table th { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .history-table th:nth-child(3), .history-table th:nth-child(4), .history-summary td:nth-child(3), .history-summary td:nth-child(4) { text-align: right; }
 .history-actions { white-space: nowrap; }
-.history-actions a { font-size: 0; }
-.history-actions a::after { content: "↗"; font-size: 14px; }
+.history-actions .transaction-signature-link { min-width: 28px; justify-content: center; vertical-align: middle; text-decoration: none; }
+.history-actions .transaction-signature-link__value { display: none; }
+.history-transaction { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .history-actions button { margin-left: 8px; border: 0; background: transparent; color: inherit; cursor: pointer; min-width: 32px; min-height: 32px; font-size: 20px; }
 .history-actions button:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: -2px; }
 .history-detail-row[hidden] { display: none; }
 .history-detail-row > td { height: auto !important; padding: 12px !important; }
-.history-detail-row a { text-decoration: underline; overflow-wrap: anywhere; }
 @container (max-width: 550px) {
   .activity-tabs > .ds-tabs { margin-inline: 16px; }
   .history-panel { padding-inline: 16px; }

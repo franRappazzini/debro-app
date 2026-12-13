@@ -6,11 +6,12 @@ import { useModalStatus, useTransfer, useWalletActions } from "@privy-io/react-a
 import { useSignTransaction, type ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
 import { Button, CompactControl, CompactControlGroup, Icon, IconButton, Input, StateMessage } from "@/components/ui";
 import { getI18n } from "@/lib/i18n/index.mts";
-import { abbreviateAddress, destinationState, exactAmount, parseTransferAttempt, transactionExplorerUrl,
+import { abbreviateAddress, destinationState, exactAmount, parseTransferAttempt,
   transferAttemptKey, transferChain, transferIdentifiers, transferPollBudgetMs, transferPollDelay,
   uiAmountToAtoms, withdrawActionStatus, withdrawActionTerminal, withTimeout,
   type TransferAttempt, type WithdrawActionStatus, type WithdrawAsset } from "@/lib/portfolio/transfer-preview.mts";
 import { isPrivySigningCancellation } from "@/lib/transactions/privy-signing.mts";
+import TransactionSignatureLink from "./transaction-signature-link";
 
 export type TransferIssue = "amount" | "destination" | "self" | "asset" | "changed" | "session" | "wallet" |
   "balance" | "busy" | "unavailable" | "cancelled" | "failed" | "disconnected" | "expired" | "unsupported" |
@@ -496,9 +497,7 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
           <p className="transfer-dialog__amount">{completed.amount}</p>
           <p className="transfer-dialog__recipient">{t("wallet.withdrawRecipient")}: {abbreviateAddress(completed.destination)}</p>
         </div>
-        {outcome?.kind === "success" && completed.signature && transactionExplorerUrl(completed.signature, "mainnet") &&
-          <a className="transfer-dialog__explorer" href={transactionExplorerUrl(completed.signature, "mainnet")!}
-            target="_blank" rel="noreferrer">{t("wallet.withdrawExplorer")}</a>}
+        <TransactionSignatureLink signature={completed.signature} cluster="mainnet" label={t("investment.transactionSignature")} />
         <Button fullWidth onClick={close}>{t("wallet.withdrawDone")}</Button>
       </> : outcome ? <>
         {outcome.kind === "pending" ? <>

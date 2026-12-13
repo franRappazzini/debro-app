@@ -1,9 +1,10 @@
-import { isAddress } from "@solana/kit";
+import { getBase58Encoder, isAddress } from "@solana/kit";
 import type { WalletAssociation } from "../data/portfolio.mts";
 import { tokenPrograms } from "../xstocks/catalog.mts";
 import { uiToRawAtoms } from "../xstocks/mint-amounts.mts";
 import { mainnetAssociationFresh } from "./funding-preview.mts";
 import type { Position } from "./holdings.mts";
+import { SOLANA_EXPLORER_BASE } from "./explorer.mts";
 
 // Provider facts for the verified subset. Privy's React SDK exposes a transfer
 // wallet action (a request API signed by the user's embedded wallet), not a
@@ -325,6 +326,6 @@ export function abbreviateAddress(value: string): string {
 
 /** Public Explorer transaction link for a verified signature; never for arbitrary text. */
 export function transactionExplorerUrl(signature: string, cluster: "mainnet" | "devnet"): string | null {
-  if (!base58.test(signature) || signature.length < 64) return null;
-  return `https://explorer.solana.com/tx/${signature}${cluster === "devnet" ? "?cluster=devnet" : ""}`;
+  if (!base58.test(signature) || signature.length < 64 || getBase58Encoder().encode(signature).length !== 64) return null;
+  return `${SOLANA_EXPLORER_BASE}/tx/${signature}${cluster === "devnet" ? "?cluster=devnet" : ""}`;
 }

@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import * as transferPreview from "../lib/portfolio/transfer-preview.mts";
 import { getBase58Decoder } from "@solana/kit";
+import { abbreviated, signatureLinkModule } from "./fixtures/transaction-signature-link.mjs";
 
 const source = ts.transpileModule(readFileSync(new URL("../app/broker/transfer-dialog.tsx", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
@@ -86,6 +87,7 @@ function harness({ recheck = async () => "ok", getAction = async () => ({ status
         useTransfer: () => ({ transfer: transferFn }), useWalletActions: () => ({ getAction, listActions }) };
       if (id === "@privy-io/react-auth/solana") return { useSignTransaction: () => ({ signTransaction: async input => { signCalls.push(input); return signTransaction(input); } }) };
       if (id.includes("transfer-preview")) return transferPreview;
+      if (id === "./transaction-signature-link") return signatureLinkModule;
       if (id.includes("privy-signing")) return { isPrivySigningCancellation: error => error?.cancelled === true };
       if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
       if (id.includes("components/ui")) return {
@@ -365,7 +367,10 @@ test("a standard-wallet transfer prepares, signs the exact packet and confirms i
   h.checkAgain();
   await h.settle(); await h.settle();
   assert.match(h.text(), /wallet\.withdrawSucceeded/u);
-  assert.match(h.text(), /wallet\.withdrawExplorer/u);
+  const link = find(h.tree, node => node.type === signatureLinkModule.default);
+  const receipt = link.type(link.props);
+  assert.equal(receipt.props.href, `https://explorer.solana.com/tx/${signedSignature}`);
+  assert.equal(receipt.props.children[0].props.children, abbreviated(signedSignature));
 });
 
 test("a lost submit response keeps the locally derived signature for status reconciliation", async () => {

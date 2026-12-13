@@ -5,9 +5,11 @@ import { useRouter } from "next/navigation";
 import { Button, Disclosure, FinancialText, Icon, IconButton, KeyValueList } from "@/components/ui";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { settledCostUsdc } from "@/lib/transactions/settled-cost-reference.mts";
+import TransactionSignatureLink from "./transaction-signature-link";
 
-export default function InvestmentCompletion({ settlement, symbol, reference, returnFocusId, dismiss }: {
+export default function InvestmentCompletion({ settlement, signature, symbol, reference, returnFocusId, dismiss }: {
   settlement: { direction: "buy" | "sell"; input: string; output: string; nativeCosts?: string; additional: string | null };
+  signature?: unknown;
   symbol: string;
   reference?: { solUsd: number; usdcUsd: number };
   returnFocusId: string;
@@ -50,6 +52,7 @@ export default function InvestmentCompletion({ settlement, symbol, reference, re
       {settlement.nativeCosts !== undefined && <Disclosure label={t("investment.costDetails")}>
         <FinancialText>{amount(settlement.nativeCosts)} SOL</FinancialText>
       </Disclosure>}
+      <TransactionSignatureLink signature={signature} cluster="mainnet" label={t("investment.transactionSignature")} />
       <Button fullWidth onClick={() => { dismiss(); router.push("/portfolio"); }}>{t("broker.portfolio.link")}</Button>
       <Button variant="secondary" fullWidth onClick={dismiss}>{t("investment.done")}</Button>
     </div>
