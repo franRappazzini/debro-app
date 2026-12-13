@@ -1,5 +1,4 @@
 import Link from "next/link";
-import type { ReactNode } from "react";
 import type { FinancialTableColumn } from "@/components/ui/FinancialTable";
 import type { SortDirection } from "@/components/ui/SortableColumnHeader";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -164,44 +163,4 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
     align: spec.align as "left" | "right",
     sortable: spec.sortable,
   }));
-}
-
-export function portfolioMobileMeta(row: PortfolioRow): ReactNode {
-  const { t, currency } = getI18n();
-  return (
-    <span className="portfolio-mobile-meta">
-      {exactQuantity(row.quantity)} {t("portfolio.units")} ·{" "}
-      {row.asset.priceUsd == null ? (
-        <span className="portfolio-muted">
-          <span aria-hidden="true">—</span>
-          <span className="ds-visually-hidden">{t("home.market.priceUnavailable")}</span>
-        </span>
-      ) : (
-        <span className="portfolio-mobile-price">
-          <span>{currency(row.asset.priceUsd)}/unit</span>
-          {row.valuationLastKnown ? <span className="ds-visually-hidden"> {t("home.invested.lastKnown")}</span> : null}
-          {row.network === "mainnet" ? <MarketChangeValue change={row.change} className="portfolio-mobile-change" /> : null}
-        </span>
-      )}
-      {row.performance ? (
-        <>
-          {" · "}
-          <span className="portfolio-mobile-performance">
-            <PerformanceValue value={row.performance.unrealizedPnlUsd} label={t("portfolio.performance.unrealized")} />
-            {row.performance.averageBuyPriceUsd === null ? null : (
-              <> · {t("portfolio.performance.averageBuy")} <AverageBuyValue value={row.performance.averageBuyPriceUsd} labelled={false} /></>
-            )}
-          </span>
-          {row.performanceStale ? <> · {t("portfolio.performance.stale")}</> : null}
-        </>
-      ) : null}
-    </span>
-  );
-}
-
-/** Row-level reasons stay outside the mobile row link, which must remain one navigation target. */
-export function portfolioMobileReasons(row: PortfolioRow): ReactNode {
-  const reasons = performanceReasons(row.performance);
-  if (reasons.length === 0) return null;
-  return <div className="portfolio-mobile-reasons"><PerformanceReasonHint reasons={reasons} /></div>;
 }
