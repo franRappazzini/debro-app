@@ -477,7 +477,11 @@ export function WalletFunds() {
     <WalletBalance wallet={wallet} />
     <div className="wallet-funds__actions">
       <Button variant="secondary" size="sm" disabled={!wallet.canFund} title={!wallet.canFund ? t("wallet.depositUnavailable") : undefined} onClick={() => void wallet.openFunding()}>{t("wallet.deposit.title")}</Button>
-      <Button variant="secondary" size="sm" disabled={!wallet.canWithdraw} title={!wallet.canWithdraw ? t("wallet.withdrawUnavailable") : undefined} onClick={() => void wallet.openWithdraw()}>{t("wallet.withdraw.title")}</Button>
+      <Button variant="secondary" size="sm" disabled={!wallet.canWithdraw} title={!wallet.canWithdraw ? t("wallet.withdrawUnavailable") : undefined}
+        onClick={event => {
+          event.currentTarget.focus();
+          void wallet.openWithdraw();
+        }}>{t("wallet.withdraw.title")}</Button>
     </div>
   </div>;
 }

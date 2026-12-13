@@ -35,7 +35,9 @@ test("Home/Portfolio funds and account menu call the same shared handler; menu c
   const fundAction = find(funds.WalletFunds(), node => node.props?.onClick && node.props.children === "wallet.deposit.title");
   assert.ok(fundAction); fundAction.props.onClick(); assert.equal(order.pop(), "fund");
   const withdrawAction = find(funds.WalletFunds(), node => node.props?.onClick && node.props.children === "wallet.withdraw.title");
-  assert.ok(withdrawAction); withdrawAction.props.onClick(); assert.equal(order.pop(), "withdraw");
+  assert.ok(withdrawAction);
+  withdrawAction.props.onClick({ currentTarget: { focus: () => order.push("focus") } });
+  assert.deepEqual(order.splice(0), ["focus", "withdraw"]);
   const account = load("../app/broker/account.tsx", { react, "react-dom": { flushSync: callback => callback() }, "../auth/broker-session": { useBrokerAccount: () => ({ logout() {}, busy: false }) }, "./wallet-session": { useWalletSession: () => wallet } });
   const accountAction = find(account.default(), node => node.props?.className === "account-menu-action" && node.props.children?.[1]?.props?.children === "wallet.deposit.title");
   assert.ok(accountAction); accountAction.props.onClick(); assert.equal(order.join(","), "close,fund");
