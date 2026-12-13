@@ -100,7 +100,7 @@ export default function DiscoverPanel({
   function toggleMetric(metric: DiscoverMetricKey) {
     const selected = discoverMetricKeys.filter((key) => metrics.includes(key));
     const next = metrics.includes(metric) ? selected.filter((key) => key !== metric) : [...selected, metric];
-    // Identity and price columns are fixed; an empty selection is valid.
+    // An empty selection keeps only the fixed columns.
     onUpdate({ metrics: next.join(",") });
   }
 
@@ -212,17 +212,24 @@ export default function DiscoverPanel({
             </select>
           </div>
 
-          <div className="discover-desktop">
-            <FinancialTable
-              label={t("discover.table.caption")}
-              columns={columns}
-              rows={rows}
-              rowKey={(row) => row.asset.id}
-              sort={state.sort}
-              onSort={(key) => onUpdate({ sort: nextSort(state.sort, key) })}
-              onRowActivate={(row) => onNavigate(row.asset.id)}
-              className="discover-table"
-            />
+          <div
+            className="discover-desktop"
+            role="region"
+            aria-label={t("discover.table.region")}
+            tabIndex={0}
+          >
+            <div style={{ minWidth: `calc(34rem + ${metrics.length} * 7rem)` }}>
+              <FinancialTable
+                label={t("discover.table.caption")}
+                columns={columns}
+                rows={rows}
+                rowKey={(row) => row.asset.id}
+                sort={state.sort}
+                onSort={(key) => onUpdate({ sort: nextSort(state.sort, key) })}
+                onRowActivate={(row) => onNavigate(row.asset.id)}
+                className="discover-table"
+              />
+            </div>
           </div>
 
           <div className="discover-mobile">
@@ -242,7 +249,6 @@ export default function DiscoverPanel({
           </div>
 
           <Disclosure label={t("market.moreMetrics")} className="discover-metrics">
-            <p className="discover-muted">{t("market.columnsHint")}</p>
             <div className="discover-metrics__options" role="group" aria-label={t("market.columns")}>
               {discoverMetricKeys.map((metric) => (
                 <CompactControl
@@ -289,8 +295,8 @@ export default function DiscoverPanel({
       <Disclosure label={t("discover.disclosure.label")} className="discover-disclosure">
         <p>{t("market.note")}</p>
         <p>{t("market.periodSourceNote")}</p>
+        <a className="discover-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
       </Disclosure>
-      <a className="discover-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
     </Surface>
   );
 }

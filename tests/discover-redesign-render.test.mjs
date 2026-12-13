@@ -227,10 +227,10 @@ test("Discover renders the compact toolbar, return columns and remaining control
   assert.match(html, /aria-label="Refresh market data"/);
   assert.match(html, /<caption class="ds-visually-hidden">Official xStocks assets with indicative USD reference prices\.<\/caption>/);
   assert.match(html, /style="width:14%"/);
-  assert.match(html, /style="width:9%"/);
-  assert.match(html, /style="width:12%"/);
+  assert.match(html, /style="width:7rem"/);
+  assert.match(html, /style="width:9rem"/);
   // The redundant Market/Solana column is gone; returns and the sparkline replace it.
-  const headerOrder = ["Asset", "Price", "7-day change", "30-day change", "7-day price trend"].map((name) => html.indexOf(`>${name}</span>`));
+  const headerOrder = ["Asset", "Type", "Price", "7-day change", "30-day change", "7-day price trend"].map((name) => html.indexOf(`>${name}</span>`));
   assert.ok(headerOrder.every((position) => position > -1));
   assert.deepEqual([...headerOrder].sort((a, b) => a - b), headerOrder);
   assert.doesNotMatch(html, />Market<\/span>/);
@@ -295,17 +295,21 @@ test("Pagination hides the control group for single-page results", () => {
   assert.doesNotMatch(html, /ds-pagination__controls|aria-label="Previous page"|aria-label="Next page"/);
 });
 
-test("table rows keep identity, compact type metadata, tabular price and asset navigation", () => {
+test("desktop Type has its own sortable header and cells while mobile keeps compact metadata", () => {
   const html = panel();
   assert.match(html, /href="\/assets\/aaplx\?network=mainnet"/);
   assert.match(html, /href="\/assets\/spyx\?network=mainnet"/);
-  assert.match(html, /<span class="discover-asset-meta">Stock<\/span>/);
+  assert.match(html, /aria-label="Sort by Type, ascending"[^>]*>.*?Type<.*?<\/th><th[^>]*>.*?Price</u);
+  assert.match(html, /<\/a><\/th><td(?: class="")?><span class="discover-muted">Stock<\/span><\/td>/u);
+  assert.match(html, /<\/a><\/th><td(?: class="")?><span class="discover-muted">ETF<\/span><\/td>/u);
+  const sorted = panel({ state: { ...defaultState, sort: { key: "type", direction: "ascending" } } });
+  assert.match(sorted, /<th scope="col" class="" aria-sort="ascending"><button[^>]*aria-label="Sort by Type, descending"/u);
   assert.match(html, /<span class="discover-price">\$353\.09/);
   assert.match(html, /class="ds-financial-table__align-right"><span class="discover-price">/);
   // Mobile projection shares the data and offers every sortable metric.
   assert.match(html, /class="discover-mobile-meta">Stock · NASDAQ<\/span>/);
   assert.match(html, /<span class="discover-mobile-price">\$353\.09/);
-  for (const option of ["Asset: A–Z", "Asset: Z–A", "24-hour change: low to high", "7-day change: high to low", "30-day change: low to high", "1-year change: high to low", "Volume: low to high", "Market cap: high to low", "Liquidity: low to high"]) {
+  for (const option of ["Asset: A–Z", "Asset: Z–A", "Type: A–Z", "24-hour change: low to high", "7-day change: high to low", "30-day change: low to high", "1-year change: high to low", "Volume: low to high", "Market cap: high to low", "Liquidity: low to high"]) {
     assert.match(html, new RegExp(`>${option}<`));
   }
 });
@@ -314,7 +318,7 @@ test("missing values render a muted em dash with an accessible description, neve
   const missing = asset({ id: "unkx", ticker: "UNKx", name: "Unknown xStock", type: null, exchange: null, priceUsd: null, change: null, returns: null, sparkline7d: null, volume24hUsd: null, marketCapUsd: null, liquidityUsd: null });
   const html = panel({ assets: [missing], rows: [{ asset: missing }] });
   assert.equal((html.match(/aria-hidden="true">—</gu) ?? []).length >= 2, true);
-  assert.match(html, /class="discover-asset-meta">Unknown</);
+  assert.match(html, /<td(?: class="")?><span class="discover-muted">Unknown</);
   assert.match(html, /ds-visually-hidden">Price unavailable</);
   assert.match(html, /ds-visually-hidden">Return unavailable</);
   assert.match(html, /ds-visually-hidden">7-day price trend unavailable</);

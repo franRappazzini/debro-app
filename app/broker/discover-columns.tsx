@@ -16,15 +16,16 @@ export type DiscoverRow = { asset: DemoAsset };
 /** Column order and geometry shared by the desktop table and mobile sort. */
 export const discoverColumnSpecs = [
   { key: "asset", width: "auto", align: "left", sortable: true },
-  { key: "price", width: "14%", align: "right", sortable: true },
-  { key: "change", width: "9%", align: "right", sortable: true },
-  { key: "change7d", width: "9%", align: "right", sortable: true },
-  { key: "change30d", width: "9%", align: "right", sortable: true },
-  { key: "change1y", width: "9%", align: "right", sortable: true },
-  { key: "volume", width: "9%", align: "right", sortable: true },
-  { key: "cap", width: "9%", align: "right", sortable: true },
-  { key: "liquidity", width: "9%", align: "right", sortable: true },
-  { key: "sparkline", width: "12%", align: "right", sortable: false },
+  { key: "type", width: "14%", align: "left", sortable: true },
+  { key: "price", width: "8rem", align: "right", sortable: true },
+  { key: "change", width: "7rem", align: "right", sortable: true },
+  { key: "change7d", width: "7rem", align: "right", sortable: true },
+  { key: "change30d", width: "7rem", align: "right", sortable: true },
+  { key: "change1y", width: "7rem", align: "right", sortable: true },
+  { key: "volume", width: "7rem", align: "right", sortable: true },
+  { key: "cap", width: "7rem", align: "right", sortable: true },
+  { key: "liquidity", width: "7rem", align: "right", sortable: true },
+  { key: "sparkline", width: "9rem", align: "right", sortable: false },
 ] as const;
 
 const sortLabelKeys: Record<DiscoverSortKey, { ascending: string; descending: string }> = {
@@ -135,9 +136,13 @@ export function createDiscoverColumns(metrics: readonly DiscoverMetricKey[] = de
       render: (row) => (
         <Link href={discoverAssetHref(row.asset.id)}>
           <AssetIdentity asset={row.asset} />
-          <span className="discover-asset-meta">{typeLabel(t, row.asset.type)}</span>
         </Link>
       ),
+    },
+    type: {
+      header: t("broker.table.type"),
+      sortAriaLabel: (direction) => sortLabel(t, t("broker.table.type"), direction),
+      render: (row) => <span className="discover-muted">{typeLabel(t, row.asset.type)}</span>,
     },
     price: {
       header: t("broker.table.price"),

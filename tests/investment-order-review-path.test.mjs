@@ -240,7 +240,7 @@ function response(status, body) {
   return { ok: status >= 200 && status < 300, status, json: async () => body };
 }
 
-function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved, statusBody, dismissResponse, executionMode, submitResponse, currentBody } = {}) {
+function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved, statusBody, dismissResponse, executionMode, submitResponse, currentBody, referencePriceUsd, confirmationAvailable = true } = {}) {
   const current = { wallet, kind };
   const calls = [];
   let generatedKeys = 0;
@@ -350,7 +350,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
       };
       if (id === "@tanstack/react-query") return {
         useQuery: options => options.queryKey?.[1] === "investment-balances"
-          ? { data: { assetId: asset.assetId, buy: buyEvidence, sell: sellEvidence, planningAvailable: true, confirmationAvailable: true }, isError: false, isFetching: false, refetch: async () => {} }
+          ? { data: { assetId: asset.assetId, buy: buyEvidence, sell: sellEvidence, planningAvailable: true, confirmationAvailable }, isError: false, isFetching: false, refetch: async () => {} }
           : { data: undefined, isError: false, isFetching: false },
         useQueryClient: () => queryClient,
       };
@@ -389,7 +389,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
   };
   return {
     clock, calls, fetchCalls,
-    render: () => renderer.render({ asset, logo: null }),
+    render: () => renderer.render({ asset, logo: null, referencePriceUsd }),
     settle,
     ticket: () => ticket(renderer.tree),
     tree: () => renderer.tree,
@@ -418,7 +418,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
 
 test("editing a Mainnet amount does not request Jupiter and Review sends one executable order", async () => {
   for (const kind of ["external", "embedded"]) {
-    const h = harness({ kind });
+    const h = harness({ kind, referencePriceUsd: "351.27" });
     h.render();
     await h.settle();
     const field = h.ticket().props.field;
@@ -427,6 +427,9 @@ test("editing a Mainnet amount does not request Jupiter and Review sends one exe
     h.clock.advance(600);
     await h.settle();
     assert.deepEqual(h.calls, [], `${kind}: editing must not request a quote or review`);
+    assert.deepEqual(Array.from(h.ticket().props.rows, row => row.label), ["Estimated price per share", "Estimated shares", "Order type"]);
+    assert.ok(allText(h.ticket().props.rows[0].value).includes("≈ 351.27 USD"));
+    assert.doesNotMatch(allText(h.tree()).join(" "), /CoinGecko reference only/u);
     const review = h.action();
     assert.equal(review.disabled, false, `${kind}: a valid amount with verified funds enables Review`);
     review.run();
@@ -440,6 +443,17 @@ test("editing a Mainnet amount does not request Jupiter and Review sends one exe
     assert.equal(h.calls.length, 1, `${kind}: rendering the review does not repeat the order`);
     assert.equal(h.fetchCalls.some(call => call.path.startsWith("/api/trading/quote")), false);
   }
+});
+
+test("an indicative edit without confirmation capability keeps its reference-only notice", async () => {
+  const h = harness({ referencePriceUsd: "351.27", confirmationAvailable: false });
+  h.render();
+  await h.settle();
+  h.ticket().props.field.change("1.80");
+  await h.settle();
+  assert.equal(h.action().disabled, true);
+  assert.match(allText(h.tree()).join(" "), /CoinGecko reference only/u);
+  assert.deepEqual(h.calls, []);
 });
 
 test("external and embedded wallet flows sign and submit the committed Jupiter order without an approval round trip", async () => {
@@ -693,13 +707,16 @@ test("a changed scaled multiplier refuses a sell retry instead of reusing stale 
     clock: { unixTimestamp: BigInt(clock.clock.value / 1000), slot: BigInt(1), observedAt: clock.clock.value, validUntil: clock.clock.value + 60_000 } };
   const sell = { cluster: "mainnet", wallet: "wallet-a", mint: asset.mint, availableAtoms: "100000000", verifiedAt: clock.clock.value - 1,
     validUntil: clock.clock.value + 60_000, mintEvidence };
-  const h = harness({ clock, sell, reviewResponses: [() => response(429, { recovery: { retryAfterMs: 1_000 } })] });
+  const h = harness({ clock, sell, referencePriceUsd: "351.27", reviewResponses: [() => response(429, { recovery: { retryAfterMs: 1_000 } })] });
   h.render();
   await h.settle();
   h.ticket().props.changeSide("sell");
   await h.settle();
   h.ticket().props.field.change("0.5");
   await h.settle();
+  assert.deepEqual(Array.from(h.ticket().props.rows, row => row.label), ["Estimated price per share", "Estimated proceeds", "Order type"]);
+  assert.doesNotMatch(allText(h.tree()).join(" "), /CoinGecko reference only/u);
+  assert.deepEqual(h.calls, []);
   h.action().run();
   await h.settle();
   assert.equal(h.calls.length, 1);

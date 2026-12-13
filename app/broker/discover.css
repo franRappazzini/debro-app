@@ -52,6 +52,7 @@
 
 .discover-search {
   width: 260px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .discover-search .ds-field {
@@ -149,17 +150,21 @@
   color: var(--ds-color-text-muted);
 }
 
-/* Compact type metadata stays beside the verified symbol/name identity. */
+.discover-desktop {
+  min-width: 0;
+  overflow-x: auto;
+}
+
 .discover-table tbody th a {
   max-width: 100%;
 }
 
-.discover-asset-meta {
-  margin-inline-start: var(--ds-space-2);
+.discover-table .broker-identity > span:last-child {
+  min-width: 0;
+}
+
+.discover-table .broker-assetName {
   overflow: hidden;
-  color: var(--ds-color-text-muted);
-  font-size: var(--ds-font-size-auxiliary);
-  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -388,7 +393,6 @@
     width: auto;
     min-width: 0;
     max-width: calc(100% - 48px);
-    grid-template-columns: minmax(0, 1fr);
   }
 
   .discover-search .ds-input,

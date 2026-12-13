@@ -9,7 +9,7 @@ export function isDiscoverSortKey(value: string | null): value is DiscoverSortKe
   return value !== null && (discoverSortKeys as readonly string[]).includes(value);
 }
 /** Keys with a sortable desktop column header. */
-export const discoverTableSortKeys: readonly DiscoverSortKey[] = ["asset", "price", "change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"];
+export const discoverTableSortKeys: readonly DiscoverSortKey[] = ["asset", "type", "price", "change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"];
 export type DiscoverState = {
   query: string;
   category: "all" | "stock" | "etf";
