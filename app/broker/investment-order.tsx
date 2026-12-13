@@ -1297,7 +1297,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
     }))}
     rows={[...estimatedRows, { label: t("investment.orderType"), value: t("investment.market") }]}
     status={<><p className="ds-ticket__message" role="status">{message}</p>{signingStatus}
-      {indicativeValid && <p className="ds-ticket__message">{t("investment.referencePriceNote")}</p>}
+      {indicativeValid && !confirmationAvailable && <p className="ds-ticket__message">{t("investment.referencePriceNote")}</p>}
       {providerMessage && <p className="ds-ticket__message" role="alert">{providerMessage}</p>}{diagnosticDetails}
     </>}
     settings={settings}

@@ -310,7 +310,7 @@ test("Positions unavailable and loading states never masquerade as empty", () =>
     discoverHref: "/discover",
   });
   assert.match(unavailable, /Your positions are unavailable/u);
-  assert.match(unavailable, /Wallet lookup or Devnet RPC could not complete/u);
+  assert.match(unavailable, /Open Portfolio to retry/u);
   assert.doesNotMatch(unavailable, /Start building your portfolio/u);
   assert.doesNotMatch(unavailable, /home-row/u);
   assert.match(

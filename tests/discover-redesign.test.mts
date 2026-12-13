@@ -97,10 +97,11 @@ test("pagination ranges use visible rows and never fabricate a count", () => {
 
 const marketAsset = (overrides: Partial<(typeof brokerAssets)[number]>) => ({ ...brokerAssets[0], ...overrides });
 
-test("metric columns default to 24h and 7d, stay ordered and reject unknown selections", () => {
+test("Type stays fixed alongside default, custom and empty metric selections", () => {
   assert.deepEqual(defaultDiscoverMetrics, ["change7d", "change30d"]);
-  assert.deepEqual(discoverColumnKeys(defaultDiscoverMetrics), ["asset", "price", "change7d", "change30d", "sparkline"]);
-  assert.deepEqual(discoverColumnKeys(["liquidity", "change1y"]), ["asset", "price", "change1y", "liquidity", "sparkline"]);
+  assert.deepEqual(discoverColumnKeys(defaultDiscoverMetrics), ["asset", "type", "price", "change7d", "change30d", "sparkline"]);
+  assert.deepEqual(discoverColumnKeys(["liquidity", "change1y"]), ["asset", "type", "price", "change1y", "liquidity", "sparkline"]);
+  assert.deepEqual(discoverColumnKeys([]), ["asset", "type", "price", "sparkline"]);
   assert.deepEqual(parseDiscoverMetrics(null), ["change7d", "change30d"]);
   // An explicit empty selection is distinct from an absent one.
   assert.deepEqual(parseDiscoverMetrics(""), []);

@@ -8,7 +8,7 @@ export type DiscoverMetricKey = (typeof discoverMetricKeys)[number];
 export const defaultDiscoverMetrics: readonly DiscoverMetricKey[] = ["change7d", "change30d"];
 
 /** Columns always present; every other metric is selected through the control. */
-export type FixedDiscoverColumn = "asset" | "price" | "sparkline";
+export type FixedDiscoverColumn = "asset" | "type" | "price" | "sparkline";
 
 /** Absent keeps the defaults; an explicit empty value selects no metric columns. */
 export function parseDiscoverMetrics(value: string | null): DiscoverMetricKey[] {
@@ -25,7 +25,7 @@ export type DiscoverColumnKey = FixedDiscoverColumn | DiscoverMetricKey;
 /** Selected metric columns between Price and the sparkline, with 24h first. */
 export function discoverColumnKeys(metrics: readonly DiscoverMetricKey[]): DiscoverColumnKey[] {
   const selected = discoverMetricKeys.filter((key) => metrics.includes(key));
-  return ["asset", "price", ...selected, "sparkline"];
+  return ["asset", "type", "price", ...selected, "sparkline"];
 }
 
 /** Sort keys offered in the compact selects: identity, price, then every metric. */

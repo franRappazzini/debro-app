@@ -270,7 +270,9 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
               </div>
             ))}
           </dl>}
-          <p className="detail-muted">{latestPeriod ? `${t("financials.asOf")} ${periodLabel(latestPeriod.period)} · ` : ""}{t("financials.freshness")}{retrieved ? ` · ${t("financials.retrieved")} ${retrieved}` : ""}</p>
+          {(latestPeriod || retrieved) && <p className="detail-muted">
+            {[latestPeriod && `${t("financials.asOf")} ${periodLabel(latestPeriod.period)}`, retrieved && `${t("financials.retrieved")} ${retrieved}`].filter(Boolean).join(" · ")}
+          </p>}
         </section>
 
         <section className="detail-financials__chartSection" aria-label={t("financials.chart.title")}>
