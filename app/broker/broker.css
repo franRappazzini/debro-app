@@ -260,6 +260,31 @@
 }
 .detail-research { display:flex; flex-direction:column; gap:12px; }
 .detail-research-tabs, .detail-research-tabs > [role="tabpanel"] { min-width:0; max-width:100%; }
+.detail-research-tabs { margin-block-start:var(--ds-space-1); }
+.detail-research-tabs > .ds-tabs {
+  flex-wrap:wrap;
+  gap:0 var(--ds-space-1);
+  border-block-end:1px solid var(--ds-color-border);
+}
+.detail-research-tabs > .ds-tabs button {
+  height:auto;
+  min-height:44px;
+  max-width:100%;
+  padding:var(--ds-space-2);
+  border-block-end:2px solid transparent;
+  border-radius:0;
+  font-weight:600;
+  white-space:normal;
+  cursor:pointer;
+}
+.detail-research-tabs > .ds-tabs button[aria-selected="true"] {
+  background:transparent;
+  border-block-end-color:var(--ds-color-brand);
+  color:var(--ds-color-brand);
+}
+.detail-research-tabs > [role="tabpanel"] {
+  padding-block:var(--ds-space-4);
+}
 .detail-identity > .broker-backLink { flex:none; min-width:32px; justify-content:flex-start; }
 .detail-identity { display:flex; gap:12px; align-items:center; min-width:0; }
 .detail-identity > .detail-identity__copy { flex:1; min-width:0; }
@@ -275,12 +300,11 @@
 .detail-priceScope summary { min-height:24px; cursor:pointer; }
 .detail-priceScope summary:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; }
 .detail-priceScope p { margin:4px 0 0; max-width:60ch; }
-.detail-chart { min-width:0; padding-top:12px; }
+.detail-chart { min-width:0; }
 .detail-chart .ds-segmented { width:max-content; max-width:100%; height:32px; min-height:32px; padding:2px; }
 .detail-chart .ds-segmented__option { min-height:28px; padding:0 8px; font-size:13px; }
 .detail-chart .broker-chartFrame { height:360px; }
 .detail-chart .broker-chartLink { display:inline-block; }
-.detail-about { padding-top:12px; }
 .detail-about h2, .detail-market h2, .detail-activity h2 { margin:0 0 12px; font-size:18px; font-weight:600; }
 .detail-market:focus-visible { outline:2px solid var(--ds-color-focus); outline-offset:2px; }
 .detail-about p { white-space:pre-wrap; overflow-wrap:anywhere; }
@@ -333,7 +357,6 @@
   .detail-holdings-mobile { display:block; }
   .detail-holdings-mobile > div { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:12px 0; border-bottom:1px solid var(--ds-color-border); }
   .detail-holdings-mobile__amount { display:flex; flex-direction:column; align-items:end; font-variant-numeric:tabular-nums; font-size:14px; }
-  .detail-financials__overview { grid-template-columns:1fr 1fr; }
   /* Compact Research panel: recover nested Surface padding for the data. */
   .detail-research.ds-panel { padding: var(--ds-space-3); }
 }
@@ -481,28 +504,38 @@
 .detail-financials {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--ds-space-4);
   min-width: 0;
 }
 .detail-financials h2 {
   margin: 0;
-  font-size: 18px;
+  font-size: 20px;
   font-weight: 600;
+  line-height: 1.3;
 }
 .detail-financials h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 600;
+}
+.detail-financials__identity {
+  display: grid;
+  gap: var(--ds-space-1);
+  overflow-wrap: anywhere;
 }
 .detail-financials__identity p {
   margin: 0;
 }
-.detail-financials [role="tabpanel"]:not([hidden]) {
+.detail-financials__tabs > .ds-tabs button {
+  height: auto;
+  min-height: 36px;
+}
+.detail-financials__tabs > [role="tabpanel"]:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--ds-space-3);
   min-width: 0;
-  padding-top: 12px;
+  padding-block-start: var(--ds-space-4);
 }
 .detail-financials__controls {
   display: flex;
@@ -516,47 +549,141 @@
   display: flex;
   flex-direction: column;
   flex-wrap: nowrap;
-  gap: 8px;
+  gap: var(--ds-space-3);
   min-width: 0;
-  padding-top: 4px;
+  margin-block: var(--ds-space-2);
+  padding-block: var(--ds-space-4);
+  border-block: 1px solid var(--ds-color-border);
 }
 .detail-financials .ds-segmented {
   width: max-content;
   max-width: 100%;
-  height: auto;
-  min-height: 32px;
-  padding: 2px;
-  overflow-x: auto;
-  overflow-y: hidden;
-  flex-wrap: nowrap;
-  scrollbar-width: thin;
+  flex-wrap: wrap;
+  gap: var(--ds-space-1);
+  padding: 0;
+  background: transparent;
 }
 .detail-financials .ds-segmented__option {
-  flex: 0 0 auto;
-  white-space: nowrap;
-  min-height: 28px;
-  padding: 0 8px;
+  flex: 0 1 auto;
+  max-width: 100%;
+  min-height: 36px;
+  padding: var(--ds-space-1) var(--ds-space-2);
   font-size: 13px;
+  white-space: normal;
+}
+.detail-financials .ds-segmented__option[aria-checked="true"] {
+  background: var(--ds-color-surface-secondary);
+}
+.detail-financials .detail-financials__periodControl {
+  gap: 0;
+  padding: 2px;
+  background: var(--ds-color-surface-secondary);
+}
+.detail-financials__periodControl .ds-segmented__option[aria-checked="true"] {
+  background: var(--ds-color-surface);
+}
+.detail-financials__summary {
+  display: grid;
+  gap: var(--ds-space-3);
+}
+.detail-financials__summaryHeader {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--ds-space-2) var(--ds-space-4);
+}
+.detail-financials__summary p {
+  margin: 0;
+}
+.detail-financials__metricControl {
+  display: grid;
+  gap: var(--ds-space-1);
+  width: min(100%, 320px);
+}
+.detail-financials__metricField {
+  position: relative;
+  display: grid;
+  align-items: center;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 13px;
+  line-height: 1.25;
+}
+/* The native picker receives focus and input. Its visible value can wrap. */
+.detail-financials__metricValue {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--ds-space-2);
+  min-height: 100%;
+  padding: var(--ds-space-1) var(--ds-space-2);
+  border: 1px solid var(--ds-color-border-strong);
+  border-radius: var(--ds-radius-input);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  overflow-wrap: anywhere;
+}
+.detail-financials__metricValue::after {
+  content: "";
+  flex: none;
+  width: 7px;
+  height: 7px;
+  margin-inline-end: var(--ds-space-1);
+  margin-block-start: -3px;
+  border: solid currentColor;
+  border-width: 0 1px 1px 0;
+  transform: rotate(45deg);
+}
+.detail-financials__metricField select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.detail-financials__metricField:has(select:focus-visible) .detail-financials__metricValue {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
 }
 .detail-financials__overview {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 140px), 1fr));
-  gap: 8px 12px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 128px), 1fr));
+  gap: var(--ds-space-3) var(--ds-space-4);
+  margin: 0;
 }
 .detail-financials__overview > div {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
+  display: grid;
+  grid-template-rows: subgrid;
+  grid-row: span 2;
+  row-gap: var(--ds-space-1);
   min-width: 0;
 }
-.detail-financials__overview span {
+.detail-financials__overview dt {
   color: var(--ds-color-text-muted);
   font-size: 13px;
+  overflow-wrap: anywhere;
 }
-.detail-financials__overview strong {
-  font-size: 16px;
+.detail-financials__overview dd {
+  margin: 0;
+  font-size: 20px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
+}
+.detail-financials__overview dd .detail-muted {
+  font-size: inherit;
+}
+@container detail (max-width:600px) {
+  .detail-financials__overview { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail-financials .detail-financials__chartCategories {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    width: 100%;
+  }
+  .detail-financials__chartCategories .ds-segmented__option {
+    justify-self: start;
+    text-align: start;
+  }
 }
 .detail-financials__tableWrap {
   min-width: 0;

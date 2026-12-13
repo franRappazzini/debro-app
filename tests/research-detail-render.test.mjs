@@ -30,8 +30,8 @@ function render(data, selected = 'financials', filter = 'all', visible = 25) {
     if (name === '@/components/ui') return {
       Button: wrap, Disclosure: wrap, Skeleton: wrap, Icon: () => null,
       StateMessage: ({ title }) => jsx('p', { children: title }),
-      Tabs: ({ value, options }) => options.find(option => option.value === value).content,
-      SegmentedControl: () => null,
+      Tabs: ({ className, value, options }) => jsx('div', { className, children: options.find(option => option.value === value).content }),
+      SegmentedControl: ({ label }) => jsx('div', { role: 'radiogroup', 'aria-label': label }),
       FinancialTable: ({ label, rows, columns }) => jsx('table', { 'aria-label': label, children: jsxs('tbody', { children: [jsx('tr', { children: columns.map(c => jsx('th', { children: c.header }, c.key)) }), ...rows.map((row, index) => jsx('tr', { children: columns.map(c => jsx('td', { children: c.render(row) }, c.key)) }, index))] }) }),
     };
     throw Error(name);
@@ -73,8 +73,27 @@ test('overview and matrix use the latest shared period and expose payload values
   assert.match(html, /View evidence/);
   assert.match(html, /Payload value/);
   assert.match(html, /Close evidence/);
-  const overview = html.split('detail-financials__overview')[1].split('</strong>')[1];
+  const overview = html.match(/<dl class="detail-financials__overview">.*?<\/dl>/u)[0];
+  assert.match(overview, /<dt>Revenue<\/dt><dd>\$234\.57M<\/dd>/u);
+  assert.match(overview, /<dt>Net income<\/dt><dd>.*?Not reported/u);
   assert.doesNotMatch(overview, /987/);
+  assert.match(html, /<h2>Test<\/h2>.*?Source: SEC EDGAR.*?class="detail-financials__tabs"/u);
+  assert.match(html, /<section class="detail-financials__summary" aria-label="Key metrics">.*?<h3>Key metrics<\/h3>.*?aria-label="Period".*?<dl.*?Latest period 2024.*?<\/section>/u);
+  assert.match(html, /<section class="detail-financials__chartSection" aria-label="Historical trend">.*?aria-label="Category".*?<label[^>]*><span[^>]*>Metric<\/span>.*?<select><option value="revenue" selected="">Revenue<\/option>.*?<\/label>/u);
+});
+test('partial research keeps the reporting period and an available trend without empty key metrics', () => {
+  const compact = {
+    annual: { assets: [0] }, quarterly: {}, ttm: {},
+    nodes: [{
+      id: 'assets', period: { kind: 'annual', end: '2024-12-31', fiscalLabel: 'FY2024' },
+      value: 100000000, status: 'reported', unit: 'USD', formulaId: 0, sources: [], inputs: [],
+    }],
+    sources: [], formulas: ['reported'], metadata: {},
+  };
+  const html = render({ ...response(null), fundamentals: { status: 'available', data: compact } });
+  assert.match(html, /<section class="detail-financials__summary" aria-label="Key metrics">.*?aria-label="Period".*?Latest period FY2024.*?<\/section>/u);
+  assert.doesNotMatch(html, /<dl class="detail-financials__overview"/u);
+  assert.match(html, /<select><option value="assets" selected="">Assets<\/option><\/select>/u);
 });
 test('fundamentals cache keeps stale-time refetching enabled', async () => {
   const { fundamentalsOptions } = await import('../lib/data/fundamentals.mts');

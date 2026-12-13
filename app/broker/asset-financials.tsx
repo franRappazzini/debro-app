@@ -200,8 +200,8 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
   const cik = registrant && /^\d{10}$/.test(registrant.cik) ? registrant.cik : null;
   const identity = (
     <div className="detail-financials__identity">
-      <p>{registrant?.name ?? t("financials.companyUnavailable")}{data.security?.ticker ? ` · ${data.security.ticker}` : ""}</p>
-      <p className="detail-muted">{[data.security?.exchange, registrant?.cik ? `CIK ${registrant.cik}` : null, t("financials.source")].filter(Boolean).join(" · ")}</p>
+      <h2>{registrant?.name ?? t("financials.companyUnavailable")}</h2>
+      <p className="detail-muted">{[data.security?.ticker, data.security?.exchange, registrant?.cik ? `CIK ${registrant.cik}` : null, t("financials.source")].filter(Boolean).join(" · ")}</p>
     </div>
   );
 
@@ -251,39 +251,47 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     return (
       <>
         {stale && <StateMessage kind="stale" title={t("financials.stale")} action={retry} />}
-        <div className="detail-financials__controls">
-          <SegmentedControl
-            label={t("financials.mode")}
-            value={activeMode}
-            onChange={setMode}
-            options={MODES.map((candidate) => ({ value: candidate, label: t(MODE_LABELS[candidate]), disabled: !available.includes(candidate) }))}
-          />
-        </div>
-        <div className="detail-financials__overview">
-          {overviewIds.map((id) => (
-            <div key={id}>
-              <span>{metricLabel(t, id)}</span>
-              <strong>{valueText(i18n, latest(id), unitFor(id))}</strong>
-            </div>
-          ))}
-        </div>
-        <p className="detail-muted">{latestPeriod ? `${t("financials.asOf")} ${periodLabel(latestPeriod.period)} · ` : ""}{t("financials.freshness")}{retrieved ? ` · ${t("financials.retrieved")} ${retrieved}` : ""}</p>
+        <section className="detail-financials__summary" aria-label={t("financials.keyMetrics")}>
+          <div className="detail-financials__summaryHeader">
+            <h3>{t("financials.keyMetrics")}</h3>
+            <SegmentedControl
+              className="detail-financials__periodControl"
+              label={t("financials.mode")}
+              value={activeMode}
+              onChange={setMode}
+              options={MODES.map((candidate) => ({ value: candidate, label: t(MODE_LABELS[candidate]), disabled: !available.includes(candidate) }))}
+            />
+          </div>
+          {overviewIds.length > 0 && <dl className="detail-financials__overview">
+            {overviewIds.map((id) => (
+              <div key={id}>
+                <dt>{metricLabel(t, id)}</dt>
+                <dd>{valueText(i18n, latest(id), unitFor(id))}</dd>
+              </div>
+            ))}
+          </dl>}
+          <p className="detail-muted">{latestPeriod ? `${t("financials.asOf")} ${periodLabel(latestPeriod.period)} · ` : ""}{t("financials.freshness")}{retrieved ? ` · ${t("financials.retrieved")} ${retrieved}` : ""}</p>
+        </section>
 
         <section className="detail-financials__chartSection" aria-label={t("financials.chart.title")}>
           <h3>{t("financials.chart.title")}</h3>
           <SegmentedControl
+            className="detail-financials__chartCategories"
             label={t("financials.chart.category")}
             value={activeCategory}
             onChange={(value) => { setCategory(value); setMetric(CHART_CATEGORIES[value].metrics[0]); }}
             options={(Object.keys(CHART_CATEGORIES) as Category[]).map((value) => ({ value, label: t(CHART_CATEGORIES[value].label), disabled: !chartCategories.includes(value) }))}
           />
           {activeMetric && (
-            <SegmentedControl
-              label={t("financials.chart.metric")}
-              value={activeMetric}
-              onChange={setMetric}
-              options={chartMetrics.map((id) => ({ value: id, label: metricLabel(t, id) }))}
-            />
+            <label className="detail-financials__metricControl">
+              <span className="detail-muted">{t("financials.chart.metric")}</span>
+              <span className="detail-financials__metricField">
+                <span aria-hidden="true" className="detail-financials__metricValue">{metricLabel(t, activeMetric)}</span>
+                <select value={activeMetric} onChange={(event) => setMetric(event.currentTarget.value)}>
+                  {chartMetrics.map((id) => <option key={id} value={id}>{metricLabel(t, id)}</option>)}
+                </select>
+              </span>
+            </label>
           )}
           {activeMetric && chartPoints.length ? (
             <div ref={setChartNode} className="detail-financials__chartMount">
@@ -377,6 +385,7 @@ export default function AssetFinancials({ assetId }: { assetId: string }) {
     <>
       {identity}
       <Tabs
+        className="detail-financials__tabs"
         label={t("financials.researchTabs")}
         value={tab}
         onChange={setTab}
