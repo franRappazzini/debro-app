@@ -366,16 +366,91 @@
 
 .wallet-funding-error { position: fixed; right: 16px; bottom: 80px; z-index: 60; max-width: min(360px, calc(100vw - 32px)); padding: 12px; border: 1px solid var(--ds-color-border); border-radius: var(--ds-radius-panel); background: var(--ds-color-surface); color: var(--ds-color-text); }
 
-.transfer-dialog { width: min(440px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: auto; }
-.transfer-dialog__body { display: grid; gap: var(--ds-space-4); padding: var(--ds-space-5); }
-.transfer-dialog__header { display: flex; align-items: center; justify-content: space-between; gap: var(--ds-space-3); }
-.transfer-dialog__header h2 { margin: 0; font-size: var(--type-heading-3); font-weight: 600; }
-.transfer-dialog__assets { display: flex; overflow-x: auto; padding-block: 2px; scrollbar-width: thin; }
-.transfer-dialog__assets > * { flex: none; }
+.transfer-dialog {
+  --transfer-dialog-padding: var(--ds-space-5);
+  --transfer-dialog-top: max(var(--ds-space-3), env(safe-area-inset-top));
+  --transfer-dialog-bottom: max(var(--ds-space-3), env(safe-area-inset-bottom));
+  --transfer-dialog-left: max(var(--ds-space-3), env(safe-area-inset-left));
+  --transfer-dialog-right: max(var(--ds-space-3), env(safe-area-inset-right));
+  --transfer-dialog-viewport: var(--broker-modal-height, 100dvh);
+  --transfer-dialog-offset: var(--broker-modal-offset, 0px);
+  inset: calc(var(--transfer-dialog-offset) + var(--transfer-dialog-top))
+    var(--transfer-dialog-right)
+    calc(100% - var(--transfer-dialog-viewport) - var(--transfer-dialog-offset) + var(--transfer-dialog-bottom))
+    var(--transfer-dialog-left);
+  width: min(440px, calc(100% - var(--transfer-dialog-left) - var(--transfer-dialog-right)));
+  max-width: none;
+  max-height: calc(var(--transfer-dialog-viewport) - var(--transfer-dialog-top) - var(--transfer-dialog-bottom));
+  overflow-wrap: anywhere;
+}
+.transfer-dialog[open] { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr); }
+.transfer-dialog__body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  gap: var(--ds-space-4);
+  padding: var(--ds-space-3) var(--transfer-dialog-padding) var(--transfer-dialog-padding);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.transfer-dialog__header {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-3);
+  padding: var(--transfer-dialog-padding) var(--transfer-dialog-padding) 0;
+}
+.transfer-dialog__header h2 { margin: 0 auto 0 0; font-size: var(--type-heading-3); font-weight: 600; }
+.transfer-dialog__header button { flex: none; }
+.transfer-dialog .ds-field { grid-template-columns: minmax(0, 1fr); }
+.transfer-dialog__asset-trigger {
+  justify-content: space-between;
+  padding-block: var(--ds-space-2);
+  text-align: start;
+  font-weight: 600;
+  cursor: pointer;
+}
+.transfer-dialog__asset-trigger:not(:disabled):hover { background: var(--ds-color-control-hover); }
+.transfer-dialog__asset-trigger:disabled { color: var(--ds-color-disabled-fg); cursor: not-allowed; }
+.transfer-dialog__asset-trigger svg { flex: none; transform: rotate(90deg); }
+.transfer-dialog__asset-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  max-height: min(18rem, max(6rem, calc(var(--transfer-dialog-viewport) - 10rem)));
+  overflow-y: auto;
+}
+.transfer-dialog__asset-option {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 42%);
+  align-items: start;
+  gap: var(--ds-space-3);
+  width: 100%;
+  min-height: var(--ds-target-md);
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border: 0;
+  border-radius: var(--ds-radius-input);
+  background: transparent;
+  color: var(--ds-color-text);
+  font-size: var(--ds-font-size-secondary);
+  text-align: start;
+  cursor: pointer;
+}
+.transfer-dialog__asset-option:hover { background: var(--ds-color-hover); }
+.transfer-dialog__asset-option[aria-pressed="true"] { background: var(--ds-color-selected-bg); color: var(--ds-color-selected-fg); }
+.transfer-dialog__asset-identity { display: grid; gap: var(--ds-space-1); }
+.transfer-dialog__asset-identity strong { font-weight: 600; }
+.transfer-dialog__asset-identity > span, .transfer-dialog__asset-balance { color: var(--ds-color-text-muted); font-size: var(--ds-font-size-auxiliary); }
+.transfer-dialog__asset-balance, .transfer-dialog__available { font-variant-numeric: tabular-nums; }
+.transfer-dialog__asset-balance { text-align: end; }
 .transfer-dialog__available { margin: 0; color: var(--ds-color-text-muted); font-size: var(--ds-font-size-auxiliary); }
 .transfer-dialog__available strong { color: var(--ds-color-text); font-weight: 600; }
 .transfer-dialog__note { margin: 0; color: var(--ds-color-text-muted); font-size: var(--ds-font-size-auxiliary); line-height: 1.5; }
-.transfer-dialog__affix { display: inline-flex; align-items: center; gap: 8px; }
+.transfer-dialog .ds-input__affix { max-inline-size: 46%; }
+.transfer-dialog__affix { display: flex; gap: var(--ds-space-2); align-items: center; min-inline-size: 0; }
+.transfer-dialog__unit { min-inline-size: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .transfer-dialog__max { min-height: 28px; padding: 0 8px; border: 0; border-radius: var(--ds-radius-compact); background: var(--ds-color-surface-secondary); color: var(--ds-color-text); font: inherit; font-size: var(--ds-font-size-auxiliary); font-weight: 600; cursor: pointer; }
 .transfer-dialog__max:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: 2px; }
 .transfer-dialog__summary { display: grid; gap: 4px; text-align: center; }
@@ -387,6 +462,10 @@
 .transfer-dialog__successIcon { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 999px; background: var(--ds-color-surface-secondary); color: var(--ds-color-positive); }
 .transfer-dialog__amount { margin: 0; font-size: var(--type-heading-2); font-weight: 600; font-variant-numeric: tabular-nums; }
 .transfer-dialog :where(button, a, input, [tabindex]):focus-visible { outline-width: 2px; outline-offset: 2px; }
+.transfer-dialog .transfer-dialog__asset-option:focus-visible { outline: 2px solid var(--ds-color-focus); outline-offset: -2px; }
+@media (max-width: 480px) {
+  .transfer-dialog { --transfer-dialog-padding: var(--ds-space-4); }
+}
 
 .investment-completion { width: min(400px, calc(100% - 32px)); max-height: calc(100dvh - 32px); overflow: auto; }
 .investment-completion__body { display: grid; gap: var(--ds-space-3); padding: var(--ds-space-6); }
