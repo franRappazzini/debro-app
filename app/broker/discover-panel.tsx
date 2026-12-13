@@ -218,7 +218,8 @@ export default function DiscoverPanel({
             aria-label={t("discover.table.region")}
             tabIndex={0}
           >
-            <div style={{ minWidth: `calc(34rem + ${metrics.length} * 7rem)` }}>
+            {/* Allow 12rem for Asset and 17rem for Price and Trend after Type takes its 14%. */}
+            <div style={{ minWidth: `calc((29rem + ${metrics.length} * 7rem) / 0.86)` }}>
               <FinancialTable
                 label={t("discover.table.caption")}
                 columns={columns}

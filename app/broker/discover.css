@@ -151,6 +151,8 @@
 }
 
 .discover-desktop {
+  /* Keep visually hidden cell descriptions inside the scrolling region. */
+  position: relative;
   min-width: 0;
   overflow-x: auto;
 }
