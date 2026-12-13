@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useLayoutEffect, useState, useSyncExternalStore } from "react";
 import { usePathname } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
+import AppFooter from "./AppFooter";
 import AppHeader from "./AppHeader";
 import AppSidebar from "./AppSidebar";
 import MobileNavigation from "./MobileNavigation";
@@ -132,6 +133,7 @@ export default function ApplicationShell({ search, account, badge, notice, child
         <div className="shell-content">
           {notice}
           {children}
+          <AppFooter />
         </div>
       </div>
       <MobileNavigation navigation={mobile} active={active} />
