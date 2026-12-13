@@ -2,8 +2,10 @@
 
 import { useState } from "react";
 import { getI18n } from "@/lib/i18n/index.mts";
+import { exactQuantity } from "@/lib/portfolio/view.mts";
 import { usePortfolio } from "./portfolio-query";
 import FinancialTable from "@/components/ui/FinancialTable";
+import FinancialText from "@/components/ui/FinancialText";
 import Surface from "@/components/ui/Surface";
 import Button from "@/components/ui/Button";
 import IconButton from "@/components/ui/IconButton";
@@ -12,7 +14,6 @@ import Skeleton from "@/components/ui/Skeleton";
 import Disclosure from "@/components/ui/Disclosure";
 import Link from "next/link";
 import AssetIdentity from "./asset-identity";
-import TokenAccountLinks from "./token-account-links";
 import ActivityTabs from "./activity-tabs";
 import InvestmentHistory from "./investment-history";
 import { sortFinancialRows, toggleSort, type SortKey, type SortState } from "./table-data.mts";
@@ -24,10 +25,9 @@ import {
   createPortfolioColumns,
   parsePortfolioSort,
   portfolioAssetHref,
-  portfolioMobileMeta,
-  portfolioMobileReasons,
   portfolioSortOptions,
   portfolioSortValue,
+  PortfolioUnavailable,
 } from "./portfolio-columns";
 
 export default function PortfolioTable() {
@@ -45,6 +45,7 @@ export default function PortfolioTable() {
     performanceStale: performance.stale }));
   const sortedRows = sortFinancialRows(rows, sort);
   const columns = createPortfolioColumns(query.data?.cluster);
+  const detailColumns = columns.filter(({ key }) => key === "price" || key === "performance" || key === "explorer");
   const refreshAll = () => { refresh(); performance.refresh(); };
 
   return (
@@ -163,34 +164,50 @@ export default function PortfolioTable() {
                         ))}
                       </select>
                     </div>
-                    <ul className="portfolio-mobile-list">
+                    <ul className="portfolio-mobile-list" role="list">
                       {sortedRows.map((row) => (
-                        <li key={row.asset.id} className="portfolio-mobile-item">
-                          <div className="portfolio-mobile-content">
-                            <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id, query.data?.cluster)}>
-                              <span className="portfolio-mobile-main">
-                                <AssetIdentity asset={row.asset} />
-                                {portfolioMobileMeta(row)}
-                              </span>
-                              <span className="portfolio-mobile-value">
-                                {row.value == null ? (
-                                  <span className="portfolio-muted">
-                                    <span aria-hidden="true">—</span>
-                                    <span className="ds-visually-hidden">{t("broker.unavailable")}</span>
-                                  </span>
-                                ) : (
-                                  currency(row.value)
-                                )}
-                              </span>
-                            </Link>
-                            {portfolioMobileReasons(row)}
-                          </div>
-                          <span className="portfolio-mobile-explorer">
-                            <TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} />
-                          </span>
+                        <li key={row.asset.id}>
+                          <Link className="portfolio-mobile-row" href={portfolioAssetHref(row.asset.id, query.data?.cluster)}>
+                            <AssetIdentity asset={row.asset} />
+                            <FinancialText variant="auxiliary" className="portfolio-mobile-quantity">
+                              {exactQuantity(row.quantity)} {t("portfolio.units")}
+                            </FinancialText>
+                            <span className="portfolio-mobile-value">
+                              {row.value == null ? (
+                                <PortfolioUnavailable description={t("detail.valueUnavailable")} />
+                              ) : (
+                                <FinancialText>
+                                  <span className="ds-visually-hidden">{t("broker.table.value")} </span>
+                                  {currency(row.value)}
+                                </FinancialText>
+                              )}
+                              {row.value != null && row.valuationLastKnown ? (
+                                <span className="portfolio-mobile-last-known">{t("portfolio.valuation.lastKnown")}</span>
+                              ) : null}
+                            </span>
+                          </Link>
                         </li>
                       ))}
                     </ul>
+                    {sortedRows.length > 0 ? (
+                      <Disclosure label={t("portfolio.holdings.details")} className="portfolio-mobile-details">
+                        <ul className="portfolio-mobile-details__list" role="list">
+                          {sortedRows.map((row) => (
+                            <li key={row.asset.id}>
+                              <strong>{row.asset.ticker}</strong>
+                              <dl>
+                                {detailColumns.map((column) => (
+                                  <div key={column.key}>
+                                    <dt>{column.header}</dt>
+                                    <dd>{column.render(row)}</dd>
+                                  </div>
+                                ))}
+                              </dl>
+                            </li>
+                          ))}
+                        </ul>
+                      </Disclosure>
+                    ) : null}
                   </div>
 
                   <footer className="portfolio-holdings__footer">

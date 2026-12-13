@@ -119,31 +119,3 @@ test("Devnet Portfolio price stays exactly as before, without a Mainnet change l
   assert.match(html, /\$10\.00/u);
   assert.doesNotMatch(html, /market-change|1\.00%/u);
 });
-
-test("Portfolio mobile meta keeps quantity and unit price with the 24h change", () => {
-  const meta = load("portfolio-columns").portfolioMobileMeta({
-    asset: { priceUsd: 150 }, quantity: "12.5", network: "mainnet",
-    change: { value: "-1", reference: true, aggregate: false, stale: false },
-    performance: { mint: "mint", averageBuyPriceUsd: "350.29", unrealizedPnlUsd: "-0.25", realizedPnlUsd: null, averageBuyReason: null, unrealizedReason: null, realizedReason: null },
-  });
-  const html = renderToStaticMarkup(meta);
-  assert.match(html, /12\.5 units/u);
-  assert.match(html, /\$150\.00\/unit/u);
-  assert.match(html, /data-tone="negative">-1\.00%/u);
-  assert.match(html, /24-hour market change/u);
-  assert.match(html, /-0\.25/u);
-  assert.match(html, /Avg buy/u);
-  assert.match(html, /350\.29/u);
-});
-
-test("mobile reasons render outside the row link so the link stays one navigation target", () => {
-  const columns = load("portfolio-columns");
-  const row = { asset: { priceUsd: 150 }, quantity: "1", network: "mainnet", change: null,
-    performance: { mint: "mint", averageBuyPriceUsd: null, unrealizedPnlUsd: "-0.25", realizedPnlUsd: null,
-      averageBuyReason: "after-sell", unrealizedReason: null, realizedReason: null } };
-  const meta = renderToStaticMarkup(columns.portfolioMobileMeta(row));
-  assert.doesNotMatch(meta, /<details/u);
-  const reasons = renderToStaticMarkup(columns.portfolioMobileReasons(row));
-  assert.match(reasons, /<details/u);
-  assert.match(reasons, /Why\?/u);
-});

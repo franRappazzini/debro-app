@@ -42,14 +42,15 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "../wallet-session" || name === "./wallet-session") return { WalletFunds: () => null, useWalletSession: () => wallet ? { selected: { address: wallet } } : null };
         if (name === "@/lib/portfolio/explorer.mts") return explorer;
         if (name === "./token-account-links") return { default: ({ accounts, cluster }) => (accounts ?? []).length ? jsxs(Fragment, { children: accounts.map(account => jsx("a", { href: `https://explorer.solana.com/account/${account.address}${cluster === "devnet" ? "?cluster=devnet" : ""}`, children: "↗" }, account.address)) }) : null };
-        if (name === "@/components/ui/FinancialText") return { default: ({ children }) => jsx("span", { children }) };
+        if (name === "@/components/ui/FinancialText") return { default: ({ children, className }) => jsx("span", { className, children }) };
         if (name === "./market-query") return { useMarketData: () => ({ viewState: "loading", data: { assets: marketAssets } }) };
         if (name === "./market-presentation.mts") return {};
         if (name === "./home/home-layout") return { default: ({ invested, positions, market }) => jsxs("main", { children: [invested, positions, market] }) };
         if (name === "./home/market-panel") return { MarketPanelLoading: () => null };
         if (name === "./home/positions-panel") return { default: ({ view }) => jsx("div", { children: view.rows?.map(row => row.asset.ticker).join(",") }) };
         if (name === "./portfolio/allocation-panel") return { default: () => jsx("div", { children: "Allocation" }) };
-        if (name === "./portfolio-columns") return { createPortfolioColumns: () => [], portfolioMobileMeta: () => null, portfolioMobileReasons: () => null, portfolioSortOptions: [], portfolioSortValue: s => `${s.key}:${s.direction}`, parsePortfolioSort: () => ({ key: "value", direction: "descending" }), portfolioAssetHref: id => `/assets/${id}`, PortfolioUnavailable: ({ description }) => jsx("span", { children: description }) };
+        if (name === "./portfolio-columns") return load("portfolio-columns");
+        if (name === "./market-change") return { default: () => null };
         if (name === "next/link") return { default: props => jsx("a", props) };
         if (name === "./asset-identity") return { default: ({ asset }) => jsx("span", { children: asset.ticker }) };
         if (name === "./performance-value" || name === "../performance-value") return {
@@ -67,7 +68,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "@/components/ui/IconButton") return { default: props => jsx("button", { "aria-label": props.label, children: null }) };
         if (name === "@/components/ui/StateMessage") return { default: ({ title, description }) => jsxs("div", { children: [jsx("p", { children: title }), description ? jsx("p", { children: description }) : null] }) };
         if (name === "@/components/ui/Skeleton") return { default: ({ label }) => jsx("span", { "aria-label": label }) };
-        if (name === "@/components/ui/Disclosure") return { default: ({ children }) => jsx("details", { children }) };
+        if (name === "@/components/ui/Disclosure") return { default: ({ children, label, className }) => jsxs("details", { className, children: [jsx("summary", { children: label }), children] }) };
         if (name === "./icons") return { default: () => null };
         throw Error(name);
       },
@@ -80,7 +81,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
 const empty = { walletCount: 1, positions: [], fetchedAt: Date.now(), cluster: "devnet", status: "fresh" };
 test("real Portfolio renders empty and no-wallet states without illustrative rows or totals", () => {
   const result = render({ data: empty });
-  assert.match(result.html, /No investments yet/u); assert.doesNotMatch(result.html, /<table|AAPL|NVDA|TSLA/u);
+  assert.match(result.html, /No investments yet/u); assert.doesNotMatch(result.html, /<table|AAPL|NVDA|TSLA|Holding details/u);
   assert.match(render({ data: { ...empty, walletCount: 0 } }).html, /Wallet unavailable/u);
   assert.match(render({}).html, /Portfolio/u);
   assert.match(render({ isError: true }).html, /Holdings unavailable/u);
@@ -264,15 +265,32 @@ function explorerPortfolio() {
       { address: explorerAta, owner: explorerWallet, mint: explorerMint, program: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", decimals: 8, atoms: "6", state: "initialized", isAta: true },
     ] };
 }
-test("Portfolio mobile rows keep row navigation and place explorer links outside the row link", () => {
-  const html = render({ data: explorerPortfolio() }, new Map([["fixture", 10]])).html;
-  assert.match(html, /<a class="portfolio-mobile-row" href="\/assets\/fixture">/u);
-  // The row anchor closes before the explorer links, so links never nest.
-  assert.match(html, /<\/a><\/div><span class="portfolio-mobile-explorer"><a href="https:\/\/explorer\.solana\.com\/account\//u);
-  assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerAta}`, "u"));
-  // Every backing account is exposed, not only the ATA.
-  assert.match(html, new RegExp(`explorer\\.solana\\.com/account/${explorerNonAta}`, "u"));
+test("Portfolio mobile rows show exact quantity and value with secondary tools in a collapsed disclosure", () => {
+  const data = explorerPortfolio();
+  Object.assign(data.positions[0], { rawAmount: "10", baseAmount: "0.0000001", uiAmount: "0.0000001" });
+  const html = render({ data }, new Map([["fixture", 10]])).html;
+  const row = html.match(/<a class="portfolio-mobile-row" href="\/assets\/fixture">([\s\S]*?)<\/a>/u)?.[1];
+  assert.ok(row);
+  assert.match(row, /0\.0000001 units/u);
+  assert.match(row, /Market Value.*\$0\.00/u);
+  assert.doesNotMatch(row, /Price|Avg buy|Why\?|<details|<a[ >]/u);
+
+  const details = html.match(/<details class="portfolio-mobile-details">.*?<\/details>/u)?.[0];
+  assert.ok(details);
+  assert.match(details, /<summary>Holding details<\/summary>/u);
+  assert.match(details, /Price.*\$10\.00.*Explorer/u);
+  assert.ok(details.includes(`explorer.solana.com/account/${explorerAta}`));
+  assert.ok(details.includes(`explorer.solana.com/account/${explorerNonAta}`));
 });
+
+test("Portfolio mobile rows distinguish an unavailable value from a displayed zero", () => {
+  const html = render({ data: explorerPortfolio() }).html;
+  const row = html.match(/<a class="portfolio-mobile-row"[^>]*>([\s\S]*?)<\/a>/u)?.[1];
+  assert.ok(row);
+  assert.match(row, /—.*Value unavailable/u);
+  assert.doesNotMatch(row, /\$0\.00/u);
+});
+
 test("Mainnet explorer links stay inside the selected wallet", () => {
   const data = { ...explorerPortfolio(), cluster: "mainnet", positionsStatus: "fresh", fundsStatus: "fresh", associatedWallets: [explorerWallet, explorerOtherWallet],
     tokenAccounts: [...explorerPortfolio().tokenAccounts,
