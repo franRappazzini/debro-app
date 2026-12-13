@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import { createElement, Fragment } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import * as transferPreview from "../lib/portfolio/transfer-preview.mts";
 import { getBase58Decoder } from "@solana/kit";
 import { abbreviated, signatureLinkModule } from "./fixtures/transaction-signature-link.mjs";
@@ -19,13 +21,27 @@ const signedSignature = getBase58Decoder().decode(new Uint8Array(64).fill(5));
 
 function find(node, predicate) {
   if (!node || typeof node !== "object") return null;
-  if (predicate(node)) return node;
-  const children = node.props?.children;
-  for (const child of Array.isArray(children) ? children : [children]) {
-    const found = find(child, predicate);
-    if (found) return found;
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = find(child, predicate);
+      if (found) return found;
+    }
+    return null;
   }
-  return null;
+  if (predicate(node)) return node;
+  return find(node.props?.children, predicate);
+}
+function renderTree(node, key) {
+  if (node == null || typeof node !== "object") return node;
+  if (Array.isArray(node)) return node.map((child, index) => renderTree(child, index));
+  if (typeof node.type === "function") return renderTree(node.type(node.props), key);
+  const { children, ...props } = node.props;
+  if (node.type === "fragment") return createElement(Fragment, { key }, renderTree(children));
+  if (node.type === "Button") return createElement("button", { key, disabled: props.disabled || props.loading }, renderTree(children));
+  if (node.type === "Input") return createElement("input", { key, id: props.id, "aria-label": props.label, defaultValue: props.value });
+  if (node.type === "StateMessage") return props.title;
+  if (typeof node.type !== "string" || !/^[a-z]/u.test(node.type)) return null;
+  return createElement(node.type, { ...props, key }, renderTree(children));
 }
 const tick = () => new Promise(resolve => setTimeout(resolve, 0));
 
@@ -52,7 +68,7 @@ function harness({ recheck = async () => "ok", getAction = async () => ({ status
   const signCalls = [];
   let idCounter = 0;
   const depsEqual = (a, b) => !!a && !!b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
-  const dialogNode = { open: false, showModal() { this.open = true; }, close() { this.open = false; } };
+  const dialogNode = { open: false, showModal() { this.open = true; }, close() { this.open = false; }, focus() {} };
   const react = {
     useId: () => "field",
     useRef: value => { const i = index++; if (!(i in hooks)) hooks[i] = { current: value === null ? dialogNode : value }; return hooks[i]; },
@@ -68,7 +84,8 @@ function harness({ recheck = async () => "ok", getAction = async () => ({ status
   const compiled = { exports: {} };
   vm.runInNewContext(source, {
     exports: compiled.exports, module: compiled, console: { warn: () => {} },
-    document: { activeElement: null }, crypto: { randomUUID: () => `123e4567-e89b-42d3-a456-42661417400${idCounter++}` },
+    document: { activeElement: null, getElementById: () => null },
+    crypto: { randomUUID: () => `123e4567-e89b-42d3-a456-42661417400${idCounter++}` },
     sessionStorage: storage, window: { setTimeout: () => 0, clearTimeout: () => {} }, HTMLElement: class HTMLElement {},
     AbortSignal, btoa, atob,
     fetch: async (url, init) => {
@@ -93,8 +110,6 @@ function harness({ recheck = async () => "ok", getAction = async () => ({ status
       if (id.includes("components/ui")) return {
         Button: props => ({ type: "Button", props }), IconButton: props => ({ type: "IconButton", props }),
         Input: props => ({ type: "Input", props }), StateMessage: props => ({ type: "StateMessage", props }),
-        CompactControl: props => ({ type: "CompactControl", props }),
-        CompactControlGroup: props => ({ type: "CompactControlGroup", props }),
         Icon: props => ({ type: "Icon", props }),
       };
       throw Error(id);
@@ -123,7 +138,18 @@ function harness({ recheck = async () => "ok", getAction = async () => ({ status
   const input = label => find(tree, node => node.props?.label === label && typeof node.props?.onChange === "function");
   const setInput = (label, value) => { input(label).props.onChange({ target: { value } }); flush(); };
   return {
-    flush, unmount, transferCalls, signCalls, fetches, exits, storage, button, dialogNode,
+    flush, unmount, transferCalls, signCalls, fetches, exits, storage, button, input, setInput, dialogNode,
+    openAssets: () => {
+      find(tree, node => node.props?.className?.includes("transfer-dialog__asset-trigger")).props.onClick();
+      flush();
+    },
+    pickAsset: name => {
+      const row = find(tree, node => node.props?.className === "transfer-dialog__asset-option" &&
+        find(node, child => child.props?.children === name));
+      row.props.onClick();
+      flush();
+    },
+    html: () => renderToStaticMarkup(renderTree(tree)),
     settle: async () => { await tick(); flush(); },
     prepare: (amount = "1", to = destination) => { setInput("wallet.withdrawAmount", amount); setInput("wallet.withdrawDestination", to); },
     submit: () => { button("wallet.withdrawSubmit").props.onClick(); },
@@ -142,10 +168,66 @@ function harness({ recheck = async () => "ok", getAction = async () => ({ status
 
 test("native SOL has no Max shortcut and warns about fee headroom", () => {
   const h = harness();
-  find(h.tree, node => node.props?.children === "SOL" && typeof node.props?.onClick === "function").props.onClick();
-  h.flush();
-  assert.equal(find(h.tree, node => node.props?.className === "transfer-dialog__max"), null);
+  h.openAssets();
+  h.pickAsset("SOL");
+  assert.equal(find(h.input("wallet.withdrawAmount").props.trailing,
+    node => node.props?.className === "transfer-dialog__max"), null);
   assert.match(h.text(), /wallet\.withdrawSolFeeNote/u);
+});
+
+test("one selected control opens a searchable list with every eligible asset", () => {
+  const [base] = transferPreview.withdrawAssets({ usdcAvailableAtoms: "2500000", now: 0 });
+  const assets = [base, ...Array.from({ length: 53 }, (_, i) => ({
+    ...base, key: `fixture-${i}`, symbol: `TKN${i}`, name: `Synthetic company ${i}`,
+  }))];
+  assert.match(harness({ assets: [] }).html(), /wallet\.withdrawAssetUnavailable/u);
+  assert.equal((harness({ assets: [base] }).html().match(/transfer-dialog__asset-trigger/gu) ?? []).length, 1);
+  const h = harness({ assets });
+  assert.equal((h.html().match(/transfer-dialog__asset-trigger/gu) ?? []).length, 1);
+  assert.doesNotMatch(h.html(), /transfer-dialog__asset-option/u);
+  h.openAssets();
+  assert.equal((h.html().match(/transfer-dialog__asset-option/gu) ?? []).length, 54);
+  assert.equal((h.html().match(/<dialog\b/gu) ?? []).length, 1);
+  assert.match(h.html(), /aria-pressed="true"[^>]*><span[^>]*><strong>USDC/u);
+  assert.doesNotMatch(h.html(), /wallet\.withdrawSubmit/u);
+  h.setInput("wallet.withdrawAssetSearch", "  COMPANY 52  ");
+  assert.equal((h.html().match(/transfer-dialog__asset-option/gu) ?? []).length, 1);
+  assert.match(h.html(), /TKN52/u);
+  h.setInput("wallet.withdrawAssetSearch", "missing");
+  assert.match(h.html(), /role="status">broker\.search\.none/u);
+  assert.doesNotMatch(h.html(), /transfer-dialog__asset-option/u);
+  h.tree.props.onCancel({ preventDefault() {} });
+  h.flush();
+  assert.match(h.html(), /transfer-dialog__asset-trigger/u);
+  assert.equal(h.exits.length, 0);
+});
+
+test("same-symbol options keep their exact key and reset only the amount on change", async () => {
+  const [first] = transferPreview.withdrawAssets({ usdcAvailableAtoms: "2500000", now: 0 });
+  const selected = { ...first, key: mint, mint, source: { asset_address: mint }, name: "Second USD token",
+    availableUi: "1.234567", availableAtoms: "1234567" };
+  const checks = [];
+  const h = harness({ assets: [first, selected], recheck: async input => { checks.push(input); return "ok"; } });
+  h.prepare();
+  h.openAssets();
+  h.pickAsset("Second USD token");
+  assert.equal(h.input("wallet.withdrawAmount").props.value, "");
+  assert.equal(h.input("wallet.withdrawDestination").props.value, destination);
+  assert.deepEqual(checks, []);
+  assert.equal(h.transferCalls.length + h.signCalls.length + h.fetches.length, 0);
+  find(h.input("wallet.withdrawAmount").props.trailing, node => node.props?.className === "transfer-dialog__max").props.onClick();
+  h.flush();
+  assert.equal(h.input("wallet.withdrawAmount").props.value, "1.234567");
+  h.openAssets();
+  h.pickAsset("Second USD token");
+  assert.equal(h.input("wallet.withdrawAmount").props.value, "1.234567");
+  h.submit();
+  await h.settle();
+  assert.equal(checks[0].key, mint);
+  assert.equal(checks[0].atoms, "1234567");
+  assert.equal(h.transferCalls[0].params.source.asset_address, mint);
+  h.resolveTransfer({ status: "succeeded" });
+  await h.settle();
 });
 
 test("one click submits exact provider parameters and duplicate clicks are latched", async () => {

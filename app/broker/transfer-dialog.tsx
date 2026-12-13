@@ -4,7 +4,7 @@ import { useCallback, useEffect, useEffectEvent, useId, useRef, useState } from 
 import { getBase58Decoder } from "@solana/kit";
 import { useModalStatus, useTransfer, useWalletActions } from "@privy-io/react-auth";
 import { useSignTransaction, type ConnectedStandardSolanaWallet } from "@privy-io/react-auth/solana";
-import { Button, CompactControl, CompactControlGroup, Icon, IconButton, Input, StateMessage } from "@/components/ui";
+import { Button, Icon, IconButton, Input, StateMessage } from "@/components/ui";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { abbreviateAddress, destinationState, exactAmount, parseTransferAttempt,
   transferAttemptKey, transferChain, transferIdentifiers, transferPollBudgetMs, transferPollDelay,
@@ -89,8 +89,9 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
   onSettled: (input: { key: string; atoms: string }) => void;
   onExit: (outcome: { refreshPortfolio: boolean }) => void;
 }) {
-  const { t } = getI18n();
+  const { locale, t } = getI18n();
   const heading = useId();
+  const assetSearchId = `${heading}-asset-search`;
   const dialog = useRef<HTMLDialogElement>(null);
   const mounted = useRef(true);
   const busyRef = useRef(false);
@@ -98,6 +99,10 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
   const signedOutcome = useRef(false);
   const started = useRef(false);
   const [assetKey, setAssetKey] = useState(assets[0]?.key ?? "");
+  const [assetPickerOpen, setAssetPickerOpen] = useState(false);
+  const [assetQuery, setAssetQuery] = useState("");
+  const assetTrigger = useRef<HTMLButtonElement>(null);
+  const returnToAssetTrigger = useRef(false);
   const [amount, setAmount] = useState("");
   const [destination, setDestination] = useState("");
   const [issue, setIssue] = useState<TransferIssue>();
@@ -130,6 +135,32 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
   const destinationCheck = destinationState(destination, address);
   const canSubmit = asset !== undefined && rawAtoms !== null && destinationCheck === "ok" && !busy &&
     !attempt && !completed && !outcome && !needsReconnect;
+  const choosingAsset = assetPickerOpen && !busy && !attempt && !completed && !outcome;
+
+  useEffect(() => {
+    if (choosingAsset) document.getElementById(assetSearchId)?.focus();
+    else if (returnToAssetTrigger.current) {
+      returnToAssetTrigger.current = false;
+      assetTrigger.current?.focus();
+    }
+  }, [assetSearchId, choosingAsset]);
+
+  useEffect(() => {
+    const node = dialog.current;
+    const viewport = window.visualViewport;
+    if (!node || !viewport) return;
+    const fit = () => {
+      node.style.setProperty("--broker-modal-height", `${viewport.height}px`);
+      node.style.setProperty("--broker-modal-offset", `${viewport.offsetTop}px`);
+    };
+    fit();
+    viewport.addEventListener("resize", fit);
+    viewport.addEventListener("scroll", fit);
+    return () => {
+      viewport.removeEventListener("resize", fit);
+      viewport.removeEventListener("scroll", fit);
+    };
+  }, []);
 
   const writeAttempt = useCallback((value: TransferAttempt | null) => {
     try {
@@ -476,20 +507,26 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
     : code === "failed" ? t("wallet.withdrawFailed") : undefined;
   const issueText = issueFor(issue);
   const formIssue = issueText && !outcome && <StateMessage kind="error" title={issueText} />;
-  const assetSelector = assets.length > 1 ? <div className="transfer-dialog__assets" role="group" aria-label={t("wallet.withdrawAsset")}>
-    <CompactControlGroup label={t("wallet.withdrawAsset")} layout="fullWidth">
-      {assets.map(item => <CompactControl key={item.key} selected={item.key === assetKey} disabled={busy}
-        onClick={() => { setAssetKey(item.key); setAmount(""); setIssue(undefined); }}>{item.symbol}</CompactControl>)}
-    </CompactControlGroup>
-  </div> : null;
+  const searchTerm = assetQuery.trim().toLocaleLowerCase(locale);
+  const matchingAssets = choosingAsset ? assets.filter(item =>
+    item.symbol.toLocaleLowerCase(locale).includes(searchTerm) || item.name.toLocaleLowerCase(locale).includes(searchTerm)) : [];
+  const leaveAssetPicker = () => {
+    returnToAssetTrigger.current = true;
+    setAssetPickerOpen(false);
+  };
 
   return <dialog ref={dialog} className="broker-modal transfer-dialog" aria-labelledby={heading}
-    onCancel={event => { event.preventDefault(); close(); }}>
-    <div className="transfer-dialog__body">
-      <div className="transfer-dialog__header">
-        <h2 id={heading}>{t("wallet.withdraw.title")}</h2>
-        {!busy && <IconButton icon="close" label={t("designSystem.close")} onClick={close} />}
-      </div>
+    onCancel={event => {
+      event.preventDefault();
+      if (choosingAsset) leaveAssetPicker();
+      else close();
+    }}>
+    <div className="transfer-dialog__header">
+      {choosingAsset && <IconButton icon="chevron-left" label={t("wallet.withdrawAssetBack")} onClick={leaveAssetPicker} />}
+      <h2 id={heading}>{t("wallet.withdraw.title")}</h2>
+      {!busy && <IconButton icon="close" label={t("designSystem.close")} onClick={close} />}
+    </div>
+    <div className="transfer-dialog__body" key={choosingAsset ? "picker" : "transfer"}>
       {completed && outcome?.kind === "success" ? <>
         <div className="transfer-dialog__success" role="status">
           <span className="transfer-dialog__successIcon" aria-hidden="true"><Icon name="check" size={28} /></span>
@@ -540,9 +577,48 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
         </div>
         {!finalizing && <Button variant="secondary" fullWidth disabled={checking}
           onClick={() => void checkAgain()}>{t("wallet.withdrawCheckAgain")}</Button>}
+      </> : choosingAsset ? <>
+        <Input id={assetSearchId} label={t("wallet.withdrawAssetSearch")}
+          variant="filled" inputMode="search" autoComplete="off" leading={<Icon name="search" />}
+          placeholder={t("wallet.withdrawAssetSearchPlaceholder")}
+          value={assetQuery} onChange={event => setAssetQuery(event.target.value)} />
+        {matchingAssets.length === 0 ? <p className="transfer-dialog__note" role="status">{t("broker.search.none")}</p> :
+          <ul className="transfer-dialog__asset-list" role="list" aria-label={t("wallet.withdrawAsset")}>
+            {matchingAssets.map(item => <li key={item.key}>
+              <button type="button" className="transfer-dialog__asset-option" aria-pressed={item.key === assetKey}
+                onClick={() => {
+                  if (busyRef.current) return;
+                  if (item.key !== assetKey) {
+                    setAssetKey(item.key);
+                    setAmount("");
+                    setIssue(undefined);
+                  }
+                  leaveAssetPicker();
+                }}>
+                <span className="transfer-dialog__asset-identity">
+                  <strong>{item.symbol}</strong>
+                  {item.name !== item.symbol && <span>{item.name}</span>}
+                </span>
+                <span className="transfer-dialog__asset-balance"><span className="sr-only">{t("wallet.withdrawAvailable")} </span>{item.availableUi}</span>
+              </button>
+            </li>)}
+          </ul>}
       </> : <>
         {assets.length === 0 ? <StateMessage kind="unavailable" title={t("wallet.withdrawAssetUnavailable")} /> : <>
-          {assetSelector}
+          <div className="ds-field">
+            <span className="ds-field__label" id={`${heading}-asset-label`}>{t("wallet.withdrawAsset")}</span>
+            <button ref={assetTrigger} type="button" className="ds-input transfer-dialog__asset-trigger"
+              data-variant="filled" data-disabled={busy ? "true" : undefined} disabled={busy}
+              aria-labelledby={`${heading}-asset-label ${heading}-asset-value`}
+              onClick={() => {
+                if (busyRef.current) return;
+                setAssetQuery("");
+                setAssetPickerOpen(true);
+              }}>
+              <span id={`${heading}-asset-value`}>{asset?.symbol ?? t("wallet.withdrawAssetChoose")}</span>
+              <Icon name="chevron-right" size={16} />
+            </button>
+          </div>
           {!asset ? <StateMessage kind="unavailable" title={t("wallet.withdrawChanged")} /> : needsReconnect ? <>
             <StateMessage kind="unavailable" title={t("wallet.withdrawReconnectTitle")} description={t("wallet.withdrawReconnectHint")} />
             <Button fullWidth onClick={reconnect}>{t("wallet.withdrawReconnect")}</Button>
@@ -552,7 +628,7 @@ export default function TransferDialog({ address, walletId, connectedWallet, rec
               variant="filled" value={amount} disabled={busy} placeholder="0"
               onChange={event => { setAmount(event.target.value); setIssue(undefined); }}
               trailing={<span className="transfer-dialog__affix">
-                <span>{asset.symbol}</span>
+                <span className="transfer-dialog__unit" title={asset.symbol}>{asset.symbol}</span>
                 {asset.key !== "sol" && <button type="button" className="transfer-dialog__max" disabled={busy}
                   onClick={() => { setAmount(asset.availableUi); setIssue(undefined); }}>{t("wallet.withdrawMax")}</button>}
               </span>} />
