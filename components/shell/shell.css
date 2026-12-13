@@ -363,6 +363,45 @@
   box-sizing: border-box;
 }
 
+.shell-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--ds-space-3);
+  margin-block-start: auto;
+  padding-block-start: var(--ds-space-1);
+  border-block-start: 1px solid var(--ds-color-border);
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-font-size-auxiliary);
+  line-height: 1.5;
+}
+
+.shell-footer p {
+  margin: 0;
+}
+
+.shell-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.broker-shell .shell-footer__links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding-inline: var(--ds-space-2);
+  border-radius: var(--ds-radius-small);
+  color: inherit;
+}
+
+.broker-shell .shell-footer__links a:hover {
+  background: var(--ds-color-hover);
+  color: var(--ds-color-text);
+}
+
 .shell-mobile-nav {
   display: none;
 }
@@ -520,6 +559,22 @@
   /* Keep page content clear of the fixed 64px bottom navigation. */
   .shell-content {
     padding-bottom: calc(64px + var(--ds-space-4) + env(safe-area-inset-bottom));
+  }
+
+  .shell-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* Leave room for the floating Buy/Sell shortcut at the end of Asset Detail. */
+  .shell-content:has(.detail-quick-trade[data-visible="true"]) .shell-footer {
+    margin-block-end: calc(var(--ds-space-9) + var(--ds-space-2));
+  }
+
+  .broker-shell .shell-footer__links a {
+    min-width: 44px;
+    min-height: 44px;
+    scroll-margin-block-end: calc(64px + var(--ds-space-4) + env(safe-area-inset-bottom));
   }
 
   .shell-mobile-nav {

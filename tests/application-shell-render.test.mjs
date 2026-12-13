@@ -6,12 +6,12 @@ import ts from "typescript";
 import * as React from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
-import { activeNavigation, localizeNavigation, mobileNavigation } from "../components/shell/navigation.mts";
+import * as shellNavigation from "../components/shell/navigation.mts";
 import { getI18n } from "../lib/i18n/index.mts";
 
-// Render the shell's presentational components without the Next runtime.
-// Each component imports navigation types only (`import type`), so they are
-// erased at build time and no ESM module resolution is needed here.
+const { activeNavigation, localizeNavigation, mobileNavigation } = shellNavigation;
+
+// Render the shared shell without the Next router runtime.
 const modules = new Map();
 
 function cx(...values) {
@@ -45,12 +45,14 @@ function load(name) {
         const Link = ({ href, children, ...rest }) => jsx("a", { href, ...rest, children });
         return { __esModule: true, default: Link };
       }
-      if (id === "./icon") return load("icon");
-      if (id === "./NavigationItem") return load("NavigationItem");
+      if (id === "next/navigation") return { usePathname: () => "/discover" };
+      if (id === "./navigation.mts") return shellNavigation;
       if (id === "../ui/cx") return { __esModule: true, cx };
       if (id === "@/lib/i18n/index.mts") {
+        if (name === "AppFooter") return { getI18n };
         return { __esModule: true, getI18n: () => ({ t: (key) => key }) };
       }
+      if (id.startsWith("./")) return load(id.slice(2));
       throw new Error(`Unresolved module in shell test: ${id}`);
     },
     console,
@@ -68,6 +70,26 @@ const inactiveEntry = { id: "home", href: "/", label: "Home", icon: "home" };
 const unavailableEntry = { id: "watchlist", href: null, label: "Watchlist", icon: "watchlist", status: "Coming soon" };
 const navigation = localizeNavigation(getI18n().t);
 const futuresEntry = navigation.find(({ id }) => id === "futures");
+
+test("ApplicationShell renders one localized footer after the page with verified external links", () => {
+  const html = render("ApplicationShell", { children: jsx("main", { id: "main-content", children: "Broker page" }) });
+  const footers = Array.from(html.matchAll(/<footer class="shell-footer">([\s\S]*?)<\/footer>/g));
+  assert.equal(footers.length, 1);
+  assert.ok(html.includes("</main><footer"));
+  const [, footer] = footers[0];
+  assert.ok(footer.includes(`© ${new Date().getUTCFullYear()} DeBro. All rights reserved.`));
+  assert.match(footer, /<nav[^>]+aria-label="DeBro links"/);
+  assert.deepEqual(
+    Array.from(footer.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer"(?: aria-label="([^"]+)")?>([^<]*)/g),
+      ([, href, label, text]) => [href, label ?? text]),
+    [
+      ["https://debro.finance", "Website"],
+      ["https://debro.finance/learn", "Learn"],
+      ["https://x.com/debrofinance", "DeBro on X"],
+    ],
+  );
+  assert.equal((footer.match(/<a /g) ?? []).length, 3);
+});
 
 test("NavigationItem keeps a real link, aria-current and the brand indicator", () => {
   const active = render("NavigationItem", { entry: activeEntry, active: true });
