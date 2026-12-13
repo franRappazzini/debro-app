@@ -8,6 +8,7 @@ import { getI18n } from "@/lib/i18n/index.mts";
 import { exactQuantity } from "@/lib/portfolio/view.mts";
 import type { InvestmentHistoryPage } from "@/lib/transactions/investment-history.mts";
 import { useWalletSession } from "./wallet-session";
+import TransactionSignatureLink from "./transaction-signature-link";
 
 type Trade = InvestmentHistoryPage["trades"][number];
 
@@ -19,10 +20,11 @@ function amount(value: string | null, unit?: string) {
 
 function TransactionLink({ signature, label }: { signature: string | null; label: string }) {
   const { t } = getI18n();
-  return signature ? <a className="detail-link" href={`https://explorer.solana.com/tx/${encodeURIComponent(signature)}?cluster=mainnet`}
-    target="_blank" rel="noopener noreferrer" aria-label={`${label} · ${signature} · ${t("history.opensExplorer")}`}>
-    {label} ↗
-  </a> : <span className="history-muted">{label} · {t("history.signatureUnavailable")}</span>;
+  return <div className="history-transaction">
+    <span className="history-muted">{label}</span>
+    <TransactionSignatureLink signature={signature} cluster="mainnet" label={label}
+      fallback={<span className="history-muted">{t("history.signatureUnavailable")}</span>} />
+  </div>;
 }
 
 function TradeRow({ trade }: { trade: Trade }) {
@@ -40,7 +42,7 @@ function TradeRow({ trade }: { trade: Trade }) {
       <td data-label={t("history.amount")}>{amount(trade.investment.usdc, "USDC")}</td>
       <td data-label={t("history.date")}>{time}</td>
       <td className="history-actions">
-        {trade.investment.signature && <TransactionLink signature={trade.investment.signature} label={t("history.investmentTransaction")} />}
+        <TransactionSignatureLink signature={trade.investment.signature} cluster="mainnet" label={t("history.investmentTransaction")} />
         <button type="button" aria-expanded={expanded} aria-controls={detailId} aria-label={`${t("history.details")} · ${trade.asset.symbol ?? trade.asset.mint} · ${t(buy ? "history.buy" : "history.sell")}`} onClick={() => setExpanded(!expanded)}>{expanded ? "⌃" : "⌄"}</button>
       </td>
     </tr>

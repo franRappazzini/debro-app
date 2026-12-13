@@ -12,6 +12,7 @@ import * as canaryDiagnostics from "../lib/transactions/canary-review-diagnostic
 import * as mintAmounts from "../lib/xstocks/mint-amounts.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { resolveButtonState } from "../components/ui/state.mts";
+import { abbreviated, signatureLinkModule, syntheticSignature } from "./fixtures/transaction-signature-link.mjs";
 
 const asset = { assetId: "aaplx", mint: "AaplxMint1111111111111111111111111111111111", tokenProgram: "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", decimals: 8, symbol: "AAPLx", name: "Apple xStock" };
 const usdcMint = walletNetworks.mainnet.usdcMint;
@@ -360,6 +361,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
       if (id === "@/lib/data/portfolio.mts") return { applySettlementToCache: () => false, refreshAfterSettlement: async () => {} };
       if (id === "@/lib/portfolio/settlement.mts") return { settlementPosition: () => undefined };
       if (id === "./investment-completion") return { __esModule: true, default: () => null };
+      if (id === "./transaction-signature-link") return signatureLinkModule;
       if (id === "@/lib/transactions/investment-completion.mts") return { claimCompletion: () => false, completesActiveInvestment: () => false, completionKey: () => "completion" };
       if (id === "@/lib/transactions/privy-signing.mts") return { PrivySigningFailure: class extends Error {}, privySigningWallet: () => ({}),
         signApprovedPrivyTransaction: signApproved ?? (async () => new Uint8Array()) };
@@ -538,9 +540,10 @@ test("a failed dismissal keeps tracking a concurrent submission after a local mi
 
 test("polling keeps the managed operation's commitment, provider status, result and message", async () => {
   const messageCommitment = "m".repeat(64);
+  const signature = syntheticSignature(154);
   const h = harness({ statusBody: { operationId: "operation-1", status: "finalized", stage: "investment-finalized",
     commitment: "c".repeat(64), messageCommitment, providerStatus: "succeeded",
-    providerMessage: "Settled by the provider", providerResult: { signature: "provider-signature", outputAtoms: "100000" },
+    providerMessage: "Settled by the provider", providerResult: { signature, outputAtoms: "100000" },
     summary: { direction: "buy", input: "1.8", output: "0.01" } } });
   h.render();
   await h.settle();
@@ -555,8 +558,9 @@ test("polling keeps the managed operation's commitment, provider status, result 
   assert.equal(h.ticket().props.kind, "status");
   assert.equal(h.ticket().props.title, getI18n().t("investment.successTitle"));
   assert.equal(h.ticket().props.description, "Settled by the provider");
-  assert.ok(allText(h.tree()).some(text => text.includes("provider-signature")),
-    "the provider result survives polling");
+  assert.ok(allText(h.tree()).includes(abbreviated(signature)), "the provider result survives polling");
+  assert.ok(!allText(h.tree()).includes(signature));
+  assert.ok(nodes(h.tree()).some(node => node.props.href === `https://explorer.solana.com/tx/${signature}`));
 });
 
 test("a pending Review is disabled and cannot dispatch twice; a rate-limited retry keeps the intent key", async () => {
