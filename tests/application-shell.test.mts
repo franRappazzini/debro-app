@@ -34,21 +34,21 @@ test("one navigation config drives both surfaces and preserves existing destinat
   for (const item of shellNavigation) assert.ok(item.icon.length > 0 && item.label.startsWith("broker.nav."));
 });
 
-test("Futures is a desktop-only coming-soon placeholder after Watchlist", () => {
+test("Futures is the coming-soon placeholder on mobile and follows Watchlist on desktop", () => {
   const ids = shellNavigation.map((item) => item.id);
   assert.equal(ids.indexOf("futures"), ids.indexOf("watchlist") + 1);
   const futures = shellNavigation.find((item) => item.id === "futures");
   assert.equal(futures?.status, "coming-soon");
-  assert.equal(futures?.desktopOnly, true);
+  assert.equal(futures?.icon, "futures");
   // No route exists, so it can never become the active destination.
   assert.equal(activeNavigation("/futures"), null);
-  // The mobile bottom bar keeps exactly its existing four destinations.
+  // The mobile bottom bar keeps four slots.
   const localized = localizeNavigation((key) => key);
   assert.deepEqual(mobileNavigation(localized).map((entry) => entry.id), [
     "home",
     "discover",
     "portfolio",
-    "watchlist",
+    "futures",
   ]);
 });
 
@@ -114,8 +114,7 @@ test("localized entries resolve labels through the consumer translator", () => {
   assert.equal(translated[3].status, "t:broker.comingSoon");
   assert.equal(translated[4].href, null);
   assert.equal(translated[4].status, "t:broker.comingSoon");
-  // Only the sidebar receives the Futures placeholder.
-  assert.equal(mobileNavigation(translated).length, 4);
+  assert.equal(mobileNavigation(translated)[3], translated[4]);
 });
 
 function memoryStorage(): SidebarPreferenceStorage & { values: Map<string, string> } {

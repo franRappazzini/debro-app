@@ -6,6 +6,8 @@ import ts from "typescript";
 import * as React from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
+import { activeNavigation, localizeNavigation, mobileNavigation } from "../components/shell/navigation.mts";
+import { getI18n } from "../lib/i18n/index.mts";
 
 // Render the shell's presentational components without the Next runtime.
 // Each component imports navigation types only (`import type`), so they are
@@ -64,7 +66,8 @@ function render(name, props) {
 const activeEntry = { id: "discover", href: "/discover", label: "Discover", icon: "discover" };
 const inactiveEntry = { id: "home", href: "/", label: "Home", icon: "home" };
 const unavailableEntry = { id: "watchlist", href: null, label: "Watchlist", icon: "watchlist", status: "Coming soon" };
-const futuresEntry = { id: "futures", href: null, label: "Futures", icon: "futures", status: "Coming soon", desktopOnly: true };
+const navigation = localizeNavigation(getI18n().t);
+const futuresEntry = navigation.find(({ id }) => id === "futures");
 
 test("NavigationItem keeps a real link, aria-current and the brand indicator", () => {
   const active = render("NavigationItem", { entry: activeEntry, active: true });
@@ -102,28 +105,37 @@ test("NavigationItem labels are always in the DOM so names survive collapsing", 
   }
 });
 
-test("MobileNavigation exposes equal-width destinations and an accessible active state", () => {
-  const html = render("MobileNavigation", {
-    navigation: [activeEntry, inactiveEntry, unavailableEntry],
-    active: "discover",
-  });
-  assert.match(html, /<nav class="shell-mobile-nav" aria-label="broker\.nav\.label">/);
-  assert.equal((html.match(/<li>/g) ?? []).length, 3);
-  assert.match(html, /aria-current="page" data-active="true"/);
-  assert.match(html, /shell-mobile-nav__label">Watchlist<\//);
-  assert.match(html, /<button type="button" disabled="" title="Watchlist · Coming soon">/);
-  assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+test("MobileNavigation renders four destinations, disabled Futures and one active link per route", () => {
+  for (const path of ["/", "/discover", "/portfolio"]) {
+    const html = render("MobileNavigation", {
+      navigation: mobileNavigation(navigation),
+      active: activeNavigation(path),
+    });
+    assert.match(html, /<nav class="shell-mobile-nav" aria-label="broker\.nav\.label">/);
+    assert.deepEqual(
+      Array.from(html.matchAll(/shell-mobile-nav__label">([^<]+)</g), ([, label]) => label),
+      ["Home", "Discover", "Portfolio", "Futures"],
+    );
+    assert.match(html, /<button type="button" disabled="" title="Futures · Coming soon">/);
+    assert.doesNotMatch(html, /href="\/futures"/);
+    assert.ok(html.includes(`<a href="${path}" aria-current="page" data-active="true">`));
+    assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+  }
 });
 
 test("AppSidebar renders the destinations plus a collapse control", () => {
   const html = render("AppSidebar", {
-    navigation: [activeEntry, inactiveEntry, unavailableEntry, futuresEntry],
+    navigation,
     active: "discover",
     expanded: true,
     onToggle: () => {},
   });
   assert.match(html, /<aside class="shell-sidebar">/);
   assert.match(html, /<nav id="shell-navigation" class="shell-sidebar__nav" aria-label="broker\.nav\.label">/);
+  assert.deepEqual(
+    Array.from(html.matchAll(/shell-nav__label">([^<]+)</g), ([, label]) => label),
+    ["Home", "Discover", "Portfolio", "Watchlist", "Futures"],
+  );
   assert.match(html, /shell-nav-watchlist-tooltip/);
   assert.match(html, /shell-nav-futures-tooltip/);
   assert.match(html, /class="shell-nav__item shell-sidebar__toggle" aria-expanded="true" aria-controls="shell-navigation"/);

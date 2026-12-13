@@ -41,7 +41,14 @@ export const shellNavigation: readonly ShellNavigationItem[] = [
   { id: "home", href: "/", label: "broker.nav.home", icon: "home" },
   { id: "discover", href: "/discover", label: "broker.nav.discover", icon: "discover" },
   { id: "portfolio", href: "/portfolio", label: "broker.nav.portfolio", icon: "portfolio" },
-  { id: "watchlist", href: null, label: "broker.nav.watchlist", icon: "watchlist", status: "coming-soon" },
+  {
+    id: "watchlist",
+    href: null,
+    label: "broker.nav.watchlist",
+    icon: "watchlist",
+    status: "coming-soon",
+    desktopOnly: true,
+  },
   // Placeholder only: no route, link or trading surface exists for Futures.
   {
     id: "futures",
@@ -49,7 +56,6 @@ export const shellNavigation: readonly ShellNavigationItem[] = [
     label: "broker.nav.futures",
     icon: "futures",
     status: "coming-soon",
-    desktopOnly: true,
   },
 ];
 
@@ -75,7 +81,7 @@ export function localizeNavigation(t: (key: ShellMessageKey) => string): readonl
   }));
 }
 
-/** The mobile bottom bar keeps its existing destinations and geometry. */
+/** The mobile bottom bar omits sidebar-only destinations. */
 export function mobileNavigation(entries: readonly ShellNavigationEntry[]): readonly ShellNavigationEntry[] {
   return entries.filter((entry) => entry.desktopOnly !== true);
 }
