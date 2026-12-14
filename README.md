@@ -4,9 +4,7 @@
 
 DeBro is a decentralized broker that brings the familiar experience of an investment platform to on-chain markets. Its goal is to make investing in tokenized real-world assets more accessible, combining market discovery, company research, portfolio tracking and user-authorized trading in one application.
 
-Built for the CoinGecko × Solana Hackathon.
-
-**[Hackathon app](https://app.debro.finance)** (submission domain, pending activation) · [Current Mainnet preview](https://gecko-mainnet.debro.finance) · [Website](https://debro.finance) · [Learn](https://debro.finance/learn)
+**[Launch app](https://app.debro.finance)** · [Website](https://debro.finance) · [Learn](https://debro.finance/learn)
 
 ## What you can do
 
@@ -54,7 +52,7 @@ The app uses Next.js, React, TypeScript and PostgreSQL. Local authentication req
 
 ### Verification
 
-The automated checks use offline fixtures; hackathon deployment credentials are not required.
+The automated checks use offline fixtures; live deployment credentials are not required.
 
 ```bash
 npm run lint
@@ -68,7 +66,7 @@ The build can run without a configured live provider app. Authentication HTTP ve
 
 ## Repository
 
-The hackathon submission lives on `gecko-mainnet`. It is an isolated Mainnet beta, not the production release.
+The `gecko-mainnet` branch contains the current Mainnet beta of DeBro.
 
 - [Architecture](docs/brain/ARCHITECTURE.md)
 - [Integration contracts](docs/brain/INTEGRATIONS.md)
