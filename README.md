@@ -1,48 +1,77 @@
-# DeBro App
+# DeBro
 
-DeBro is a decentralized brokerage experience for tokenized assets on Solana. The MVP combines asset discovery, indicative market information, Privy authentication and wallets, real portfolio data and user-authorized trading with Jupiter. Availability depends on the environment, verified asset, wallet, liquidity and transaction authorization; no asset is guaranteed tradable.
+**Invest in tokenized stocks and ETFs on Solana.**
 
-## Engineering
+DeBro is a decentralized broker that brings the familiar experience of an investment platform to on-chain markets. Its goal is to make investing in tokenized real-world assets more accessible, combining market discovery, company research, portfolio tracking and user-authorized trading in one application.
 
-Start with [AGENTS.md](AGENTS.md), then read the relevant [Brain topic](docs/brain/README.md). Follow the [agent factory](.factory/README.md), [GitHub workflow](docs/GITHUB_WORKFLOW.md) and [security baseline](docs/security/SECURITY_RULES.md). For implementation, use a GitHub issue and a short instruction such as `Implement issue #N`. Work autonomously using the available development environment; no specific IDE, model or agent runtime is required. Use configured provider MCP tools and official SDKs where relevant.
+Built for the CoinGecko × Solana Hackathon.
 
-| Branch | Purpose |
+**[Hackathon app](https://app.debro.finance)** (submission domain, pending activation) · [Current Mainnet preview](https://gecko-mainnet.debro.finance) · [Website](https://debro.finance) · [Learn](https://debro.finance/learn)
+
+## What you can do
+
+- Sign in with email, Google or a supported Solana wallet.
+- Discover tokenized stocks and ETFs, explore market prices and charts, and research supported companies.
+- Review, buy and sell supported assets using your own Solana wallet.
+- Track holdings, valuations and transaction history in a unified portfolio.
+- Deposit and transfer supported funds through the available wallet flows.
+
+## How it works
+
+| Integration | Role |
 | --- | --- |
-| development | Devnet and offline trading fixtures |
-| dev3 | Isolated hackathon branch; do not synchronize automatically |
-| gecko | Mainnet market research/indicative pricing; read-only trading |
-| gecko-mainnet | Privy-authenticated Mainnet MVP Preview; persistent supported user-authorized Buy/Sell |
-| staging | Owner-controlled Mainnet release candidates; trading disabled by default |
-| main | Owner-controlled production releases |
+| CoinGecko | Market data, asset discovery, indicative pricing and indexed portfolio data on Solana. |
+| xStocks | Tokenized stock and ETF identities and verified mint mappings. |
+| Jupiter | Swap routing and transaction construction through Swap API V2, with managed execution for embedded wallets and RPC submission for external wallets. |
+| Privy | Authentication, embedded wallets and external wallet connections. |
+| Solana | On-chain assets, verified balances and finalized transaction settlement. |
+| SEC EDGAR | Financial statements and corporate filings for supported issuers. |
+| TradingView | Interactive market charts. |
 
-See the [Mainnet testing runbook](docs/security/GECKO_MAINNET_RUNBOOK.md) for current configuration, testing and recovery. Vercel automatically deploys eligible integrated branches according to repository/project configuration. Staging and production remain manual Owner releases. No agents sign or move live funds.
+CoinGecko data powers the investment discovery and portfolio experience. Executable balances and transaction settlement are verified independently on Solana, while every trade requires explicit user authorization. DeBro does not charge its own trading commission in this MVP; network and provider fees may apply.
+
+## Try the MVP
+
+Open the hosted app, sign in, select a wallet and explore Discover or Portfolio. To try a trade, fund your selected wallet with supported assets, open an asset, enter an amount and review the order before signing.
+
+**Mainnet beta:** transactions use real assets and funds. Market prices are indicative, trading availability depends on liquidity and wallet eligibility, and successful submission is not the same as finalized settlement. Browsing and research do not require funding a wallet.
 
 ## Local development
 
-Use the Node version in package.json (currently 26.x) and the committed lockfile.
+Requirements: Node.js 26.x, npm and Git.
 
-```sh
+```bash
+git clone https://github.com/franRappazzini/debro-app.git
+cd debro-app
+git checkout gecko-mainnet
 npm ci
 npm run dev
 ```
 
-Open http://localhost:3000. Configure only authorized local credentials through the existing environment mechanism; never commit secrets. Local development is not Mainnet execution acceptance.
+Open [http://localhost:3000](http://localhost:3000).
 
-Useful commands:
+The app uses Next.js, React, TypeScript and PostgreSQL. Local authentication requires your own authorized Privy configuration in a git-ignored `.env.local`. Set `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_CLIENT_ID` (if applicable) and `PRIVY_APP_SECRET` using your own development app. Live integrations require separately configured provider credentials and database access. The hosted Mainnet deployment is the recommended way to evaluate the complete MVP; local development does not enable Mainnet trading.
 
-```sh
+### Verification
+
+The automated checks use offline fixtures; hackathon deployment credentials are not required.
+
+```bash
 npm run lint
 npm run typecheck
 npm test
 npm run build
 npm run test:auth:http
-bash scripts/check-transaction-postgres.sh
 ```
 
-Run the checks relevant to the change and use existing CI for full validation. The PostgreSQL script uses a disposable database for financial lifecycle tests. Follow the [audit policy](docs/security/PRIVY_DEVELOPMENT_EXCEPTION.md); do not bypass findings or extend exceptions. Consult package.json and the lockfile for current dependency versions. Historical evidence is not a current configuration guide.
+The build can run without a configured live provider app. Authentication HTTP verification uses synthetic credentials. For database-backed lifecycle tests, see `scripts/check-transaction-postgres.sh` (disposable PostgreSQL).
 
-## Application
+## Repository
 
-The login-first broker has Home (/), Discover (/discover), Portfolio (/portfolio), Asset Detail (/assets/[id]) and Login (/login). Privy verifies server sessions and selected-wallet association. xStocks supplies verified asset identity; CoinGecko supplies indicative market and indexed holdings data; TradingView charts are informational. Jupiter Swap V2 /order + /execute is the sole direct trading integration. Actual executable balances, reviewed terms, consent and finalized history are separate from indicative information. Read-only environments cannot execute trades.
+The hackathon submission lives on `gecko-mainnet`. It is an isolated Mainnet beta, not the production release.
 
-See [integration contracts](docs/brain/INTEGRATIONS.md) for actual boundaries, [architecture](docs/brain/ARCHITECTURE.md) for environments, [design system](docs/design-system/README.md) and [product design](docs/brain/PRODUCT_DESIGN.md) for UI guidance. Old demo and development evidence is retained under docs/evidence for reference.
+- [Architecture](docs/brain/ARCHITECTURE.md)
+- [Integration contracts](docs/brain/INTEGRATIONS.md)
+- [Engineering and contribution workflow](AGENTS.md)
+- [Design system](docs/design-system/README.md)
+
