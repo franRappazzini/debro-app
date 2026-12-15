@@ -76,11 +76,27 @@ export function createChartHistoryHandler({
     const key = `${asset.assetId}:${days}`;
     const current = cache.get(key);
     if (current && now() - current.at < chartCacheTtlMs(days)) return current.data;
-    const inflight = pending.get(key);
-    if (inflight) return inflight;
+    const pendingKey = pending.get(key);
+    if (pendingKey) return pendingKey;
     const request = (async () => {
-      const prices = normalizeChartResponse(await fetchChart(asset, days, now()), days, now());
-      if (!prices) throw new Error("invalid_history");
+      const value = await fetchChart(asset, days, now());
+      const prices = normalizeChartResponse(value, days, now());
+      if (!prices) {
+        const raw = value && typeof value === "object" && !Array.isArray(value)
+          ? (value as Record<string, unknown>).prices : value;
+        const points = Array.isArray(raw) ? raw : [];
+        const first = Array.isArray(points[0]) ? points[0] : [];
+        const last = Array.isArray(points[points.length - 1]) ? points[points.length - 1] : [];
+        // Shape and timestamps only; prices are not logged.
+        console.info(JSON.stringify({ event: "chart_history", assetId: asset.assetId, days,
+          outcome: "invalid_history", kind: Array.isArray(raw) ? "array" : typeof raw,
+          points: points.length, firstAt: typeof first[0] === "number" ? first[0] : null,
+          lastAt: typeof last[0] === "number" ? last[0] : null,
+          earliest: now() - (days + 2) * 86_400_000 }));
+        throw new Error("invalid_history");
+      }
+      console.info(JSON.stringify({ event: "chart_history", assetId: asset.assetId, days,
+        outcome: "ok", points: prices.length }));
       if (cache.size >= 256 && !cache.has(key)) cache.delete(cache.keys().next().value!);
       const data = {
         network: "solana-mainnet",
@@ -120,6 +136,9 @@ export function createChartHistoryHandler({
     try {
       return json(await read(parsed.asset, parsed.days), 200);
     } catch (error) {
+      console.info(JSON.stringify({ event: "chart_history", assetId: parsed.asset.assetId, days: parsed.days,
+        outcome: error instanceof RateLimited ? "rate_limited"
+          : error instanceof Error && error.message === "invalid_history" ? "invalid_history" : "upstream_unavailable" }));
       if (error instanceof RateLimited) {
         return Response.json(
           { error: "rate_limited" },
