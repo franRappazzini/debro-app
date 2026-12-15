@@ -2,10 +2,13 @@ import { nativeMutation, requestToken } from "@/lib/auth/mobile.mts";
 import { sessionCacheScope } from "@/lib/auth/identity.mts";
 import { createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
+import { CanaryReviewFailure } from "@/lib/transactions/canary-review-diagnostics.mts";
+import { JupiterManagedTradingFailure } from "@/lib/transactions/jupiter-managed-trading.mts";
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 import { nativeUsdcToRawAtoms, investmentUiToRawAtoms } from "@/lib/xstocks/mint-amounts.mts";
 
 const allow = createRequestLimit();
+
 export async function POST(request: Request) {
   const json = (data: unknown, status: number) => Response.json(data, { status, headers: privateHeaders });
   const token = requestToken(request);
@@ -32,5 +35,16 @@ export async function POST(request: Request) {
     const review = await runtime.managedTrading.prepareReview(token, wallet, asset, direction, input, key,
       request.signal, {mode:"custom", bps:50}, identity);
     return json({ ...review, wallet, assetId, mint:asset.mint, direction, walletKind:identity.walletKind, key, amount },200);
-  } catch { return json({error:"review_unavailable"},422); }
+  } catch (error) {
+    // Only closed-set diagnostic identifiers leave the server. Never include
+    // provider payloads, balances, transaction bytes or wallet signatures.
+    if (error instanceof CanaryReviewFailure)
+      return json({ error: "review_unavailable", diagnostic: { code: error.diagnostic.code,
+        ...(error.diagnostic.phase ? { phase: error.diagnostic.phase } : {}),
+        ...(error.diagnostic.reason ? { reason: error.diagnostic.reason } : {}) } }, 422);
+    if (error instanceof JupiterManagedTradingFailure)
+      return json({ error: "review_unavailable", ...(error.reason ? { reason: error.reason } : {}) },
+        error.status === 429 ? 429 : 422);
+    return json({error:"review_unavailable"},422);
+  }
 }
