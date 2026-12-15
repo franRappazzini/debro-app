@@ -1,10 +1,11 @@
+import { connection } from "next/server";
 import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
 import { readCanaryConfiguration } from "@/lib/transactions/mainnet-canary.mts";
 import { privateHeaders } from "@/lib/portfolio/api.mts";
 
-export const dynamic = "force-dynamic";
 
 export async function GET() {
+  await connection();
   const respond = (state: string, status: number) =>
     Response.json({ state }, { status, headers: privateHeaders });
   if (process.env.DEBRO_MOBILE_INTEGRATION !== "enabled") return respond("unavailable", 404);
