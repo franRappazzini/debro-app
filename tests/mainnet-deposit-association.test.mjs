@@ -33,6 +33,10 @@ async function associationRequest({ protectedAccess = true, withdraw = true, mai
         lookups.push([appId, userId]);
         if (expiresDuringLookup) now = 2000;
         return ["fixture-wallet"];
+      }, createWalletKindResolver: ({ appId }) => async userId => {
+        lookups.push([appId, userId]);
+        if (expiresDuringLookup) now = 2000;
+        return new Map([["fixture-wallet", "embedded"]]);
       } };
       if (id.includes("portfolio/api")) return { createPortfolioHandler: () => {}, createAssociatedPortfolioLoader: () => {},
         createRequestLimit: () => () => true, privateHeaders };
@@ -53,7 +57,8 @@ test("protected Mainnet association is scoped to the verified Privy session and 
   assert.match(response.headers.get("cache-control"), /private, no-store/u);
   assert.deepEqual(lookups, [["mainnet-privy", identity.userId]]);
   assert.deepEqual(body, { associatedWallets: ["fixture-wallet"], associationVerifiedAt: 1000,
-    sessionScope: sessionCacheScope(identity), expiresAt: 2, network: "mainnet", mainnetFunding: true, mainnetWithdraw: true });
+    sessionScope: sessionCacheScope(identity), expiresAt: 2, network: "mainnet",
+    walletKinds: { "fixture-wallet": "embedded" }, mainnetFunding: true, mainnetWithdraw: true });
 });
 
 test("association route advertises funding only with the protection attestation and transfers only with the flag", async () => {
