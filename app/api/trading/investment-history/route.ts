@@ -1,3 +1,4 @@
+import { requestToken } from "@/lib/auth/mobile.mts";
 import type { NextRequest } from "next/server";
 import { connection } from "next/server";
 import { verifyIdentity } from "@/lib/auth/server";
@@ -13,5 +14,5 @@ const handle = createInvestmentHistoryHandler({
 
 export async function GET(request: NextRequest) {
   await connection();
-  return handle(request, request.cookies.get("privy-token")?.value);
+  return handle(request, requestToken(request, request.cookies.get("privy-token")?.value));
 }

@@ -41,8 +41,11 @@ function sanitizedAttempts(attempts: readonly AttemptLike[]) {
 export function readCanaryConfiguration(env: Readonly<Record<string, string | undefined>>) {
   if (env.DEBRO_ENVIRONMENT === undefined && env.VERCEL_GIT_COMMIT_REF !== "gecko-mainnet" &&
       env.NEXT_PUBLIC_DEBRO_CANARY !== "true") return null;
+  const mobile = env.VERCEL_GIT_COMMIT_REF === "codex/mobile-integration" &&
+    env.VERCEL_PROJECT_PRODUCTION_URL === "debro-mobile-integration.vercel.app" &&
+    env.DEBRO_MOBILE_INTEGRATION === "enabled";
   if (env.DEBRO_ENVIRONMENT !== "gecko-mainnet" || env.VERCEL_ENV !== "preview" ||
-      env.VERCEL_GIT_COMMIT_REF !== "gecko-mainnet" || env.DEBRO_CANARY_NETWORK !== "mainnet" ||
+      (!mobile && env.VERCEL_GIT_COMMIT_REF !== "gecko-mainnet") || env.DEBRO_CANARY_NETWORK !== "mainnet" ||
       env.NEXT_PUBLIC_DEBRO_CANARY !== "true") throw new Error("invalid-canary-environment");
   function required(name: string) {
     const value = env[name];

@@ -4,13 +4,13 @@ import { NextRequest, NextResponse, connection } from "next/server";
 import { authenticationConfigured, verifyIdentity } from "@/lib/auth/server";
 import { sessionCacheScope } from "@/lib/auth/identity.mts";
 import { getCatalog } from "@/lib/xstocks/server";
-import { createWalletResolver } from "@/lib/portfolio/wallets.mts";
+import { createWalletResolver, createWalletKindResolver } from "@/lib/portfolio/wallets.mts";
 import { createPortfolioReader } from "@/lib/portfolio/holdings.mts";
 import { createPortfolioHandler, createAssociatedPortfolioLoader, createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 
 let resolveWallets: ReturnType<typeof createWalletResolver> | undefined;
-let resolveMainnetWallets: ReturnType<typeof createWalletResolver> | undefined;
+let resolveMainnetWallets: ReturnType<typeof createWalletKindResolver> | undefined;
 const readPortfolio = createPortfolioReader();
 const resolve = (userId: string) => {
   resolveWallets ??= createWalletResolver({ appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!, appSecret: process.env.PRIVY_APP_SECRET! });
@@ -35,15 +35,15 @@ export async function GET(request: NextRequest) {
       if (!allowAssociation(identity.userId)) return json({ error: "rate_limited" }, 429);
       // Receipt only needs verified Privy association and the configured network.
       // Portfolio refresh verifies the RPC cluster separately before reading balances.
-      const resolver = config
-        ? (resolveMainnetWallets ??= createWalletResolver({ appId: config.appId, appSecret: config.appSecret }))
-        : resolve;
-      const wallets = await resolver(identity.userId);
+      const kinds = config ? await (resolveMainnetWallets ??= createWalletKindResolver({
+        appId: config.appId, appSecret: config.appSecret
+      }))(identity.userId) : null;
+      const wallets = kinds ? Array.from(kinds.keys()) : await resolve(identity.userId);
       if (identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
       const association = { associatedWallets: wallets, associationVerifiedAt: Date.now() };
       if (!config) return json(association, 200);
       return json({ ...association, sessionScope: sessionCacheScope(identity), expiresAt: identity.expiresAt,
-        network: config.network,
+        network: config.network, walletKinds: Object.fromEntries(kinds ?? []),
         mainnetFunding: process.env.DEBRO_CANARY_AUDIT_ACCESS === "protected-owner-only",
         // Solana crypto transfers only (never fiat payouts); off until the
         // Owner reviews and enables the existing deployment flag. This is an

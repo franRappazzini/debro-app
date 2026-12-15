@@ -1,3 +1,4 @@
+import { requestToken } from "@/lib/auth/mobile.mts";
 import { type NextRequest, connection } from "next/server";
 import { cgGet } from "@/lib/market-data/coingecko/client.mts";
 import { object } from "@/lib/xstocks/catalog.mts";
@@ -10,7 +11,7 @@ export async function GET(request: NextRequest) {
   await connection();
   const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
   if (request.nextUrl.search) return json({ error: "invalid_request" }, 400);
-  const token = request.cookies.get("privy-token")?.value;
+  const token = requestToken(request, request.cookies.get("privy-token")?.value);
   if (!token) return json({ error: "unauthorized" }, 401);
   try {
     const runtime = await getCanaryRuntime();

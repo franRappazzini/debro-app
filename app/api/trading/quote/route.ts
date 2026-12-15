@@ -1,3 +1,4 @@
+import { requestToken } from "@/lib/auth/mobile.mts";
 import "server-only";
 import { type NextRequest, connection } from "next/server";
 import { authenticationConfigured, verifyIdentity } from "@/lib/auth/server";
@@ -19,5 +20,5 @@ export async function GET(request: NextRequest) {
     handleCanary ??= createXStockQuoteHandler({ verify: verifyIdentity, readMints: createQuoteMintReader(runtime.rpc),
       load: createJupiterQuoteLoader(runtime.quoteTransport) });
   }
-  return (runtime ? handleCanary! : handle)(request, request.cookies.get("privy-token")?.value);
+  return (runtime ? handleCanary! : handle)(request, requestToken(request, request.cookies.get("privy-token")?.value));
 }

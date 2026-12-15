@@ -1,3 +1,6 @@
+import { requestToken } from "@/lib/auth/mobile.mts";
+import { sessionCacheScope } from "@/lib/auth/identity.mts";
+import { nativeMutation } from "@/lib/auth/mobile.mts";
 import { type NextRequest } from "next/server";
 import { privateHeaders } from "@/lib/portfolio/api.mts";
 import { createCanaryOperationLimit } from "@/lib/transactions/canary-operation-limit.mts";
@@ -33,9 +36,10 @@ export async function POST(request: NextRequest) {
   const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
   const runtime = await getCanaryRuntime();
   if (!runtime) return json({ error: "unavailable" }, 404);
-  if (request.headers.get("sec-fetch-site") !== "same-origin" ||
-      request.headers.get("content-type") !== "application/json") return json({ error: "invalid_request" }, 400);
-  const token = request.cookies.get("privy-token")?.value;
+  const native = nativeMutation(request);
+  if (!native && (request.headers.get("sec-fetch-site") !== "same-origin" ||
+      request.headers.get("content-type") !== "application/json")) return json({ error: "invalid_request" }, 400);
+  const token = requestToken(request, request.cookies.get("privy-token")?.value);
   if (!token) return json({ error: "unauthorized" }, 401);
   const length = Number(request.headers.get("content-length"));
   if (!Number.isSafeInteger(length) || length <= 0 || length > 3000) return json({ error: "invalid_request" }, 400);
@@ -47,7 +51,9 @@ export async function POST(request: NextRequest) {
     return json({ error: "invalid_request" }, 400);
   }
   const identity = await runtime.reader.authorize(token, wallet).catch(() => null);
-  if (!identity) return json({ error: "unauthorized" }, 401);
+  if (!identity || (native && (request.headers.get("x-debro-session-scope") !== sessionCacheScope(identity) ||
+      !["sign","submit","status","current","dismiss"].includes(action) ||
+      (["sign","submit"].includes(action) && (typeof commitment !== "string" || !/^[a-f0-9]{64}$/u.test(commitment)))))) return json({ error: "unauthorized" }, 401);
   if (!allow(identity.userId, action)) return json({ error: "rate_limited" }, 429);
   const requestTraceId = isSigningTraceId(traceId) ? traceId : null;
   try {
