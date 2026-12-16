@@ -6,8 +6,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
+import { preparePortfolioTradeFixture, checkPortfolioTrade } from "./market-fixtures/portfolio-trade.mjs";
 
-const [, , playwrightModule, chromePath] = process.argv;
+const portfolioTrade = process.argv.includes("--portfolio-trade");
+const [playwrightModule, chromePath] = process.argv.slice(2).filter(argument => argument !== "--portfolio-trade");
 assert.ok(playwrightModule, "Supply an absolute path to an installed Playwright module and optionally Chrome");
 const { chromium } = await import(playwrightModule);
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -76,6 +78,7 @@ const rollback = selectWebMarketReader(getMarketData);
 export const getWebMarketData: typeof candidate = (ids, options) =>
   (fixtureState().mode === "rollback" ? rollback : candidate)(ids, options);
 `);
+  const wallets = portfolioTrade ? await preparePortfolioTradeFixture({ root, fixture, env }) : undefined;
   const preload = join(fixture, "scripts/market-fixtures/upstream.mjs");
   writeState("ok", 0);
   writeFileSync(log, "");
@@ -107,6 +110,18 @@ export const getWebMarketData: typeof candidate = (ids, options) =>
     page.setDefaultTimeout(9000);
     return { context, page };
   }
+  if (wallets) await checkPortfolioTrade({ browser, origin, token: value, wallets, readLog });
+  else await checkMarket(openContext, value);
+} finally {
+  await browser?.close();
+  if (server?.exitCode === null) {
+    server.kill("SIGTERM");
+    await new Promise(resolve => server.once("exit", resolve));
+  }
+  rmSync(fixture, { recursive: true, force: true });
+}
+
+async function checkMarket(openContext, value) {
   const results = [];
   for (const width of [1440, 390, 320]) {
     const { context, page } = await openContext(width);
@@ -217,11 +232,4 @@ export const getWebMarketData: typeof candidate = (ids, options) =>
   console.log(JSON.stringify({
     results, directQueries, throttledAttempts: 1, errorAttempts, sharedDefaultRequests: 2, rollbackRequests: 2,
   }, null, 2));
-} finally {
-  await browser?.close();
-  if (server?.exitCode === null) {
-    server.kill("SIGTERM");
-    await new Promise(resolve => server.once("exit", resolve));
-  }
-  rmSync(fixture, { recursive: true, force: true });
 }
