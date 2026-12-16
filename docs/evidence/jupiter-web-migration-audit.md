@@ -40,7 +40,7 @@ The combined fixture builds the real user interface with the prepared market, RP
 
 At 1440, 390 and 320 px the fixture verified one review for exactly 1,000,000 USDC atoms, with a displayed floor of 0.45 AAPLx and disabled confirmation. A simulated finalized operation produced exactly one scoped refresh at slot floor 121 and one reference HTTP read. The already warm Price cache added zero provider requests. The completion showed 0.001 SOL with clearly indicative 0.15 USD and 0.20 USDC at the fixture's depegged USDC price. The operation made zero signing or submission requests. After logout, an authenticated-only portfolio request returned 401.
 
-The browser asserted zero CoinGecko dispatch during candidate wallet and trade cases. It inspected successful same-origin browser JS, HTML, streamed RSC and private JSON responses for a synthetic server-only credential sentinel. No sentinel was present across 62 successful responses at each width. Tests use the repository's settlement and consent regression suite for authorized amount, packet and finalized-effect invariants.
+The browser asserted zero CoinGecko dispatch during candidate wallet and trade cases. It inspected successful same-origin browser JS, HTML, streamed RSC and private JSON responses for a synthetic server-only credential sentinel. The integrated fixture found no sentinels across 60 successful responses at 1440 px and 62 each at 390 and 320 px. Tests use the repository's settlement and consent regression suite for authorized amount, packet and finalized-effect invariants.
 
 ## Before cutover
 
