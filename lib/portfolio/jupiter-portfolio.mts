@@ -84,8 +84,14 @@ export function createJupiterPortfolioHandler({ verify, resolve, rpc, price, pri
           const mint = position.asset.mint!;
           const observation = priced.get(mint);
           const quantity = evidence.get(mint);
-          const basis = observation ? priceBasis?.(observation) : null;
-          if (!observation || !quantity || !basis) continue;
+          if (!observation || !quantity) continue;
+          let basis;
+          try {
+            basis = priceBasis?.(observation);
+          } catch {
+            continue;
+          }
+          if (!basis) continue;
           const validUntil = Math.min(quantity.validUntil, basis.validUntil,
             observation.retrievedAt + marketObservationPolicies.price.freshMs,
             basis.observedAt + marketObservationPolicies.price.freshMs);

@@ -109,6 +109,21 @@ test("unknown, wrong-multiplier and stale bases withhold value while preserving 
   assert.equal(f.requests.length, 1);
 });
 
+test("a throwing price-basis resolver withholds only that mark and preserves RPC quantities", async () => {
+  const f = fixture({ proof: observation => {
+    if (observation.value.identity.mint === tesla.mint) throw new Error("fixture evidence could not be resolved");
+    return portfolioFixtureBasis(observation);
+  } });
+  const response = await f.fetch(walletA);
+  assert.equal(response.status, 200);
+  const snapshot: Portfolio = await response.json();
+  assert.equal(snapshot.positions.length, 2);
+  assert.equal(snapshot.jupiterValuations?.[apple.mint].valueUsd, "0.18518518351851851835");
+  assert.equal(snapshot.jupiterValuations?.[tesla.mint], undefined);
+  assert.equal(totalJupiterPositionValues(snapshot.positions.map(position =>
+    jupiterPositionValue(snapshot.jupiterValuations!, position, f.now()))), null);
+});
+
 test("wrong cluster, lagging slots and stale/429 price do not fabricate value", async () => {
   const f = fixture();
   f.state.genesis = "wrong-cluster";
