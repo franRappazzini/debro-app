@@ -111,7 +111,7 @@ export const getWebMarketData: typeof candidate = (ids, options) =>
     return { context, page };
   }
   if (wallets) await checkPortfolioTrade({ browser, origin, token: value, wallets, readLog });
-  else await checkMarket(browser, value);
+  else await checkMarket(openContext, value);
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {
@@ -121,7 +121,7 @@ export const getWebMarketData: typeof candidate = (ids, options) =>
   rmSync(fixture, { recursive: true, force: true });
 }
 
-async function checkMarket(browser, value) {
+async function checkMarket(openContext, value) {
   const results = [];
   for (const width of [1440, 390, 320]) {
     const { context, page } = await openContext(width);
