@@ -58,7 +58,7 @@ export async function attestQuotaDatabase(options: DatabaseOptions): Promise<Dat
       // PG17+ MAINTAIN, without asking older servers to parse that privilege name.
       const [baseline] = await tx`
         WITH quota_columns AS (
-          SELECT attname, atttypid, attnotnull, attacl, atthasdef, attidentity, attgenerated
+          SELECT attnum, attname, atttypid, attnotnull, attacl, atthasdef, attidentity, attgenerated
           FROM pg_attribute
           WHERE attrelid = to_regclass(${quota}) AND attnum > 0 AND NOT attisdropped
         ), column_grants AS (
@@ -68,13 +68,28 @@ export async function attestQuotaDatabase(options: DatabaseOptions): Promise<Dat
           FROM quota_columns col CROSS JOIN LATERAL aclexplode(col.attacl) acl
         )
         SELECT c.relkind = 'r' AND c.relpersistence = 'p' AND NOT c.relispartition
-            AND NOT c.relrowsecurity AND NOT c.relhasrules
+            AND NOT c.relrowsecurity AND NOT c.relforcerowsecurity AND NOT c.relhasrules
             AND (SELECT array_agg(attname::text || ':' || atttypid::regtype::text ||
               CASE WHEN attnotnull AND NOT atthasdef AND attidentity = '' AND attgenerated = '' THEN '' ELSE '?' END
               ORDER BY attname) FROM quota_columns) = ARRAY['scope:text', 'state:jsonb']
-            AND EXISTS (SELECT 1 FROM pg_index
-              WHERE indrelid = c.oid AND indisprimary AND indisvalid AND indisready AND indisunique
+            -- The upsert needs an immediate primary key and no other index
+            -- that could reject a valid state. PostgreSQL 18 records NOT NULL
+            -- in pg_constraint as well as in pg_attribute.
+            AND (SELECT count(*) = 1 AND bool_and(
+              indisprimary AND indisvalid AND indisready AND indisunique AND indimmediate
                 AND indnatts = 1 AND pg_get_indexdef(indexrelid, 1, false) = 'scope')
+              FROM pg_index WHERE indrelid = c.oid)
+            AND NOT EXISTS (
+              SELECT 1 FROM pg_constraint constraint_row WHERE conrelid = c.oid
+                AND NOT (convalidated AND NOT condeferrable AND (
+                  contype = 'p' OR contype = 'n' AND EXISTS (
+                    SELECT 1 FROM quota_columns col
+                    WHERE col.attnotnull AND constraint_row.conkey = ARRAY[col.attnum]
+                  )
+                ))
+            )
+            AND NOT EXISTS (SELECT 1 FROM pg_inherits WHERE inhrelid = c.oid OR inhparent = c.oid)
+            AND NOT EXISTS (SELECT 1 FROM pg_policy WHERE polrelid = c.oid)
             AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = c.oid) AS shape,
           c.relowner <> r.oid
             AND (SELECT count(DISTINCT (attname, privilege_type)) FROM column_grants
