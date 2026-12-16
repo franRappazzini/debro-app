@@ -3,6 +3,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { createJupiterCoordinator, jupiterGetDeadlineMs, localJupiterQuota, readJupiterRateHeaders } from "./jupiter-request-coordinator.mts";
 import { address } from "@solana/kit";
 import { env } from "node:process";
+import { jupiterReadAllowed } from "./jupiter-preview-policy.mts";
 import { exactInOrderParams, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 
 const orderUrl = "https://api.jup.ag/swap/v2/order";
@@ -136,7 +137,7 @@ function createOrderGet({
     context: GetContext = {}): Promise<OrderResult> => {
     // The configured Development key shares the frozen canary organisation.
     // Standalone indicative quotes must respect the same activation hold.
-    if (env.VERCEL_GIT_COMMIT_REF === "development") return { kind: "coordination-failure" };
+    if (!jupiterReadAllowed(env)) return { kind: "coordination-failure" };
     const key = apiKey()?.trim();
     if (!key) return { kind: "missing-credentials" };
 

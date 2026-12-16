@@ -97,9 +97,10 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         const retryAt = Math.max(eligibleAt, pacedAt, priorityAt);
         if (signal.aborted) return { retryAt: Math.max(retryAt, now + 25) };
         if (retryAt > now) {
-          // An eligible interactive caller waiting on pacing gets first use of
-          // the next slot. Let abandoned demand expire within one GET deadline.
-          if (minimumSpacingMs && !optional && eligibleAt <= now && pacedAt <= now + jupiterGetDeadlineMs) {
+          // An interactive caller waiting briefly on pacing, provider
+          // recovery or the sliding window gets first use of the next slot.
+          // Let abandoned demand expire within one GET deadline.
+          if (minimumSpacingMs && !optional && retryAt <= now + jupiterGetDeadlineMs) {
             state.interactiveUntil = Math.max(state.interactiveUntil ?? 0, now + jupiterGetDeadlineMs);
           }
           return { retryAt: Math.max(retryAt, now + 25) };
@@ -120,13 +121,14 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         const orphan = state.orphan?.[id];
         if (state.active[id] === undefined && !orphan) {
           // A retry can arrive after a committed release or after orphan
-          // retention elapsed. Reapply only restrictive absolute evidence;
-          // never restore credit or charge a second admission.
+          // retention elapsed. Only add restrictions. When paced, anchor
+          // relative hints to the database clock even for late observations.
           if (headers && status !== undefined && receivedAt !== undefined) {
-            const late = readJupiterRateHeaders(headers, receivedAt, status);
+            const lateAt = minimumSpacingMs ? now : receivedAt;
+            const late = readJupiterRateHeaders(headers, lateAt, status);
             if (late.remaining !== null) state.remaining = Math.min(state.remaining ?? late.remaining, late.remaining);
             const fallback = minimumSpacingMs && status === 429 && late.resetAt === null && late.retryAt === null
-              ? receivedAt + 1000 : 0;
+              ? lateAt + 1000 : 0;
             const until = Math.max(late.retryAt ?? 0, status === 429 ? late.resetAt ?? 0 : 0, fallback);
             if (status === 429) state.remaining = Math.min(state.remaining ?? 0, 0);
             if (until > now) {

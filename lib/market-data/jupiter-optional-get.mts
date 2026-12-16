@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { env } from "node:process";
+import { jupiterReadAllowed } from "../transactions/jupiter-preview-policy.mts";
 import { setTimeout as wait } from "node:timers/promises";
 import {
   jupiterGetDeadlineMs,
@@ -96,8 +97,8 @@ export function createJupiterOptionalGet({
     parse: (response: Response) => Promise<T>): Promise<OptionalMarketGetResult<T>> {
     // A Development credential or a local coordinator does not establish
     // an enforceable share of the frozen canary's Jupiter allocation.
-    if (env.VERCEL_GIT_COMMIT_REF === "development") return { kind: "unavailable", reason: "coordination" };
     if (caller.aborted) return { kind: "unavailable", reason: "aborted" };
+    if (!jupiterReadAllowed(env)) return { kind: "unavailable", reason: "coordination" };
     if (url.origin !== "https://api.jup.ag" || url.username || url.password || url.hash || !paths.has(url.pathname)) {
       return { kind: "unavailable", reason: "provider" };
     }

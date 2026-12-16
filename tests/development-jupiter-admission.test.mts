@@ -94,6 +94,33 @@ test("Development observes shared 429 cooldown and never establishes provider cr
   assert.equal(await second.acquire("interactive-only", false, signal), null);
 });
 
+test("a short provider cooldown preserves an interactive caller's first slot", async () => {
+  const { now, advance, first, second } = fixture();
+  assert.equal(await first.acquire("limited", true, signal), null);
+  await first.release("limited", 429, new Headers({ "retry-after": "3" }), now(), true);
+  advance(1_000);
+  assert.deepEqual(await second.acquire("waiting-interactive", false, signal), { retryAt: epoch + 3000 });
+  advance(2_000);
+  assert.ok(await first.acquire("optional-recovery", true, signal));
+  assert.equal(await second.acquire("waiting-interactive", false, signal), null);
+});
+
+test("a late 429 after orphan cleanup anchors relative delay to the database clock", async () => {
+  const { now, advance, store, first, second } = fixture();
+  assert.equal(await first.acquire("late", true, signal), null);
+  advance(8_000);
+  assert.equal(await second.acquire("recovery", false, signal), null);
+  await second.release("recovery", 200, new Headers({ "x-ratelimit-remaining": "20" }), now(), true);
+  advance(61_000);
+  assert.equal(await second.acquire("cleanup", false, signal), null);
+  await second.release("cleanup", 200, new Headers(), now(), true);
+  assert.equal(await store(state => state.orphan?.late), undefined);
+
+  await first.release("late", 429, new Headers({ "retry-after": "8" }), now() - 30_000, true);
+  assert.equal(await store(state => state.blockedUntil), now() + 8_000);
+  assert.deepEqual(await second.acquire("during-late-cooldown", false, signal), { retryAt: now() + 8_000 });
+});
+
 test("cancellation spends no slot before admission and abandoned leases recover conservatively", async () => {
   const { now, advance, store, first, second } = fixture();
   assert.ok(await first.acquire("cancelled", false, AbortSignal.abort()));
@@ -139,37 +166,49 @@ test("a cold or stale optional cache sheds work during pacing and a warm read ad
   assert.equal(sends, 2);
 });
 
-test("a configured Development key and a spoofed approval flag cannot dispatch market, indicative or build calls", async t => {
+test("Development and untrusted hosted Previews cannot dispatch market, indicative or build calls", async t => {
   const fetchSpy = t.mock.method(globalThis, "fetch", () => { throw new Error("Offline fixture must not dispatch"); });
-  const vars = {
-    VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "development",
-    JUPITER_API_KEY: "offline-fixture", DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED: "true",
-    DEBRO_DEVELOPMENT_TRADING_ENABLED: "true",
+  const hostedCanary = {
+    VERCEL: "1", VERCEL_ENV: "preview", VERCEL_TARGET_ENV: "preview",
+    VERCEL_GIT_PROVIDER: "github", VERCEL_GIT_REPO_OWNER: "franRappazzini", VERCEL_GIT_REPO_SLUG: "debro-app",
+    VERCEL_GIT_COMMIT_REF: "gecko-mainnet", DEBRO_ENVIRONMENT: "gecko-mainnet", DEBRO_CANARY_NETWORK: "mainnet",
+    NEXT_PUBLIC_DEBRO_CANARY: "true", JUPITER_API_KEY: "offline-fixture",
+    DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED: "true", DEBRO_DEVELOPMENT_TRADING_ENABLED: "true",
   };
-  for (const [key, value] of Object.entries(vars)) {
-    const previous = process.env[key];
-    process.env[key] = value;
-    t.after(() => { if (previous === undefined) delete process.env[key]; else process.env[key] = previous; });
+  function setEnv(vars: Record<string, string | undefined>) {
+    for (const [key, value] of Object.entries(vars)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
   }
+  const original = Object.fromEntries(Object.keys(hostedCanary).map(key => [key, process.env[key]]));
+  t.after(() => setEnv(original));
   const handler = createXStockQuoteHandler({
     verify: async () => ({ userId: "fixture", sessionId: "fixture", expiresAt: Math.floor(Date.now() / 1000) + 60 }),
   });
   const request = new Request(`https://fixture.invalid/api/trading/quote?assetId=${asset.assetId}&direction=buy&inputAtoms=1000000`);
-  const response = await handler(request);
-  assert.equal(response.status, 503);
-  assert.deepEqual(await response.json(), { error: "quote_service_unavailable" });
   const fallback = createJupiterQuoteTransport();
-  assert.equal((await fallback(order)).kind, "coordination-failure");
   const build = createJupiterDiagnosticOrderGet(usdc);
-  assert.equal((await build(order, true, undefined, { build: true })).kind, "coordination-failure");
-
   const { first, store } = fixture();
   const get = createJupiterOptionalGet({ coordinator: first });
-  assert.deepEqual(await get(priceUrl, {}, signal, payload => payload.json()), { kind: "unavailable", reason: "coordination" });
+  for (const change of [
+    { VERCEL_GIT_COMMIT_REF: "development" }, { VERCEL_GIT_COMMIT_REF: undefined },
+    { VERCEL_GIT_COMMIT_REF: "feature" }, { VERCEL_GIT_REPO_OWNER: "untrusted-owner" },
+    { VERCEL_GIT_REPO_OWNER: undefined }, { VERCEL_ENV: undefined }, { VERCEL_ENV: "production" },
+    { VERCEL_TARGET_ENV: "untrusted-preview" }, { NEXT_PUBLIC_DEBRO_CANARY: "false" },
+  ]) {
+    setEnv({ ...hostedCanary, ...change });
+    const response = await handler(request);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: "quote_service_unavailable" });
+    assert.equal((await fallback(order)).kind, "coordination-failure");
+    assert.equal((await build(order, true, undefined, { build: true })).kind, "coordination-failure");
+    assert.deepEqual(await get(priceUrl, {}, signal, payload => payload.json()), { kind: "unavailable", reason: "coordination" });
+  }
   assert.deepEqual(await store(state => state.started), []);
   assert.equal(fetchSpy.mock.callCount(), 0);
 
-  process.env.VERCEL_GIT_COMMIT_REF = "gecko-mainnet";
+  setEnv(hostedCanary);
   const canary = createJupiterQuoteTransport({
     apiKey: () => "canary-fixture", coordinator: first, fetcher: async () => Response.json({ fixture: true }),
   });
