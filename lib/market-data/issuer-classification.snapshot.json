@@ -531,9 +531,9 @@
     "network": "solana-mainnet",
     "mint": "XsGtpmjhmC8kyjVSWL4VicGu36ceq9u55PTgF8bhGv6",
     "tokenIsin": "CH1473120991",
-    "underlyingIsin": "US68371M1077",
+    "underlyingIsin": "US6837121036",
     "classification": "stock",
-    "source": "https://assets.backed.fi/products/open-xstock"
+    "source": "https://sppdownloaddocumentservice.l-p-a.com/api/DownloadDocument/UPI/CH1473120991/BF%20Final%20Terms%20AND%20Summary%20%28PDF%29"
   },
   {
     "network": "solana-mainnet",
@@ -739,9 +739,9 @@
     "network": "solana-mainnet",
     "mint": "XscE4GUcsYhcyZu5ATiGUMmhxYa1D5fwbpJw4K6K4dp",
     "tokenIsin": "CH1173294211",
-    "underlyingIsin": "US92337U2033",
+    "underlyingIsin": "US92337U3023",
     "classification": "stock",
-    "source": "https://assets.backed.fi/products/ton-xstock"
+    "source": "https://sppdownloaddocumentservice.l-p-a.com/api/DownloadDocument/UPI/CH1173294211/BF%20Final%20Terms%20AND%20Summary%20%28PDF%29"
   },
   {
     "network": "solana-mainnet",
