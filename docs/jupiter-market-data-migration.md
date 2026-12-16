@@ -2,6 +2,8 @@
 
 Issue [#292](https://github.com/franRappazzini/debro-app/issues/292), audited against development `627d7f0e6949c12c6cd6a86570b09506e61d0ae0`. Official documentation reviewed 2026-12-16. This is a proposal for the web app. The hackathon snapshot stays on `gecko-mainnet`. [#293](https://github.com/franRappazzini/debro-app/issues/293) owns removal of web P&L and average purchase price and can ship independently. Execution, wallet authorization, settlement and React Native fall outside this migration.
 
+The [Development Mainnet contract](development-mainnet.md) supersedes the prior Devnet target for Development. References below to Devnet paths describe the current baseline and fixture behavior. Wallet reads, the indicative market adapter and trading each have a separate activation gate. The Development and hackathon Jupiter keys share one Free organization, which blocks concurrent live use until shared capacity has an enforceable strategy.
+
 ## Repository inventory
 
 | Dependency at the audited SHA | Routes, consumers and disposition |

@@ -69,10 +69,12 @@ On 2026-12-16, a read-only review of the Vercel `debro-app` project found:
 - Preview Privy app/client/secret variable entries are scoped to `development`. Shared Preview Devnet RPC/WS entries are present. No `development` assignment was returned for Mainnet canary switches or credentials, `COINGECKO_API_KEY`, `JUPITER_API_KEY` or `XSTOCKS_ENVIRONMENT`. The Devnet catalog defaults to the xStocks Stage API. Use fixtures for migration acceptance.
 - Mainnet canary Privy, RPC, database, provider credentials and trading switch entries are scoped to `gecko-mainnet`. Generic Neon/PostgreSQL entries including `DATABASE_URL` and `DATABASE_URL_UNPOOLED` are unscoped across Preview and Production. Scoping metadata alone cannot establish which database instances the values point to or whether any credentials coincide. Project settings report Vercel SSO protection disabled. The approved Mainnet testing boundary is application-level Privy authentication.
 
+The observations above are historical. The Owner clarified the [Development Mainnet target](development-mainnet.md) on 2026-12-16 and subsequently reported a branch-scoped Jupiter key and quota-only Neon setup. Effective runtime identity and TLS are pending.
+
 Remaining Owner environment decisions:
 
-1. Confirm the Development Preview's Privy app, allowed origins and Devnet RPC are isolated as intended. Before any database-backed Preview acceptance, confirm or isolate the effective Development Preview database and its grants from financial data and release environments. Use disposable PostgreSQL for development verification.
-2. Decide whether the Development Preview needs an authorized indicative data credential after verifying provider terms, price basis, organization limits and quota isolation. Any market-provider activation is a separate Owner decision.
+1. Confirm the dedicated Development Privy app and client, allowed origins and Mainnet RPC. Before enabling wallet reads, attest the exact Preview revision and chain identity. Before any database-backed Preview acceptance, verify Development database identity, TLS and effective grants. Use disposable PostgreSQL for implementation verification.
+2. Approve an enforceable Jupiter organization quota strategy, confirm market-data rights and price basis, and review bounded live evidence before a separate market-provider activation decision. Keep financial activation under its separate manual gate.
 3. Keep the frozen deployment under its existing recovery runbook. Any change to its credentials, access protection or branch policy, and any staging or production activation, remains Owner-controlled.
 
 The review covered deployment metadata and environment variable names and scopes. Existing application login, wallet authorization and live financial behavior require their own acceptance evidence.
