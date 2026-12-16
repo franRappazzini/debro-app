@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useSyncExternalStore } from "react";
 import { useQuery, useQueryClient, type UseQueryResult } from "@tanstack/react-query";
 import { marketAssetOptions, marketDataOptions, refreshMarketData, RequestRateLimited, wakesMarketRefresh } from "@/lib/data/queries.mts";
 import { hasNewerMarketPrice, marketPriceMs, type MarketDataResult } from "@/lib/market-data/contract.mts";
@@ -32,7 +32,8 @@ export function useMarketAsset(id: string) {
   const query = useQuery(options);
   const fromCatalog = catalog.data?.assets.find(asset => asset.assetId === id);
   const asset = query.data?.assets[0];
-  const newer = hasNewerMarketPrice(fromCatalog, asset);
+  const newer = catalog.data?.provider === "jupiter" || query.data?.provider === "jupiter"
+    ? catalog.dataUpdatedAt > query.dataUpdatedAt : hasNewerMarketPrice(fromCatalog, asset);
   return useMarketView(newer && catalog.data && fromCatalog ? {
    ...query, data: { ...catalog.data, assets: [fromCatalog] }, dataUpdatedAt: catalog.dataUpdatedAt,
   } : query);
@@ -43,23 +44,39 @@ export function useMarketAsset(id: string) {
  * The refresh loop is foreground-only, refreshes the shared catalog only
  * while an enabled consumer exists, and backs off on failure or Retry-After.
  */
+function isMarketQuery(query: { queryKey: readonly unknown[] }) {
+  return query.queryKey[0] === "private" &&
+    (query.queryKey[1] === "market-data" || query.queryKey[1] === "market-asset");
+}
+
 export function MarketDataClock() {
   const client = useQueryClient();
-  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
+  const cache = client.getQueryCache();
+  const subscribeToMarket = useCallback((notify: () => void) => cache.subscribe(event => {
+    if (isMarketQuery(event.query)) notify();
+  }), [cache]);
+  const useCandidateCadence = useSyncExternalStore(subscribeToMarket, useCallback(() =>
+    cache.findAll({ predicate: isMarketQuery }).some(query => (query.state.data as MarketDataResult | undefined)?.provider === "jupiter"),
+  [cache]), () => false);
+  const refreshEnabled = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || useCandidateCadence;
   useEffect(()=>{tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer)},[]);
   useEffect(() => {
-    // The Mainnet broker session owns the automatic cadence; Devnet keeps its
-    // existing on-demand refresh behavior.
-    if (!mainnet) return;
+    // The Mainnet session and offline candidate use this single cadence.
+    // Deployed Devnet keeps its on-demand refresh behavior.
+    if (!refreshEnabled) return;
     const loop = createRefreshLoop({
       now: Date.now,
       visible: () => document.visibilityState === "visible",
       // Any enabled market consumer (shared catalog or one targeted asset
       // observation) keeps the shared catalog warm; there is never one timer
       // per component or per asset.
-      active: () => client.getQueryCache().findAll({ predicate: query => query.isActive() &&
-        query.queryKey[0] === "private" && (query.queryKey[1] === "market-data" || query.queryKey[1] === "market-asset") }).length > 0,
-      dataUpdatedAt: () => client.getQueryState(marketDataOptions.queryKey)?.dataUpdatedAt ?? 0,
+      active: () => cache.findAll({ predicate: query => query.isActive() && isMarketQuery(query) }).length > 0,
+      dataUpdatedAt: () => {
+        const full = client.getQueryState(marketDataOptions.queryKey)?.dataUpdatedAt ?? 0;
+        if (!useCandidateCadence || full) return full;
+        return Math.max(0, ...cache.findAll({ predicate: isMarketQuery })
+          .filter(query => query.isActive()).map(query => query.state.dataUpdatedAt));
+      },
       refresh: () => refreshMarketData(client),
       retryAfterMs: error => error instanceof RequestRateLimited ? Math.max(0, error.until - Date.now()) : undefined,
       policy: { intervalMs: marketPriceMs, minBackoffMs: marketPriceMs, maxBackoffMs: 5 * 60_000 },
@@ -84,6 +101,6 @@ export function MarketDataClock() {
       window.removeEventListener("focus", wake);
       window.removeEventListener("online", wake);
     };
-  }, [client, mainnet]);
+  }, [cache, client, refreshEnabled, useCandidateCadence]);
   return null;
 }

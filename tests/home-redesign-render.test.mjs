@@ -74,6 +74,7 @@ const files = {
   "portfolio-invested-assets-panel": "../app/broker/portfolio/invested-assets-panel.tsx",
   "data-status": "../app/broker/data-status.tsx",
   "positions-panel": "../app/broker/home/positions-panel.tsx",
+  "market-source": "../app/broker/market-source.tsx",
   "market-panel": "../app/broker/home/market-panel.tsx",
   "asset-identity": "../app/broker/asset-identity.tsx",
 };
@@ -107,6 +108,7 @@ function load(name) {
       if (id === "./allocation-bar") return load("allocation-bar");
       if (id === "../data-status" || id === "./data-status") return load("data-status");
       if (id === "./asset-row") return load("asset-row");
+      if (id === "../market-source") return load("market-source");
       if (id === "../asset-identity") return load("asset-identity");
       if (id === "../market-change") return load("market-change");
       if (id === "./asset-logo") return { __esModule: true, default: AssetLogo };

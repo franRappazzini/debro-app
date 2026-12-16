@@ -32,6 +32,8 @@ export const en = {
   "market.liquidityAsc": "Liquidity: low to high", "market.liquidityDesc": "Liquidity: high to low",
   "market.columns": "Columns",
   "market.moreMetrics": "More market metrics",
+  "market.jupiter.source": "Market data by Jupiter",
+  "market.jupiter.note": "Indicative USD prices for exact Solana token mints. Retrieval time does not establish trade recency. Price units are unverified for valuation and execution.",
   "market.source": "Market data by CoinGecko", "market.note": "Indicative reference prices. Some are aggregated tokenized RWA references rather than individual xStock markets. Price units are unverified; not for valuation or execution.",
   "wallet.usdcBalance": "USDC balance",
   "wallet.usdcAvailable": "Available USDC",

@@ -38,17 +38,20 @@ export function clearPrivateQueries(client: QueryClient) {
 }
 
 /** Shared catalog and per-asset refreshes belong to the authenticated QueryClient. */
+const webMarketHeaders = { "x-debro-market-consumer": "web" };
+
 export const marketDataOptions = queryOptions({
   queryKey: ["private", "market-data"],
   queryFn: async ({ signal, client }): Promise<MarketDataResult> => {
-    const data: MarketDataResult = await privateJson("/api/assets/market-data?history=0", signal);
+    const data: MarketDataResult = await privateJson("/api/assets/market-data?history=0", signal, webMarketHeaders);
     const previous = new Map(client.getQueryData<MarketDataResult>(marketDataOptions.queryKey)?.assets.map(asset => [asset.assetId, asset]));
     signal.throwIfAborted();
     return { ...data, assets: data.assets.map(asset => {
       const key = ["private", "market-asset", asset.assetId];
       const targeted = client.getQueryData<MarketDataResult>(key)?.assets[0];
-      const merged = mergeMarketAsset(previous.get(asset.assetId), mergeMarketAsset(targeted, asset));
-      if (targeted && hasNewerMarketPrice(merged, targeted)) {
+      const merged = mergeMarketAsset(previous.get(asset.assetId), mergeMarketAsset(targeted, asset, data.retrievedAt), data.retrievedAt);
+      if (targeted && (asset.provider === "jupiter" || targeted.provider !== asset.provider ||
+          hasNewerMarketPrice(merged, targeted))) {
         client.setQueryData<MarketDataResult>(key, { ...data, assets: [merged] });
       }
       return merged;
@@ -87,7 +90,7 @@ async function loadMarketAssets(requests: AssetRequest[]) {
   try {
     const params = new URLSearchParams(requests.filter(request => !request.signal.aborted).map(request => ["asset", request.id]));
     params.set("history", "0");
-    const data: MarketDataResult = await privateJson(`/api/assets/market-data?${params}`, controller.signal);
+    const data: MarketDataResult = await privateJson(`/api/assets/market-data?${params}`, controller.signal, webMarketHeaders);
     for (const request of requests) {
       if (request.signal.aborted) request.reject(request.signal.reason);
       else request.resolve({ ...data, assets: data.assets.filter(asset => asset.assetId === request.id) });
@@ -125,9 +128,10 @@ function marketAssetQueryOptions(client: QueryClient, id: string, queryKey: read
   const cached = catalog?.assets.find(asset => asset.assetId === id);
   return queryOptions({
     queryKey,
-    initialData: cached && catalog ? { assets: [cached], retrievedAt: catalog.retrievedAt } : undefined,
+    initialData: cached && catalog ? { ...catalog, assets: [cached] } : undefined,
     initialDataUpdatedAt: catalogState?.dataUpdatedAt,
     staleTime: query => {
+      if (query.state.data?.provider === "jupiter") return marketPriceMs;
       const at = query.state.data?.assets[0]?.priceRetrievedAt;
       return at == null || !query.state.data ? 0 : Math.max(0, marketPriceMs - (query.state.data.retrievedAt - at));
     },
@@ -140,8 +144,8 @@ function marketAssetQueryOptions(client: QueryClient, id: string, queryKey: read
       const current = client.getQueryData<MarketDataResult>(queryKey)?.assets[0];
       const latestCatalog = client.getQueryState(marketDataOptions.queryKey);
       const latest = latestCatalog?.data?.assets.find(asset => asset.assetId === id);
-      const merged = mergeMarketAsset(latest, mergeMarketAsset(current, next));
-      if (latestCatalog?.data && latest) {
+      const merged = mergeMarketAsset(latest, mergeMarketAsset(current, next, data.retrievedAt), data.retrievedAt);
+      if (latestCatalog?.data && latest && latestCatalog.data.provider === data.provider) {
         client.setQueryData(marketDataOptions.queryKey, {
           ...latestCatalog.data,
           assets: latestCatalog.data.assets.map(asset => asset.assetId === id ? merged : asset),

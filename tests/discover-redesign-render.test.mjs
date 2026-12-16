@@ -105,6 +105,7 @@ const files = {
   Disclosure: "../components/ui/Disclosure.tsx",
   "asset-identity": "../app/broker/asset-identity.tsx",
   "discover-columns": "../app/broker/discover-columns.tsx",
+  "market-source": "../app/broker/market-source.tsx",
   "discover-panel": "../app/broker/discover-panel.tsx",
 };
 
@@ -138,6 +139,7 @@ function load(name) {
       if (id === "@/components/ui/Pagination" || id === "./Pagination") return load("Pagination");
       if (id === "@/components/ui/Disclosure" || id === "./Disclosure") return load("Disclosure");
       if (id === "./cx") return { cx };
+      if (id === "./market-source") return load("market-source");
       if (id === "./asset-identity") return load("asset-identity");
       if (id === "./asset-logo") return { __esModule: true, default: AssetLogo };
       if (id === "./discover-columns") return load("discover-columns");
