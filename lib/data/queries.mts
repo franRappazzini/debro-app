@@ -41,7 +41,7 @@ export function clearPrivateQueries(client: QueryClient) {
 export const marketDataOptions = queryOptions({
   queryKey: ["private", "market-data"],
   queryFn: async ({ signal, client }): Promise<MarketDataResult> => {
-    const data: MarketDataResult = await privateJson("/api/assets/market-data", signal);
+    const data: MarketDataResult = await privateJson("/api/assets/market-data?history=0", signal);
     const previous = new Map(client.getQueryData<MarketDataResult>(marketDataOptions.queryKey)?.assets.map(asset => [asset.assetId, asset]));
     signal.throwIfAborted();
     return { ...data, assets: data.assets.map(asset => {
@@ -86,6 +86,7 @@ async function loadMarketAssets(requests: AssetRequest[]) {
   abort();
   try {
     const params = new URLSearchParams(requests.filter(request => !request.signal.aborted).map(request => ["asset", request.id]));
+    params.set("history", "0");
     const data: MarketDataResult = await privateJson(`/api/assets/market-data?${params}`, controller.signal);
     for (const request of requests) {
       if (request.signal.aborted) request.reject(request.signal.reason);

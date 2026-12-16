@@ -51,9 +51,6 @@ type AssetIdentityValue = Parameters<typeof AssetIdentity>[0]["asset"];
 
 const metricLabelKeys = {
   change: "broker.table.change",
-  change7d: "market.change7d",
-  change30d: "market.change30d",
-  change1y: "market.change1y",
   volume: "market.volume",
   cap: "market.cap",
   liquidity: "market.liquidity",
@@ -219,7 +216,7 @@ export default function DiscoverPanel({
             tabIndex={0}
           >
             {/* Allow 12rem for Asset and 17rem for Price and Trend after Type takes its 14%. */}
-            <div style={{ minWidth: `calc((29rem + ${metrics.length} * 7rem) / 0.86)` }}>
+            <div style={{ minWidth: `calc((20rem + ${metrics.length} * 7rem) / 0.86)` }}>
               <FinancialTable
                 label={t("discover.table.caption")}
                 columns={columns}
@@ -295,7 +292,6 @@ export default function DiscoverPanel({
 
       <Disclosure label={t("discover.disclosure.label")} className="discover-disclosure">
         <p>{t("market.note")}</p>
-        <p>{t("market.periodSourceNote")}</p>
         <a className="discover-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
       </Disclosure>
     </Surface>

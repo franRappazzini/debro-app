@@ -31,11 +31,11 @@ test("Discover keeps the 25-row, ticker A–Z default and clamps out-of-range pa
 });
 
 test("unsupported sorts normalize while every known metric sort is available", () => {
-  for (const url of ["sort=unknown", "sort=unknown&direction=descending"]) {
+  for (const url of ["sort=unknown", "sort=unknown&direction=descending", "sort=change7d&direction=descending", "sort=change30d", "sort=change1y"]) {
     assert.deepEqual(readDiscoverState(new URLSearchParams(url)).sort, { key: "asset", direction: "ascending" }, url);
   }
   assert.deepEqual(readDiscoverState(new URLSearchParams("sort=price&direction=descending")).sort, { key: "price", direction: "descending" });
-  for (const key of ["change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"] as const) {
+  for (const key of ["change", "volume", "cap", "liquidity"] as const) {
     assert.deepEqual(readDiscoverState(new URLSearchParams(`sort=${key}&direction=descending`)).sort, { key, direction: "descending" }, key);
   }
   // Supported keys still honor the direction flag.
@@ -98,36 +98,34 @@ test("pagination ranges use visible rows and never fabricate a count", () => {
 const marketAsset = (overrides: Partial<(typeof brokerAssets)[number]>) => ({ ...brokerAssets[0], ...overrides });
 
 test("Type stays fixed alongside default, custom and empty metric selections", () => {
-  assert.deepEqual(defaultDiscoverMetrics, ["change7d", "change30d"]);
-  assert.deepEqual(discoverColumnKeys(defaultDiscoverMetrics), ["asset", "type", "price", "change7d", "change30d", "sparkline"]);
-  assert.deepEqual(discoverColumnKeys(["liquidity", "change1y"]), ["asset", "type", "price", "change1y", "liquidity", "sparkline"]);
-  assert.deepEqual(discoverColumnKeys([]), ["asset", "type", "price", "sparkline"]);
-  assert.deepEqual(parseDiscoverMetrics(null), ["change7d", "change30d"]);
+  assert.deepEqual(defaultDiscoverMetrics, []);
+  assert.deepEqual(discoverColumnKeys(defaultDiscoverMetrics), ["asset", "type", "price"]);
+  assert.deepEqual(discoverColumnKeys(["liquidity", "change"]), ["asset", "type", "price", "change", "liquidity"]);
+  assert.deepEqual(discoverColumnKeys([]), ["asset", "type", "price"]);
+  assert.deepEqual(parseDiscoverMetrics(null), []);
   // An explicit empty selection is distinct from an absent one.
   assert.deepEqual(parseDiscoverMetrics(""), []);
-  assert.deepEqual(parseDiscoverMetrics("change30d,unknown,change30d,cap"), ["change30d", "cap"]);
-  assert.deepEqual(discoverSortKeyOrder, ["asset", "type", "market", "price", "change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"]);
+  assert.deepEqual(parseDiscoverMetrics("change30d,unknown,change30d,cap"), ["cap"]);
+  assert.deepEqual(discoverSortKeyOrder, ["asset", "type", "market", "price", "change", "volume", "cap", "liquidity"]);
 });
 
 test("return and statistic sorts keep unknown values last and ties in ticker order", () => {
   const rows = [
-    marketAsset({ id: "c", ticker: "Cx", returns: { change7dPercent: "5", change30dPercent: null, change1yPercent: "0" }, volume24hUsd: "20" }),
-    marketAsset({ id: "a", ticker: "Ax", returns: { change7dPercent: "5", change30dPercent: "-2", change1yPercent: null }, volume24hUsd: null }),
-    marketAsset({ id: "b", ticker: "Bx", returns: null, volume24hUsd: "10" }),
+    marketAsset({ id: "c", ticker: "Cx", change: 5, volume24hUsd: "20" }),
+    marketAsset({ id: "a", ticker: "Ax", change: 5, volume24hUsd: null }),
+    marketAsset({ id: "b", ticker: "Bx", change: null, volume24hUsd: "10" }),
   ];
-  const order = (key: "change7d" | "change30d" | "change1y" | "volume", direction: "ascending" | "descending") =>
+  const order = (key: "change" | "volume", direction: "ascending" | "descending") =>
     selectDiscoverPage({ ...initial, sort: { key, direction } }, rows).rows.map((row) => row.asset.ticker);
-  assert.deepEqual(order("change7d", "ascending"), ["Ax", "Cx", "Bx"]);
-  assert.deepEqual(order("change7d", "descending"), ["Ax", "Cx", "Bx"]);
-  assert.deepEqual(order("change30d", "ascending"), ["Ax", "Bx", "Cx"]);
-  assert.deepEqual(order("change1y", "descending"), ["Cx", "Ax", "Bx"]);
+  assert.deepEqual(order("change", "ascending"), ["Ax", "Cx", "Bx"]);
+  assert.deepEqual(order("change", "descending"), ["Ax", "Cx", "Bx"]);
   assert.deepEqual(order("volume", "ascending"), ["Bx", "Cx", "Ax"]);
 });
 
 test("metric selection round-trips through the Discover URL", () => {
-  const state = { ...initial, metrics: "change30d,cap" };
-  assert.equal(discoverQuery(state), "metrics=change30d%2Ccap");
-  assert.equal(readDiscoverState(new URLSearchParams(discoverQuery(state))).metrics, "change30d,cap");
-  assert.equal(readDiscoverState(new URLSearchParams(discoverQuery({ ...initial, metrics: "" }))).metrics, "");
+  const state = { ...initial, metrics: "change,cap" };
+  assert.equal(discoverQuery(state), "metrics=change%2Ccap");
+  assert.equal(readDiscoverState(new URLSearchParams(discoverQuery(state))).metrics, "change,cap");
+  assert.equal(readDiscoverState(new URLSearchParams(discoverQuery({ ...initial, metrics: "" }))).metrics, null);
   assert.equal(discoverQuery({ ...initial, metrics: null }), "");
 });

@@ -23,11 +23,12 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
   else active++;
   try { return await cgGet(path,fetcher,now); } finally { const next=queue.shift(); if(next) next(); else active--; }
  }
- const latest=new Map<string,MarketAsset>();
+ const latestWithHistory=new Map<string,MarketAsset>();
+ const latestCurrent=new Map<string,MarketAsset>();
  const metadata=new Map<string,{name:string;imageUrl:string|null;at:number}>();
  const cache=new Map<string,Dataset>(),pending=new Map<string,Promise<Dataset>>();
  function valid(key:string,data:unknown):boolean {
-  if(key==="catalog"||key.startsWith("coins:")) return Array.isArray(data) && data.every(r=>typeof obj(r).id==="string" && typeof obj(r).name==="string") && new Set(data.map(r=>obj(r).id)).size===data.length;
+  if(key.startsWith("coins:")) return Array.isArray(data) && data.every(r=>typeof obj(r).id==="string" && typeof obj(r).name==="string") && new Set(data.map(r=>obj(r).id)).size===data.length;
   if(key.startsWith("stats:")) { const rows=obj(data).data; return Array.isArray(rows)&&rows.every(r=>typeof obj(obj(r).attributes).address==="string") && new Set(rows.map(r=>obj(obj(r).attributes).address)).size===rows.length; }
   if(key.startsWith("rwa:")) return Array.isArray(data) && data.every(r=>typeof obj(r).id==="string" && obj(r).asset_type===key.split(":")[1]) && new Set(data.map(r=>obj(r).id)).size===data.length;
   return false;
@@ -50,7 +51,8 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
   }
   try{return await request}catch{return fallback()}
  }
- async function getMarketData(requestedIds?: readonly string[]) {
+ async function getMarketData(requestedIds?: readonly string[], {includeHistory=true}: {includeHistory?:boolean}={}) {
+  const latest=includeHistory?latestWithHistory:latestCurrent;
   const requested=requestedIds ? assets.filter(asset=>requestedIds.includes(asset.assetId)) : assets;
   const fresh=(at:number|null|undefined,ttl:number)=>at!=null&&now()-at<ttl;
   const selected=requestedIds ? requested.filter(asset=>!fresh(latest.get(asset.assetId)?.priceRetrievedAt,marketPriceMs)) : requested;
@@ -58,14 +60,13 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
   const batches=Array.from({length:Math.ceil(statsAssets.length/20)},(_,i)=>statsAssets.slice(i*20,i*20+20));
   const absent={data:null,at:0};
   const ids=selected.map(asset=>asset.coinGeckoId).join(",");
-  const catalogPromise=requestedIds
-    // Same batched request with the optional multi-period return fields, and
-    // the 7-day sparkline only for the complete Discover catalog: no extra
-    // call, endpoint or polling. Targeted per-asset refreshes used by detail
-    // and trading surfaces keep the sparkline off so its payload never delays
-    // them; neither request touches the on-chain statistics path.
-    ? ids ? dataset(`coins:${ids}`,marketPriceMs,`/coins/markets?vs_currency=usd&ids=${ids}&sparkline=false&price_change_percentage=24h%2C7d%2C30d%2C1y`) : Promise.resolve(absent)
-    : dataset("catalog",marketPriceMs,"/coins/markets?vs_currency=usd&category=xstocks-ecosystem&order=market_cap_desc&per_page=250&page=1&sparkline=true&price_change_percentage=24h%2C7d%2C30d%2C1y");
+  // Keep historical responses available to existing API clients. Web requests
+  // share the current-only catalog and targeted observations.
+  const periods=includeHistory?"24h%2C7d%2C30d%2C1y":"24h";
+  const selection=requestedIds?`ids=${ids}`:"category=xstocks-ecosystem&order=market_cap_desc&per_page=250&page=1";
+  const catalogPromise=requestedIds&&!ids?Promise.resolve(absent):dataset(
+    `coins:${includeHistory?"history":"current"}:${requestedIds?ids:"catalog"}`,marketPriceMs,
+    `/coins/markets?vs_currency=usd&${selection}&sparkline=${includeHistory&&!requestedIds}&price_change_percentage=${periods}`);
   const statsPromises=batches.map(async batch=>{
    const addresses=batch.map(a=>a.mint).join(",");
    const stats=await dataset(`stats:${addresses}`,marketStatisticsMs,`/onchain/networks/solana/tokens/multi/${addresses}`);
@@ -106,7 +107,7 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
    // Multi-period returns and the sparkline come from the individual xStock row
    // only; the aggregated RWA reference has no equivalent series and must not be
    // combined with the headline price as if they were one observation.
-   const individual=scope==="individual_xstock"&&primary!==null?c:null;
+   const individual=includeHistory&&scope==="individual_xstock"&&primary!==null?c:null;
    const periodReturns=individual?returns(individual):null;
    // Omitted (sparkline not requested or absent) stays undefined so a shared
    // cache can keep an existing compatible series; a present but empty or
@@ -149,6 +150,11 @@ export function createCoinGeckoAdapter({fetcher=fetch,now=Date.now,assets=verifi
      availability:hasPrice||hasStatistics?merged.availability==="available"?"available":"partial":"unavailable",
      freshness:!hasPrice&&!hasStatistics?"unavailable":[metadataFreshness,priceFreshnessNow,statsFreshnessNow].includes("stale")?"stale":"fresh"};
    latest.set(asset.assetId,merged);
+   if(!includeHistory) {
+    delete value.returns;
+    delete value.sparkline7d;
+    delete value.sparklineRetrievedAt;
+   }
    return value;
   });
   return {assets:mapped,retrievedAt};
