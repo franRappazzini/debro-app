@@ -22,7 +22,7 @@ test("web provider selection switches and rolls back without changing the shared
     provider: "jupiter",
     read: candidate,
   });
-  assert.equal((await candidateOnly(ids, options)).provider, "jupiter");
+  assert.deepEqual(await candidateOnly(ids, options), { assets: [], retrievedAt: 2, provider: "jupiter" });
   assert.equal((await defaultRead()).retrievedAt, 1);
   assert.deepEqual(await selectWebMarketReader(defaultRead, { provider: "coingecko" })(ids, options),
     { assets: [], retrievedAt: 1 });
