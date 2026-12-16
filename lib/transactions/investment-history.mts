@@ -124,7 +124,8 @@ function toTrade(row: Row): InvestmentHistoryPage["trades"][number] {
 }
 
 export async function readInvestmentHistory(sql: Sql, owner: { userId: string; wallet: string }, mint: string | null,
-  before: ReturnType<typeof parseHistoryCursor>): Promise<InvestmentHistoryPage> {
+  before: ReturnType<typeof parseHistoryCursor>, environment: "gecko-mainnet" | "development" = "gecko-mainnet"):
+  Promise<InvestmentHistoryPage> {
   // Journal status is necessary but not sufficient. Prefer the matching
   // append-only receipt; for pre-cutover terminal rows use the frozen snapshot.
   // The immutable seal or snapshot also supplies the leg and its parent ID.
@@ -139,7 +140,7 @@ export async function readInvestmentHistory(sql: Sql, owner: { userId: string; w
         coalesce(f.signature, p.original_snapshot #>> '{intent,signature}') AS signature
       FROM debro_transactions.intents i
       JOIN debro_transactions.canary_reviews r ON r.id = i.canary_review_id
-        AND r.environment = 'gecko-mainnet' AND r.user_id = i.user_id AND r.wallet = i.wallet
+        AND r.environment = ${environment} AND r.user_id = i.user_id AND r.wallet = i.wallet
       LEFT JOIN debro_transactions.canary_approval_seals s ON r.format = 'current-v2'
         AND s.environment = r.environment AND s.intent_id = i.id AND s.review_id = r.id
         AND s.commitment = r.commitment AND s.commitment = i.payload_hash
@@ -183,7 +184,7 @@ export async function readInvestmentHistory(sql: Sql, owner: { userId: string; w
         signature, 'direct'::text AS kind, asset_mint AS mint,
         (execute_result->>'slot')::numeric AS slot
       FROM debro_transactions.jupiter_managed_orders
-      WHERE environment = 'gecko-mainnet' AND user_id = ${owner.userId} AND wallet = ${owner.wallet}
+      WHERE environment = ${environment} AND user_id = ${owner.userId} AND wallet = ${owner.wallet}
         AND status = 'succeeded' AND signature IS NOT NULL
         AND execute_result->>'status' = 'reported-success'
         AND execute_result->>'slot' ~ '^(0|[1-9][0-9]{0,19})$'
