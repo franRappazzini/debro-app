@@ -19,6 +19,7 @@ import AssetActivity from "./asset-activity";
 import { useCatalog, unavailableCatalog } from "./catalog-query";
 import PageSkeleton from "./page-skeleton";
 import DetailSide from "./detail-side";
+import { useDevelopmentMainnetReads } from "@/app/auth/chain";
 
 function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
   const { t, date, number, currency } = getI18n();
@@ -59,7 +60,8 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
 }
 export default function AssetContent({ id, referenceCostProvider }: { id: string; referenceCostProvider: ReferenceCostProvider }) {
   const params = useSearchParams();
-  if (process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || params.get("network") === "mainnet") return <ResearchDetail id={id} referenceCostProvider={referenceCostProvider} />;
+  const mainnetReads = useDevelopmentMainnetReads();
+  if (mainnetReads || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || params.get("network") === "mainnet") return <ResearchDetail id={id} referenceCostProvider={referenceCostProvider} />;
   return <DevnetAssetContent id={id}/>;
 }
 function DevnetAssetContent({ id }: { id: string }) {

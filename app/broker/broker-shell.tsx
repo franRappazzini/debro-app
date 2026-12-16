@@ -2,6 +2,7 @@
 import { getI18n } from "@/lib/i18n/index.mts";
 import { ApplicationShell, EnvironmentBadge } from "@/components/shell";
 import { PreviewHistory } from "./navigation-history";
+import { useDevelopmentMainnetReads } from "@/app/auth/chain";
 /**
  * Broker chrome. Layout, header and navigation come from the shared shell.
  * Mainnet is identified once in the header; other environments keep a concise
@@ -9,13 +10,15 @@ import { PreviewHistory } from "./navigation-history";
  */
 export default function BrokerShell({ children, search, account }: { children: React.ReactNode; search: React.ReactNode; account?: React.ReactNode }) {
   const { t } = getI18n();
-  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
+  const mainnetReads = useDevelopmentMainnetReads();
+  const mainnet = mainnetReads || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
   return (
     <ApplicationShell
       search={search}
       account={account}
       badge={mainnet
-        ? <EnvironmentBadge label={t("environment.mainnetBeta")} description={t("environment.mainnetBetaDescription")} />
+        ? <EnvironmentBadge label={t(mainnetReads ? "environment.mainnetReadOnly" : "environment.mainnetBeta")}
+            description={t(mainnetReads ? "broker.demo.description" : "environment.mainnetBetaDescription")} />
         : undefined}
       notice={mainnet
         ? undefined

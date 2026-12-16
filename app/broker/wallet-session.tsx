@@ -12,6 +12,7 @@ import type { Portfolio } from "@/lib/portfolio/holdings.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
 import Button from "@/components/ui/Button";
 import TransferDialog from "./transfer-dialog";
+import { useDevelopmentMainnetReads } from "@/app/auth/chain";
 
 const currentTime = () => Date.now();
 const fundingExitGraceMs = 5_000;
@@ -46,7 +47,10 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     linked.current = walletLinkKey;
     void queryClient.invalidateQueries({ queryKey: associationOptions.queryKey }, { cancelRefetch: false });
   }, [queryClient, sessionValid, walletLinkKey]);
-  const addresses = association.data?.associatedWallets;
+  const mainnetReads = useDevelopmentMainnetReads();
+  const addresses = mainnetReads
+    ? sessionValid && !association.isError ? association.data?.associatedWallets.filter(wallet => walletLinkKey.split(",").includes(wallet)) : undefined
+    : association.data?.associatedWallets;
   const verifiedWalletSet = addresses && [...addresses].sort().join(",");
   const previousWalletSet = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -68,7 +72,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const [preference, setPreference] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => { const timer = window.setInterval(() => setNow(Date.now()), 1000); const update = () => setNow(Date.now()); window.addEventListener("focus", update); return () => { clearInterval(timer); window.removeEventListener("focus", update); }; }, []);
-  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
+  const mainnet = mainnetReads || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
   const associatedAt = association.data?.associationVerifiedAt;
   const associationFreshAt = useCallback((time: number) => sessionValid && Number.isFinite(expiresAt) && expiresAt * 1000 > time &&
     !association.isError && (mainnet ? mainnetAssociationFresh(association.data, sessionScope, time) :
@@ -78,7 +82,8 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   // the client received it so valid new evidence does not close the dialog.
   const associationTime = Math.max(now, association.dataUpdatedAt || 0);
   const associationFresh = associationFreshAt(associationTime);
-  const address = selectedAddress((addresses ?? []).map(address => ({ address })), preference);
+  const address = mainnetReads ? preference && addresses?.includes(preference) ? preference : null
+    : selectedAddress((addresses ?? []).map(address => ({ address })), preference);
   const portfolioWallet = mainnet ? address ?? undefined : undefined;
   const portfolio = selectedPortfolioOptions(portfolioWallet);
   // Reading is authorized by the server-verified session and the server
@@ -193,7 +198,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const connectedWallet = selected === null ? null :
     standardWallets.find(item => item.address === selected.address &&
       supportsMainnet([...(item.standardWallet.chains ?? [])].map(String))) ?? null;
-  const canWithdrawAt = (time: number) => mainnet && associationFreshAt(time) &&
+  const canWithdrawAt = (time: number) => mainnet && !mainnetReads && associationFreshAt(time) &&
     association.data?.network === "mainnet" && association.data.mainnetWithdraw === true &&
     selected !== null;
   const canWithdraw = canWithdrawAt(associationTime);
@@ -344,11 +349,12 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     void refreshPortfolio(queryClient, launch.address).catch(() => undefined);
   };
 
-  if (association.data && preference && !wallets.some(wallet => wallet.address === preference)) setPreference(null);
+  if (addresses && preference && !addresses.includes(preference)) setPreference(null);
   const select = (value: string) => {
     setWithdrawError(null);
     setWithdraw(null);
     if (value !== address && associationFreshAt(currentTime()) && wallets.some(wallet => wallet.address === value)) {
+      if (mainnetReads && address) void queryClient.cancelQueries({ queryKey: selectedPortfolioOptions(address).queryKey, exact: true });
       setPreference(value);
       launchState.current = { ...launchState.current, address: value };
       void refreshPortfolio(queryClient, mainnet ? value : undefined).catch(() => undefined);
@@ -359,13 +365,13 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     return copyAddress(navigator.clipboard, selected.address);
   };
   const fundingRequest = (time: number) => !associationFresh || balanceFreshness !== "fresh" || snapshot?.fundsStatus === "unavailable" ||
-    snapshot?.fundsStatus === "disabled" || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? null : fundingPreviewRequest({
+    snapshot?.fundsStatus === "disabled" || mainnet ? null : fundingPreviewRequest({
     mode: process.env.NODE_ENV, flag: process.env.NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW,
     hostname: typeof window === "undefined" ? "" : window.location.hostname,
     sessionValid, expiresAt, selected: selected?.address ?? null,
     associatedWallets: association.data?.associatedWallets, fetchedAt: query.data?.fetchedAt, failed: query.isError, now: time,
   });
-  const canFundMainnet = (time: number) => mainnet && associationFreshAt(time) &&
+  const canFundMainnet = (time: number) => mainnet && !mainnetReads && associationFreshAt(time) &&
     association.data?.network === "mainnet" && association.data.mainnetFunding && selected !== null;
   const canFund = mainnet ? canFundMainnet(associationTime) : fundingRequest(now) !== null;
   const openFunding = async () => {

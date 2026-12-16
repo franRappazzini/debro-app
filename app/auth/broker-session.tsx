@@ -12,6 +12,7 @@ import { getI18n } from "@/lib/i18n/index.mts";
 import { loginDestination } from "@/lib/auth/navigation.mts";
 import AuthStatus, { AuthCard } from "./status";
 import { WalletSession } from "@/app/broker/wallet-session";
+import { useDevelopmentMainnetReads } from "./chain";
 
 const AccountContext = createContext<{ logout: () => Promise<void>; busy: boolean; failed: boolean } | null>(null);
 
@@ -38,16 +39,17 @@ export default function BrokerSession({ userId, cacheScope, initialExpiresAt, ch
   useEffect(() => { currentPath.current = pathname; }, [pathname]);
   useEffect(() => { currentExpiry.current = expiresAt; }, [expiresAt]);
   const mismatch = ready && (!authenticated || user?.id !== userId);
+  const mainnetReads = useDevelopmentMainnetReads();
 
   useEffect(() => {
     if (mismatch || closing || unavailable || revoked) clearPrivateQueries(queryClient);
   }, [mismatch, closing, unavailable, revoked, queryClient]);
   useEffect(() => () => clearPrivateQueries(queryClient), [queryClient]);
   useEffect(() => {
-    if (!ready || mismatch || closing || unavailable || revoked) return;
+    if (!ready || mismatch || closing || unavailable || revoked || mainnetReads) return;
     void queryClient.prefetchQuery(catalogOptions);
     if (process.env.NEXT_PUBLIC_DEBRO_CANARY !== "true") void queryClient.prefetchQuery(portfolioOptions);
-  }, [ready, mismatch, closing, unavailable, revoked, queryClient]);
+  }, [ready, mismatch, closing, unavailable, revoked, mainnetReads, queryClient]);
 
   useEffect(() => {
     if (mismatch) window.location.replace(loginDestination(pathname));
