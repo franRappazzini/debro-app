@@ -15,6 +15,8 @@ concurrency:
   group: >-
     ${{ (github.event.action == 'ready_for_review' && github.base_ref != 'development')
         && format('ci-skipped-ready-{0}', github.run_id)
+        || (github.event_name == 'pull_request' && github.base_ref == 'development')
+        && format('ci-development-pr-{0}', github.event.pull_request.number)
         || format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}
   # Keep the running Development merge request inside its job-level lock.
   cancel-in-progress: ${{ github.event_name == 'pull_request' && github.base_ref != 'development' }}

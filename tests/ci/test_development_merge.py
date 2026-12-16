@@ -164,6 +164,7 @@ class WorkflowWiringTest(unittest.TestCase):
         self.assertIn("github.event.pull_request.draft == false", job)
         self.assertIn("group: ci-development-integration", job)
         self.assertIn("cancel-in-progress: false", job)
+        self.assertIn("format('ci-development-pr-{0}', github.event.pull_request.number)", workflow)
         self.assertIn(
             "cancel-in-progress: ${{ github.event_name == 'pull_request' && github.base_ref != 'development' }}",
             workflow,
