@@ -2,6 +2,8 @@
 
 [#312](https://github.com/franRappazzini/debro-app/issues/312) prepares the database contract and Owner verification for a future Jupiter indicative-data cutover. The current Development web application needs no database for its CoinGecko path. The runtime database, role and privileges for the deployed Preview remain unverified. Run the procedure below only under separate Owner authorization.
 
+The Owner subsequently confirmed that `preview/development` already has `neondb`, schema `debro_transactions`, migration 0007 and the restricted quota role. Treat the creation steps below as historical setup and disposable reproduction. Follow the [Development Mainnet contract](development-mainnet.md) for transition and approvals. Transaction persistence and its runtime role are separate from this quota-only baseline.
+
 ## Current consumers
 
 Inventory at development `37a90fd4247334df87333c4b3a440b276f694711`.
@@ -162,7 +164,7 @@ console.log(JSON.stringify(result));
 if (result.pooled !== "verified" || result.direct !== "verified") process.exitCode = 1;
 ```
 
-A passing result is `{"pooled":"verified","direct":"verified"}`. Save only the verdicts and deployment ID/commit in GitHub. After both connections pass, confirm the role has no release/canary membership or grants from a separate Owner-side control-plane review. The local ACL tests exercise mutating operations against disposable PostgreSQL. Runtime attestation uses only read-only queries. Once database isolation is independently confirmed, verify the intended Development Privy configuration and Devnet RPC before any authenticated database-backed Preview acceptance. Require a separate authorization and provider entitlement before sending live market requests.
+A passing result is `{"pooled":"verified","direct":"verified"}`. Save only the verdicts and deployment ID/commit in GitHub. After both connections pass, confirm the role has no release/canary membership or grants from a separate Owner-side control-plane review. The local ACL tests exercise mutating operations against disposable PostgreSQL. Runtime attestation uses only read-only queries. Verify the isolated Development Privy app and dedicated Mainnet RPC genesis for the intended profile. Require separate authorization, provider entitlement and an enforceable organization quota strategy before live market requests.
 
 ## Rollback
 
