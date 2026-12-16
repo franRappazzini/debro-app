@@ -1,8 +1,7 @@
 import "server-only";
 import { getMarketData } from "./server";
+import { selectWebMarketReader } from "./web-provider.mts";
 
-// This binding is replaced only inside the isolated offline browser build.
-// A deployed build reads CoinGecko. There is no request or environment switch.
-export const getWebMarketData: (
-  ids?: readonly string[], options?: { includeHistory: boolean; signal?: AbortSignal },
-) => ReturnType<typeof getMarketData> = getMarketData;
+// The reviewed deployment composition remains CoinGecko. Only the offline
+// fixture supplies Jupiter until a separately approved release changes this.
+export const getWebMarketData = selectWebMarketReader(getMarketData);

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { generateKeyPairSync, sign } from "node:crypto";
 import { spawn, spawnSync } from "node:child_process";
-import { constants, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { constants, cpSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
@@ -39,7 +39,7 @@ let browser;
 try {
   for (const name of ["app", "components", "lib", "public", "scripts", "node_modules", "proxy.ts",
     "next.config.ts", "package.json", "package-lock.json", "tsconfig.json"]) {
-    cpSync(join(root, name), join(fixture, name), {
+    cpSync(realpathSync(join(root, name)), join(fixture, name), {
       recursive: true, mode: constants.COPYFILE_FICLONE, verbatimSymlinks: true,
     });
   }
@@ -60,15 +60,21 @@ import { createJupiterCoordinator, initialJupiterQuota } from "../transactions/j
 import { createJupiterOptionalGet } from "./jupiter-optional-get.mts";
 import { createJupiterMarketAdapters } from "./jupiter/adapter.mts";
 import { createJupiterWebMarket } from "./jupiter/web-market.mts";
+import { selectWebMarketReader } from "./web-provider.mts";
+import { getMarketData } from "./server";
 
-const now = () => Date.now() + JSON.parse(readFileSync(process.env.FIXTURE_STATE!, "utf8")).offset;
+const fixtureState = () => JSON.parse(readFileSync(process.env.FIXTURE_STATE!, "utf8"));
+const now = () => Date.now() + fixtureState().offset;
 const state = initialJupiterQuota();
 const coordinator = createJupiterCoordinator(async change => change(state, now()), 30);
 const get = createJupiterOptionalGet({ coordinator, fetcher: fetch, now, jitter: () => 0 });
-const market = createJupiterWebMarket(createJupiterMarketAdapters({
+export const fixtureAdapters = createJupiterMarketAdapters({
   now, get: (url, signal, parse) => get(url, { "x-api-key": "fixture-only" }, signal, parse),
-}), now);
-export const getWebMarketData = market;
+});
+const candidate = selectWebMarketReader(getMarketData, { provider: "jupiter", read: createJupiterWebMarket(fixtureAdapters, now) });
+const rollback = selectWebMarketReader(getMarketData);
+export const getWebMarketData: typeof candidate = (ids, options) =>
+  (fixtureState().mode === "rollback" ? rollback : candidate)(ids, options);
 `);
   const preload = join(fixture, "scripts/market-fixtures/upstream.mjs");
   writeState("ok", 0);
@@ -202,7 +208,15 @@ export const getWebMarketData = market;
   assert.equal(defaultAsset.indicativePriceUsd, "83");
   assert.equal(defaultAsset.returns.change7dPercent, "9");
   assert.deepEqual(readLog().slice(beforeDefault), ["coingecko", "coingecko"]);
-  console.log(JSON.stringify({ results, directQueries, throttledAttempts: 1, errorAttempts, sharedDefaultRequests: 2 }, null, 2));
+  writeState("rollback", 901_000);
+  const beforeRollback = readLog().length;
+  const restored = await read("spyx");
+  assert.equal(restored.provider, undefined);
+  assert.equal(restored.indicativePriceUsd, "83");
+  assert.deepEqual(readLog().slice(beforeRollback), ["coingecko", "coingecko"]);
+  console.log(JSON.stringify({
+    results, directQueries, throttledAttempts: 1, errorAttempts, sharedDefaultRequests: 2, rollbackRequests: 2,
+  }, null, 2));
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {
