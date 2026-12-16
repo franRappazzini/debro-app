@@ -88,10 +88,19 @@ function seriesState(asset: MarketAsset): SeriesState {
  * time, while an explicitly unavailable series or an incompatible headline
  * basis clears it. Out-of-order responses never replace newer series evidence.
  */
-export function mergeMarketAsset(previous: MarketAsset | undefined, next: MarketAsset): MarketAsset {
+export function mergeMarketAsset(previous: MarketAsset | undefined, next: MarketAsset, now = Date.now()): MarketAsset {
   if (!previous || !sameMarketAsset(previous, next) || previous.provider !== next.provider) return next;
-  // Jupiter already reconciles omissions, expiry and stale fallback per mint.
-  if (next.provider === "jupiter") return next;
+  if (next.provider === "jupiter") {
+    // Each server instance already reconciles omissions and stale fallback.
+    // A different instance can still deliver an older comparable block.
+    if (previous.priceBlockId == null || next.priceBlockId == null ||
+        previous.priceBlockId <= next.priceBlockId || previous.priceRetrievedAt === null ||
+        now - previous.priceRetrievedAt > marketRetentionMs ||
+        previous.indicativePriceUsd === null || next.indicativePriceUsd === null) return next;
+    return { ...next, indicativePriceUsd: previous.indicativePriceUsd, change24hPercent: previous.change24hPercent,
+      retrievedAt: previous.retrievedAt, priceRetrievedAt: previous.priceRetrievedAt, priceBlockId: previous.priceBlockId, priceScope: previous.priceScope,
+      priceFreshness: now - previous.priceRetrievedAt < marketPriceMs ? "fresh" : "stale" };
+  }
   const newer = (before: number | null, after: number | null) => before !== null && (after === null || before > after);
   const price = hasNewerMarketPrice(previous, next) ? previous : next;
   const nextIsNewer = price === next;

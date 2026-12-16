@@ -92,14 +92,18 @@ export const getWebMarketData = market;
   })}`;
   const value = `${input}.${sign("sha256", Buffer.from(input), { key: keys.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
   browser = await chromium.launch({ executablePath: chromePath, args: ["--disable-background-networking"] });
-  const results = [];
-  for (const width of [1440, 390, 320]) {
+  async function openContext(width) {
     const context = await browser.newContext({ viewport: { width, height: 844 } });
     await context.addCookies([{ name: "privy-token", value, url: origin, httpOnly: true }]);
     await context.addInitScript(token => sessionStorage.setItem("debro-market-test-token", token), value);
     await context.route("**/*", route => route.request().url().startsWith(origin + "/") ? route.continue() : route.abort());
     const page = await context.newPage();
     page.setDefaultTimeout(9000);
+    return { context, page };
+  }
+  const results = [];
+  for (const width of [1440, 390, 320]) {
+    const { context, page } = await openContext(width);
     const requests = [];
     page.on("request", request => {
       if (request.url().startsWith(origin + marketPath)) requests.push(new URL(request.url()).search);
@@ -135,6 +139,25 @@ export const getWebMarketData = market;
   }
   assert.deepEqual(results[0].upstream, ["price:10:ok", "price:50:ok", "price:50:ok", "tokens:100:ok", "tokens:8:ok"]);
   for (const width of results.slice(1)) assert.deepEqual(width.upstream, []);
+
+  // Start on detail with no catalog observer and advance only the browser clock.
+  // The first minute should wake the same catalog refresh owner.
+  const direct = await openContext(390);
+  const directQueries = [];
+  direct.page.on("request", request => {
+    if (request.url().startsWith(origin + marketPath)) directQueries.push(new URL(request.url()).search);
+  });
+  const beforeDirect = readLog().length;
+  await direct.page.clock.install();
+  await direct.page.goto(origin + "/assets/aaplx?network=mainnet");
+  await direct.page.getByText("$127.13", { exact: true }).first().waitFor();
+  assert.deepEqual(directQueries, ["?asset=aaplx&history=0"]);
+  const refreshed = direct.page.waitForResponse(response => response.url() === origin + marketPath + "?history=0");
+  await direct.page.clock.runFor(61_000);
+  assert.equal((await refreshed).status(), 200);
+  assert.deepEqual(directQueries, ["?asset=aaplx&history=0", "?history=0"]);
+  await direct.context.close();
+  assert.equal(readLog().length, beforeDirect);
 
   const read = async (id, web = true) => {
     const response = await fetch(origin + marketPath + "?asset=" + id, { headers: {
@@ -179,7 +202,7 @@ export const getWebMarketData = market;
   assert.equal(defaultAsset.indicativePriceUsd, "83");
   assert.equal(defaultAsset.returns.change7dPercent, "9");
   assert.deepEqual(readLog().slice(beforeDefault), ["coingecko", "coingecko"]);
-  console.log(JSON.stringify({ results, throttledAttempts: 1, errorAttempts, sharedDefaultRequests: 2 }, null, 2));
+  console.log(JSON.stringify({ results, directQueries, throttledAttempts: 1, errorAttempts, sharedDefaultRequests: 2 }, null, 2));
 } finally {
   await browser?.close();
   if (server?.exitCode === null) {

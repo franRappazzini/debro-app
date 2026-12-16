@@ -49,7 +49,7 @@ export const marketDataOptions = queryOptions({
     return { ...data, assets: data.assets.map(asset => {
       const key = ["private", "market-asset", asset.assetId];
       const targeted = client.getQueryData<MarketDataResult>(key)?.assets[0];
-      const merged = mergeMarketAsset(previous.get(asset.assetId), mergeMarketAsset(targeted, asset));
+      const merged = mergeMarketAsset(previous.get(asset.assetId), mergeMarketAsset(targeted, asset, data.retrievedAt), data.retrievedAt);
       if (targeted && (asset.provider === "jupiter" || targeted.provider !== asset.provider ||
           hasNewerMarketPrice(merged, targeted))) {
         client.setQueryData<MarketDataResult>(key, { ...data, assets: [merged] });
@@ -144,7 +144,7 @@ function marketAssetQueryOptions(client: QueryClient, id: string, queryKey: read
       const current = client.getQueryData<MarketDataResult>(queryKey)?.assets[0];
       const latestCatalog = client.getQueryState(marketDataOptions.queryKey);
       const latest = latestCatalog?.data?.assets.find(asset => asset.assetId === id);
-      const merged = mergeMarketAsset(latest, mergeMarketAsset(current, next));
+      const merged = mergeMarketAsset(latest, mergeMarketAsset(current, next, data.retrievedAt), data.retrievedAt);
       if (latestCatalog?.data && latest && latestCatalog.data.provider === data.provider) {
         client.setQueryData(marketDataOptions.queryKey, {
           ...latestCatalog.data,
