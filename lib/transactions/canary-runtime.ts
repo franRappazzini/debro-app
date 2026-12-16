@@ -6,7 +6,7 @@ import { createCanaryPortfolioLoader } from "../portfolio/api.mts";
 import { createPortfolioReader } from "../portfolio/holdings.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
-import type { Asset } from "../xstocks/catalog.mts";
+import { mainnetPortfolioCatalog } from "../portfolio/mainnet-catalog.mts";
 import { createCoinGeckoWalletPnlReader } from "../portfolio/coingecko-pnl.mts";
 import { createJupiterCoordinator } from "./jupiter-request-coordinator.mts";
 import { postgresJupiterQuota } from "./jupiter-postgres-quota.mts";
@@ -16,13 +16,6 @@ import { createCanaryInvestment } from "./canary-investment.mts";
 import { createJupiterManagedTrading } from "./jupiter-managed-trading.mts";
 import { assertCanarySchema, openCanaryStorage } from "./canary-storage.mts";
 import { createCanaryReader, readCanaryConfiguration } from "./mainnet-canary.mts";
-
-const mainnetCatalog = { cluster: "mainnet", status: "fresh", assets: verifiedAssets.map((asset): Asset => ({
-  id: asset.assetId, issuerId: asset.assetId, ticker: asset.symbol, name: asset.name, underlying: "",
-  exchange: null, type: asset.classification === "unknown" ? null : asset.classification,
-  logo: null, priceUsd: null, change: null, tokenIsin: "", underlyingIsin: asset.underlyingIsin, description: "",
-  mint: asset.mint, decimals: asset.decimals, tokenProgram: asset.tokenProgram, verification: "verified", halted: false,
-})) } as const;
 
 let runtime: ReturnType<typeof openRuntime> | undefined;
 
@@ -45,7 +38,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const reader = createCanaryReader(config, storage.heldAtoms, { rpc, latestFinalizedSlot: storage.latestFinalizedSlot,
       orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, jupiter) });
     const readRpcPortfolio = createPortfolioReader(rpc, walletNetworks.mainnet);
-    const readPortfolio = async (wallet: string, minSlot?: bigint, scopeMint?: string) => readRpcPortfolio([wallet], mainnetCatalog, minSlot, scopeMint);
+    const readPortfolio = async (wallet: string, minSlot?: bigint, scopeMint?: string) => readRpcPortfolio([wallet], mainnetPortfolioCatalog, minSlot, scopeMint);
     const readPnl = createCoinGeckoWalletPnlReader();
     const investment = createCanaryInvestment(config, reader, storage, rpc);
     const managedTrading = createJupiterManagedTrading({

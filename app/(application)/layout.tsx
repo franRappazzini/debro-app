@@ -1,6 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import AuthProvider from "@/app/auth/provider";
 import { getI18n } from "@/lib/i18n/index.mts";
+import { readDevelopmentMainnetConfiguration } from "@/lib/portfolio/development-mainnet.mts";
+import { AuthCard } from "@/app/auth/status";
 import "@/app/broker/broker.css";
 import "@/app/broker/home.css";
 import "@/app/broker/discover.css";
@@ -15,5 +17,11 @@ export function generateMetadata(): Metadata {
 }
 
 export default function ApplicationLayout({ children }: { children: React.ReactNode }) {
-  return <AuthProvider>{children}</AuthProvider>;
+  const development = readDevelopmentMainnetConfiguration(process.env);
+  if (development.status === "invalid") {
+    const { t } = getI18n();
+    return <AuthCard heading={t("auth.unavailableTitle")} description={t("auth.unavailable")} />;
+  }
+  const mainnetReads = development.status === "ready" ? { appId: development.appId, clientId: development.clientId } : undefined;
+  return <AuthProvider mainnetReads={mainnetReads}>{children}</AuthProvider>;
 }

@@ -7,9 +7,12 @@ import { join } from "node:path";
 import { setTimeout as pause } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { preparePortfolioTradeFixture, checkPortfolioTrade } from "./market-fixtures/portfolio-trade.mjs";
+import { prepareDevelopmentReadsFixture, checkDevelopmentReads } from "./market-fixtures/development-reads.mjs";
 
 const portfolioTrade = process.argv.includes("--portfolio-trade");
-const [playwrightModule, chromePath] = process.argv.slice(2).filter(argument => argument !== "--portfolio-trade");
+const developmentReads = process.argv.includes("--development-reads");
+assert.ok(!(portfolioTrade && developmentReads), "Select one fixture flow at a time");
+const [playwrightModule, chromePath] = process.argv.slice(2).filter(argument => !["--portfolio-trade", "--development-reads"].includes(argument));
 assert.ok(playwrightModule, "Supply an absolute path to an installed Playwright module and optionally Chrome");
 const { chromium } = await import(playwrightModule);
 const root = fileURLToPath(new URL("..", import.meta.url));
@@ -55,7 +58,7 @@ try {
       "@privy-io/react-auth": "./scripts/auth-fixtures/offline-privy-client.mjs",
       "@privy-io/react-auth/solana": "./scripts/auth-fixtures/offline-privy-client.mjs",
     },`));
-  writeFileSync(join(fixture, "lib/market-data/web-server.ts"), `
+  if (!developmentReads) writeFileSync(join(fixture, "lib/market-data/web-server.ts"), `
 import "server-only";
 import { readFileSync } from "node:fs";
 import { createJupiterCoordinator, initialJupiterQuota } from "../transactions/jupiter-request-coordinator.mts";
@@ -80,7 +83,8 @@ export const getWebMarketData: typeof candidate = (ids, options) =>
   (fixtureState().mode === "rollback" ? rollback : candidate)(ids, options);
 `);
   const wallets = portfolioTrade ? await preparePortfolioTradeFixture({ root, fixture, env }) : undefined;
-  const preload = join(fixture, "scripts/market-fixtures/upstream.mjs");
+  const readsFixture = developmentReads ? await prepareDevelopmentReadsFixture({ root, fixture, env }) : undefined;
+  const preload = readsFixture?.preload ?? join(fixture, "scripts/market-fixtures/upstream.mjs");
   writeState("ok", 0);
   writeFileSync(log, "");
   assert.equal(spawnSync(process.execPath, ["--import", preload, next, "build"], {
@@ -97,10 +101,13 @@ export const getWebMarketData: typeof candidate = (ids, options) =>
   }
 
   const now = Math.floor(Date.now() / 1000);
-  const input = `${encode({ alg: "ES256", typ: "JWT", kid: "offline" })}.${encode({
-    aud: appId, iss: "privy.io", sub: "did:privy:offline-a", sid: "offline-a", iat: now, exp: now + 600,
-  })}`;
-  const value = `${input}.${sign("sha256", Buffer.from(input), { key: keys.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
+  const signedToken = audience => {
+    const input = `${encode({ alg: "ES256", typ: "JWT", kid: "offline" })}.${encode({
+      aud: audience, iss: "privy.io", sub: "did:privy:offline-a", sid: "offline-a", iat: now, exp: now + 600,
+    })}`;
+    return `${input}.${sign("sha256", Buffer.from(input), { key: keys.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
+  };
+  const value = signedToken(appId);
   browser = await chromium.launch({ executablePath: chromePath, args: ["--disable-background-networking"] });
   async function openContext(width) {
     const context = await browser.newContext({ viewport: { width, height: 844 } });
@@ -112,6 +119,8 @@ export const getWebMarketData: typeof candidate = (ids, options) =>
     return { context, page };
   }
   if (wallets) await checkPortfolioTrade({ browser, origin, token: value, wallets, readLog });
+  else if (readsFixture) await checkDevelopmentReads({ browser, origin, token: value, wrongAppToken: signedToken("offline-other-app"),
+    wallets: readsFixture.wallets, readLog });
   else await checkMarket(openContext, value);
 } finally {
   await browser?.close();

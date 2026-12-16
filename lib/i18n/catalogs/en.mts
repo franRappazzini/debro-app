@@ -1,5 +1,6 @@
 export const en = {
   "environment.mainnetBeta": "Mainnet · Beta",
+  "environment.mainnetReadOnly": "Mainnet · Read only",
   "environment.mainnetBetaDescription": "DeBro runs on Solana Mainnet. This is a beta version under active development. Transactions use real funds.",
   "data.status": "Data status",
   "data.updated": "Updated",
@@ -46,6 +47,7 @@ export const en = {
   "wallet.noWallet": "No associated Solana wallet.",
   "wallet.selectPrompt": "Select a wallet in your account menu.",
   "wallet.selectLabel": "Selected wallet",
+  "wallet.link": "Link Solana wallet",
   "wallet.address": "Wallet",
   "wallet.deposit.title": "Deposit funds",
   "wallet.withdraw.title": "Transfer funds",

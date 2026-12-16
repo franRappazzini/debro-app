@@ -20,6 +20,7 @@ function load(path, overrides) {
   if (id === "react/jsx-runtime") return { jsx, jsxs: jsx, Fragment: "fragment" };
     if (id in overrides) return overrides[id];
     if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: false }), usePrivy: () => ({ user: { linkedAccounts: [] } }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
+    if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
     if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
     if (id.includes("Button") || id.includes("Icon") || id === "./icons") return { default: "button" };
     throw Error(id);

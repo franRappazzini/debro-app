@@ -11,11 +11,13 @@ import { useWalletSession } from "./wallet-session";
 import { useReferencePrices } from "./reference-prices";
 import { useMarketData } from "./market-query";
 import { marketAtElapsed } from "./market-freshness.mts";
+import { useDevelopmentMainnetReads } from "@/app/auth/chain";
 
 // Home and Portfolio observe the same session-owned query and presentation rules.
 export function usePortfolio() {
   const session = useWalletSession();
-  const wallet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? session?.selected?.address : undefined;
+  const mainnetReads = useDevelopmentMainnetReads();
+  const wallet = mainnetReads || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? session?.selected?.address : undefined;
   const query = useQuery({ ...selectedPortfolioOptions(wallet), enabled: false });
   const client = useQueryClient();
   const [now, setNow] = useState(0);
@@ -29,7 +31,7 @@ export function usePortfolio() {
   const holdingsState = portfolioState(query.data, query.isError, now);
   const positions = query.data?.positions ?? [];
   const prices = useReferencePrices(query.data?.cluster === "mainnet" ? [] : positions.map(position => position.asset));
-  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || query.data?.cluster === "mainnet";
+  const mainnet = mainnetReads || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || query.data?.cluster === "mainnet";
   const jupiterValuations = query.data?.jupiterValuations;
   const candidateValues = jupiterValuations === undefined ? undefined : positions.map(position =>
     jupiterPositionValue(jupiterValuations, position, holdingsState === "holdings" ? now : 0));

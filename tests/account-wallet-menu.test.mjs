@@ -16,6 +16,8 @@ function render(wallet) {
     if (id === "react") return react;
     if (id === "react-dom") return { flushSync: callback => callback() };
     if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+    if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
+    if (id === "@privy-io/react-auth") return { usePrivy: () => ({}) };
     if (id.includes("i18n")) return { getI18n };
     if (id.includes("broker-session")) return { useBrokerAccount: () => ({ busy: false, logout() {} }) };
     if (id === "./wallet-session") return { useWalletSession: () => wallet };

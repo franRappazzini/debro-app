@@ -6,11 +6,15 @@ import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
 import { createJupiterQuoteLoader } from "@/lib/transactions/jupiter-quote.mts";
 import { createQuoteMintReader } from "@/lib/transactions/quote-mints.mts";
 import { createXStockQuoteHandler } from "@/lib/transactions/xstocks-quote.mts";
+import { readDevelopmentMainnetConfiguration } from "@/lib/portfolio/development-mainnet.mts";
 
 const handle = createXStockQuoteHandler({ verify: verifyIdentity, readMints: createQuoteMintReader() });
 let handleCanary: typeof handle | undefined;
 export async function GET(request: NextRequest) {
   await connection();
+  if (readDevelopmentMainnetConfiguration(process.env).status !== "off") {
+    return Response.json({ error: "unavailable" }, { status: 503, headers: privateHeaders });
+  }
   if (!authenticationConfigured()) {
     return Response.json({ error: "authentication_unavailable" }, { status: 503, headers: privateHeaders });
   }

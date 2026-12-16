@@ -67,6 +67,7 @@ function harness() {
       if (name.includes("data/portfolio")) return { portfolioOptions: { ...portfolioOptions, gcTime: Infinity, queryFn: async () => ({}) } };
       if (name === "react") return react;
       if (name === "react/jsx-runtime") return { jsx, jsxs };
+      if (name === "./chain") return { useDevelopmentMainnetReads: () => false };
       if (name === "@privy-io/react-auth") return { usePrivy: () => sdk };
       if (name === "next/navigation") return { usePathname: () => path };
       if (name.includes("i18n")) return { getI18n: () => ({ t: key => key }) };

@@ -21,6 +21,7 @@ function renderBrokerShell(env, shell) {
     require(id) {
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "./market-query") return { MarketDataClock: () => { useQuery({ queryKey: ["market"], queryFn: async () => null }); return null; } };
+      if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
       if (id === "@/lib/i18n/index.mts") return { getI18n: () => ({ t: (key) => key }) };
       if (id === "@/components/shell") return shell;
       if (id === "./navigation-history") return { PreviewHistory: ({ children }) => jsx(React.Fragment, { children }) };

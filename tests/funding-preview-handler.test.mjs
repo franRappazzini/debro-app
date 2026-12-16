@@ -28,6 +28,7 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
     if (id.includes("funding-preview")) return funding;
     if (id.includes("funds-view")) return helpers;
     if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, portfolioRefreshOptions, selectedPortfolioOptions: () => ({ queryKey: ["private", "portfolio"] }), portfolioOptions: { queryKey: ["private", "portfolio"] }, refreshPortfolio: async (_client, wallet) => { calls.push({ refresh: wallet }); } };
+    if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
     if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
     if (id.includes("Button")) return { default: () => null };
     throw Error(id);

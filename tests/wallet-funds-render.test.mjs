@@ -24,6 +24,7 @@ vm.runInNewContext(source, { process: { env: {} }, exports: compiled.exports, mo
   if (id === "@tanstack/react-query") return { useQuery: () => { throw Error("not mounted"); } };
   if (id.includes("portfolio.mts")) return {};
   if (id.includes("funds-view.mts")) return view;
+  if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
   if (id.includes("i18n")) return { getI18n };
   if (id.includes("Button")) return { default: ({ children, ...props }) => jsx("button", { ...props, children }) };
   throw Error(id);

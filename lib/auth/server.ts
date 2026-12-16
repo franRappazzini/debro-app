@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { createIdentityVerifier } from "./identity.mts";
 import { readCanaryConfiguration } from "../transactions/mainnet-canary.mts";
 import { loginDestination } from "./navigation.mts";
+import { developmentPrivyOptions, readDevelopmentMainnetConfiguration } from "../portfolio/development-mainnet.mts";
 
 let verify: ReturnType<typeof createIdentityVerifier> | undefined;
 
@@ -13,6 +14,9 @@ export function authenticationConfigured() {
 }
 
 function authenticationOptions() {
+  const development = readDevelopmentMainnetConfiguration(process.env);
+  if (development.status === "invalid") return false;
+  if (development.status === "ready") return developmentPrivyOptions(development);
   const canary = readCanaryConfiguration(process.env);
   if (canary) return { appId: canary.appId, appSecret: canary.appSecret };
   const appId = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
@@ -26,8 +30,9 @@ export async function verifyIdentity(token: string | undefined) {
   // alone does not exclude this warm-cache path from partial prerendering.
   await connection();
   const config = authenticationOptions();
+  if (config === false) return null;
   if (!config) throw new Error("Authentication configuration unavailable");
-  verify ??= createIdentityVerifier({ appId: config.appId, appSecret: config.appSecret });
+  verify ??= createIdentityVerifier(config);
   const identity = await verify(token);
   return identity?.sessionId && identity.expiresAt * 1000 > Date.now() ? identity : null;
 }

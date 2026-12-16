@@ -8,9 +8,13 @@ import { createWalletResolver } from "@/lib/portfolio/wallets.mts";
 import { createPortfolioReader } from "@/lib/portfolio/holdings.mts";
 import { createPortfolioHandler, createAssociatedPortfolioLoader, createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
+import { developmentPrivyOptions, readDevelopmentMainnetConfiguration } from "@/lib/portfolio/development-mainnet.mts";
+import { createDevelopmentPortfolioHandler } from "@/lib/portfolio/development-portfolio.mts";
 
 let resolveWallets: ReturnType<typeof createWalletResolver> | undefined;
 let resolveMainnetWallets: ReturnType<typeof createWalletResolver> | undefined;
+let resolveDevelopmentWallets: ReturnType<typeof createWalletResolver> | undefined;
+let handleDevelopment: ReturnType<typeof createDevelopmentPortfolioHandler> | undefined;
 const readPortfolio = createPortfolioReader();
 const resolve = (userId: string) => {
   resolveWallets ??= createWalletResolver({ appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!, appSecret: process.env.PRIVY_APP_SECRET! });
@@ -24,7 +28,9 @@ export async function GET(request: NextRequest) {
   await connection();
   if (!authenticationConfigured()) return NextResponse.json({ error: "authentication_unavailable" }, { status: 503, headers: privateHeaders });
   const token = request.cookies.get("privy-token")?.value;
-  const config = readCanaryConfiguration(process.env);
+  const development = readDevelopmentMainnetConfiguration(process.env);
+  const developmentMainnet = development.status === "ready";
+  const config = developmentMainnet ? null : readCanaryConfiguration(process.env);
   const authorization = request.headers.get("authorization");
   const selectedToken = authorization === null ? token : /^Bearer ([^\s]+)$/u.exec(authorization)?.[1];
   if (request.nextUrl.search === "?view=association") {
@@ -35,12 +41,16 @@ export async function GET(request: NextRequest) {
       if (!allowAssociation(identity.userId)) return json({ error: "rate_limited" }, 429);
       // Receipt only needs verified Privy association and the configured network.
       // Portfolio refresh verifies the RPC cluster separately before reading balances.
-      const resolver = config
+      const resolver = developmentMainnet
+        ? (resolveDevelopmentWallets ??= createWalletResolver(developmentPrivyOptions(development)))
+        : config
         ? (resolveMainnetWallets ??= createWalletResolver({ appId: config.appId, appSecret: config.appSecret }))
         : resolve;
       const wallets = await resolver(identity.userId);
       if (identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
       const association = { associatedWallets: wallets, associationVerifiedAt: Date.now() };
+      if (developmentMainnet) return json({ ...association, sessionScope: sessionCacheScope(identity), expiresAt: identity.expiresAt,
+        network: development.network, mainnetFunding: false, mainnetWithdraw: false }, 200);
       if (!config) return json(association, 200);
       return json({ ...association, sessionScope: sessionCacheScope(identity), expiresAt: identity.expiresAt,
         network: config.network,
@@ -53,6 +63,13 @@ export async function GET(request: NextRequest) {
     } catch {
       return json({ error: "association_unavailable" }, 503);
     }
+  }
+  if (developmentMainnet) {
+    handleDevelopment ??= createDevelopmentPortfolioHandler(development, {
+      verify: verifyIdentity,
+      resolve: resolveDevelopmentWallets ??= createWalletResolver(developmentPrivyOptions(development)),
+    });
+    return handleDevelopment(request, token);
   }
   if (!config) return handle(request, token);
   const selectedWallet = request.nextUrl.searchParams.get("wallet") ?? undefined;
