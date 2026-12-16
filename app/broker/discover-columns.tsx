@@ -5,7 +5,6 @@ import type { SortDirection } from "@/components/ui/SortableColumnHeader";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetIdentity from "./asset-identity";
 import FinancialChange from "./financial-change";
-import Sparkline from "./sparkline";
 import type { DemoAsset } from "./broker-data.mts";
 import { marketCompact, marketPrice, researchHref } from "./market-presentation.mts";
 import { defaultDiscoverMetrics, discoverColumnKeys, discoverSortKeyOrder, type DiscoverColumnKey, type DiscoverMetricKey } from "./discover-metrics.mts";
@@ -19,13 +18,9 @@ export const discoverColumnSpecs = [
   { key: "type", width: "14%", align: "left", sortable: true },
   { key: "price", width: "8rem", align: "right", sortable: true },
   { key: "change", width: "7rem", align: "right", sortable: true },
-  { key: "change7d", width: "7rem", align: "right", sortable: true },
-  { key: "change30d", width: "7rem", align: "right", sortable: true },
-  { key: "change1y", width: "7rem", align: "right", sortable: true },
   { key: "volume", width: "7rem", align: "right", sortable: true },
   { key: "cap", width: "7rem", align: "right", sortable: true },
   { key: "liquidity", width: "7rem", align: "right", sortable: true },
-  { key: "sparkline", width: "9rem", align: "right", sortable: false },
 ] as const;
 
 const sortLabelKeys: Record<DiscoverSortKey, { ascending: string; descending: string }> = {
@@ -34,9 +29,6 @@ const sortLabelKeys: Record<DiscoverSortKey, { ascending: string; descending: st
   market: { ascending: "discover.sort.marketAsc", descending: "discover.sort.marketDesc" },
   price: { ascending: "market.priceAsc", descending: "market.priceDesc" },
   change: { ascending: "market.changeAsc", descending: "market.changeDesc" },
-  change7d: { ascending: "market.change7dAsc", descending: "market.change7dDesc" },
-  change30d: { ascending: "market.change30dAsc", descending: "market.change30dDesc" },
-  change1y: { ascending: "market.change1yAsc", descending: "market.change1yDesc" },
   volume: { ascending: "market.volumeAsc", descending: "market.volumeDesc" },
   cap: { ascending: "market.capAsc", descending: "market.capDesc" },
   liquidity: { ascending: "market.liquidityAsc", descending: "market.liquidityDesc" },
@@ -96,30 +88,23 @@ function sortLabel(t: ReturnType<typeof getI18n>["t"], name: string, direction: 
   return `${t("broker.table.sort")} ${name}, ${order}`;
 }
 
-/** Period return for the row, or an unavailable marker. Zero stays a real value. */
-function PeriodChange({ value, description }: { value: string | null | undefined; description: string }) {
+/** 24-hour change for the row, or an unavailable marker. Zero stays a real value. */
+function DailyChange({ value, description }: { value: string | null | undefined; description: string }) {
   return value == null ? <DiscoverUnavailable description={description} /> : <FinancialChange value={value} />;
 }
 
 function metricValue(row: DiscoverRow, key: DiscoverMetricKey): string | null {
   const asset = row.asset;
   if (key === "change") return asset.change == null ? null : String(asset.change);
-  if (key === "change7d") return asset.returns?.change7dPercent ?? null;
-  if (key === "change30d") return asset.returns?.change30dPercent ?? null;
-  if (key === "change1y") return asset.returns?.change1yPercent ?? null;
   if (key === "volume") return asset.volume24hUsd ?? null;
   if (key === "cap") return asset.marketCapUsd ?? null;
   return asset.liquidityUsd ?? null;
 }
 
-function isReturnMetric(metric: DiscoverMetricKey) {
-  return metric === "change" || metric === "change7d" || metric === "change30d" || metric === "change1y";
-}
-
 function MetricCell({ row, metric }: { row: DiscoverRow; metric: DiscoverMetricKey }) {
   const { t } = getI18n();
   const value = metricValue(row, metric);
-  if (isReturnMetric(metric)) return <PeriodChange value={value} description={t("market.periodUnavailable")} />;
+  if (metric === "change") return <DailyChange value={value} description={t("market.changeUnavailable")} />;
   return value == null ? <DiscoverUnavailable description={t("broker.table.unavailable")} /> : <span className="discover-metric">{marketCompact(value)}</span>;
 }
 
@@ -158,25 +143,6 @@ export function createDiscoverColumns(metrics: readonly DiscoverMetricKey[] = de
       header: t("broker.table.change"),
       sortAriaLabel: (direction) => sortLabel(t, t("broker.table.change"), direction),
       render: (row) => <MetricCell row={row} metric="change" />,
-    },
-    sparkline: {
-      header: t("market.sparkline"),
-      render: (row) => <Sparkline points={row.asset.sparkline7d} />,
-    },
-    change7d: {
-      header: t("market.change7d"),
-      sortAriaLabel: (direction) => sortLabel(t, t("market.change7d"), direction),
-      render: (row) => <MetricCell row={row} metric="change7d" />,
-    },
-    change30d: {
-      header: t("market.change30d"),
-      sortAriaLabel: (direction) => sortLabel(t, t("market.change30d"), direction),
-      render: (row) => <MetricCell row={row} metric="change30d" />,
-    },
-    change1y: {
-      header: t("market.change1y"),
-      sortAriaLabel: (direction) => sortLabel(t, t("market.change1y"), direction),
-      render: (row) => <MetricCell row={row} metric="change1y" />,
     },
     volume: {
       header: t("market.volume"),

@@ -175,28 +175,6 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Per-row 7-day trend: small, non-interactive, responsive through the viewBox. */
-.discover-sparkline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: flex-end;
-  width: 104px;
-  max-width: 100%;
-  height: 32px;
-  vertical-align: middle;
-}
-
-.discover-sparkline svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  overflow: visible;
-}
-
-.discover-sparkline--empty {
-  color: var(--ds-color-text-muted);
-}
-
 /* Metric selection reuses the disclosure and chip patterns. */
 .discover-metrics__options {
   display: flex;
@@ -331,8 +309,7 @@
   font-variant-numeric: tabular-nums;
 }
 
-/* Mobile rows keep identity and price/change only; the sparkline is a desktop
-   table column. */
+
 .discover-price-meta {
   display: block;
   font-size: var(--ds-font-size-auxiliary);

@@ -229,3 +229,35 @@ test("sparkline normalization keeps provider order, bounds length and preserves 
   assert.equal(sparklineTrend([4]), null);
   assert.equal(sparklineTrend(null), null);
 });
+
+test("web catalog and targeted reads request only 24h data; shared clients still receive history", async () => {
+  process.env.COINGECKO_API_KEY = "fixture-secret";
+  const requests: URL[] = [];
+  let clock = 1_000;
+  const adapter = createCoinGeckoAdapter({
+    now: () => clock,
+    fetcher: async input => {
+      const url = String(input);
+      requests.push(new URL(url));
+      return response(url);
+    },
+  });
+  const current = await adapter.getMarketData(undefined, { includeHistory: false });
+  assert.equal(requests.length, 4);
+  const aapl = current.assets.find(asset => asset.assetId === "aaplx")!;
+  assert.equal(aapl.indicativePriceUsd, "12.34");
+  assert.equal(aapl.change24hPercent, "-1.2");
+  for (const key of ["returns", "sparkline7d", "sparklineRetrievedAt"]) assert.ok(!(key in aapl));
+  await adapter.getMarketData(["aaplx"], { includeHistory: false });
+  assert.equal(requests.length, 4);
+
+  clock += 61_000;
+  await adapter.getMarketData(["aaplx"], { includeHistory: false });
+  assert.equal(requests.length, 5);
+  for (const market of requests.filter(url => url.pathname.endsWith("/coins/markets"))) {
+    assert.equal(market.searchParams.get("price_change_percentage"), "24h");
+    assert.equal(market.searchParams.get("sparkline"), "false");
+  }
+  const shared = await adapter.getMarketData();
+  assert.deepEqual(shared.assets.find(asset => asset.assetId === "aaplx")?.sparkline7d, [10, 10.5, 9.8, 11]);
+});

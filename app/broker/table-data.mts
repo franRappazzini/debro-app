@@ -1,15 +1,16 @@
+import { discoverMetricsQuery, parseDiscoverMetrics } from "./discover-metrics.mts";
 import { brokerAssets, type DemoAsset } from "./broker-data.mts";
 import { sortFinancialRows, type SortState } from "./sorting.mts";
 export { sortFinancialRows, toggleSort } from "./sorting.mts";
 export type { SortKey, SortState } from "./sorting.mts";
 export type FinancialRow = { asset: DemoAsset; quantity?: number | string; value?: number | null };
-export type DiscoverSortKey = "asset" | "type" | "market" | "price" | "change" | "change7d" | "change30d" | "change1y" | "volume" | "cap" | "liquidity";
-export const discoverSortKeys: readonly DiscoverSortKey[] = ["asset", "type", "market", "price", "change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"];
+export type DiscoverSortKey = "asset" | "type" | "market" | "price" | "change" | "volume" | "cap" | "liquidity";
+export const discoverSortKeys: readonly DiscoverSortKey[] = ["asset", "type", "market", "price", "change", "volume", "cap", "liquidity"];
 export function isDiscoverSortKey(value: string | null): value is DiscoverSortKey {
   return value !== null && (discoverSortKeys as readonly string[]).includes(value);
 }
 /** Keys with a sortable desktop column header. */
-export const discoverTableSortKeys: readonly DiscoverSortKey[] = ["asset", "type", "price", "change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"];
+export const discoverTableSortKeys: readonly DiscoverSortKey[] = ["asset", "type", "price", "change", "volume", "cap", "liquidity"];
 export type DiscoverState = {
   query: string;
   category: "all" | "stock" | "etf";
@@ -26,6 +27,7 @@ export function readDiscoverState(params: Pick<URLSearchParams, "get">): Discove
   // Known sort keys are honored; an unknown or legacy value resolves to the
   // deterministic ticker A–Z default without inheriting its direction.
   const legacy = requested !== null && !isDiscoverSortKey(requested);
+  const metrics = discoverMetricsQuery(parseDiscoverMetrics(params.get("metrics")));
   return {
     query: params.get("q") ?? "",
     category: category === "stock" || category === "etf" ? category : "all",
@@ -34,7 +36,7 @@ export function readDiscoverState(params: Pick<URLSearchParams, "get">): Discove
       key: isDiscoverSortKey(requested) ? requested : "asset",
       direction: legacy || params.get("direction") !== "descending" ? "ascending" : "descending",
     },
-    metrics: params.get("metrics"),
+    metrics: metrics || null,
   };
 }
 export function discoverQuery(state: DiscoverState) {

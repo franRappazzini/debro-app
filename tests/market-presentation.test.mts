@@ -10,7 +10,7 @@ test("market formatting retains legitimate zero, signs, precision and missing va
  assert.equal(researchHref("aaplx"),"/assets/aaplx?network=mainnet");
 });
 test("one market query deduplicates consumers and uses the authenticated endpoint",async()=>{
- const old=globalThis.fetch;let calls=0;globalThis.fetch=async (input,init)=>{calls++;assert.equal(input,"/api/assets/market-data");assert.equal(init?.credentials,"same-origin");return Response.json({assets:[],retrievedAt:0})};
+ const old=globalThis.fetch;let calls=0;globalThis.fetch=async (input,init)=>{calls++;assert.equal(input,"/api/assets/market-data?history=0");assert.equal(init?.credentials,"same-origin");return Response.json({assets:[],retrievedAt:0})};
  try{const client=new QueryClient();await Promise.all([client.fetchQuery(marketDataOptions),client.fetchQuery(marketDataOptions)]);assert.equal(calls,1);assert.equal(marketDataOptions.staleTime,60_000);client.clear()}finally{globalThis.fetch=old}
 });
 test("numeric sorting keeps missing prices last in both directions",()=>{
