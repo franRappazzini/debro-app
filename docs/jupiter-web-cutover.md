@@ -21,6 +21,8 @@ Retain TradingView's token and underlying chart labels, SEC EDGAR fundamentals a
 
 ## Approval and release sequence
 
+For the intended Development Mainnet transition, use the [private runtime attestation and bounded validation runbook](development-mainnet-validation.md). Approve authenticated wallet reads, Jupiter market selection and financial activation separately. Verify the exact Development Preview revision and enforce the shared organization quota strategy before an authorized provider validation pass. Keep native SOL fee fallback when USD reference costs are unavailable.
+
 1. Confirm licensed display, co-display, attribution, cache, retention and reporting rights with the applicable providers. Confirm authorized issuer access or approved published issuer evidence before relying on any refresh of issuer metadata.
 2. Confirm the effective Development runtime endpoint, database and least-privilege role. Keep deployed Development on Devnet with the Mainnet canary disabled. Verify org bucket membership and quota, cross-environment sharing, reserve and cooldown. Use an explicitly verified scope for instances on the same bucket. Use a disposable database for offline acceptance. The Owner separately runs the reviewed isolation verification before database-backed Preview tests.
 3. Establish live exact-mint coverage, latency, SOL and USDC behavior, price timestamp meaning, defensible observation age and basis for raw/scaled quantities at non-unit and scheduled multipliers. Stop on provider denial and honor quota cooldown. Keep incompatible fields unavailable and obtain approval for how incomplete coverage is presented. [Provider validation](jupiter-market-data-provider-validation.md)
