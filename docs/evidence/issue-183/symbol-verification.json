@@ -1,0 +1,3889 @@
+{
+  "reviewedOn": "2026-12-08",
+  "provider": "TradingView symbol-search v3",
+  "method": "Each instrument was resolved through TradingView's public symbol-search v3 endpoint. Token charts require an exact KRAKEN <TICKER>USD spot pair with USD currency. Underlying charts require the exact issuer underlying symbol on a US listing (NASDAQ/NYSE/AMEX), preferring the primary listing. No symbol was inferred from a URL.",
+  "totals": {
+    "assets": 108,
+    "tokenCharts": 106,
+    "underlyingCharts": 108,
+    "tokenUnavailable": [
+      "max",
+      "sheinx"
+    ],
+    "underlyingUnavailable": []
+  },
+  "assets": [
+    {
+      "assetId": "aaplx",
+      "symbol": "AAPLx",
+      "name": "Apple xStock",
+      "underlyingSymbol": "AAPL",
+      "underlyingIsin": "US0378331005",
+      "tokenIsin": "CH1436219187",
+      "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+      "token": {
+        "symbol": "KRAKEN:AAPLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "AAPLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/AAPLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:AAPL",
+        "type": "stock",
+        "providerIsin": "US0378331005",
+        "description": "Apple Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-AAPL/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:AAPL|stock|primary=true|isin=US0378331005|US",
+        "BOATS:AAPL|stock|primary=false|isin=US0378331005|US",
+        "TSX:AAPL|dr|primary=false|isin=CA03785Y1007|CA",
+        "BMV:AAPL|futures|primary=false|isin=undefined|MX",
+        "BMV:AAPL|stock|primary=false|isin=US0378331005|MX",
+        "BYMA:AAPL|dr|primary=false|isin=ARDEUT116183|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:AAPLXUSD|spot|USD",
+        "Kraken:AAPLXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "abbvx",
+      "symbol": "ABBVx",
+      "name": "AbbVie xStock",
+      "underlyingSymbol": "ABBV",
+      "underlyingIsin": "US00287Y1091",
+      "tokenIsin": "CH1436219393",
+      "mint": "XswbinNKyPmzTa5CskMbCPvMW6G5CMnZXZEeQSSQoie",
+      "token": {
+        "symbol": "KRAKEN:ABBVXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "ABBVX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/ABBVXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:ABBV",
+        "type": "stock",
+        "providerIsin": "US00287Y1091",
+        "description": "AbbVie Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-ABBV/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:ABBV|stock|primary=true|isin=US00287Y1091|US",
+        "TSX:ABBV|dr|primary=false|isin=CA00288K1084|CA",
+        "BMV:ABBV|stock|primary=false|isin=US00287Y1091|MX",
+        "BYMA:ABBV|dr|primary=false|isin=ARBCOM4603M9|AR",
+        "BIVA:ABBV|stock|primary=false|isin=US00287Y1091|MX",
+        "BCS:ABBV|stock|primary=false|isin=US00287Y1091|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:ABBVXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "abtx",
+      "symbol": "ABTx",
+      "name": "Abbott xStock",
+      "underlyingSymbol": "ABT",
+      "underlyingIsin": "US0028241000",
+      "tokenIsin": "CH1436219518",
+      "mint": "XsHtf5RpxsQ7jeJ9ivNewouZKJHbPxhPoEy6yYvULr7",
+      "token": {
+        "symbol": "KRAKEN:ABTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "ABTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/ABTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:ABT",
+        "type": "stock",
+        "providerIsin": "US0028241000",
+        "description": "Abbott Laboratories",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-ABT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:ABT|stock|primary=true|isin=US0028241000|US",
+        "MIL:ABT|stock|primary=true|isin=IT0005445280|IT",
+        "LSE:ABT|stock|primary=true|isin=ES0106088000|GB",
+        "TSX:ABT|dr|primary=false|isin=CA0028221046|CA",
+        "BMV:ABT|stock|primary=false|isin=US0028241000|MX",
+        "BYMA:ABT|dr|primary=false|isin=ARDEUT110608|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:ABTXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "acnx",
+      "symbol": "ACNx",
+      "name": "Accenture xStock",
+      "underlyingSymbol": "ACN",
+      "underlyingIsin": "IE00B4BNMY34",
+      "tokenIsin": "CH1436219617",
+      "mint": "Xs5UJzmCRQ8DWZjskExdSQDnbE6iLkRu2jjrRAB1JSU",
+      "token": {
+        "symbol": "KRAKEN:ACNXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "ACNX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/ACNXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:ACN",
+        "type": "stock",
+        "providerIsin": "IE00B4BNMY34",
+        "description": "Accenture plc",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-ACN/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:ACN|stock|primary=true|isin=IE00B4BNMY34|US",
+        "BYMA:ACN|dr|primary=false|isin=AR0334997050|AR",
+        "BCS:ACN|stock|primary=false|isin=IE00B4BNMY34|CL",
+        "BOATS:ACN|stock|primary=false|isin=IE00B4BNMY34|US",
+        "SWB:ACN|stock|primary=false|isin=FI0009008080|DE",
+        "VIE:ACN|stock|primary=false|isin=IE00B4BNMY34|AT"
+      ],
+      "tokenCandidates": [
+        "Kraken:ACNXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "adbex",
+      "symbol": "ADBEx",
+      "name": "Adobe xStock",
+      "underlyingSymbol": "ADBE",
+      "underlyingIsin": "US00724F1012",
+      "tokenIsin": "CH1473121098",
+      "mint": "XsDZMGEU8zadWFCkTtPBoPWYcUX3JHVmghnwf2Mve2q",
+      "token": {
+        "symbol": "KRAKEN:ADBEXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "ADBEX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/ADBEXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:ADBE",
+        "type": "stock",
+        "providerIsin": "US00724F1012",
+        "description": "Adobe Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-ADBE/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:ADBE|stock|primary=true|isin=US00724F1012|US",
+        "TSX:ADBE|dr|primary=false|isin=CA00723H1082|CA",
+        "BMV:ADBE|stock|primary=false|isin=US00724F1012|MX",
+        "BYMA:ADBE|dr|primary=false|isin=ARBCOM460192|AR",
+        "BIVA:ADBE|stock|primary=false|isin=US00724F1012|MX",
+        "BCS:ADBE|stock|primary=false|isin=US00724F1012|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:ADBEXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "ambrx",
+      "symbol": "AMBRx",
+      "name": "Amber xStock",
+      "underlyingSymbol": "AMBR",
+      "underlyingIsin": "US45113Y2037",
+      "tokenIsin": "CH1436219765",
+      "mint": "XsaQTCgebC2KPbf27KUhdv5JFvHhQ4GDAPURwrEhAzb",
+      "token": {
+        "symbol": "KRAKEN:AMBRXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "AMBRX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/AMBRXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:AMBR",
+        "type": "dr",
+        "providerIsin": "US45113Y2037",
+        "description": "Amber International Holding Limited",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-AMBR/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:AMBR|dr|primary=false|isin=US45113Y2037|US",
+        "BOATS:AMBR|dr|primary=false|isin=US45113Y2037|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:AMBRXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "amdx",
+      "symbol": "AMDx",
+      "name": "AMD xStock",
+      "underlyingSymbol": "AMD",
+      "underlyingIsin": "US0079031078",
+      "tokenIsin": "CH1473121254",
+      "mint": "XsXcJ6GZ9kVnjqGsjBnktRcuwMBmvKWh8S93RefZ1rF",
+      "token": {
+        "symbol": "KRAKEN:AMDXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "AMDX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/AMDXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:AMD",
+        "type": "stock",
+        "providerIsin": "US0079031078",
+        "description": "Advanced Micro Devices, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-AMD/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:AMD|stock|primary=true|isin=US0079031078|US",
+        "GETTEX:AMD|stock|primary=false|isin=US0079031078|DE",
+        "TSX:AMD|dr|primary=false|isin=CA00791L1067|CA",
+        "XETR:AMD|stock|primary=false|isin=US0079031078|DE",
+        "BMV:AMD|stock|primary=false|isin=US0079031078|MX",
+        "BYMA:AMD|dr|primary=false|isin=ARBCOM4601M3|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:AMDXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "amznx",
+      "symbol": "AMZNx",
+      "name": "Amazon.com xStock",
+      "underlyingSymbol": "AMZN",
+      "underlyingIsin": "US0231351067",
+      "tokenIsin": "CH1436219211",
+      "mint": "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg",
+      "token": {
+        "symbol": "KRAKEN:AMZNXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "AMZNX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/AMZNXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:AMZN",
+        "type": "stock",
+        "providerIsin": "US0231351067",
+        "description": "Amazon.com, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-AMZN/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:AMZN|stock|primary=true|isin=US0231351067|US",
+        "LSE:AMZN|fund|primary=false|isin=XS2337104231|GB",
+        "TSX:AMZN|dr|primary=false|isin=CA02315E1051|CA",
+        "BMV:AMZN|stock|primary=false|isin=US0231351067|MX",
+        "BYMA:AMZN|dr|primary=false|isin=ARBCOM460176|AR",
+        "BCS:AMZN|stock|primary=false|isin=US0231351067|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:AMZNXUSD|spot|USD",
+        "Kraken:AMZNXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "antx",
+      "symbol": "ANTx",
+      "name": "Anthropic xStock",
+      "underlyingSymbol": "ANT",
+      "underlyingIsin": "US03703U1079",
+      "tokenIsin": "CH1588667217",
+      "mint": "XsYzw7XHj8K2WHeoeNQVyevMmzjzXfcJ8tQ4FmdN1DL",
+      "token": {
+        "symbol": "KRAKEN:ANTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "ANTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/ANTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:ANT",
+        "type": "stock",
+        "providerIsin": "US03703U1079",
+        "description": "Anthropic, PBC Class A",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-ANT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:ANT|stock|primary=true|isin=US03703U1079|US",
+        "NYMEX:ANT|futures|primary=false|isin=undefined|US",
+        "CSE:ANT|stock|primary=true|isin=CA0369341072|CA",
+        "BMV:ANT|stock|primary=false|isin=US03703U1079|MX",
+        "BYMA:ANT|dr|primary=false|isin=AR0057992361|AR",
+        "BIVA:ANT|stock|primary=false|isin=US03703U1079|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:ANTXUSD|spot|USD",
+        "Kraken:ANTXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "appx",
+      "symbol": "APPx",
+      "name": "AppLovin xStock",
+      "underlyingSymbol": "APP",
+      "underlyingIsin": "US03831W1080",
+      "tokenIsin": "CH1436219641",
+      "mint": "XsPdAVBi8Zc1xvv53k4JcMrQaEDTgkGqKYeh7AYgPHV",
+      "token": {
+        "symbol": "KRAKEN:APPXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "APPX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/APPXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:APP",
+        "type": "stock",
+        "providerIsin": "US03831W1080",
+        "description": "Applovin Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-APP/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:APP|stock|primary=true|isin=US03831W1080|US",
+        "CSE:APP|stock|primary=true|isin=CA37960T1066|CA",
+        "BMV:APP|stock|primary=false|isin=US03831W1080|MX",
+        "SET:APP|stock|primary=true|isin=TH9527010002|TH",
+        "BIVA:APP|stock|primary=false|isin=US03831W1080|MX",
+        "SIX:APP|stock|primary=false|isin=US03831W1080|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:APPXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "asmlx",
+      "symbol": "ASMLx",
+      "name": "ASML xStock",
+      "underlyingSymbol": "ASML",
+      "underlyingIsin": "USN070592100",
+      "tokenIsin": "CH1473121262",
+      "mint": "XshuHQ6o6SVpUNawvnnTMxsZ4tacZsNgVCLorv7TkFq",
+      "token": {
+        "symbol": "KRAKEN:ASMLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "ASMLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/ASMLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:ASML",
+        "type": "dr",
+        "providerIsin": "USN070592100",
+        "description": "ASML Holding N.V. - New York Registry Shares",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-ASML/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:ASML|dr|primary=false|isin=USN070592100|US",
+        "Euronext Amsterdam:ASML|stock|primary=true|isin=NL0010273215|NL",
+        "TSX:ASML|dr|primary=false|isin=CA0449281090|CA",
+        "BYMA:ASML|dr|primary=false|isin=AR0725224551|AR",
+        "SIX:ASML|stock|primary=false|isin=NL0010273215|CH",
+        "NEO:ASML|dr|primary=false|isin=CA0449281090|CA"
+      ],
+      "tokenCandidates": [
+        "Kraken:ASMLXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "astsx",
+      "symbol": "ASTSx",
+      "name": "AST SpaceMobile xStock",
+      "underlyingSymbol": "ASTS",
+      "underlyingIsin": "US00217D1000",
+      "tokenIsin": "CH1473121213",
+      "mint": "XsR4LAtaBgTKTRUhiijY1ba13nx4bepeEcag2Pr4dZ1",
+      "token": {
+        "symbol": "KRAKEN:ASTSXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "ASTSX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/ASTSXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:ASTS",
+        "type": "stock",
+        "providerIsin": "US00217D1000",
+        "description": "AST SpaceMobile, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-ASTS/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:ASTS|stock|primary=true|isin=US00217D1000|US",
+        "BMV:ASTS|stock|primary=false|isin=US00217D1000|MX",
+        "BYMA:ASTS|dr|primary=false|isin=AR0908449421|AR",
+        "BIVA:ASTS|stock|primary=false|isin=US00217D1000|MX",
+        "BX:ASTS|stock|primary=false|isin=US00217D1000|CH",
+        "BOATS:ASTS|stock|primary=false|isin=US00217D1000|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:ASTSXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "avgox",
+      "symbol": "AVGOx",
+      "name": "Broadcom xStock",
+      "underlyingSymbol": "AVGO",
+      "underlyingIsin": "US11135F1012",
+      "tokenIsin": "CH1436219245",
+      "mint": "XsgSaSvNSqLTtFuyWPBhK9196Xb9Bbdyjj4fH3cPJGo",
+      "token": {
+        "symbol": "KRAKEN:AVGOXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "AVGOX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/AVGOXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:AVGO",
+        "type": "stock",
+        "providerIsin": "US11135F1012",
+        "description": "Broadcom Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-AVGO/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:AVGO|stock|primary=true|isin=US11135F1012|US",
+        "TSX:AVGO|dr|primary=false|isin=CA11134P1009|CA",
+        "BMV:AVGO|stock|primary=false|isin=US11135F1012|MX",
+        "BYMA:AVGO|dr|primary=false|isin=ARBCOM4603J5|AR",
+        "BCS:AVGO|stock|primary=false|isin=US11135F1012|CL",
+        "BIVA:AVGO|stock|primary=false|isin=US11135F1012|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:AVGOXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "aznx",
+      "symbol": "AZNx",
+      "name": "AstraZeneca xStock",
+      "underlyingSymbol": "AZN",
+      "underlyingIsin": "US0463531089",
+      "tokenIsin": "CH1436219484",
+      "mint": "Xs3ZFkPYT2BN7qBMqf1j1bfTeTm1rFzEFSsQ1z3wAKU",
+      "token": {
+        "symbol": "KRAKEN:AZNXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "AZNX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/AZNXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:AZN",
+        "type": "stock",
+        "providerIsin": "GB0009895292",
+        "description": "AstraZeneca PLC",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NYSE-AZN/"
+      },
+      "notes": [
+        "provider-isin:GB0009895292"
+      ],
+      "underlyingCandidates": [
+        "NYSE:AZN|stock|primary=false|isin=GB0009895292|US",
+        "LSE:AZN|stock|primary=true|isin=GB0009895292|GB",
+        "BYMA:AZN|dr|primary=false|isin=ARDEUT112489|AR",
+        "OMXSTO:AZN|stock|primary=false|isin=GB0009895292|SE",
+        "BOATS:AZN|stock|primary=false|isin=GB0009895292|US",
+        "Pyth:AZN|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:AZNXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "bacx",
+      "symbol": "BACx",
+      "name": "Bank of America xStock",
+      "underlyingSymbol": "BAC",
+      "underlyingIsin": "US0605051046",
+      "tokenIsin": "CH1436219500",
+      "mint": "XswsQk4duEQmCbGzfqUUWYmi7pV7xpJ9eEmLHXCaEQP",
+      "token": {
+        "symbol": "KRAKEN:BACXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "BACX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/BACXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:BAC",
+        "type": "stock",
+        "providerIsin": "US0605051046",
+        "description": "Bank of America Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-BAC/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:BAC|stock|primary=true|isin=US0605051046|US",
+        "GETTEX:BAC|stock|primary=false|isin=US92343V1044|DE",
+        "XETR:BAC|stock|primary=false|isin=US92343V1044|DE",
+        "CSE:BAC|stock|primary=true|isin=CA0704902067|CA",
+        "BMV:BAC|stock|primary=false|isin=US0605051046|MX",
+        "BIVA:BAC|stock|primary=false|isin=US0605051046|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:BACXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "bmnrx",
+      "symbol": "BMNRx",
+      "name": "Bitmine xStock",
+      "underlyingSymbol": "BMNR",
+      "underlyingIsin": "US09175A2069",
+      "tokenIsin": "CH1173294385",
+      "mint": "XsrBCwaH8c46xiqXBChzobgufRKxQxAWUWbndgBNzFn",
+      "token": {
+        "symbol": "KRAKEN:BMNRXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "BMNRX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/BMNRXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:BMNR",
+        "type": "stock",
+        "providerIsin": "US09175A2069",
+        "description": "BitMine Immersion Technologies, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-BMNR/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:BMNR|stock|primary=true|isin=US09175A2069|US",
+        "BMV:BMNR|stock|primary=false|isin=US09175A2069|MX",
+        "BYMA:BMNR|dr|primary=false|isin=AR0701450691|AR",
+        "BIVA:BMNR|stock|primary=false|isin=US09175A2069|MX",
+        "BX:BMNR|stock|primary=false|isin=US09175A2069|CH",
+        "BOATS:BMNR|stock|primary=false|isin=US09175A2069|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:BMNRXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "brk.bx",
+      "symbol": "BRK.Bx",
+      "name": "Berkshire Hathaway xStock",
+      "underlyingSymbol": "BRK.B",
+      "underlyingIsin": "US0846707026",
+      "tokenIsin": "CH1436219260",
+      "mint": "Xs6B6zawENwAbWVi7w92rjazLuAr5Az59qgWKcNb45x",
+      "token": {
+        "symbol": "KRAKEN:BRKBXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "BRK.BX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/BRKBXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:BRK.B",
+        "type": "stock",
+        "providerIsin": "US0846707026",
+        "description": "Berkshire Hathaway Inc. New",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NYSE-BRK.B/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:BRK.B|stock|primary=false|isin=US0846707026|US",
+        "BOATS:BRK.B|stock|primary=false|isin=US0846707026|US",
+        "Pyth:BRK.B|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:BRKBXUSD|spot|USD",
+        "Kraken:BRKBSPVUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "bspx",
+      "symbol": "BSPx",
+      "name": "Bending Spoons xStock",
+      "underlyingSymbol": "BSP",
+      "underlyingIsin": "IT0005717696",
+      "tokenIsin": "CH1580497001",
+      "mint": "XsYMHtwJcWon5GkPHzdDbCCztKtKzEurJnbydxgjsqS",
+      "token": {
+        "symbol": "KRAKEN:BSPXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "BSPX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/BSPXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:BSP",
+        "type": "stock",
+        "providerIsin": "IT0005717696",
+        "description": "Bending Spoons S.p.A.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-BSP/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:BSP|stock|primary=true|isin=IT0005717696|US",
+        "XETR:BSP|stock|primary=false|isin=GB0002634946|DE",
+        "GETTEX:BSP|stock|primary=false|isin=GB0002634946|DE",
+        "AQUIS:BSP|stock|primary=true|isin=IM00BYQLTS50|GB",
+        "Euronext Oslo:BSP|stock|primary=true|isin=NO0013685750|NO",
+        "FWB:BSP|stock|primary=false|isin=GB0002634946|DE"
+      ],
+      "tokenCandidates": [
+        "Kraken:BSPXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "btbtx",
+      "symbol": "BTBTx",
+      "name": "Bit Digital xStock",
+      "underlyingSymbol": "BTBT",
+      "underlyingIsin": "KYG1144A1058",
+      "tokenIsin": "CH1473121411",
+      "mint": "XsPLBFy59Q3hY59KLAJur8QyvziMF4xUxGTxXqXE7cT",
+      "token": {
+        "symbol": "KRAKEN:BTBTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "BTBTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/BTBTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:BTBT",
+        "type": "stock",
+        "providerIsin": "KYG1144A1058",
+        "description": "Bit Digital, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-BTBT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:BTBT|stock|primary=true|isin=KYG1144A1058|US",
+        "BX:BTBT|stock|primary=false|isin=KYG1144A1058|CH",
+        "BOATS:BTBT|stock|primary=false|isin=KYG1144A1058|US",
+        "Pyth:BTBT|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:BTBTXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "btgox",
+      "symbol": "BTGOx",
+      "name": "Bitgo xStock",
+      "underlyingSymbol": "BTGO",
+      "underlyingIsin": "US0919471013",
+      "tokenIsin": "CH1500008516",
+      "mint": "XsvHMmbDcd14DHHW16PkxPGW7ks77ehxUv1E9Zmxgj4",
+      "token": {
+        "symbol": "KRAKEN:BTGOXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "BTGOX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/BTGOXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:BTGO",
+        "type": "stock",
+        "providerIsin": "US0919471013",
+        "description": "BitGo Holdings, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-BTGO/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:BTGO|stock|primary=true|isin=US0919471013|US",
+        "BX:BTGO|stock|primary=false|isin=US0919471013|CH",
+        "BOATS:BTGO|stock|primary=false|isin=US0919471013|US",
+        "CRYPTOCAP:BTGO|index|primary=false|isin=undefined|undefined",
+        "Pyth:BTGO|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:BTGOXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "cegx",
+      "symbol": "CEGx",
+      "name": "Constellation Energy Corporation xStock",
+      "underlyingSymbol": "CEG",
+      "underlyingIsin": "US21037T1097",
+      "tokenIsin": "CH1500008656",
+      "mint": "Xssu2cDLdZXZYrq17frTVrb3meumRCAzEf7pXyxoWVN",
+      "token": {
+        "symbol": "KRAKEN:CEGXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "CEGX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/CEGXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:CEG",
+        "type": "stock",
+        "providerIsin": "US21037T1097",
+        "description": "Constellation Energy Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-CEG/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:CEG|stock|primary=true|isin=US21037T1097|US",
+        "BMV:CEG|stock|primary=false|isin=US21037T1097|MX",
+        "BYMA:CEG|dr|primary=false|isin=AR0100063491|AR",
+        "BIVA:CEG|stock|primary=false|isin=US21037T1097|MX",
+        "SIX:CEG|stock|primary=false|isin=US21037T1097|CH",
+        "BX:CEG|stock|primary=false|isin=US21037T1097|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:CEGXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "clskx",
+      "symbol": "CLSKx",
+      "name": "CleanSpark xStock",
+      "underlyingSymbol": "CLSK",
+      "underlyingIsin": "US18452B2097",
+      "tokenIsin": "CH1473121130",
+      "mint": "Xsn3H7ACEpSF2ULxeiD6kW4jRZXpurh8ZPttyfoS56W",
+      "token": {
+        "symbol": "KRAKEN:CLSKXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "CLSKX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/CLSKXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:CLSK",
+        "type": "stock",
+        "providerIsin": "US18452B2097",
+        "description": "CleanSpark, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-CLSK/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:CLSK|stock|primary=true|isin=US18452B2097|US",
+        "BMV:CLSK|stock|primary=false|isin=US18452B2097|MX",
+        "BIVA:CLSK|stock|primary=false|isin=US18452B2097|MX",
+        "SIX:CLSK|stock|primary=false|isin=US18452B2097|CH",
+        "BX:CLSK|stock|primary=false|isin=US18452B2097|CH",
+        "BOATS:CLSK|stock|primary=false|isin=US18452B2097|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:CLSKXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "cmcsax",
+      "symbol": "CMCSAx",
+      "name": "Comcast xStock",
+      "underlyingSymbol": "CMCSA",
+      "underlyingIsin": "US20030N1019",
+      "tokenIsin": "CH1436219567",
+      "mint": "XsvKCaNsxg2GN8jjUmq71qukMJr7Q1c5R2Mk9P8kcS8",
+      "token": {
+        "symbol": "KRAKEN:CMCSAXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "CMCSAX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/CMCSAXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:CMCSA",
+        "type": "stock",
+        "providerIsin": "US20030N1019",
+        "description": "Comcast Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-CMCSA/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:CMCSA|stock|primary=true|isin=US20030N1019|US",
+        "BMV:CMCSA|stock|primary=false|isin=US20030N1019|MX",
+        "BIVA:CMCSA|stock|primary=false|isin=US20030N1019|MX",
+        "BCS:CMCSA|stock|primary=false|isin=US20030N1019|CL",
+        "SIX:CMCSA|stock|primary=false|isin=US20030N1019|CH",
+        "BOATS:CMCSA|stock|primary=false|isin=US20030N1019|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:CMCSAXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "coinx",
+      "symbol": "COINx",
+      "name": "Coinbase xStock",
+      "underlyingSymbol": "COIN",
+      "underlyingIsin": "US19260Q1076",
+      "tokenIsin": "CH1436219708",
+      "mint": "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu",
+      "token": {
+        "symbol": "KRAKEN:COINXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "COINX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/COINXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:COIN",
+        "type": "stock",
+        "providerIsin": "US19260Q1076",
+        "description": "Coinbase Global, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-COIN/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:COIN|stock|primary=true|isin=US19260Q1076|US",
+        "TSX:COIN|dr|primary=false|isin=CA19260V1067|CA",
+        "AQUIS:COIN|stock|primary=true|isin=VGG225641015|GB",
+        "BMV:COIN|stock|primary=false|isin=US19260Q1076|MX",
+        "BYMA:COIN|dr|primary=false|isin=ARBCOM4603U2|AR",
+        "BIVA:COIN|stock|primary=false|isin=US19260Q1076|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:COINXUSD|spot|USD",
+        "Kraken:COINXUSD.PM|swap|USD",
+        "Kraken:BTCUSDC|spot|USDC",
+        "Kraken:ETHUSDC|spot|USDC",
+        "Kraken:SOLUSDC|spot|USDC"
+      ]
+    },
+    {
+      "assetId": "copxx",
+      "symbol": "COPXx",
+      "name": "Global X Copper Miners xStock",
+      "underlyingSymbol": "COPX",
+      "underlyingIsin": "US37954Y8306",
+      "tokenIsin": "CH1500008540",
+      "mint": "XsybfiKkD4UmjkAGT2uR8X2sq9AWFtvGJM2KTffoALZ",
+      "token": {
+        "symbol": "KRAKEN:COPXXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "COPXX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/COPXXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:COPX",
+        "type": "fund",
+        "providerIsin": "US37954Y8306",
+        "description": "Global X Copper Miners ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-COPX/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:COPX|fund|primary=false|isin=US37954Y8306|US",
+        "LSE:COPX|fund|primary=false|isin=IE0003Z9E2Y3|GB",
+        "TSX:COPX|fund|primary=false|isin=CA37962M1095|CA",
+        "BMV:COPX|fund|primary=false|isin=US37954Y8306|MX",
+        "BYMA:COPX|dr|primary=false|isin=AR0315114816|AR",
+        "BIVA:COPX|fund|primary=false|isin=US37954Y8306|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:COPXXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "crclx",
+      "symbol": "CRCLx",
+      "name": "Circle xStock",
+      "underlyingSymbol": "CRCL",
+      "underlyingIsin": "US1725731079",
+      "tokenIsin": "CH1436219773",
+      "mint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+      "token": {
+        "symbol": "KRAKEN:CRCLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "CRCLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/CRCLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:CRCL",
+        "type": "stock",
+        "providerIsin": "US1725731079",
+        "description": "Circle Internet Group, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-CRCL/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:CRCL|stock|primary=true|isin=US1725731079|US",
+        "LSE:CRCL|stock|primary=true|isin=GB00BKM69866|GB",
+        "CSE:CRCL|stock|primary=true|isin=CA2183511047|CA",
+        "BMV:CRCL|stock|primary=false|isin=US1725731079|MX",
+        "BIVA:CRCL|stock|primary=false|isin=US1725731079|MX",
+        "SIX:CRCL|stock|primary=false|isin=US1725731079|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:CRCLXUSD|spot|USD",
+        "Kraken:CRCLXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "crmx",
+      "symbol": "CRMx",
+      "name": "Salesforce xStock",
+      "underlyingSymbol": "CRM",
+      "underlyingIsin": "US79466L3024",
+      "tokenIsin": "CH1436219476",
+      "mint": "XsczbcQ3zfcgAEt9qHQES8pxKAVG5rujPSHQEXi4kaN",
+      "token": {
+        "symbol": "KRAKEN:CRMXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "CRMX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/CRMXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:CRM",
+        "type": "stock",
+        "providerIsin": "US79466L3024",
+        "description": "Salesforce, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-CRM/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:CRM|stock|primary=true|isin=US79466L3024|US",
+        "TSX:CRM|dr|primary=false|isin=CA79467F1062|CA",
+        "BMV:CRM|stock|primary=false|isin=US79466L3024|MX",
+        "BYMA:CRM|dr|primary=false|isin=ARBCOM4601J9|AR",
+        "BCS:CRM|stock|primary=false|isin=US79466L3024|CL",
+        "BIVA:CRM|stock|primary=false|isin=US79466L3024|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:CRMXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "crwdx",
+      "symbol": "CRWDx",
+      "name": "CrowdStrike xStock",
+      "underlyingSymbol": "CRWD",
+      "underlyingIsin": "US22788C1053",
+      "tokenIsin": "CH1436219674",
+      "mint": "Xs7xXqkcK7K8urEqGg52SECi79dRp2cEKKuYjUePYDw",
+      "token": {
+        "symbol": "KRAKEN:CRWDXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "CRWDX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/CRWDXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:CRWD",
+        "type": "stock",
+        "providerIsin": "US22788C1053",
+        "description": "CrowdStrike Holdings, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-CRWD/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:CRWD|stock|primary=true|isin=US22788C1053|US",
+        "TSX:CRWD|dr|primary=false|isin=CA22788F1080|CA",
+        "BMV:CRWD|stock|primary=false|isin=US22788C1053|MX",
+        "BYMA:CRWD|dr|primary=false|isin=AR0766021650|AR",
+        "BIVA:CRWD|stock|primary=false|isin=US22788C1053|MX",
+        "SIX:CRWD|stock|primary=false|isin=US22788C1053|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:CRWDXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "cscox",
+      "symbol": "CSCOx",
+      "name": "Cisco xStock",
+      "underlyingSymbol": "CSCO",
+      "underlyingIsin": "US17275R1023",
+      "tokenIsin": "CH1436219435",
+      "mint": "Xsr3pdLQyXvDJBFgpR5nexCEZwXvigb8wbPYp4YoNFf",
+      "token": {
+        "symbol": "KRAKEN:CSCOXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "CSCOX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/CSCOXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:CSCO",
+        "type": "stock",
+        "providerIsin": "US17275R1023",
+        "description": "Cisco Systems, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-CSCO/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:CSCO|stock|primary=true|isin=US17275R1023|US",
+        "TSX:CSCO|dr|primary=false|isin=CA17278B1040|CA",
+        "BMV:CSCO|stock|primary=false|isin=US17275R1023|MX",
+        "BYMA:CSCO|dr|primary=false|isin=ARDEUT110095|AR",
+        "BIVA:CSCO|stock|primary=false|isin=US17275R1023|MX",
+        "BCS:CSCO|stock|primary=false|isin=US17275R1023|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:CSCOXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "cvxx",
+      "symbol": "CVXx",
+      "name": "Chevron xStock",
+      "underlyingSymbol": "CVX",
+      "underlyingIsin": "US1667641005",
+      "tokenIsin": "CH1436219369",
+      "mint": "XsNNMt7WTNA2sV3jrb1NNfNgapxRF5i4i6GcnTRRHts",
+      "token": {
+        "symbol": "KRAKEN:CVXXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "CVXX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/CVXXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:CVX",
+        "type": "stock",
+        "providerIsin": "US1667641005",
+        "description": "Chevron Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-CVX/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:CVX|stock|primary=true|isin=US1667641005|US",
+        "TSX:CVX|dr|primary=false|isin=CA16677R1082|CA",
+        "BMV:CVX|stock|primary=false|isin=US1667641005|MX",
+        "BYMA:CVX|dr|primary=false|isin=ARDEUT110087|AR",
+        "BCS:CVX|stock|primary=false|isin=US1667641005|CL",
+        "BIVA:CVX|stock|primary=false|isin=US1667641005|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:CVXXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "dfdvx",
+      "symbol": "DFDVx",
+      "name": "DFDV xStock",
+      "underlyingSymbol": "DFDV",
+      "underlyingIsin": "US47100L3015",
+      "tokenIsin": "CH1173294393",
+      "mint": "Xs2yquAgsHByNzx68WJC55WHjHBvG9JsMB7CWjTLyPy",
+      "token": {
+        "symbol": "KRAKEN:DFDVXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "DFDVX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/DFDVXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:DFDV",
+        "type": "stock",
+        "providerIsin": "US47100L3015",
+        "description": "DeFi Development Corp.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-DFDV/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:DFDV|stock|primary=true|isin=US47100L3015|US",
+        "BOATS:DFDV|stock|primary=false|isin=US47100L3015|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:DFDVXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "dhrx",
+      "symbol": "DHRx",
+      "name": "Danaher xStock",
+      "underlyingSymbol": "DHR",
+      "underlyingIsin": "US2358511028",
+      "tokenIsin": "CH1436219542",
+      "mint": "Xseo8tgCZfkHxWS9xbFYeKFyMSbWEvZGFV1Gh53GtCV",
+      "token": {
+        "symbol": "KRAKEN:DHRXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "DHRX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/DHRXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:DHR",
+        "type": "stock",
+        "providerIsin": "US2358511028",
+        "description": "Danaher Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-DHR/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:DHR|stock|primary=true|isin=US2358511028|US",
+        "GETTEX:DHR|stock|primary=false|isin=US05508R1068|DE",
+        "BMV:DHR|stock|primary=false|isin=US2358511028|MX",
+        "BIVA:DHR|stock|primary=false|isin=US2358511028|MX",
+        "BYMA:DHR|dr|primary=false|isin=AR0002457668|AR",
+        "FWB:DHR|stock|primary=false|isin=US05508R1068|DE"
+      ],
+      "tokenCandidates": [
+        "Kraken:DHRXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "gldx",
+      "symbol": "GLDx",
+      "name": "Gold xStock",
+      "underlyingSymbol": "GLD",
+      "underlyingIsin": "US78463V1070",
+      "tokenIsin": "CH1436219740",
+      "mint": "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re",
+      "token": {
+        "symbol": "KRAKEN:GLDXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "GLDX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/GLDXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:GLD",
+        "type": "fund",
+        "providerIsin": "US78463V1070",
+        "description": "SPDR Gold Shares",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-GLD/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:GLD|fund|primary=false|isin=US78463V1070|US",
+        "BMFBOVESPA:GLD|futures|primary=false|isin=undefined|BR",
+        "BMV:GLD|fund|primary=false|isin=US78463V1070|MX",
+        "BYMA:GLD|dr|primary=false|isin=AR0082060689|AR",
+        "SET:GLD|fund|primary=false|isin=THSPDR070012|TH",
+        "BIVA:GLD|fund|primary=false|isin=US78463V1070|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:GLDXUSD|spot|USD",
+        "Kraken:GLDXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "glxyx",
+      "symbol": "GLXYx",
+      "name": "Galaxy Digital xStock",
+      "underlyingSymbol": "GLXY",
+      "underlyingIsin": "US36317J2096",
+      "tokenIsin": "CH1473121049",
+      "mint": "Xs3c2aZenyRQwXjki5MDxJEJ2km27ef2rWQMFWx7QKJ",
+      "token": {
+        "symbol": "KRAKEN:GLXYXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "GLXYX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/GLXYXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:GLXY",
+        "type": "stock",
+        "providerIsin": "US36317J2096",
+        "description": "Galaxy Digital Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-GLXY/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:GLXY|stock|primary=true|isin=US36317J2096|US",
+        "LSE:GLXY|fund|primary=false|isin=XS3299468945|GB",
+        "BMV:GLXY|stock|primary=false|isin=US36317J2096|MX",
+        "BIVA:GLXY|stock|primary=false|isin=US36317J2096|MX",
+        "BX:GLXY|stock|primary=false|isin=US36317J2096|CH",
+        "BOATS:GLXY|stock|primary=false|isin=US36317J2096|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:GLXYXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "gmex",
+      "symbol": "GMEx",
+      "name": "Gamestop xStock",
+      "underlyingSymbol": "GME",
+      "underlyingIsin": "US36467W1099",
+      "tokenIsin": "CH1436219690",
+      "mint": "Xsf9mBktVB9BSU5kf4nHxPq5hCBJ2j2ui3ecFGxPRGc",
+      "token": {
+        "symbol": "KRAKEN:GMEXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "GMEX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/GMEXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:GME",
+        "type": "stock",
+        "providerIsin": "US36467W1099",
+        "description": "GameStop Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-GME/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:GME|stock|primary=true|isin=US36467W1099|US",
+        "XETR:GME|stock|primary=true|isin=DE0005495626|DE",
+        "GETTEX:GME|stock|primary=false|isin=DE0005495626|DE",
+        "BMV:GME|stock|primary=false|isin=US36467W1099|MX",
+        "BIVA:GME|stock|primary=false|isin=US36467W1099|MX",
+        "FWB:GME|stock|primary=false|isin=DE0005495626|DE"
+      ],
+      "tokenCandidates": [
+        "Kraken:GMEXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "googlx",
+      "symbol": "GOOGLx",
+      "name": "Alphabet xStock",
+      "underlyingSymbol": "GOOGL",
+      "underlyingIsin": "US02079K3059",
+      "tokenIsin": "CH1436219237",
+      "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+      "token": {
+        "symbol": "KRAKEN:GOOGLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "GOOGLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/GOOGLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:GOOGL",
+        "type": "stock",
+        "providerIsin": "US02079K3059",
+        "description": "Alphabet Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-GOOGL/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:GOOGL|stock|primary=true|isin=US02079K3059|US",
+        "BMV:GOOGL|stock|primary=false|isin=US02079K3059|MX",
+        "BYMA:GOOGL|dr|primary=false|isin=ARDEUT116159|AR",
+        "BCS:GOOGL|stock|primary=false|isin=US02079K3059|CL",
+        "BIVA:GOOGL|stock|primary=false|isin=US02079K3059|MX",
+        "SIX:GOOGL|stock|primary=false|isin=US02079K3059|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:GOOGLXUSD|spot|USD",
+        "Kraken:GOOGLXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "gsx",
+      "symbol": "GSx",
+      "name": "Goldman Sachs xStock",
+      "underlyingSymbol": "GS",
+      "underlyingIsin": "US38141G1040",
+      "tokenIsin": "CH1436219682",
+      "mint": "XsgaUyp4jd1fNBCxgtTKkW64xnnhQcvgaxzsbAq5ZD1",
+      "token": {
+        "symbol": "KRAKEN:GSXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "GSX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/GSXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:GS",
+        "type": "stock",
+        "providerIsin": "US38141G1040",
+        "description": "Goldman Sachs Group, Inc. (The)",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-GS/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:GS|stock|primary=true|isin=US38141G1040|US",
+        "TSX:GS|dr|primary=false|isin=CA38150F1045|CA",
+        "BMV:GS|stock|primary=false|isin=US38141G1040|MX",
+        "BYMA:GS|dr|primary=false|isin=ARBCOM460119|AR",
+        "BIVA:GS|stock|primary=false|isin=US38141G1040|MX",
+        "SIX:GS|stock|primary=false|isin=US38141G1040|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:GSXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "hdx",
+      "symbol": "HDx",
+      "name": "Home Depot xStock",
+      "underlyingSymbol": "HD",
+      "underlyingIsin": "US4370761029",
+      "tokenIsin": "CH1436219351",
+      "mint": "XszjVtyhowGjSC5odCqBpW1CtXXwXjYokymrk7fGKD3",
+      "token": {
+        "symbol": "KRAKEN:HDXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "HDX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/HDXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:HD",
+        "type": "stock",
+        "providerIsin": "US4370761029",
+        "description": "Home Depot, Inc. (The)",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-HD/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:HD|stock|primary=true|isin=US4370761029|US",
+        "TSX:HD|dr|primary=false|isin=CA43709V1058|CA",
+        "RUS:HD|futures|primary=false|isin=undefined|RU",
+        "BMV:HD|stock|primary=false|isin=US4370761029|MX",
+        "BYMA:HD|dr|primary=false|isin=ARDEUT111705|AR",
+        "BCS:HD|stock|primary=false|isin=US4370761029|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:HDXEUR|spot|EUR",
+        "Kraken:HDXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "honx",
+      "symbol": "HONx",
+      "name": "Honeywell xStock",
+      "underlyingSymbol": "HON",
+      "underlyingIsin": "US4385161066",
+      "tokenIsin": "CH1436219583",
+      "mint": "XsRbLZthfABAPAfumWNEJhPyiKDW6TvDVeAeW7oKqA2",
+      "token": {
+        "symbol": "KRAKEN:HONXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "HONX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/HONXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:HON",
+        "type": "stock",
+        "providerIsin": "US4385162056",
+        "description": "Honeywell International Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-HON/"
+      },
+      "notes": [
+        "provider-isin:US4385162056"
+      ],
+      "underlyingCandidates": [
+        "NASDAQ:HON|stock|primary=true|isin=US4385162056|US",
+        "TSX:HON|dr|primary=false|isin=CA43856Q1072|CA",
+        "BMV:HON|stock|primary=false|isin=US4385162056|MX",
+        "BYMA:HON|dr|primary=false|isin=ARDEUT110038|AR",
+        "BCS:HON|stock|primary=false|isin=US4385162056|CL",
+        "BIVA:HON|stock|primary=false|isin=US4385162056|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:HONXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "hoodx",
+      "symbol": "HOODx",
+      "name": "Robinhood xStock",
+      "underlyingSymbol": "HOOD",
+      "underlyingIsin": "US7707001027",
+      "tokenIsin": "CH1436219666",
+      "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+      "token": {
+        "symbol": "KRAKEN:HOODXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "HOODX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/HOODXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:HOOD",
+        "type": "stock",
+        "providerIsin": "US7707001027",
+        "description": "Robinhood Markets, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-HOOD/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:HOOD|stock|primary=true|isin=US7707001027|US",
+        "TSX:HOOD|dr|primary=false|isin=CA7699091020|CA",
+        "BMV:HOOD|stock|primary=false|isin=US7707001027|MX",
+        "BYMA:HOOD|dr|primary=false|isin=AR0780848096|AR",
+        "BIVA:HOOD|stock|primary=false|isin=US7707001027|MX",
+        "SIX:HOOD|stock|primary=false|isin=US7707001027|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:HOODXUSD|spot|USD",
+        "Kraken:HOODXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "ibmx",
+      "symbol": "IBMx",
+      "name": "International Business Machines xStock",
+      "underlyingSymbol": "IBM",
+      "underlyingIsin": "US4592001014",
+      "tokenIsin": "CH1436219559",
+      "mint": "XspwhyYPdWVM8XBHZnpS9hgyag9MKjLRyE3tVfmCbSr",
+      "token": {
+        "symbol": "KRAKEN:IBMXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "IBMX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/IBMXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:IBM",
+        "type": "stock",
+        "providerIsin": "US4592001014",
+        "description": "International Business Machines Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-IBM/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:IBM|stock|primary=true|isin=US4592001014|US",
+        "TSX:IBM|dr|primary=false|isin=CA45921J1093|CA",
+        "GETTEX:IBM|stock|primary=false|isin=US4592001014|DE",
+        "XETR:IBM|stock|primary=false|isin=US4592001014|DE",
+        "BMV:IBM|stock|primary=false|isin=US4592001014|MX",
+        "BYMA:IBM|dr|primary=false|isin=ARDEUT110202|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:IBMXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "iemgx",
+      "symbol": "IEMGx",
+      "name": "Core MSCI Emerging Markets xStock",
+      "underlyingSymbol": "IEMG",
+      "underlyingIsin": "US46434G1031",
+      "tokenIsin": "CH1500008458",
+      "mint": "XsFnZawJdLdXfBSEt5Vw29K5vdBiHotdPLjUPafpfHs",
+      "token": {
+        "symbol": "KRAKEN:IEMGXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "IEMGX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/IEMGXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:IEMG",
+        "type": "fund",
+        "providerIsin": "US46434G1031",
+        "description": "iShares Core MSCI Emerging Markets ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-IEMG/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:IEMG|fund|primary=false|isin=US46434G1031|US",
+        "BMV:IEMG|fund|primary=false|isin=US46434G1031|MX",
+        "BYMA:IEMG|dr|primary=false|isin=AR0787089710|AR",
+        "BIVA:IEMG|fund|primary=false|isin=US46434G1031|MX",
+        "BOATS:IEMG|fund|primary=false|isin=US46434G1031|US",
+        "Eightcap:IEMG|fund|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:IEMGXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "intcx",
+      "symbol": "INTCx",
+      "name": "Intel xStock",
+      "underlyingSymbol": "INTC",
+      "underlyingIsin": "US4581401001",
+      "tokenIsin": "CH1436219609",
+      "mint": "XshPgPdXFRWB8tP1j82rebb2Q9rPgGX37RuqzohmArM",
+      "token": {
+        "symbol": "KRAKEN:INTCXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "INTCX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/INTCXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:INTC",
+        "type": "stock",
+        "providerIsin": "US4581401001",
+        "description": "Intel Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-INTC/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:INTC|stock|primary=true|isin=US4581401001|US",
+        "TSX:INTC|dr|primary=false|isin=CA45828A1021|CA",
+        "BMV:INTC|stock|primary=false|isin=US4581401001|MX",
+        "BYMA:INTC|dr|primary=false|isin=ARDEUT110210|AR",
+        "BIVA:INTC|stock|primary=false|isin=US4581401001|MX",
+        "BCS:INTC|stock|primary=false|isin=US4581401001|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:INTCXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "iwmx",
+      "symbol": "IWMx",
+      "name": "Russell 2000 xStock",
+      "underlyingSymbol": "IWM",
+      "underlyingIsin": "US4642876555",
+      "tokenIsin": "CH1473121478",
+      "mint": "XsbELVbLGBkn7xfMfyYuUipKGt1iRUc2B7pYRvFTFu3",
+      "token": {
+        "symbol": "KRAKEN:IWMXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "IWMX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/IWMXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:IWM",
+        "type": "fund",
+        "providerIsin": "US4642876555",
+        "description": "iShares Russell 2000 Index Fund",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-IWM/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:IWM|fund|primary=false|isin=US4642876555|US",
+        "ICEEUR:IWM|futures|primary=false|isin=undefined|EU",
+        "BMV:IWM|fund|primary=false|isin=US4642876555|MX",
+        "BYMA:IWM|dr|primary=false|isin=ARCAVA4600W6|AR",
+        "BIVA:IWM|fund|primary=false|isin=US4642876555|MX",
+        "BOATS:IWM|fund|primary=false|isin=US4642876555|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:IWMXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "jmkex",
+      "symbol": "JMKEx",
+      "name": "Jersey Mike's Subs xStock",
+      "underlyingSymbol": "JMKE",
+      "underlyingIsin": "US47668J1025",
+      "tokenIsin": "CH1588658554",
+      "mint": "XsBeB5z2oA2fvaVim3rRbqHV4Cxxz9nNCjqoUtFooXY",
+      "token": {
+        "symbol": "KRAKEN:JMKEXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "JMKEX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/JMKEXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:JMKE",
+        "type": "stock",
+        "providerIsin": "US47668J1025",
+        "description": "Jersey Mike's Subs Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-JMKE/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:JMKE|stock|primary=true|isin=US47668J1025|US",
+        "BX:JMKE|stock|primary=false|isin=US47668J1025|CH",
+        "BOATS:JMKE|stock|primary=false|isin=US47668J1025|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:JMKEXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "jnjx",
+      "symbol": "JNJx",
+      "name": "Johnson & Johnson xStock",
+      "underlyingSymbol": "JNJ",
+      "underlyingIsin": "US4781601046",
+      "tokenIsin": "CH1436219294",
+      "mint": "XsGVi5eo1Dh2zUpic4qACcjuWGjNv8GCt3dm5XcX6Dn",
+      "token": {
+        "symbol": "KRAKEN:JNJXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "JNJX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/JNJXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:JNJ",
+        "type": "stock",
+        "providerIsin": "US4781601046",
+        "description": "Johnson & Johnson",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-JNJ/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:JNJ|stock|primary=true|isin=US4781601046|US",
+        "GETTEX:JNJ|stock|primary=false|isin=US4781601046|DE",
+        "TSX:JNJ|dr|primary=false|isin=CA47817E1034|CA",
+        "XETR:JNJ|stock|primary=false|isin=US4781601046|DE",
+        "BMV:JNJ|stock|primary=false|isin=US4781601046|MX",
+        "BYMA:JNJ|dr|primary=false|isin=ARDEUT110236|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:JNJXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "jpmx",
+      "symbol": "JPMx",
+      "name": "JPMorgan Chase xStock",
+      "underlyingSymbol": "JPM",
+      "underlyingIsin": "US46625H1005",
+      "tokenIsin": "CH1436219302",
+      "mint": "XsMAqkcKsUewDrzVkait4e5u4y8REgtyS7jWgCpLV2C",
+      "token": {
+        "symbol": "KRAKEN:JPMXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "JPMX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/JPMXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:JPM",
+        "type": "stock",
+        "providerIsin": "US46625H1005",
+        "description": "JP Morgan Chase & Co.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-JPM/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:JPM|stock|primary=true|isin=US46625H1005|US",
+        "TSX:JPM|dr|primary=false|isin=CA46653U1066|CA",
+        "BMV:JPM|stock|primary=false|isin=US46625H1005|MX",
+        "BYMA:JPM|dr|primary=false|isin=ARDEUT110244|AR",
+        "BCS:JPM|stock|primary=false|isin=US46625H1005|CL",
+        "BIVA:JPM|stock|primary=false|isin=US46625H1005|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:JPMXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "kox",
+      "symbol": "KOx",
+      "name": "Coca-Cola xStock",
+      "underlyingSymbol": "KO",
+      "underlyingIsin": "US1912161007",
+      "tokenIsin": "CH1436219419",
+      "mint": "XsaBXg8dU5cPM6ehmVctMkVqoiRG2ZjMo1cyBJ3AykQ",
+      "token": {
+        "symbol": "KRAKEN:KOXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "KOX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/KOXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:KO",
+        "type": "stock",
+        "providerIsin": "US1912161007",
+        "description": "Coca-Cola Company (The)",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-KO/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:KO|stock|primary=true|isin=US1912161007|US",
+        "BMV:KO|stock|primary=false|isin=US1912161007|MX",
+        "BYMA:KO|dr|primary=false|isin=ARDEUT110111|AR",
+        "BIVA:KO|stock|primary=false|isin=US1912161007|MX",
+        "BCS:KO|stock|primary=false|isin=US1912161007|CL",
+        "SIX:KO|stock|primary=false|isin=US1912161007|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:KOXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "linx",
+      "symbol": "LINx",
+      "name": "Linde xStock",
+      "underlyingSymbol": "LIN",
+      "underlyingIsin": "IE00BZ12WP82",
+      "tokenIsin": "CH1436219468",
+      "mint": "XsSr8anD1hkvNMu8XQiVcmiaTP7XGvYu7Q58LdmtE8Z",
+      "token": {
+        "symbol": "KRAKEN:LINXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "LINX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/LINXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:LIN",
+        "type": "stock",
+        "providerIsin": "IE000S9YS762",
+        "description": "Linde plc",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-LIN/"
+      },
+      "notes": [
+        "provider-isin:IE000S9YS762"
+      ],
+      "underlyingCandidates": [
+        "NASDAQ:LIN|stock|primary=true|isin=IE000S9YS762|US",
+        "XETR:LIN|stock|primary=false|isin=IE000S9YS762|DE",
+        "GETTEX:LIN|stock|primary=false|isin=IE000S9YS762|DE",
+        "BCS:LIN|stock|primary=false|isin=IE000S9YS762|CL",
+        "BYMA:LIN|dr|primary=false|isin=AR0550890435|AR",
+        "Euronext Paris:LIN|stock|primary=true|isin=FR0004156297|FR"
+      ],
+      "tokenCandidates": [
+        "Kraken:LINXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "llyx",
+      "symbol": "LLYx",
+      "name": "Eli Lilly xStock",
+      "underlyingSymbol": "LLY",
+      "underlyingIsin": "US5324571083",
+      "tokenIsin": "CH1436219328",
+      "mint": "Xsnuv4omNoHozR6EEW5mXkw8Nrny5rB3jVfLqi6gKMH",
+      "token": {
+        "symbol": "KRAKEN:LLYXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "LLYX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/LLYXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:LLY",
+        "type": "stock",
+        "providerIsin": "US5324571083",
+        "description": "Eli Lilly and Company",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-LLY/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:LLY|stock|primary=true|isin=US5324571083|US",
+        "GETTEX:LLY|stock|primary=false|isin=US5324571083|DE",
+        "TSX:LLY|dr|primary=false|isin=CA28655A1066|CA",
+        "XETR:LLY|stock|primary=false|isin=US5324571083|DE",
+        "BMV:LLY|stock|primary=false|isin=US5324571083|MX",
+        "BYMA:LLY|dr|primary=false|isin=ARDEUT111192|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:LLYXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "marax",
+      "symbol": "MARAx",
+      "name": "MARA xStock",
+      "underlyingSymbol": "MARA",
+      "underlyingIsin": "US5657881067",
+      "tokenIsin": "CH1473121064",
+      "mint": "XsguBZPkM9BDmxspmWe29EmrYZBv21ENcC27Pqh7grB",
+      "token": {
+        "symbol": "KRAKEN:MARAXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MARAX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MARAXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:MARA",
+        "type": "stock",
+        "providerIsin": "US5657881067",
+        "description": "MARA Holdings, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-MARA/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:MARA|stock|primary=true|isin=US5657881067|US",
+        "GETTEX:MARA|stock|primary=false|isin=JP3877600001|DE",
+        "BMV:MARA|stock|primary=false|isin=US5657881067|MX",
+        "BIVA:MARA|stock|primary=false|isin=US5657881067|MX",
+        "FWB:MARA|stock|primary=false|isin=JP3877600001|DE",
+        "SIX:MARA|stock|primary=false|isin=US5657881067|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:MARAXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "max",
+      "symbol": "MAx",
+      "name": "Mastercard xStock",
+      "underlyingSymbol": "MA",
+      "underlyingIsin": "US57636Q1040",
+      "tokenIsin": "CH1436219336",
+      "mint": "XsApJFV9MAktqnAc6jqzsHVujxkGm9xcSUffaBoYLKC",
+      "token": null,
+      "underlying": {
+        "symbol": "NYSE:MA",
+        "type": "stock",
+        "providerIsin": "US57636Q1040",
+        "description": "Mastercard Incorporated",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-MA/"
+      },
+      "notes": [
+        "no-kraken-spot-at-review"
+      ],
+      "underlyingCandidates": [
+        "NYSE:MA|stock|primary=true|isin=US57636Q1040|US",
+        "ZCE:MA|futures|primary=false|isin=undefined|CN",
+        "TSX:MA|dr|primary=false|isin=CA57637G1054|CA",
+        "RUS:MA|futures|primary=false|isin=undefined|RU",
+        "LME:MA|futures|primary=false|isin=undefined|GB",
+        "BMV:MA|stock|primary=false|isin=US57636Q1040|MX"
+      ],
+      "tokenCandidates": []
+    },
+    {
+      "assetId": "mcdx",
+      "symbol": "MCDx",
+      "name": "McDonald's xStock",
+      "underlyingSymbol": "MCD",
+      "underlyingIsin": "US5801351017",
+      "tokenIsin": "CH1436219534",
+      "mint": "XsqE9cRRpzxcGKDXj1BJ7Xmg4GRhZoyY1KpmGSxAWT2",
+      "token": {
+        "symbol": "KRAKEN:MCDXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MCDX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MCDXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:MCD",
+        "type": "stock",
+        "providerIsin": "US5801351017",
+        "description": "McDonald's Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-MCD/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:MCD|stock|primary=true|isin=US5801351017|US",
+        "CME:MCD|futures|primary=false|isin=undefined|US",
+        "TSX:MCD|dr|primary=false|isin=CA5801031090|CA",
+        "BMV:MCD|stock|primary=false|isin=US5801351017|MX",
+        "BYMA:MCD|dr|primary=false|isin=ARDEUT110269|AR",
+        "BIVA:MCD|stock|primary=false|isin=US5801351017|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:MCDXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "mdtx",
+      "symbol": "MDTx",
+      "name": "Medtronic xStock",
+      "underlyingSymbol": "MDT",
+      "underlyingIsin": "IE00BTN1Y115",
+      "tokenIsin": "CH1436219575",
+      "mint": "XsDgw22qRLTv5Uwuzn6T63cW69exG41T6gwQhEK22u2",
+      "token": {
+        "symbol": "KRAKEN:MDTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MDTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MDTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:MDT",
+        "type": "stock",
+        "providerIsin": "IE00BTN1Y115",
+        "description": "Medtronic plc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-MDT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:MDT|stock|primary=true|isin=IE00BTN1Y115|US",
+        "BYMA:MDT|dr|primary=false|isin=ARDEUT111283|AR",
+        "SIX:MDT|stock|primary=false|isin=IE00BTN1Y115|CH",
+        "BOATS:MDT|stock|primary=false|isin=IE00BTN1Y115|US",
+        "GPW:MDT|stock|primary=true|isin=PLCCHT000014|PL",
+        "VIE:MDT|stock|primary=false|isin=IE00BTN1Y115|AT"
+      ],
+      "tokenCandidates": [
+        "Kraken:MDTXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "metax",
+      "symbol": "METAx",
+      "name": "Meta xStock",
+      "underlyingSymbol": "META",
+      "underlyingIsin": "US30303M1027",
+      "tokenIsin": "CH1436219229",
+      "mint": "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",
+      "token": {
+        "symbol": "KRAKEN:METAXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "METAX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/METAXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:META",
+        "type": "stock",
+        "providerIsin": "US30303M1027",
+        "description": "Meta Platforms, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-META/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:META|stock|primary=true|isin=US30303M1027|US",
+        "LSE:META|fund|primary=false|isin=IE00BF4TWC33|GB",
+        "TSX:META|dr|primary=false|isin=CA59101A1012|CA",
+        "BMV:META|futures|primary=false|isin=undefined|MX",
+        "BSE:META|stock|primary=true|isin=INE958L01034|IN",
+        "BMV:META|stock|primary=false|isin=US30303M1027|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:METAXUSD|spot|USD",
+        "Kraken:METAXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "moox",
+      "symbol": "MOOx",
+      "name": "VanEck Agribusiness ETF xStock",
+      "underlyingSymbol": "MOO",
+      "underlyingIsin": "US92189F7006",
+      "tokenIsin": "CH1500008854",
+      "mint": "Xs72K1Ta1D5ccNy3RzSyQWGgZywWvphX78pL8WBk1Bo",
+      "token": {
+        "symbol": "KRAKEN:MOOXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MOOX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MOOXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:MOO",
+        "type": "fund",
+        "providerIsin": "US92189F7006",
+        "description": "VanEck Agribusiness ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-MOO/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:MOO|fund|primary=false|isin=US92189F7006|US",
+        "LSE:MOO|fund|primary=false|isin=IE000GLK5WA7|GB",
+        "BMV:MOO|fund|primary=false|isin=US92189F7006|MX",
+        "BIVA:MOO|fund|primary=false|isin=US92189F7006|MX",
+        "Euronext Paris:MOO|fund|primary=false|isin=IE000GLK5WA7|FR",
+        "ICEUS:MOO|futures|primary=false|isin=undefined|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:MOOXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "mrkx",
+      "symbol": "MRKx",
+      "name": "Merck xStock",
+      "underlyingSymbol": "MRK",
+      "underlyingIsin": "US58933Y1055",
+      "tokenIsin": "CH1436219385",
+      "mint": "XsnQnU7AdbRZYe2akqqpibDdXjkieGFfSkbkjX1Sd1X",
+      "token": {
+        "symbol": "KRAKEN:MRKXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MRKX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MRKXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:MRK",
+        "type": "stock",
+        "providerIsin": "US58933Y1055",
+        "description": "Merck & Company, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-MRK/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:MRK|stock|primary=true|isin=US58933Y1055|US",
+        "XETR:MRK|stock|primary=true|isin=DE0006599905|DE",
+        "LSE:MRK|stock|primary=true|isin=GB00BM8Q5G47|GB",
+        "GETTEX:MRK|stock|primary=false|isin=DE0006599905|DE",
+        "TSX:MRK|dr|primary=false|isin=CA58933J1084|CA",
+        "BMV:MRK|stock|primary=false|isin=US58933Y1055|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:MRKXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "mrnax",
+      "symbol": "MRNAx",
+      "name": "Moderna xStock",
+      "underlyingSymbol": "MRNA",
+      "underlyingIsin": "US60770K1079",
+      "tokenIsin": "CH1580495757",
+      "mint": "XsViHjyRbiSBskjizb1gszGTmZqtAH8TuqwJ7sB5AcP",
+      "token": {
+        "symbol": "KRAKEN:MRNAXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MRNAX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MRNAXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:MRNA",
+        "type": "stock",
+        "providerIsin": "US60770K1079",
+        "description": "Moderna, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-MRNA/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:MRNA|stock|primary=true|isin=US60770K1079|US",
+        "BMV:MRNA|stock|primary=false|isin=US60770K1079|MX",
+        "BYMA:MRNA|dr|primary=false|isin=AR0666228538|AR",
+        "BIVA:MRNA|stock|primary=false|isin=US60770K1079|MX",
+        "SIX:MRNA|stock|primary=false|isin=US60770K1079|CH",
+        "BOATS:MRNA|stock|primary=false|isin=US60770K1079|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:MRNAXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "mrvlx",
+      "symbol": "MRVLx",
+      "name": "Marvell xStock",
+      "underlyingSymbol": "MRVL",
+      "underlyingIsin": "US5738741041",
+      "tokenIsin": "CH1436219658",
+      "mint": "XsuxRGDzbLjnJ72v74b7p9VY6N66uYgTCyfwwRjVCJA",
+      "token": {
+        "symbol": "KRAKEN:MRVLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MRVLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MRVLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:MRVL",
+        "type": "stock",
+        "providerIsin": "US5738741041",
+        "description": "Marvell Technology, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-MRVL/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:MRVL|stock|primary=true|isin=US5738741041|US",
+        "BYMA:MRVL|dr|primary=false|isin=AR0557997514|AR",
+        "SIX:MRVL|stock|primary=false|isin=US5738741041|CH",
+        "TSXV:MRVL|stock|primary=true|isin=CA57384M1077|CA",
+        "NEO:MRVL|stock|primary=false|isin=CA57384M1077|CA",
+        "BOATS:MRVL|stock|primary=false|isin=US5738741041|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:MRVLXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "msftx",
+      "symbol": "MSFTx",
+      "name": "Microsoft xStock",
+      "underlyingSymbol": "MSFT",
+      "underlyingIsin": "US5949181045",
+      "tokenIsin": "CH1436219203",
+      "mint": "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX",
+      "token": {
+        "symbol": "KRAKEN:MSFTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MSFTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MSFTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:MSFT",
+        "type": "stock",
+        "providerIsin": "US5949181045",
+        "description": "Microsoft Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-MSFT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:MSFT|stock|primary=true|isin=US5949181045|US",
+        "LSE:MSFT|fund|primary=false|isin=XS2337100320|GB",
+        "TSX:MSFT|dr|primary=false|isin=CA59516M1041|CA",
+        "BMV:MSFT|stock|primary=false|isin=US5949181045|MX",
+        "BYMA:MSFT|dr|primary=false|isin=ARDEUT110285|AR",
+        "BCS:MSFT|stock|primary=false|isin=US5949181045|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:MSFTXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "mstrx",
+      "symbol": "MSTRx",
+      "name": "MicroStrategy xStock",
+      "underlyingSymbol": "MSTR",
+      "underlyingIsin": "US5949724083",
+      "tokenIsin": "CH1436219633",
+      "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+      "token": {
+        "symbol": "KRAKEN:MSTRXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MSTRX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MSTRXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:MSTR",
+        "type": "stock",
+        "providerIsin": "US5949724083",
+        "description": "Strategy Inc",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-MSTR/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:MSTR|stock|primary=true|isin=US5949724083|US",
+        "Pyth:MSTR|stock|primary=false|isin=undefined|undefined",
+        "TSX:MSTR|dr|primary=false|isin=CA8629461002|CA",
+        "BMV:MSTR|stock|primary=false|isin=US5949724083|MX",
+        "BYMA:MSTR|dr|primary=false|isin=ARCAVA4601E2|AR",
+        "BIVA:MSTR|stock|primary=false|isin=US5949724083|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:MSTRXUSD|spot|USD",
+        "Kraken:MSTRXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "mux",
+      "symbol": "MUx",
+      "name": "Micron Technology xStock",
+      "underlyingSymbol": "MU",
+      "underlyingIsin": "US5951121038",
+      "tokenIsin": "CH1473121320",
+      "mint": "XsQLZycSZ7QnBBdBXQaTbQdiUcbRqjNJgyBGAMzhHav",
+      "token": {
+        "symbol": "KRAKEN:MUXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "MUX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/MUXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:MU",
+        "type": "stock",
+        "providerIsin": "US5951121038",
+        "description": "Micron Technology, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-MU/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:MU|stock|primary=true|isin=US5951121038|US",
+        "BOATS:MU|stock|primary=false|isin=US5951121038|US",
+        "TSX:MU|dr|primary=false|isin=CA5949781085|CA",
+        "BMV:MU|stock|primary=false|isin=US5951121038|MX",
+        "BYMA:MU|dr|primary=false|isin=ARCAVA460180|AR",
+        "BIVA:MU|stock|primary=false|isin=US5951121038|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:MUXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "nflxx",
+      "symbol": "NFLXx",
+      "name": "Netflix xStock",
+      "underlyingSymbol": "NFLX",
+      "underlyingIsin": "US64110L1061",
+      "tokenIsin": "CH1436219526",
+      "mint": "XsEH7wWfJJu2ZT3UCFeVfALnVA6CP5ur7Ee11KmzVpL",
+      "token": {
+        "symbol": "KRAKEN:NFLXXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "NFLXX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/NFLXXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:NFLX",
+        "type": "stock",
+        "providerIsin": "US64110L1061",
+        "description": "Netflix, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-NFLX/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:NFLX|stock|primary=true|isin=US64110L1061|US",
+        "TSX:NFLX|dr|primary=false|isin=CA64113H1029|CA",
+        "BMV:NFLX|futures|primary=false|isin=undefined|MX",
+        "BMV:NFLX|stock|primary=false|isin=US64110L1061|MX",
+        "BYMA:NFLX|dr|primary=false|isin=ARBCOM4601D2|AR",
+        "BIVA:NFLX|stock|primary=false|isin=US64110L1061|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:NFLXXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "nvdax",
+      "symbol": "NVDAx",
+      "name": "NVIDIA xStock",
+      "underlyingSymbol": "NVDA",
+      "underlyingIsin": "US67066G1040",
+      "tokenIsin": "CH1436219195",
+      "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+      "token": {
+        "symbol": "KRAKEN:NVDAXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "NVDAX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/NVDAXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:NVDA",
+        "type": "stock",
+        "providerIsin": "US67066G1040",
+        "description": "NVIDIA Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-NVDA/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:NVDA|stock|primary=true|isin=US67066G1040|US",
+        "Pyth:NVDA|stock|primary=false|isin=undefined|undefined",
+        "TSX:NVDA|dr|primary=false|isin=CA67080A1093|CA",
+        "BOATS:NVDA|stock|primary=false|isin=US67066G1040|US",
+        "BYMA:NVDA|dr|primary=false|isin=ARBCOM460184|AR",
+        "BMV:NVDA|futures|primary=false|isin=undefined|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:NVDAXUSD|spot|USD",
+        "Kraken:NVDAXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "nvox",
+      "symbol": "NVOx",
+      "name": "Novo Nordisk xStock",
+      "underlyingSymbol": "NVO",
+      "underlyingIsin": "US6701002056",
+      "tokenIsin": "CH1436219443",
+      "mint": "XsfAzPzYrYjd4Dpa9BU3cusBsvWfVB9gBcyGC87S57n",
+      "token": {
+        "symbol": "KRAKEN:NVOXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "NVOX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/NVOXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:NVO",
+        "type": "dr",
+        "providerIsin": "US6701002056",
+        "description": "Novo Nordisk A/S",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NYSE-NVO/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:NVO|dr|primary=false|isin=US6701002056|US",
+        "ICEEUR:NVO|futures|primary=false|isin=undefined|EU",
+        "TSX:NVO|stock|primary=true|isin=CA67010B1022|CA",
+        "BYMA:NVO|dr|primary=false|isin=AR0229808610|AR",
+        "ASX:NVO|dr|primary=false|isin=AU0000291643|AU",
+        "BX:NVO|dr|primary=false|isin=US6701002056|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:NVOXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "oklox",
+      "symbol": "OKLOx",
+      "name": "Oklo xStock",
+      "underlyingSymbol": "OKLO",
+      "underlyingIsin": "US02156V1098",
+      "tokenIsin": "CH1473121056",
+      "mint": "XsJb1p4Ks6VFggq68JyMz7S3kdRfkqh4wA6EMyxi4DD",
+      "token": {
+        "symbol": "KRAKEN:OKLOXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "OKLOX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/OKLOXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:OKLO",
+        "type": "stock",
+        "providerIsin": "US02156V1098",
+        "description": "Oklo Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-OKLO/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:OKLO|stock|primary=true|isin=US02156V1098|US",
+        "BMV:OKLO|stock|primary=false|isin=US02156V1098|MX",
+        "BYMA:OKLO|dr|primary=false|isin=AR0393658452|AR",
+        "BIVA:OKLO|stock|primary=false|isin=US02156V1098|MX",
+        "BX:OKLO|stock|primary=false|isin=US02156V1098|CH",
+        "BOATS:OKLO|stock|primary=false|isin=US02156V1098|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:OKLOXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "openx",
+      "symbol": "OPENx",
+      "name": "OPEN xStock",
+      "underlyingSymbol": "OPEN",
+      "underlyingIsin": "US6837121036",
+      "tokenIsin": "CH1473120991",
+      "mint": "XsGtpmjhmC8kyjVSWL4VicGu36ceq9u55PTgF8bhGv6",
+      "token": {
+        "symbol": "KRAKEN:OPENXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "OPENX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/OPENXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:OPEN",
+        "type": "stock",
+        "providerIsin": "US6837121036",
+        "description": "Opendoor Technologies Inc",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-OPEN/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:OPEN|stock|primary=true|isin=US6837121036|US",
+        "LSE:OPEN|fund|primary=false|isin=IE00BD0B9B76|GB",
+        "XETR:OPEN|fund|primary=false|isin=IE00BD0B9B76|DE",
+        "GETTEX:OPEN|fund|primary=false|isin=IE00BD0B9B76|DE",
+        "FWB:OPEN|fund|primary=false|isin=IE00BD0B9B76|DE",
+        "DUS:OPEN|fund|primary=false|isin=IE00BD0B9B76|DE"
+      ],
+      "tokenCandidates": [
+        "Kraken:OPENXUSD|spot|USD",
+        "Kraken:OPENEUR|spot|EUR",
+        "Kraken:OPENUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "orclx",
+      "symbol": "ORCLx",
+      "name": "Oracle xStock",
+      "underlyingSymbol": "ORCL",
+      "underlyingIsin": "US68389X1054",
+      "tokenIsin": "CH1436219450",
+      "mint": "XsjFwUPiLofddX5cWFHW35GCbXcSu1BCUGfxoQAQjeL",
+      "token": {
+        "symbol": "KRAKEN:ORCLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "ORCLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/ORCLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:ORCL",
+        "type": "stock",
+        "providerIsin": "US68389X1054",
+        "description": "Oracle Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-ORCL/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:ORCL|stock|primary=true|isin=US68389X1054|US",
+        "BMV:ORCL|stock|primary=false|isin=US68389X1054|MX",
+        "BYMA:ORCL|dr|primary=false|isin=ARDEUT111374|AR",
+        "BCS:ORCL|stock|primary=false|isin=US68389X1054|CL",
+        "BIVA:ORCL|stock|primary=false|isin=US68389X1054|MX",
+        "LUXSE:ORCL|stock|primary=false|isin=LU0122624777|LU"
+      ],
+      "tokenCandidates": [
+        "Kraken:ORCLXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "pallx",
+      "symbol": "PALLx",
+      "name": "abrdn Physical Palladium Shares xStock",
+      "underlyingSymbol": "PALL",
+      "underlyingIsin": "US0032621023",
+      "tokenIsin": "CH1500008557",
+      "mint": "XsTTtPA5V19YwHKDv4xeVXNM6kdsQNJvg3MyWkRUckt",
+      "token": {
+        "symbol": "KRAKEN:PALLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PALLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PALLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:PALL",
+        "type": "fund",
+        "providerIsin": "US0032621023",
+        "description": "abrdn Physical Palladium Shares ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-PALL/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:PALL|fund|primary=false|isin=US0032621023|US",
+        "BMV:PALL|fund|primary=false|isin=US0032621023|MX",
+        "BIVA:PALL|fund|primary=false|isin=US0032621023|MX",
+        "BOATS:PALL|fund|primary=false|isin=US0032621023|US",
+        "Pyth:PALL|stock|primary=false|isin=undefined|undefined",
+        "CFI:PALL|fund|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:PALLXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "panwx",
+      "symbol": "PANWx",
+      "name": "Palo Alto Networks xStock",
+      "underlyingSymbol": "PANW",
+      "underlyingIsin": "US6974351057",
+      "tokenIsin": "CH1473121304",
+      "mint": "XsQ6NfzzLH8nspjrB9X8R2K64Zz7Tnxqu12juDiMPMW",
+      "token": {
+        "symbol": "KRAKEN:PANWXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PANWX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PANWXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:PANW",
+        "type": "stock",
+        "providerIsin": "US6974351057",
+        "description": "Palo Alto Networks, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-PANW/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:PANW|stock|primary=true|isin=US6974351057|US",
+        "TSX:PANW|dr|primary=false|isin=CA6974331002|CA",
+        "BMV:PANW|stock|primary=false|isin=US6974351057|MX",
+        "BYMA:PANW|dr|primary=false|isin=ARCAVA4601C6|AR",
+        "BIVA:PANW|stock|primary=false|isin=US6974351057|MX",
+        "SIX:PANW|stock|primary=false|isin=US6974351057|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:PANWXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "pepx",
+      "symbol": "PEPx",
+      "name": "PepsiCo xStock",
+      "underlyingSymbol": "PEP",
+      "underlyingIsin": "US7134481081",
+      "tokenIsin": "CH1436219401",
+      "mint": "Xsv99frTRUeornyvCfvhnDesQDWuvns1M852Pez91vF",
+      "token": {
+        "symbol": "KRAKEN:PEPXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PEPX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PEPXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:PEP",
+        "type": "stock",
+        "providerIsin": "US7134481081",
+        "description": "PepsiCo, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-PEP/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:PEP|stock|primary=true|isin=US7134481081|US",
+        "GETTEX:PEP|stock|primary=false|isin=US7134481081|DE",
+        "XETR:PEP|stock|primary=false|isin=US7134481081|DE",
+        "TSX:PEP|dr|primary=false|isin=CA71344A1030|CA",
+        "BMV:PEP|stock|primary=false|isin=US7134481081|MX",
+        "BYMA:PEP|dr|primary=false|isin=ARDEUT111416|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:PEPXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "pfex",
+      "symbol": "PFEx",
+      "name": "Pfizer xStock",
+      "underlyingSymbol": "PFE",
+      "underlyingIsin": "US7170811035",
+      "tokenIsin": "CH1436219377",
+      "mint": "XsAtbqkAP1HJxy7hFDeq7ok6yM43DQ9mQ1Rh861X8rw",
+      "token": {
+        "symbol": "KRAKEN:PFEXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PFEX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PFEXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:PFE",
+        "type": "stock",
+        "providerIsin": "US7170811035",
+        "description": "Pfizer, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-PFE/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:PFE|stock|primary=true|isin=US7170811035|US",
+        "XETR:PFE|stock|primary=false|isin=US7170811035|DE",
+        "GETTEX:PFE|stock|primary=false|isin=US7170811035|DE",
+        "TSX:PFE|dr|primary=false|isin=CA7170651060|CA",
+        "BMV:PFE|stock|primary=false|isin=US7170811035|MX",
+        "BYMA:PFE|dr|primary=false|isin=ARDEUT111424|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:PFEXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "pgx",
+      "symbol": "PGx",
+      "name": "Procter & Gamble xStock",
+      "underlyingSymbol": "PG",
+      "underlyingIsin": "US7427181091",
+      "tokenIsin": "CH1436219344",
+      "mint": "XsYdjDjNUygZ7yGKfQaB6TxLh2gC6RRjzLtLAGJrhzV",
+      "token": {
+        "symbol": "KRAKEN:PGXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PGX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PGXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:PG",
+        "type": "stock",
+        "providerIsin": "US7427181091",
+        "description": "Procter & Gamble Company (The)",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-PG/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:PG|stock|primary=true|isin=US7427181091|US",
+        "TSX:PG|dr|primary=false|isin=CA74276N1015|CA",
+        "BMV:PG|stock|primary=false|isin=US7427181091|MX",
+        "BYMA:PG|dr|primary=false|isin=ARDEUT110335|AR",
+        "SET:PG|stock|primary=true|isin=TH0126010Z03|TH",
+        "BCS:PG|stock|primary=false|isin=US7427181091|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:PGXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "pltrx",
+      "symbol": "PLTRx",
+      "name": "Palantir xStock",
+      "underlyingSymbol": "PLTR",
+      "underlyingIsin": "US69608A1088",
+      "tokenIsin": "CH1436219625",
+      "mint": "XsoBhf2ufR8fTyNSjqfU71DYGaE6Z3SUGAidpzriAA4",
+      "token": {
+        "symbol": "KRAKEN:PLTRXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PLTRX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PLTRXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:PLTR",
+        "type": "stock",
+        "providerIsin": "US69608A1088",
+        "description": "Palantir Technologies Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-PLTR/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:PLTR|stock|primary=true|isin=US69608A1088|US",
+        "TSX:PLTR|dr|primary=false|isin=CA7269161096|CA",
+        "BMV:PLTR|stock|primary=false|isin=US69608A1088|MX",
+        "BYMA:PLTR|dr|primary=false|isin=AR0132889822|AR",
+        "BIVA:PLTR|stock|primary=false|isin=US69608A1088|MX",
+        "SIX:PLTR|stock|primary=false|isin=US69608A1088|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:PLTRXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "pmx",
+      "symbol": "PMx",
+      "name": "Philip Morris xStock",
+      "underlyingSymbol": "PM",
+      "underlyingIsin": "US7181721090",
+      "tokenIsin": "CH1436219591",
+      "mint": "Xsba6tUnSjDae2VcopDB6FGGDaxRrewFCDa5hKn5vT3",
+      "token": {
+        "symbol": "KRAKEN:PMXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PMX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PMXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:PM",
+        "type": "stock",
+        "providerIsin": "US7181721090",
+        "description": "Philip Morris International Inc",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-PM/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:PM|stock|primary=true|isin=US7181721090|US",
+        "ZCE:PM|futures|primary=false|isin=undefined|CN",
+        "BMV:PM|stock|primary=false|isin=US7181721090|MX",
+        "SET:PM|stock|primary=true|isin=TH0977010Z09|TH",
+        "BYMA:PM|dr|primary=false|isin=AR0361136887|AR",
+        "BIVA:PM|stock|primary=false|isin=US7181721090|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:PMXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "ppltx",
+      "symbol": "PPLTx",
+      "name": "abrdn Physical Platinum Shares xStock",
+      "underlyingSymbol": "PPLT",
+      "underlyingIsin": "US0032601066",
+      "tokenIsin": "CH1500008565",
+      "mint": "Xst6eFD4YT6sz9RLMysN9SyvaZWtraSdVJQGu5ZkAme",
+      "token": {
+        "symbol": "KRAKEN:PPLTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PPLTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PPLTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:PPLT",
+        "type": "fund",
+        "providerIsin": "US0032601066",
+        "description": "abrdn Physical Platinum Shares ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-PPLT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:PPLT|fund|primary=false|isin=US0032601066|US",
+        "BMV:PPLT|fund|primary=false|isin=US0032601066|MX",
+        "BIVA:PPLT|fund|primary=false|isin=US0032601066|MX",
+        "BOATS:PPLT|fund|primary=false|isin=US0032601066|US",
+        "Pyth:PPLT|stock|primary=false|isin=undefined|undefined",
+        "CFI:PPLT|fund|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:PPLTXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "pyplx",
+      "symbol": "PYPLx",
+      "name": "PayPal xStock",
+      "underlyingSymbol": "PYPL",
+      "underlyingIsin": "US70450Y1038",
+      "tokenIsin": "CH1473121163",
+      "mint": "XshWQWYVp5ff8CrAEsGmLVKD47nBWi3Ygn5v8wXK27G",
+      "token": {
+        "symbol": "KRAKEN:PYPLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "PYPLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/PYPLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:PYPL",
+        "type": "stock",
+        "providerIsin": "US70450Y1038",
+        "description": "PayPal Holdings, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-PYPL/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:PYPL|stock|primary=true|isin=US70450Y1038|US",
+        "TSX:PYPL|dr|primary=false|isin=CA70452C1095|CA",
+        "BMV:PYPL|stock|primary=false|isin=US70450Y1038|MX",
+        "BYMA:PYPL|dr|primary=false|isin=ARBCOM4601S0|AR",
+        "BIVA:PYPL|stock|primary=false|isin=US70450Y1038|MX",
+        "SIX:PYPL|stock|primary=false|isin=US70450Y1038|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:PYPLXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "qqqx",
+      "symbol": "QQQx",
+      "name": "Nasdaq xStock",
+      "underlyingSymbol": "QQQ",
+      "underlyingIsin": "US46090E1038",
+      "tokenIsin": "CH1436219724",
+      "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+      "token": {
+        "symbol": "KRAKEN:QQQXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "QQQX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/QQQXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:QQQ",
+        "type": "fund",
+        "providerIsin": "US46090E1038",
+        "description": "Invesco QQQ Trust, Series 1",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-QQQ/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:QQQ|fund|primary=false|isin=US46090E1038|US",
+        "BYMA:QQQ|dr|primary=false|isin=ARCAVA4600V8|AR",
+        "Pyth:QQQ|stock|primary=false|isin=undefined|undefined",
+        "BOATS:QQQ|fund|primary=false|isin=US46090E1038|US",
+        "CSE:QQQ|stock|primary=true|isin=CA7479762071|CA",
+        "BMV:QQQ|fund|primary=false|isin=US46090E1038|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:QQQXUSD|spot|USD",
+        "Kraken:QQQXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "rblxx",
+      "symbol": "RBLXx",
+      "name": "Roblox xStock",
+      "underlyingSymbol": "RBLX",
+      "underlyingIsin": "US7710491033",
+      "tokenIsin": "CH1473121312",
+      "mint": "Xss5RAku5EH6UViFdvW7ss9xQjwQLsrs2opPMhb3k43",
+      "token": {
+        "symbol": "KRAKEN:RBLXXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "RBLXX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/RBLXXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:RBLX",
+        "type": "stock",
+        "providerIsin": "US7710491033",
+        "description": "Roblox Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-RBLX/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:RBLX|stock|primary=true|isin=US7710491033|US",
+        "BMV:RBLX|stock|primary=false|isin=US7710491033|MX",
+        "BYMA:RBLX|dr|primary=false|isin=ARCAVA460156|AR",
+        "BIVA:RBLX|stock|primary=false|isin=US7710491033|MX",
+        "BX:RBLX|stock|primary=false|isin=US7710491033|CH",
+        "BOATS:RBLX|stock|primary=false|isin=US7710491033|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:RBLXXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "riotx",
+      "symbol": "RIOTx",
+      "name": "Riot Platforms xStock",
+      "underlyingSymbol": "RIOT",
+      "underlyingIsin": "US7672921050",
+      "tokenIsin": "CH1473121072",
+      "mint": "Xs31mE5EiqjSHEaiX9QDKCN6NvSGCqpJ6f1FNq2wri5",
+      "token": {
+        "symbol": "KRAKEN:RIOTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "RIOTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/RIOTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:RIOT",
+        "type": "stock",
+        "providerIsin": "US7672921050",
+        "description": "Riot Platforms, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-RIOT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:RIOT|stock|primary=true|isin=US7672921050|US",
+        "BMV:RIOT|stock|primary=false|isin=US7672921050|MX",
+        "BYMA:RIOT|dr|primary=false|isin=AR0375251839|AR",
+        "BIVA:RIOT|stock|primary=false|isin=US7672921050|MX",
+        "BX:RIOT|stock|primary=false|isin=US7672921050|CH",
+        "BOATS:RIOT|stock|primary=false|isin=US7672921050|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:RIOTXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "sbetx",
+      "symbol": "SBETx",
+      "name": "SharpLink Gaming xStock",
+      "underlyingSymbol": "SBET",
+      "underlyingIsin": "US8200144058",
+      "tokenIsin": "CH1473121122",
+      "mint": "XsEoih2x6nZuUjFwzGoba6MFmtzCkzW2c4YAm6baQbq",
+      "token": {
+        "symbol": "KRAKEN:SBETXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "SBETX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/SBETXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:SBET",
+        "type": "stock",
+        "providerIsin": "US8200144058",
+        "description": "Sharplink, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-SBET/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:SBET|stock|primary=true|isin=US8200144058|US",
+        "BMV:SBET|stock|primary=false|isin=US8200144058|MX",
+        "BIVA:SBET|stock|primary=false|isin=US8200144058|MX",
+        "BOATS:SBET|stock|primary=false|isin=US8200144058|US",
+        "Pyth:SBET|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:SBETXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "schfx",
+      "symbol": "SCHFx",
+      "name": "Schwab International Equity xStock",
+      "underlyingSymbol": "SCHF",
+      "underlyingIsin": "US8085248057",
+      "tokenIsin": "CH1500008466",
+      "mint": "XsWAnFM77x6YvpdaZoos79R12o4Yj4r7EVkaTWddzhU",
+      "token": {
+        "symbol": "KRAKEN:SCHFXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "SCHFX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/SCHFXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:SCHF",
+        "type": "fund",
+        "providerIsin": "US8085248057",
+        "description": "Schwab International Equity ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-SCHF/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:SCHF|fund|primary=false|isin=US8085248057|US",
+        "BMV:SCHF|fund|primary=false|isin=US8085248057|MX",
+        "BIVA:SCHF|fund|primary=false|isin=US8085248057|MX",
+        "BOATS:SCHF|fund|primary=false|isin=US8085248057|US",
+        "Pyth:SCHF|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:SCHFXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "sheinx",
+      "symbol": "SHEINx",
+      "name": "SHEIN xStock",
+      "underlyingSymbol": "625",
+      "underlyingIsin": "KYG237451052",
+      "tokenIsin": "CH1588660667",
+      "mint": "Xs8w8HvDjT1DxYeHzhSkRT8wYUahJB9kRC7Fuiic2Hf",
+      "token": null,
+      "underlying": {
+        "symbol": "HKEX:625",
+        "type": "stock",
+        "providerIsin": "KYG237451052",
+        "description": "SHEIN Global Holdings Limited Class B",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/HKEX-625/"
+      },
+      "notes": [
+        "no-kraken-spot-at-review"
+      ],
+      "underlyingCandidates": [
+        "HKEX:625|stock|primary=true|isin=KYG237451052|HK",
+        "FWB:625|stock|primary=false|isin=CA45344A1075|DE"
+      ],
+      "tokenCandidates": []
+    },
+    {
+      "assetId": "skhyx",
+      "symbol": "SKHYx",
+      "name": "SK hynix xStock",
+      "underlyingSymbol": "SKHY",
+      "underlyingIsin": "US78392B2060",
+      "tokenIsin": "CH1580497340",
+      "mint": "XsnhgGRQwhExfS2bmWzR6EYddKGPRGDEjeJsatkmKqU",
+      "token": {
+        "symbol": "KRAKEN:SKHYXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "SKHYX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/SKHYXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:SKHY",
+        "type": "dr",
+        "providerIsin": "US78392B2060",
+        "description": "SK hynix Inc.",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-SKHY/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:SKHY|dr|primary=false|isin=US78392B2060|US",
+        "BYMA:SKHY|dr|primary=false|isin=AR0272347318|AR",
+        "BX:SKHY|dr|primary=false|isin=US78392B2060|CH",
+        "BOATS:SKHY|dr|primary=false|isin=US78392B2060|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:SKHYXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "slvx",
+      "symbol": "SLVx",
+      "name": "iShares Silver Trust xStock",
+      "underlyingSymbol": "SLV",
+      "underlyingIsin": "US46428Q1094",
+      "tokenIsin": "CH1500008508",
+      "mint": "XsxAd6okt8y1RRK6gNg7iJaqiWNiq5Md5EDf3ZrF2dm",
+      "token": {
+        "symbol": "KRAKEN:SLVXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "SLVX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/SLVXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:SLV",
+        "type": "fund",
+        "providerIsin": "US46428Q1094",
+        "description": "iShares Silver Trust",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-SLV/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:SLV|fund|primary=false|isin=US46428Q1094|US",
+        "CSE:SLV|stock|primary=true|isin=CA82767L1040|CA",
+        "BMV:SLV|fund|primary=false|isin=US46428Q1094|MX",
+        "BYMA:SLV|dr|primary=false|isin=AR0863747074|AR",
+        "BIVA:SLV|fund|primary=false|isin=US46428Q1094|MX",
+        "NEO:SLV|stock|primary=false|isin=CA82767L1040|CA"
+      ],
+      "tokenCandidates": [
+        "Kraken:SLVXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "sndkx",
+      "symbol": "SNDKx",
+      "name": "Sandisk Corporation xStock",
+      "underlyingSymbol": "SNDK",
+      "underlyingIsin": "US80004C2008",
+      "tokenIsin": "CH1500008748",
+      "mint": "Xswbpc8UqU6e1j9QZEWCjBMjyvz4twqD7PCy6j2e7jj",
+      "token": {
+        "symbol": "KRAKEN:SNDKXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "SNDKX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/SNDKXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:SNDK",
+        "type": "stock",
+        "providerIsin": "US80004C2008",
+        "description": "Sandisk Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-SNDK/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:SNDK|stock|primary=true|isin=US80004C2008|US",
+        "BOATS:SNDK|stock|primary=false|isin=US80004C2008|US",
+        "TSX:SNDK|dr|primary=false|isin=CA8000541083|CA",
+        "BYMA:SNDK|dr|primary=false|isin=AR0142846093|AR",
+        "BX:SNDK|stock|primary=false|isin=US80004C2008|CH",
+        "NEO:SNDK|dr|primary=false|isin=CA8000541083|CA"
+      ],
+      "tokenCandidates": [
+        "Kraken:SNDKXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "spcex",
+      "symbol": "SPCEx",
+      "name": "Virgin Galactic xStock",
+      "underlyingSymbol": "SPCE",
+      "underlyingIsin": "US92766K4031",
+      "tokenIsin": "CH1473121361",
+      "mint": "Xsgrm4D6VBTfDx5bs7GNdjtmWDgZ8V79r3YpsYwf5py",
+      "token": {
+        "symbol": "KRAKEN:SPCEXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "SPCEX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/SPCEXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:SPCE",
+        "type": "stock",
+        "providerIsin": "US92766K4031",
+        "description": "Virgin Galactic Holdings, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-SPCE/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:SPCE|stock|primary=true|isin=US92766K4031|US",
+        "LSE:SPCE|fund|primary=false|isin=IE000SDZFVP4|GB",
+        "BMV:SPCE|stock|primary=false|isin=US92766K4031|MX",
+        "BYMA:SPCE|dr|primary=false|isin=AR0212589896|AR",
+        "BIVA:SPCE|stock|primary=false|isin=US92766K4031|MX",
+        "BX:SPCE|stock|primary=false|isin=US92766K4031|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:SPCEXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "spcxx",
+      "symbol": "SPCXx",
+      "name": "SpaceX xStock",
+      "underlyingSymbol": "SPCX",
+      "underlyingIsin": "US84615Q1031",
+      "tokenIsin": "CH1564487366",
+      "mint": "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+      "token": {
+        "symbol": "KRAKEN:SPCXXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "SPCXX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/SPCXXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:SPCX",
+        "type": "stock",
+        "providerIsin": "US84615Q1031",
+        "description": "Space Exploration Technologies Corp",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-SPCX/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:SPCX|stock|primary=true|isin=US84615Q1031|US",
+        "TSX:SPCX|dr|primary=false|isin=CA8459291081|CA",
+        "BMV:SPCX|stock|primary=false|isin=US84615Q1031|MX",
+        "BYMA:SPCX|dr|primary=false|isin=AR0922353138|AR",
+        "BIVA:SPCX|stock|primary=false|isin=US84615Q1031|MX",
+        "SIX:SPCX|stock|primary=false|isin=US84615Q1031|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:SPCXXUSD|spot|USD",
+        "Kraken:SPCXXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "spyx",
+      "symbol": "SPYx",
+      "name": "SP500 xStock",
+      "underlyingSymbol": "SPY",
+      "underlyingIsin": "US78462F1030",
+      "tokenIsin": "CH1436219716",
+      "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+      "token": {
+        "symbol": "KRAKEN:SPYXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "SPYX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/SPYXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:SPY",
+        "type": "fund",
+        "providerIsin": "US78462F1030",
+        "description": "SPDR S&P 500 ETF TRUST",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-SPY/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:SPY|fund|primary=false|isin=US78462F1030|US",
+        "Pyth:SPY|stock|primary=false|isin=undefined|undefined",
+        "BYMA:SPY|dr|primary=false|isin=ARCAVA460131|AR",
+        "Spreadex:SPY|fund|primary=false|isin=undefined|undefined",
+        "BOATS:SPY|fund|primary=false|isin=US78462F1030|US",
+        "BMV:SPY|fund|primary=false|isin=US78462F1030|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:SPYXUSD|spot|USD",
+        "Kraken:SPYXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "strcx",
+      "symbol": "STRCx",
+      "name": "Strategy PP Variable xStock",
+      "underlyingSymbol": "STRC",
+      "underlyingIsin": "US5949728530",
+      "tokenIsin": "CH1500008482",
+      "mint": "Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH",
+      "token": {
+        "symbol": "KRAKEN:STRCXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "STRCX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/STRCXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:STRC",
+        "type": "stock",
+        "providerIsin": "US5949728530",
+        "description": "Strategy Inc - Variable Rate Series A Perpetual Stretch Preferred Stock",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-STRC/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:STRC|stock|primary=false|isin=US5949728530|US",
+        "LSE:STRC|fund|primary=false|isin=CH1528107811|GB",
+        "Euronext Amsterdam:STRC|fund|primary=false|isin=CH1528107811|NL",
+        "BOATS:STRC|stock|primary=false|isin=US5949728530|US",
+        "Pyth:STRC|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:STRCXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "tbllx",
+      "symbol": "TBLLx",
+      "name": "TBLL xStock",
+      "underlyingSymbol": "TBLL",
+      "underlyingIsin": "US46138G8886",
+      "tokenIsin": "CH1473121007",
+      "mint": "XsqBC5tcVQLYt8wqGCHRnAUUecbRYXoJCReD6w7QEKp",
+      "token": {
+        "symbol": "KRAKEN:TBLLXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "TBLLX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/TBLLXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:TBLL",
+        "type": "fund",
+        "providerIsin": "US46138G8886",
+        "description": "Invesco Short Term Treasury ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-TBLL/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:TBLL|fund|primary=false|isin=US46138G8886|US",
+        "BMV:TBLL|fund|primary=false|isin=US46138G8886|MX",
+        "BIVA:TBLL|fund|primary=false|isin=US46138G8886|MX",
+        "TSXV:TBLL|stock|primary=true|isin=CA88986P1071|CA",
+        "NEO:TBLL|stock|primary=false|isin=CA88986P1071|CA",
+        "BOATS:TBLL|fund|primary=false|isin=US46138G8886|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:TBLLXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "tmox",
+      "symbol": "TMOx",
+      "name": "Thermo Fisher xStock",
+      "underlyingSymbol": "TMO",
+      "underlyingIsin": "US8835561023",
+      "tokenIsin": "CH1436219492",
+      "mint": "Xs8drBWy3Sd5QY3aifG9kt9KFs2K3PGZmx7jWrsrk57",
+      "token": {
+        "symbol": "KRAKEN:TMOXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "TMOX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/TMOXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:TMO",
+        "type": "stock",
+        "providerIsin": "US8835561023",
+        "description": "Thermo Fisher Scientific Inc",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-TMO/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:TMO|stock|primary=true|isin=US8835561023|US",
+        "LSE:TMO|stock|primary=true|isin=GB00BYYV0629|GB",
+        "TSX:TMO|dr|primary=false|isin=CA88355G1000|CA",
+        "BMV:TMO|stock|primary=false|isin=US8835561023|MX",
+        "BIVA:TMO|stock|primary=false|isin=US8835561023|MX",
+        "BCS:TMO|stock|primary=false|isin=US8835561023|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:TMOXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "tonxx",
+      "symbol": "TONXx",
+      "name": "TON xStock",
+      "underlyingSymbol": "TONX",
+      "underlyingIsin": "US92337U3023",
+      "tokenIsin": "CH1173294211",
+      "mint": "XscE4GUcsYhcyZu5ATiGUMmhxYa1D5fwbpJw4K6K4dp",
+      "token": {
+        "symbol": "KRAKEN:TONXXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "TONXX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/TONXXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:TONX",
+        "type": "stock",
+        "providerIsin": "US92337U3023",
+        "description": "TON Strategy Company",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-TONX/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:TONX|stock|primary=true|isin=US92337U3023|US",
+        "BOATS:TONX|stock|primary=false|isin=US92337U3023|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:TONXXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "tqqqx",
+      "symbol": "TQQQx",
+      "name": "TQQQ xStock",
+      "underlyingSymbol": "TQQQ",
+      "underlyingIsin": "US74347X8314",
+      "tokenIsin": "CH1436219757",
+      "mint": "XsjQP3iMAaQ3kQScQKthQpx9ALRbjKAjQtHg6TFomoc",
+      "token": {
+        "symbol": "KRAKEN:TQQQXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "TQQQX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/TQQQXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:TQQQ",
+        "type": "fund",
+        "providerIsin": "US74347X8314",
+        "description": "ProShares UltraPro QQQ",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-TQQQ/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:TQQQ|fund|primary=false|isin=US74347X8314|US",
+        "TSX:TQQQ|fund|primary=false|isin=CA0869121024|CA",
+        "BMV:TQQQ|fund|primary=false|isin=US74347X8314|MX",
+        "BYMA:TQQQ|dr|primary=false|isin=AR0866630731|AR",
+        "BIVA:TQQQ|fund|primary=false|isin=US74347X8314|MX",
+        "NEO:TQQQ|fund|primary=false|isin=CA0869121024|CA"
+      ],
+      "tokenCandidates": [
+        "Kraken:TQQQXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "tslax",
+      "symbol": "TSLAx",
+      "name": "Tesla xStock",
+      "underlyingSymbol": "TSLA",
+      "underlyingIsin": "US88160R1014",
+      "tokenIsin": "CH1436219252",
+      "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+      "token": {
+        "symbol": "KRAKEN:TSLAXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "TSLAX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/TSLAXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:TSLA",
+        "type": "stock",
+        "providerIsin": "US88160R1014",
+        "description": "Tesla, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-TSLA/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:TSLA|stock|primary=true|isin=US88160R1014|US",
+        "Pyth:TSLA|stock|primary=false|isin=undefined|undefined",
+        "BOATS:TSLA|stock|primary=false|isin=US88160R1014|US",
+        "LSE:TSLA|fund|primary=false|isin=XS2337093798|GB",
+        "TSX:TSLA|dr|primary=false|isin=CA88162R1091|CA",
+        "BMV:TSLA|futures|primary=false|isin=undefined|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:TSLAXUSD|spot|USD",
+        "Kraken:TSLAXUSD.PM|swap|USD"
+      ]
+    },
+    {
+      "assetId": "tsmx",
+      "symbol": "TSMx",
+      "name": "TSMC xStock",
+      "underlyingSymbol": "TSM",
+      "underlyingIsin": "US8740391003",
+      "tokenIsin": "CH1473121247",
+      "mint": "XsafvsGtzFqqHgTnA3aPC83EAMkacU5mcGtcSayhpVV",
+      "token": {
+        "symbol": "KRAKEN:TSMXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "TSMX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/TSMXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:TSM",
+        "type": "dr",
+        "providerIsin": "US8740391003",
+        "description": "Taiwan Semiconductor Manufacturing Company Ltd.",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NYSE-TSM/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:TSM|dr|primary=false|isin=US8740391003|US",
+        "BYMA:TSM|dr|primary=false|isin=ARDEUT113016|AR",
+        "BX:TSM|dr|primary=false|isin=US8740391003|CH",
+        "BOATS:TSM|dr|primary=false|isin=US8740391003|US",
+        "Pyth:TSM|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:TSMXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "uberx",
+      "symbol": "UBERx",
+      "name": "Uber xStock",
+      "underlyingSymbol": "UBER",
+      "underlyingIsin": "US90353T1007",
+      "tokenIsin": "CH1473121114",
+      "mint": "XsAsZLF4MmsvS1sDxRMrUz7REjHfwbC9UAMXSRBqgEB",
+      "token": {
+        "symbol": "KRAKEN:UBERXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "UBERX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/UBERXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:UBER",
+        "type": "stock",
+        "providerIsin": "US90353T1007",
+        "description": "Uber Technologies, Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-UBER/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:UBER|stock|primary=true|isin=US90353T1007|US",
+        "TSX:UBER|dr|primary=false|isin=CA90355T1084|CA",
+        "BMV:UBER|stock|primary=false|isin=US90353T1007|MX",
+        "BYMA:UBER|dr|primary=false|isin=ARCAVA4601A0|AR",
+        "BIVA:UBER|stock|primary=false|isin=US90353T1007|MX",
+        "SIX:UBER|stock|primary=false|isin=US90353T1007|CH"
+      ],
+      "tokenCandidates": [
+        "Kraken:UBERXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "unhx",
+      "symbol": "UNHx",
+      "name": "UnitedHealth xStock",
+      "underlyingSymbol": "UNH",
+      "underlyingIsin": "US91324P1021",
+      "tokenIsin": "CH1436219278",
+      "mint": "XszvaiXGPwvk2nwb3o9C1CX4K6zH8sez11E6uyup6fe",
+      "token": {
+        "symbol": "KRAKEN:UNHXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "UNHX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/UNHXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:UNH",
+        "type": "stock",
+        "providerIsin": "US91324P1021",
+        "description": "UnitedHealth Group Incorporated",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-UNH/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:UNH|stock|primary=true|isin=US91324P1021|US",
+        "GETTEX:UNH|stock|primary=false|isin=US91324P1021|DE",
+        "TSX:UNH|dr|primary=false|isin=CA91324M1095|CA",
+        "XETR:UNH|stock|primary=false|isin=US91324P1021|DE",
+        "BMV:UNH|stock|primary=false|isin=US91324P1021|MX",
+        "BYMA:UNH|dr|primary=false|isin=ARBCOM460390|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:UNHXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "urax",
+      "symbol": "URAx",
+      "name": "Global X Uranium ETF xStock",
+      "underlyingSymbol": "URA",
+      "underlyingIsin": "US37954Y8710",
+      "tokenIsin": "CH1500008771",
+      "mint": "Xsq9sEQjYiUTSZ55RrbHAzVfz8HotwFGrqgxkgiv4LB",
+      "token": {
+        "symbol": "KRAKEN:URAXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "URAX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/URAXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:URA",
+        "type": "fund",
+        "providerIsin": "US37954Y8710",
+        "description": "Global X Uranium ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-URA/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:URA|fund|primary=false|isin=US37954Y8710|US",
+        "TSX:URA|fund|primary=false|isin=CA37963R1073|CA",
+        "BMV:URA|fund|primary=false|isin=US37954Y8710|MX",
+        "BYMA:URA|dr|primary=false|isin=AR0460285759|AR",
+        "BIVA:URA|fund|primary=false|isin=US37954Y8710|MX",
+        "NEO:URA|fund|primary=false|isin=CA37963R1073|CA"
+      ],
+      "tokenCandidates": [
+        "Kraken:URAXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "vcxx",
+      "symbol": "VCXx",
+      "name": "Fundrise Innovation Fund, LLC xStock",
+      "underlyingSymbol": "VCX",
+      "underlyingIsin": "US3608521072",
+      "tokenIsin": "CH1500008755",
+      "mint": "Xs7UsqobM3EJgMeHwdAbmDBCZH1G5WTCjatpeYcCr8x",
+      "token": {
+        "symbol": "KRAKEN:VCXXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "VCXX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/VCXXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:VCX",
+        "type": "fund",
+        "providerIsin": "US3608521072",
+        "description": "Fundrise Innovation Fund, LLC",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/NYSE-VCX/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:VCX|fund|primary=false|isin=US3608521072|US",
+        "ASX:VCX|stock|primary=true|isin=AU000000VCX7|AU",
+        "BOATS:VCX|fund|primary=false|isin=US3608521072|US",
+        "UPCOM:VCX|stock|primary=true|isin=VN000000VCX8|VN"
+      ],
+      "tokenCandidates": [
+        "Kraken:VCXXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "vidax",
+      "symbol": "VIDAx",
+      "name": "Vida Global xStock",
+      "underlyingSymbol": "VIDA",
+      "underlyingIsin": "US92649G1085",
+      "tokenIsin": "CH1500008938",
+      "mint": "XsfCC9VL4DamVGNgdJpfLXB3sBVa158Gbx8sh7NzmTk",
+      "token": {
+        "symbol": "KRAKEN:VIDAXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "VIDAX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/VIDAXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:VIDA",
+        "type": "stock",
+        "providerIsin": "US92649G1085",
+        "description": "VIDA Global Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/AMEX-VIDA/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:VIDA|stock|primary=true|isin=US92649G1085|US",
+        "BSESOF:VIDA|stock|primary=true|isin=BG11VIVIBT14|BG",
+        "BOATS:VIDA|stock|primary=false|isin=US92649G1085|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:VIDAXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "vtix",
+      "symbol": "VTIx",
+      "name": "Vanguard xStock",
+      "underlyingSymbol": "VTI",
+      "underlyingIsin": "US9229087690",
+      "tokenIsin": "CH1436219732",
+      "mint": "XsssYEQjzxBCFgvYFFNuhJFBeHNdLWYeUSP8F45cDr9",
+      "token": {
+        "symbol": "KRAKEN:VTIXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "VTIX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/VTIXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:VTI",
+        "type": "fund",
+        "providerIsin": "US9229087690",
+        "description": "Vanguard Morningstar Total Stock Market ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-VTI/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:VTI|fund|primary=false|isin=US9229087690|US",
+        "CSE:VTI|stock|primary=true|isin=CA9190673066|CA",
+        "BMV:VTI|fund|primary=false|isin=US9229087690|MX",
+        "BIVA:VTI|fund|primary=false|isin=US9229087690|MX",
+        "NEO:VTI|stock|primary=false|isin=CA9190673066|CA",
+        "BOATS:VTI|fund|primary=false|isin=US9229087690|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:VTIXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "vtx",
+      "symbol": "VTx",
+      "name": "Vanguard Total World xStock",
+      "underlyingSymbol": "VT",
+      "underlyingIsin": "US9220427424",
+      "tokenIsin": "CH1500008474",
+      "mint": "XsEdDDTcVGJU6nvdRdVnj53eKTrsCkvtrVfXGmUK68V",
+      "token": {
+        "symbol": "KRAKEN:VTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "VTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/VTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:VT",
+        "type": "fund",
+        "providerIsin": "US9220427424",
+        "description": "Vanguard Total World Stock Index ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-VT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:VT|fund|primary=false|isin=US9220427424|US",
+        "BMV:VT|fund|primary=false|isin=US9220427424|MX",
+        "BIVA:VT|fund|primary=false|isin=US9220427424|MX",
+        "ASX24:VT|futures|primary=false|isin=undefined|AU",
+        "BOATS:VT|fund|primary=false|isin=US9220427424|US",
+        "Pyth:VT|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:VTXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "vx",
+      "symbol": "Vx",
+      "name": "Visa xStock",
+      "underlyingSymbol": "V",
+      "underlyingIsin": "US92826C8394",
+      "tokenIsin": "CH1436219310",
+      "mint": "XsqgsbXwWogGJsNcVZ3TyVouy2MbTkfCFhCGGGcQZ2p",
+      "token": {
+        "symbol": "KRAKEN:VXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "VX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/VXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:V",
+        "type": "stock",
+        "providerIsin": "US92826C8394",
+        "description": "Visa Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-V/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NYSE:V|stock|primary=true|isin=US92826C8394|US",
+        "BMV:V|stock|primary=false|isin=US92826C8394|MX",
+        "BYMA:V|dr|primary=false|isin=ARBCOM460127|AR",
+        "PSE:V|stock|primary=true|isin=PHY935661009|PH",
+        "BIVA:V|stock|primary=false|isin=US92826C8394|MX",
+        "BCS:V|stock|primary=false|isin=US92826C8394|CL"
+      ],
+      "tokenCandidates": [
+        "Kraken:VXUSD|spot|USD",
+        "Kraken:VXUSXUSD|spot|USD",
+        "Kraken:VXUSSPVUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "wmtx",
+      "symbol": "WMTx",
+      "name": "Walmart xStock",
+      "underlyingSymbol": "WMT",
+      "underlyingIsin": "US9311421039",
+      "tokenIsin": "CH1436219427",
+      "mint": "Xs151QeqTCiuKtinzfRATnUESM2xTU6V9Wy8Vy538ci",
+      "token": {
+        "symbol": "KRAKEN:WMTXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "WMTX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/WMTXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:WMT",
+        "type": "stock",
+        "providerIsin": "US9311421039",
+        "description": "Walmart Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-WMT/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:WMT|stock|primary=true|isin=US9311421039|US",
+        "GETTEX:WMT|stock|primary=false|isin=US9311421039|DE",
+        "TSX:WMT|dr|primary=false|isin=CA93267X1006|CA",
+        "XETR:WMT|stock|primary=false|isin=US9311421039|DE",
+        "BMV:WMT|stock|primary=false|isin=US9311421039|MX",
+        "BYMA:WMT|dr|primary=false|isin=ARDEUT110400|AR"
+      ],
+      "tokenCandidates": [
+        "Kraken:WMTXEUR|spot|EUR",
+        "Kraken:WMTXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "wulfx",
+      "symbol": "WULFx",
+      "name": "TeraWulf xStock",
+      "underlyingSymbol": "WULF",
+      "underlyingIsin": "US88080T1043",
+      "tokenIsin": "CH1473121080",
+      "mint": "XsuwUbQSzCJN2wZabD1Gxf1MER2Ypa7hMzVMYB2WawJ",
+      "token": {
+        "symbol": "KRAKEN:WULFXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "WULFX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/WULFXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NASDAQ:WULF",
+        "type": "stock",
+        "providerIsin": "US88080T1043",
+        "description": "TeraWulf Inc.",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NASDAQ-WULF/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "NASDAQ:WULF|stock|primary=true|isin=US88080T1043|US",
+        "BMV:WULF|stock|primary=false|isin=US88080T1043|MX",
+        "BIVA:WULF|stock|primary=false|isin=US88080T1043|MX",
+        "BX:WULF|stock|primary=false|isin=US88080T1043|CH",
+        "BOATS:WULF|stock|primary=false|isin=US88080T1043|US"
+      ],
+      "tokenCandidates": [
+        "Kraken:WULFXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "xlex",
+      "symbol": "XLEx",
+      "name": "Energy Select Sector SPDR Fund xStock",
+      "underlyingSymbol": "XLE",
+      "underlyingIsin": "US81369Y5069",
+      "tokenIsin": "CH1500008763",
+      "mint": "Xs54CrhmpVp6uxZXwgSTegrRH2kShh88XFPzgf4BExu",
+      "token": {
+        "symbol": "KRAKEN:XLEXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "LEX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/XLEXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "AMEX:XLE",
+        "type": "fund",
+        "providerIsin": "US81369Y5069",
+        "description": "State Street Energy Select Sector SPDR ETF",
+        "primary": false,
+        "source": "https://www.tradingview.com/symbols/AMEX-XLE/"
+      },
+      "notes": [],
+      "underlyingCandidates": [
+        "AMEX:XLE|fund|primary=false|isin=US81369Y5069|US",
+        "BMV:XLE|fund|primary=false|isin=US81369Y5069|MX",
+        "BYMA:XLE|dr|primary=false|isin=ARCAVA4600Z9|AR",
+        "BIVA:XLE|fund|primary=false|isin=US81369Y5069|MX",
+        "BOATS:XLE|fund|primary=false|isin=US81369Y5069|US",
+        "Pyth:XLE|stock|primary=false|isin=undefined|undefined"
+      ],
+      "tokenCandidates": [
+        "Kraken:XLEXUSD|spot|USD"
+      ]
+    },
+    {
+      "assetId": "xomx",
+      "symbol": "XOMx",
+      "name": "Exxon Mobil xStock",
+      "underlyingSymbol": "XOM",
+      "underlyingIsin": "US30231G1022",
+      "tokenIsin": "CH1436219286",
+      "mint": "XsaHND8sHyfMfsWPj6kSdd5VwvCayZvjYgKmmcNL5qh",
+      "token": {
+        "symbol": "KRAKEN:XOMXUSD",
+        "type": "spot",
+        "currency": "USD",
+        "description": "OMX / U. S. Dollar",
+        "source": "https://www.tradingview.com/symbols/XOMXUSD/?exchange=KRAKEN"
+      },
+      "underlying": {
+        "symbol": "NYSE:XOM",
+        "type": "stock",
+        "providerIsin": "US30233Q1085",
+        "description": "ExxonMobil Holdings Corporation",
+        "primary": true,
+        "source": "https://www.tradingview.com/symbols/NYSE-XOM/"
+      },
+      "notes": [
+        "provider-isin:US30233Q1085"
+      ],
+      "underlyingCandidates": [
+        "NYSE:XOM|stock|primary=true|isin=US30233Q1085|US",
+        "TSX:XOM|dr|primary=false|isin=CA30233X1033|CA",
+        "BMV:XOM|stock|primary=false|isin=US30233Q1085|MX",
+        "BYMA:XOM|dr|primary=false|isin=ARDEUT110152|AR",
+        "BCS:XOM|stock|primary=false|isin=US30231G1022|CL",
+        "BIVA:XOM|stock|primary=false|isin=US30233Q1085|MX"
+      ],
+      "tokenCandidates": [
+        "Kraken:XOMXUSD|spot|USD"
+      ]
+    }
+  ]
+}

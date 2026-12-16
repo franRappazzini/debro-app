@@ -8,6 +8,8 @@ export interface AppHeaderProps {
   search: React.ReactNode;
   /** Existing account control, rendered by the page shell. */
   account: React.ReactNode;
+  /** Optional environment indicator shown beside the brand. */
+  badge?: React.ReactNode;
 }
 
 /**
@@ -16,14 +18,17 @@ export interface AppHeaderProps {
  * visible from the sidebar collapse state, so nothing remounts or loses state.
  * The search control collapses to its icon at the mobile breakpoint.
  */
-export default function AppHeader({ search, account }: AppHeaderProps) {
+export default function AppHeader({ search, account, badge }: AppHeaderProps) {
   const { t } = getI18n();
   return (
     <header className="broker-header shell-header">
-      <Link href="/" aria-label={t("brand.name")} className="shell-header__brand">
-        <span className="shell-header__logo" aria-hidden="true" />
-        <span className="shell-header__mark" aria-hidden="true" />
-      </Link>
+      <div className="shell-header__lead">
+        <Link href="/" aria-label={t("brand.name")} className="shell-header__brand">
+          <span className="shell-header__logo" aria-hidden="true" />
+          <span className="shell-header__mark" aria-hidden="true" />
+        </Link>
+        {badge}
+      </div>
       <div className="shell-header__search">{search}</div>
       <div className="shell-header__actions">{account}</div>
     </header>

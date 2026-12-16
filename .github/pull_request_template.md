@@ -1,11 +1,10 @@
-## Scope
-<!-- What this PR changes, and what it explicitly does NOT change -->
+## Outcome
+<!-- Requested outcome, relevant scope and target branch. -->
+Refs #<!-- issue number; replace with Closes only for complete accepted scope, or explain trivial exception -->
+Risk: <!-- low / medium / high; why -->
 
-## Acceptance criteria
-<!-- Linked Issue or concise criteria -->
+## Acceptance and verification
+<!-- Criteria and actual checks/results, affected user flow, skipped checks, exact head SHA; independent review evidence if required. -->
 
-## Verification
-<!-- Commands run, results, known gaps. Include screenshots for material UI work -->
-
-## Risk and review
-<!-- Security / auth / financial / governance implications; manual approval if applicable -->
+## Remaining work / integration
+<!-- Blockers or Owner-only acceptance, intended branch, manual governance/release gates. Keep issue open until merged and accepted. -->

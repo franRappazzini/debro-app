@@ -1,7 +1,8 @@
 import type { Asset } from "@/lib/xstocks/catalog.mts";
+import type { MarketChange } from "@/lib/portfolio/view.mts";
 import { sortFinancialRows } from "../sorting.mts";
 
-export type PortfolioViewState = "loading" | "unavailable" | "stale" | "noWallet" | "holdings" | "empty";
+export type PortfolioViewState = "loading" | "disabled" | "unavailable" | "stale" | "noWallet" | "holdings" | "empty";
 
 export type AllocationCategory = "stock" | "etf";
 export type AllocationSegment = { category: AllocationCategory; percentage: number };
@@ -9,26 +10,29 @@ export type AllocationInput = { asset: Pick<Asset, "type">; value: number | null
 
 export type InvestedView =
   | { kind: "loading" }
-  | { kind: "unavailable" }
+  | { kind: "disabled" | "unavailable" }
   | { kind: "empty"; checkedAt: number | null }
-  | { kind: "value"; total: number; allocation: readonly AllocationSegment[] | null; checkedAt: number | null }
+  | { kind: "value"; total: number; allocation: readonly AllocationSegment[] | null; checkedAt: number | null; lastKnown?: LastKnownValuation }
   | { kind: "partial"; checkedAt: number | null }
-  | { kind: "stale"; checkedAt: number | null };
+  | { kind: "stale"; checkedAt: number | null; total?: number; lastKnown?: LastKnownValuation };
 
-export type PositionRow = { asset: Asset; quantity: string; value: number | null };
+/** A compatible but aged valuation observation kept for display, never as current. */
+export type LastKnownValuation = { at: number | null };
+
+export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quantity: string; value: number | null; change?: MarketChange | null; valuationLastKnown?: boolean };
 
 export type PositionsView =
   | { kind: "loading" }
-  | { kind: "unavailable" }
+  | { kind: "disabled" | "unavailable" }
   | { kind: "noWallet" }
   | { kind: "empty" }
-  | { kind: "rows"; rows: readonly PositionRow[] };
+  | { kind: "stale" | "rows"; rows: readonly PositionRow[] };
 
-export type MarketRow = { asset: Asset; priceUsd: number | null };
+export type MarketRow = { asset: Pick<Asset, "id" | "ticker" | "name" | "logo">; priceUsd: number | null; priceText?: string; changeValue?: string | null; scopeLabel?: string };
 
 /**
  * Allocation is shown only when the complete portfolio is valued with existing
- * stock/ETF classifications. Partial, scaled, unknown or zero-value portfolios
+ * stock/ETF classifications. Partial, unknown or zero-value portfolios
  * omit it rather than inventing a category or a subtotal.
  */
 export function allocationSegments(rows: readonly AllocationInput[], total: number | null): AllocationSegment[] | null {
@@ -58,26 +62,27 @@ export function investedView(
   total: number | null,
   rows: readonly AllocationInput[],
   checkedAt: number | null,
+  lastKnown?: LastKnownValuation,
 ): InvestedView {
   if (state === "loading") return { kind: "loading" };
-  if (state === "unavailable") return { kind: "unavailable" };
+  if (state === "disabled" || state === "unavailable") return { kind: state };
   // `$0.00` is reserved for a confirmed-absent portfolio. A missing associated
   // wallet means holdings could not be read, so the total is unavailable, not 0.
   if (state === "noWallet") return { kind: "unavailable" };
   if (state === "empty") return { kind: "empty", checkedAt };
-  if (state === "stale") return { kind: "stale", checkedAt };
+  if (state === "stale") return { kind: "stale", checkedAt, ...(total === null ? {} : { total }), ...(lastKnown ? { lastKnown } : {}) };
   if (total === null || !Number.isFinite(total) || total < 0) return { kind: "partial", checkedAt };
-  return { kind: "value", total, allocation: allocationSegments(rows, total), checkedAt };
+  return { kind: "value", total, allocation: allocationSegments(rows, total), checkedAt, ...(lastKnown ? { lastKnown } : {}) };
 }
 
 export function positionsView(state: PortfolioViewState, rows: readonly PositionRow[]): PositionsView {
   if (state === "loading") return { kind: "loading" };
-  if (state === "unavailable") return { kind: "unavailable" };
+  if (state === "disabled" || state === "unavailable") return { kind: state };
   // A missing associated wallet is a distinct state from an empty but checked
   // portfolio; it keeps the existing "No Solana wallet associated" guidance.
   if (state === "noWallet") return { kind: "noWallet" };
-  if (state === "empty" || rows.length === 0) return { kind: "empty" };
-  return { kind: "rows", rows: sortFinancialRows(rows, { key: "value", direction: "descending" }).slice(0, 5) };
+  if (state !== "stale" && (state === "empty" || rows.length === 0)) return { kind: "empty" };
+  return { kind: state === "stale" ? "stale" : "rows", rows: sortFinancialRows(rows, { key: "value", direction: "descending" }).slice(0, 5) };
 }
 
 /** Deterministic, neutral order over verified stock/ETF catalog assets. */

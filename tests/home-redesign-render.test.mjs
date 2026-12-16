@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
 import * as React from "react";
+import * as marketPresentation from "../app/broker/market-presentation.mts";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
@@ -64,10 +65,14 @@ function AssetLogo({ name }) {
 }
 
 const files = {
+  "financial-change": "../app/broker/financial-change.tsx",
+  "market-change": "../app/broker/market-change.tsx",
   "home-layout": "../app/broker/home/home-layout.tsx",
   "allocation-bar": "../app/broker/home/allocation-bar.tsx",
   "asset-row": "../app/broker/home/asset-row.tsx",
   "invested-assets-panel": "../app/broker/home/invested-assets-panel.tsx",
+  "portfolio-invested-assets-panel": "../app/broker/portfolio/invested-assets-panel.tsx",
+  "data-status": "../app/broker/data-status.tsx",
   "positions-panel": "../app/broker/home/positions-panel.tsx",
   "market-panel": "../app/broker/home/market-panel.tsx",
   "asset-identity": "../app/broker/asset-identity.tsx",
@@ -81,10 +86,16 @@ function load(name) {
   const compiled = { exports: {} };
   Object.defineProperty(compiled.exports, "__esModule", { value: true });
   modules.set(name, compiled.exports);
-  vm.runInNewContext(source, {
+  vm.runInNewContext(source, { process: { env: {} },
     exports: compiled.exports,
     module: compiled,
     require: (id) => {
+      if (id === "./performance-value" || id === "../performance-value") return { __esModule: true,
+        PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
+        PerformanceCoverage: () => null };
+      if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
+      if (id === "./financial-change" || id === "../financial-change") return load("financial-change");
+      if (id === "../wallet-session") return { WalletFunds: () => null };
       if (id === "react") return React;
       if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
       if (id === "next/link") return { __esModule: true, default: Link };
@@ -97,8 +108,10 @@ function load(name) {
       if (id === "@/components/ui/Button") return { __esModule: true, default: Button };
       if (id === "@/components/shell/icon") return { __esModule: true, default: ShellIcon };
       if (id === "./allocation-bar") return load("allocation-bar");
+      if (id === "../data-status" || id === "./data-status") return load("data-status");
       if (id === "./asset-row") return load("asset-row");
       if (id === "../asset-identity") return load("asset-identity");
+      if (id === "../market-change") return load("market-change");
       if (id === "./asset-logo") return { __esModule: true, default: AssetLogo };
       if (id === "../sorting.mts") return { __esModule: true, ...sorting };
       throw new Error(`Unresolved module in Home render test: ${id}`);
@@ -157,7 +170,7 @@ test("Invested assets shows $0.00 only for confirmed absence and keeps the check
   assert.match(html, /\$0\.00/u);
   assert.match(html, /Invested assets/u);
   assert.match(html, /<h2 id="home-invested-label" class="home-panel__label">Invested assets<\/h2>/u);
-  assert.match(html, /Updated: 1\/1\/70, 12:00 AM/u);
+  assert.match(html, /Updated: <time[^>]*>1\/1\/70, 12:00 AM UTC<\/time>/u);
   assert.doesNotMatch(html, /Invested value unavailable/u);
   assert.doesNotMatch(html, /home-allocation/u);
 });
@@ -182,6 +195,33 @@ test("Invested assets renders a reliable total with a labelled allocation bar", 
   assert.match(html, /ETFs/u);
   assert.match(html, /75%|25%/u);
   assert.match(html, /USD · Indicative estimate/u);
+});
+
+test("Invested assets keeps a last-known total without a normal-state banner and discloses its age", () => {
+  const html = render("invested-assets-panel", {
+    view: {
+      kind: "value",
+      total: 123.45,
+      checkedAt: 1_000,
+      allocation: [{ category: "stock", percentage: 100 }],
+      lastKnown: { at: 1_000 },
+    },
+  });
+  assert.match(html, /\$123\.45/u);
+  assert.match(html, /<p class="home-panel__note">Last known valuation · 1\/1\/70, 12:00 AM UTC<\/p>/u);
+  assert.match(html, /Last known valuation · Market data by CoinGecko · 1\/1\/70, 12:00 AM UTC/u);
+  assert.doesNotMatch(html, /Showing the last successful snapshot/u);
+  assert.doesNotMatch(html, /Invested value unavailable/u);
+});
+
+test("Portfolio Invested assets keeps the total and shows the visible last-known line", () => {
+  const html = render("portfolio-invested-assets-panel", {
+    view: { kind: "value", total: 123.45, allocation: [{ category: "stock", percentage: 100 }], checkedAt: 1_000, lastKnown: { at: 1_000 } },
+    performance: null,
+  });
+  assert.match(html, /\$123\.45/u);
+  assert.match(html, /<p class="portfolio-panel__note">Last known valuation · 1\/1\/70, 12:00 AM UTC<\/p>/u);
+  assert.doesNotMatch(html, /Showing the last successful snapshot/u);
 });
 
 test("Invested assets omits allocation when it is not reliable and never shows a partial total", () => {
@@ -240,6 +280,17 @@ test("Positions rows preserve identity, quantity, value and asset detail navigat
   assert.doesNotMatch(html, /Start building your portfolio/u);
 });
 
+test("Positions mark a retained last-known valuation once per row", () => {
+  const html = render("positions-panel", {
+    view: { kind: "rows", rows: [{ asset: asset({ priceUsd: 10 }), quantity: "1", value: 10, valuationLastKnown: true }] },
+    mainnet: true,
+    portfolioHref: "/portfolio",
+    discoverHref: "/discover",
+  });
+  assert.match(html, /\$10\.00/u);
+  assert.equal((html.match(/Last known valuation/gu) ?? []).length, 1);
+});
+
 test("Positions no-wallet state keeps the existing guidance and is distinct from empty", () => {
   const html = render("positions-panel", {
     view: { kind: "noWallet" },
@@ -259,13 +310,49 @@ test("Positions unavailable and loading states never masquerade as empty", () =>
     discoverHref: "/discover",
   });
   assert.match(unavailable, /Your positions are unavailable/u);
-  assert.match(unavailable, /Wallet lookup or Devnet RPC could not complete/u);
+  assert.match(unavailable, /Open Portfolio to retry/u);
   assert.doesNotMatch(unavailable, /Start building your portfolio/u);
   assert.doesNotMatch(unavailable, /home-row/u);
   assert.match(
     render("positions-panel", { view: { kind: "loading" }, portfolioHref: "/p", discoverHref: "/d" }),
     /Loading your overview/u,
   );
+});
+
+test("Positions rows show a distinct price column with the 24h market change beneath it", () => {
+  const rows = [
+    { asset: asset({ priceUsd: 150 }), quantity: "12.5", value: 262.5,
+      change: { value: "1.5", reference: false, aggregate: false, stale: false } },
+    { asset: asset({ id: "spyx", ticker: "SPYx", name: "S&P 500 xStock", type: "etf", priceUsd: 500 }), quantity: "2", value: null,
+      change: { value: "-2", reference: true, aggregate: true, stale: true } },
+    { asset: asset({ id: "nvdax", ticker: "NVDAx", name: "NVIDIA xStock", priceUsd: 42 }), quantity: "1", value: 42, change: null },
+    { asset: asset({ id: "tslax", ticker: "TSLAx", name: "Tesla xStock", priceUsd: null }), quantity: "1", value: 1, change: null },
+  ];
+  const html = render("positions-panel", {
+    view: { kind: "rows", rows },
+    mainnet: true,
+    portfolioHref: "/portfolio",
+    discoverHref: "/discover",
+  });
+  // The price is its own column; quantity and market value are retained.
+  assert.match(html, /data-variant="position"/u);
+  assert.match(html, /\$150\.00/u);
+  assert.match(html, /data-tone="positive">\+1\.50%/u);
+  assert.match(html, /12\.5/u);
+  assert.match(html, /\$262\.50/u);
+  // Separate-basis, aggregate and stale changes are identified, never
+  // presented as personal performance.
+  assert.match(html, /data-tone="negative">-2\.00%/u);
+  assert.match(html, /24-hour market change/u);
+  assert.match(html, /RWA aggregate/u);
+  assert.match(html, /Some market data may be stale/u);
+  // Missing price/change is a muted em dash, never a fabricated zero.
+  assert.match(html, /data-state="unavailable"/u);
+  assert.match(html, /market-change-unavailable/u);
+  assert.doesNotMatch(html, /0\.00%/u);
+  // Devnet presentation is unchanged: no Mainnet price/change column.
+  const devnet = render("positions-panel", { view: { kind: "rows", rows }, portfolioHref: "/p", discoverHref: "/d" });
+  assert.doesNotMatch(devnet, /home-row__price|data-variant="position"/u);
 });
 
 test("Market panel renders deterministic rows, links, footer and the reference-price disclosure", () => {
@@ -283,16 +370,28 @@ test("Market panel renders deterministic rows, links, footer and the reference-p
   assert.match(html, /Explore the market/u);
   assert.doesNotMatch(html, /Stocks and ETFs/u);
   assert.doesNotMatch(html, /home-panel__subtitle/u);
-  assert.match(html, /href="\/assets\/aaplx"/u);
-  assert.match(html, /href="\/assets\/spyx"/u);
+  assert.match(html, /href="\/assets\/aaplx\?network=mainnet"/u);
+  assert.match(html, /href="\/assets\/spyx\?network=mainnet"/u);
   assert.match(html, /\$353\.09/u);
   assert.match(html, /data-state="unavailable"/u);
   assert.match(html, /<span class="ds-visually-hidden">Price unavailable<\/span>/u);
   assert.match(html, /href="\/discover" class="home-panel__link home-panel__discover">Discover all assets/u);
-  assert.match(html, /<summary class="home-disclosure__summary">Indicative USD prices<\/summary>/u);
-  assert.match(html, /Reference prices only, not executable quotes\. Source timestamps are not provided\./u);
+  assert.match(html, /<summary class="home-disclosure__summary">Price information<\/summary>/u);
+  assert.match(html, /Price units are unverified/u);
   assert.doesNotMatch(html, /Charts are informational/u);
   assert.doesNotMatch(html, /recommend|trending|top movers|personalized/iu);
+});
+
+test("Market panel keeps an aggregate scope explanation accessible without a visible label", () => {
+  const html = render("market-panel", {
+    rows: [{ asset: asset(), priceUsd: 10, scopeLabel: "Aggregated tokenized RWA reference price" }],
+    status: "fresh",
+    onRefresh: () => {},
+    refreshing: false,
+    discoverHref: "/discover",
+  });
+  assert.match(html, /<span class="ds-visually-hidden">Aggregated tokenized RWA reference price<\/span>/u);
+  assert.doesNotMatch(html, /home-row__quantity">Aggregated tokenized RWA/u);
 });
 
 test("Market panel preserves unavailable, empty and stale states without fabricated rows", () => {
@@ -335,4 +434,15 @@ test("Home CSS is a token-only content-aware two-column contract with natural he
   assert.match(css, /align-content: start/u);
   // New Home styles must consume semantic tokens, never raw colors.
   assert.doesNotMatch(css, /#[0-9a-f]{3,8}\b/iu);
+});
+
+test("Home Mainnet positions identify checked empty, disabled, unavailable and stale evidence", () => {
+  const show = view => render("positions-panel", { view, mainnet: true, portfolioHref: "/portfolio", discoverHref: "/discover" });
+  assert.match(show({ kind: "loading" }), /Reading your Mainnet portfolio/u);
+  assert.match(show({ kind: "unavailable" }), /Mainnet balances could not be verified/u);
+  assert.doesNotMatch(show({ kind: "unavailable" }), /Devnet/u);
+  assert.match(show({ kind: "disabled" }), /Mainnet balance reads are disabled/u);
+  assert.match(show({ kind: "empty" }), /latest wallet snapshot/u);
+  assert.match(show({ kind: "stale", rows: [] }), /Showing older holdings/u);
+  assert.doesNotMatch(show({ kind: "stale", rows: [] }), /CoinGecko wallet data|No xStock holdings/u);
 });

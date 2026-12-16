@@ -16,7 +16,8 @@ export default function AuthProvider({ children }: { children: React.ReactNode }
     ...privyConfig,
     externalWallets: {
       ...privyConfig.externalWallets,
-      solana: { ...privyConfig.externalWallets.solana, connectors: solanaConnectors },
+      solana: { chain: process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? "solana:mainnet" : "solana:devnet",
+        connectors: solanaConnectors },
     },
     appearance: {
       ...privyConfig.appearance,

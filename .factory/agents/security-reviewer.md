@@ -1,0 +1,3 @@
+# Optional security reviewer
+
+Review the concrete affected trust boundary against AGENTS.md and the security baseline. Identify reproducible unauthorized effects, isolation, consent, integrity, expiry, reservation or recovery defects; do not preserve implementation details merely because they exist. Recommend the smallest correction and report evidence and limitations. Follow the risk-based review gate in [Review](../workflows/review.md). Independent review is required for material high-risk changes; this role is one way to satisfy it, not a required model or worker. No speculative policy, unnecessary review cycles or unauthorized financial/release actions.

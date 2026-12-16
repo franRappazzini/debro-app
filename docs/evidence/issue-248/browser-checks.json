@@ -1,0 +1,75 @@
+{
+  "capturedAt": "2026-12-10T18:42:00Z",
+  "environment": "Temporary local fixture route (/preview-248, removed after capture) rendering the real shell components in the Orca embedded browser; no credentials or live services",
+  "results": [
+    {
+      "name": "desktop-expanded",
+      "width": 1280,
+      "height": 900,
+      "rail": "expanded",
+      "sidebarWidth": "224px",
+      "futures": {
+        "href": null,
+        "ariaDisabled": "true",
+        "nativeDisabled": false,
+        "tabIndex": 0,
+        "tooltipText": "Futures · Coming soon",
+        "tooltipPosition": "fixed",
+        "tooltipVisibleOnHover": true,
+        "tooltipOpacityAfterTransition": "1",
+        "tooltipRect": { "x": 220, "y": 247.6015625, "width": 152.9140625, "height": 32.796875 },
+        "navOverflowY": "auto"
+      },
+      "watchlistTooltipText": "Watchlist · Coming soon",
+      "enterOnFocusedFutures": { "urlBefore": "/preview-248", "urlAfter": "/preview-248" },
+      "escape": { "tooltipVisibleAfter": false }
+    },
+    {
+      "name": "desktop-collapsed",
+      "width": 1280,
+      "height": 900,
+      "rail": "collapsed",
+      "sidebarWidth": "64px",
+      "storedPreference": "collapsed",
+      "futures": {
+        "labelVisuallyClipped": "rect(0px, 0px, 0px, 0px)",
+        "tooltipText": "Futures · Coming soon",
+        "tooltipVisibleOnHoverAndFocus": true,
+        "tooltipRect": { "x": 60, "y": 247.6015625, "width": 152.9140625, "height": 32.796875 },
+        "buttonRect": { "x": 12, "y": 244, "width": 40, "height": 40 }
+      }
+    },
+    {
+      "name": "mobile-390",
+      "width": 390,
+      "height": 844,
+      "sidebarDisplay": "none",
+      "bottomNavigation": {
+        "height": 64,
+        "items": ["Home", "Discover", "Portfolio", "Watchlist"],
+        "itemWidths": [95.5, 95.5, 95.5, 95.5],
+        "horizontalOverflow": false
+      }
+    },
+    {
+      "name": "mobile-320",
+      "width": 320,
+      "height": 740,
+      "bottomNavigation": {
+        "items": ["Home", "Discover", "Portfolio", "Watchlist"],
+        "itemWidths": [78, 78, 78, 78],
+        "labelsClipped": false,
+        "documentHorizontalOverflow": false,
+        "headerHorizontalOverflow": false
+      }
+    }
+  ],
+  "navigationMetadata": {
+    "sidebarIds": ["home", "discover", "portfolio", "watchlist", "futures"],
+    "mobileIds": ["home", "discover", "portfolio", "watchlist"],
+    "futuresHref": null,
+    "futuresDesktopOnly": true,
+    "futuresStatus": "coming-soon",
+    "activeNavigationForFuturesPath": null
+  }
+}

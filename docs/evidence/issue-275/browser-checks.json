@@ -1,0 +1,763 @@
+[
+  {
+    "engine": "Chromium",
+    "browserVersion": "158.0.8127.109",
+    "viewport": {
+      "width": 1440,
+      "height": 1030
+    },
+    "before": {
+      "chart": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panelGap": 0,
+        "primaryTop": 285,
+        "ticket": {
+          "x": 1076,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 1064,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panelGap": 0,
+        "primaryTop": 285,
+        "ticket": {
+          "x": 1076,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 1064,
+        "chartY": 687,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      }
+    },
+    "after": {
+      "chart": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 1076,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 1064,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 1076,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 1064,
+        "chartY": 833,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      },
+      "about": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 1076,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 1064,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "modes": 3,
+      "trendCategories": 4,
+      "stableTrendChartY": 833,
+      "filingsHref": "https://www.sec.gov/Archives/edgar/data/9999/000000999926000001/report.htm",
+      "missingMetric": "Not reported",
+      "keyboard": "ArrowRight, Home and focus verified",
+      "disclosure": "exact values, evidence dialog and canonical SEC link verified",
+      "statement": "Balance sheet and Definitions verified",
+      "filingsFilter": "Quarterly",
+      "fundamentalsRequests": 1
+    }
+  },
+  {
+    "engine": "Chromium",
+    "browserVersion": "158.0.8127.109",
+    "viewport": {
+      "width": 1280,
+      "height": 1030
+    },
+    "before": {
+      "chart": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panelGap": 0,
+        "primaryTop": 285,
+        "ticket": {
+          "x": 916,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 904,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panelGap": 0,
+        "primaryTop": 285,
+        "ticket": {
+          "x": 916,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 904,
+        "chartY": 687,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      }
+    },
+    "after": {
+      "chart": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 916,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 904,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 916,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 904,
+        "chartY": 859,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      },
+      "about": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 916,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 904,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "modes": 3,
+      "trendCategories": 4,
+      "stableTrendChartY": 859,
+      "filingsHref": "https://www.sec.gov/Archives/edgar/data/9999/000000999926000001/report.htm",
+      "missingMetric": "Not reported",
+      "keyboard": "ArrowRight, Home and focus verified",
+      "disclosure": "exact values, evidence dialog and canonical SEC link verified",
+      "statement": "Balance sheet and Definitions verified",
+      "filingsFilter": "Quarterly",
+      "fundamentalsRequests": 1
+    }
+  },
+  {
+    "engine": "Chromium",
+    "browserVersion": "158.0.8127.109",
+    "viewport": {
+      "width": 390,
+      "height": 900
+    },
+    "before": {
+      "chart": {
+        "width": 390,
+        "scrollWidth": 390,
+        "panelGap": 0,
+        "primaryTop": 273,
+        "ticket": {
+          "x": 16,
+          "width": 358,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 374,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 390,
+        "scrollWidth": 390,
+        "panelGap": 0,
+        "primaryTop": 273,
+        "ticket": {
+          "x": 16,
+          "width": 358,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 374,
+        "chartY": 775,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      }
+    },
+    "after": {
+      "chart": {
+        "width": 390,
+        "scrollWidth": 390,
+        "panelGap": 16,
+        "primaryTop": 277,
+        "ticket": {
+          "x": 16,
+          "width": 358,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 374,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 390,
+        "scrollWidth": 390,
+        "panelGap": 16,
+        "primaryTop": 277,
+        "ticket": {
+          "x": 16,
+          "width": 358,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 374,
+        "chartY": 1017,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      },
+      "about": {
+        "width": 390,
+        "scrollWidth": 390,
+        "panelGap": 16,
+        "primaryTop": 277,
+        "ticket": {
+          "x": 16,
+          "width": 358,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 374,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "modes": 3,
+      "trendCategories": 4,
+      "stableTrendChartY": 1017,
+      "filingsHref": "https://www.sec.gov/Archives/edgar/data/9999/000000999926000001/report.htm",
+      "missingMetric": "Not reported",
+      "keyboard": "ArrowRight, Home and focus verified",
+      "disclosure": "exact values, evidence dialog and canonical SEC link verified",
+      "statement": "Balance sheet and Definitions verified",
+      "filingsFilter": "Quarterly",
+      "fundamentalsRequests": 1
+    }
+  },
+  {
+    "engine": "Chromium",
+    "browserVersion": "158.0.8127.109",
+    "viewport": {
+      "width": 320,
+      "height": 900
+    },
+    "before": {
+      "chart": {
+        "width": 320,
+        "scrollWidth": 320,
+        "panelGap": 0,
+        "primaryTop": 302,
+        "ticket": {
+          "x": 16,
+          "width": 288,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 304,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 320,
+        "scrollWidth": 320,
+        "panelGap": 0,
+        "primaryTop": 302,
+        "ticket": {
+          "x": 16,
+          "width": 288,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 304,
+        "chartY": 938,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      }
+    },
+    "after": {
+      "chart": {
+        "width": 320,
+        "scrollWidth": 320,
+        "panelGap": 16,
+        "primaryTop": 306,
+        "ticket": {
+          "x": 16,
+          "width": 288,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 304,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 320,
+        "scrollWidth": 320,
+        "panelGap": 16,
+        "primaryTop": 306,
+        "ticket": {
+          "x": 16,
+          "width": 288,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 304,
+        "chartY": 1091,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      },
+      "about": {
+        "width": 320,
+        "scrollWidth": 320,
+        "panelGap": 16,
+        "primaryTop": 306,
+        "ticket": {
+          "x": 16,
+          "width": 288,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 304,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "modes": 3,
+      "trendCategories": 4,
+      "stableTrendChartY": 1091,
+      "filingsHref": "https://www.sec.gov/Archives/edgar/data/9999/000000999926000001/report.htm",
+      "missingMetric": "Not reported",
+      "keyboard": "ArrowRight, Home and focus verified",
+      "disclosure": "exact values, evidence dialog and canonical SEC link verified",
+      "statement": "Balance sheet and Definitions verified",
+      "filingsFilter": "Quarterly",
+      "fundamentalsRequests": 1,
+      "edgeStates": [
+        "loading → populated",
+        "HTTP error with Retry",
+        "empty financial statements"
+      ]
+    }
+  },
+  {
+    "engine": "WebKit",
+    "browserVersion": "27.2",
+    "viewport": {
+      "width": 1440,
+      "height": 1030
+    },
+    "after": {
+      "chart": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 1076,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 1064,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 1076,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 1064,
+        "chartY": 833,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      },
+      "about": {
+        "width": 1440,
+        "scrollWidth": 1440,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 1076,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 1064,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "modes": 3,
+      "trendCategories": 4,
+      "stableTrendChartY": 833,
+      "filingsHref": "https://www.sec.gov/Archives/edgar/data/9999/000000999926000001/report.htm",
+      "missingMetric": "Not reported",
+      "keyboard": "ArrowRight, Home and focus verified",
+      "disclosure": "exact values, evidence dialog and canonical SEC link verified",
+      "statement": "Balance sheet and Definitions verified",
+      "filingsFilter": "Quarterly",
+      "fundamentalsRequests": 1
+    }
+  },
+  {
+    "engine": "WebKit",
+    "browserVersion": "27.2",
+    "viewport": {
+      "width": 1280,
+      "height": 1030
+    },
+    "after": {
+      "chart": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 916,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 904,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 916,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 904,
+        "chartY": 859,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      },
+      "about": {
+        "width": 1280,
+        "scrollWidth": 1280,
+        "panelGap": 16,
+        "primaryTop": 289,
+        "ticket": {
+          "x": 916,
+          "width": 340,
+          "side": true,
+          "stacked": false,
+          "sticky": "column"
+        },
+        "start": 248,
+        "end": 904,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "modes": 3,
+      "trendCategories": 4,
+      "stableTrendChartY": 859,
+      "filingsHref": "https://www.sec.gov/Archives/edgar/data/9999/000000999926000001/report.htm",
+      "missingMetric": "Not reported",
+      "keyboard": "ArrowRight, Home and focus verified",
+      "disclosure": "exact values, evidence dialog and canonical SEC link verified",
+      "statement": "Balance sheet and Definitions verified",
+      "filingsFilter": "Quarterly",
+      "fundamentalsRequests": 1
+    }
+  },
+  {
+    "engine": "WebKit",
+    "browserVersion": "27.2",
+    "viewport": {
+      "width": 390,
+      "height": 900
+    },
+    "after": {
+      "chart": {
+        "width": 390,
+        "scrollWidth": 390,
+        "panelGap": 16,
+        "primaryTop": 277,
+        "ticket": {
+          "x": 16,
+          "width": 358,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 374,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 390,
+        "scrollWidth": 390,
+        "panelGap": 16,
+        "primaryTop": 277,
+        "ticket": {
+          "x": 16,
+          "width": 358,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 374,
+        "chartY": 1017,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      },
+      "about": {
+        "width": 390,
+        "scrollWidth": 390,
+        "panelGap": 16,
+        "primaryTop": 277,
+        "ticket": {
+          "x": 16,
+          "width": 358,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 374,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "modes": 3,
+      "trendCategories": 4,
+      "stableTrendChartY": 1017,
+      "filingsHref": "https://www.sec.gov/Archives/edgar/data/9999/000000999926000001/report.htm",
+      "missingMetric": "Not reported",
+      "keyboard": "ArrowRight, Home and focus verified",
+      "disclosure": "exact values, evidence dialog and canonical SEC link verified",
+      "statement": "Balance sheet and Definitions verified",
+      "filingsFilter": "Quarterly",
+      "fundamentalsRequests": 1
+    }
+  },
+  {
+    "engine": "WebKit",
+    "browserVersion": "27.2",
+    "viewport": {
+      "width": 320,
+      "height": 900
+    },
+    "after": {
+      "chart": {
+        "width": 320,
+        "scrollWidth": 320,
+        "panelGap": 16,
+        "primaryTop": 306,
+        "ticket": {
+          "x": 16,
+          "width": 288,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 304,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "research": {
+        "width": 320,
+        "scrollWidth": 320,
+        "panelGap": 16,
+        "primaryTop": 306,
+        "ticket": {
+          "x": 16,
+          "width": 288,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 304,
+        "chartY": 1091,
+        "chartBounded": true,
+        "chartHeight": 280,
+        "metricFits": true
+      },
+      "about": {
+        "width": 320,
+        "scrollWidth": 320,
+        "panelGap": 16,
+        "primaryTop": 306,
+        "ticket": {
+          "x": 16,
+          "width": 288,
+          "side": false,
+          "stacked": true,
+          "sticky": "none"
+        },
+        "start": 16,
+        "end": 304,
+        "chartY": null,
+        "chartBounded": true,
+        "metricFits": true
+      },
+      "modes": 3,
+      "trendCategories": 4,
+      "stableTrendChartY": 1091,
+      "filingsHref": "https://www.sec.gov/Archives/edgar/data/9999/000000999926000001/report.htm",
+      "missingMetric": "Not reported",
+      "keyboard": "ArrowRight, Home and focus verified",
+      "disclosure": "exact values, evidence dialog and canonical SEC link verified",
+      "statement": "Balance sheet and Definitions verified",
+      "filingsFilter": "Quarterly",
+      "fundamentalsRequests": 1
+    }
+  }
+]

@@ -1,12 +1,12 @@
-# Open decisions — do not invent
+# Open decisions — material Owner choices
 
-- Privy is mandatory. The Owner manually merged the [temporary development-only Zod exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) in PR #30, approved email/Google plus Solana-only wallet login and confirmed the configured app is isolated for DeBro development. Use official SDK sessions, refresh, logout and verification only. See [authentication evidence](../evidence/privy-auth/README.md) for current live-test limits. Kit 8.6.0 still does not satisfy Node SDK optional Kit ^5.1.0 peer; authentication tests do not establish wallet/signing compatibility. No Dashboard access by agents, no forced peer workaround, and no client-ID authorization restriction is claimed by SDK 0.42.0 verification.
-- Approved production/staging RPC providers, operational alerts, provider error contracts, rate limits and transaction-reconciliation mechanism.
-- Staleness thresholds for catalog and quotes, price-impact/slippage UI defaults and tests.
-- Exact eligible xStocks Mainnet assets and verified Jupiter route liquidity by mint/side/size/region.
-- Mainnet staging canary operator, approved wallets, mints, capital/risk budget, incident procedure and time-bounded authorization.
-- Legal and regional launch eligibility and production access controls.
-- Future monetization model (explicitly not part of the initial MVP).
-- GitHub workflow write-token settings and Orca integration/reviewer capabilities; verify rather than assume them.
+Routine implementation, tool selection, provider discovery, testing and PR actions are not open product decisions. Do not escalate them merely because an earlier document listed them as pending.
 
-No open decision may be filled with an unsafe guess or a tool default that silently authorizes funds.
+- Staging/production release providers, operational alerts, monitoring and incident ownership; separately approved risk/exposure limits, execution policies and canary scope.
+- Legal and regional eligibility, production access controls and public launch.
+- Future monetization, DeBro-funded sponsorship, additional execution providers and new financial capabilities beyond the approved protected-Preview provider-native funding and persistent buy/sell testing (including withdrawals and staging/production deposits).
+- Any proposed weakening of the security baseline, access isolation, CI gates or historical financial-record integrity.
+
+Resolved baseline: Privy authentication, xStocks asset identity, CoinGecko market/portfolio data, TradingView charts, Jupiter /order + /execute, durable reconciliation, private persistent gecko-mainnet testing and provider-native funding of the selected verified wallet in that protected Preview. These are not new approval requests. Exact executable route availability and implementation defects must be verified and solved within approved boundaries; they are not separate Owner decisions by default.
+
+Do not invent permissions or fill an unresolved financial decision with a tool default. Dependency exceptions are governed by their [specific approved policy](../security/PRIVY_DEVELOPMENT_EXCEPTION.md), not by this file.

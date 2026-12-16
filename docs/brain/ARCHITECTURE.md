@@ -1,15 +1,18 @@
 # Architecture and environments
 
 ## Approved baseline
+- Simplicity is a delivery requirement: use the smallest coherent implementation and existing provider SDKs; no speculative layers or duplicate validation engines. Preserve concrete authorization, money and data integrity controls. If a design repeatedly blocks the requested outcome, simplify within the approved scope rather than adding special cases.
 - Next.js App Router, strict TypeScript, Node.js, Vercel, Neon/PostgreSQL.
 - Small **modular monolith**. Keep clear domain boundaries but avoid speculative services, providers and abstraction layers.
 - External APIs, credentials, authorization and financial rules are server-side. User-facing data must be labeled as demo, stale, unavailable or live accurately.
 - Client-side wallet authorization does not replace backend authentication, intent validation, transaction inspection or on-chain reconciliation.
 
-## Three distinct environments
+## Environment boundaries
 | Branch | Solana | External behavior | Permissions |
 | --- | --- | --- | --- |
 | development | Devnet | xStocks Development/Stage Devnet as appropriate; Jupiter deterministic fixtures/mocks only | No transactions to Mainnet |
+| gecko | Devnet wallet / Mainnet public market data | Indicative data and authorized read-only diagnostics | No financial execution |
+| gecko-mainnet | Mainnet isolated Privy-authenticated Preview | Persistent supported buy/sell and provider-native funding for authenticated users and verified selected wallets | Automatic branch deployments after integration; user explicitly authorizes every transaction and funding flow |
 | staging | Mainnet | xStocks Mainnet data, real Jupiter; separate staging DB/Privy/wallets/secrets | Financial execution **off by default**, per-campaign manual canary approval |
 | main | Mainnet | Production systems and keys, strictly isolated from staging | Human Owner production release and trading activation |
 
@@ -17,7 +20,21 @@
 
 Validate trusted Solana RPC cluster/genesis identity, exact token mint, decimals and program on the server. Misconfigured endpoints, stale quotes and unexplained token effects must fail closed. No production or real-money deploys triggered by agents; owner manages domains/releases.
 
-Development may test Solana-native modules and deterministic Jupiter response/transaction fixtures; **it cannot establish Jupiter real execution compatibility**. Live route coverage, signing and settlement must be approved and demonstrated separately on Mainnet staging with limited funds, monitoring and reconciliation.
+Development may test Solana-native modules and deterministic Jupiter response/transaction fixtures; **it cannot establish Jupiter real execution compatibility**. Live route coverage, signing and settlement are demonstrated by user-authorized tests in the approved gecko-mainnet environment. Staging and production require separate release and activation approval.
+
+## Mainnet MVP testing
+
+`gecko-mainnet` is an isolated Mainnet MVP testing Preview. The Owner approved replacing D4-A with persistent buy/sell testing: no campaign window, notional/operation-count cap, prior acquisition requirement, fixed DID or fixed wallet. On 2026-12-08 the Owner intentionally disabled Vercel Deployment Protection and approved Privy-only access for all authenticated users (#210); the branch alias and generated URLs may be internet-reachable. The Privy-authenticated Preview also uses Privy's provider-native funding modal for the selected wallet; method and asset availability follow the isolated Privy app configuration. Use the isolated Privy app's authenticated session and its currently selected, server-verified associated Solana wallet. Keep user/wallet data isolation, available-funds checks, fresh transaction evidence, exact consent and finalized settlement. Protected pages and APIs must still enforce verified Privy sessions and server-side wallet/operation authorization; no anonymous protected access or public diagnostic proxy. The runtime requires matching app identity, verified RPC genesis and database enrollment. See the [Mainnet testing runbook](../security/GECKO_MAINNET_RUNBOOK.md) for current configuration. Staging and production retain separate manual activation.
+
+## Investment lifecycle
+
+Jupiter owns route discovery and managed execution; DeBro owns the user's consent and independently verified bounded effects. Use the current integration contract. Do not add router-specific parsers or independent mechanisms unless necessary to prove a concrete authorization invariant. Tests should demonstrate the requested complete flow, not merely internal helper behavior.
+
+The transaction journal owns binding review commitments, durable approval,
+spend-account holds, submission claims and finalized reconciliation. The canary uses the same journal with its own policy and live evidence profile. Normal indicative screens continue to issue taker-free quotes.
+Verify current wallet, network and authorization evidence server-side; reuse valid evidence and refresh when relevant state or expiry requires it. The [C2 lifecycle record](../evidence/jupiter-spot-quotes/C2_TRANSACTION_LIFECYCLE.md)
+covers concurrent reservations and managed transactions whose first signature
+arrives after the taker signs.
 
 ## Approved identity direction — login-first broker
 
@@ -46,16 +63,6 @@ deprecated `@privy-io/server-auth`. Unsupported requirements must be reported.
   immediate token revocation from local logout or mint a longer-lived application
   session to bypass the provider's refresh limitations.
 
-[Phase 1B.1 remediation](../spikes/phase-1b1/README.md) retains historical
-peer-selection and security evidence. The Owner manually merged the temporary
-[development-only Zod exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) in
-[PR #30](https://github.com/franRappazzini/debro-app/pull/30). The next authentication
-slice uses official SDK adapters, request-time server checks on every brokerage
-page/RSC and API, and neutral client recovery through Privy cookies. Email,
-Google and Solana-only wallet login are Owner-approved. See [authentication evidence](../evidence/privy-auth/README.md)
-for actual test coverage and live-validation limits.
+## Provider-first development
 
-The prepared branch uses root Kit 8.6.0, which does not satisfy Node SDK 0.42.0's
-optional Kit 5 peer. Authentication verification/build tests do not validate Kit
-wallet/signer interoperability. Only wallet-ownership sign-in messages are authorized; no transaction signing,
-balance or Mainnet work is enabled, and no dependency peer overrides have been added.
+Use configured MCP tools and official SDKs/documentation for the relevant provider, not an IDE-specific workflow. The integration contract defines current responsibilities and financial invariants; the implementation may be simplified within them. Consult package.json and the lockfile for actual dependency versions. Historical compatibility spikes and the [authentication evidence](../evidence/privy-auth/README.md) describe past checks, not current restrictions. The [Privy exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) remains narrowly scoped and time-bounded.

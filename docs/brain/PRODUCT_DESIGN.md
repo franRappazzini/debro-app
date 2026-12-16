@@ -92,6 +92,26 @@ Use tabular numerals for financial amounts and quantities, monospace for technic
 
 Light is the only active application theme. The dark foundation is scoped to the local, development-only `/design-system` specimen. There is no global theme switch, OS activation or persistence. The specimen returns 404 in production and has no navigation entry.
 
+## Research market data and investment experience
+
+On `gecko`, Home market discovery, Discover, research Asset Detail and Global Search share the authenticated CoinGecko-backed market-data query. Research links explicitly select Solana Mainnet; existing portfolio links and holdings remain on Devnet. The existing layouts and TradingView chart integration are retained. The Mainnet asset detail ticket offers indicative Buy/Sell previews. Devnet asset detail continues to show trading unavailable. Unknown classifications appear in All only. CoinGecko prices are indicative and not executable prices; on gecko-mainnet they may support indicative portfolio valuations with explicit freshness and source. Token statistics describe the tokenized asset. This branch-specific integration supersedes the older Devnet-catalog descriptions below for those research surfaces.
+
+### Buy/Sell investment ticket
+
+The Mainnet detail page reuses InvestmentTicket, BuySellSelector, Input,
+CompactControlGroup, FinancialText, KeyValueList, Button, Surface and
+StateMessage. Buy accepts an amount in USDC. Sell accepts xStock quantity.
+The ticket uses the same surface for review and restores focus to the amount
+field on Back. English copy and the countdown use the application catalog.
+Dark palette verification uses the existing specimen tokens locally.
+
+The market order review shows a freshly priced ExactIn amount, effective
+estimated unit price, estimated output and an indicative minimum when
+meaningful. Settlement is labeled USDC. The review explains the xStock
+exposure and shareholder-rights distinction. A balance is unavailable
+without fresh evidence for a selected compatible wallet. Percentage
+shortcuts require that evidence. On read-only branches the review disables confirmation and explains indicative availability. On protected gecko-mainnet, the executable review presents verified user-authorized terms and allows explicit user signing and managed execution under the current integration contract. Show real pending and finalized outcomes; distinguish indexed holdings from spendable funds.
+
 ## Progressive redesign
 
 Canonical broker routes are `/` (Home), `/discover`, `/portfolio`,
@@ -100,7 +120,7 @@ route files remain in `app/(application)/`. The four legacy `/design-preview`
 patterns may redirect temporarily, but no internal navigation or browser script
 uses them.
 
-The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), Home, Discover, Asset Detail, Portfolio, Login and 404 are implemented. Each keeps its existing content, data, order and behavior; redesigns add no routes, features or financial content. Trading remains disabled.
+The Design System foundation (tokens and shared components), the Application Shell (header, sidebar, mobile navigation and content area), Home, Discover, Asset Detail, Portfolio, Login and 404 are implemented. The redesign retained the approved layouts and shared components; later integrations supply real data and branch-specific trading behavior. Keep existing visual identity unless the Owner requests changes.
 
 The final responsive, accessibility and consistency pass is complete. It preserves
 the approved compositions and the existing shared-component contracts, and
@@ -117,7 +137,7 @@ records only evidence-backed limitations. Browser coverage is stored in
 
 ### Asset Detail
 
-The authenticated asset page composes a research panel, a presentation-only investment ticket, market information and account activity. Its container-aware layout stacks these panels on narrow content widths; on wider layouts the right column sticks below the shell header when it fits, otherwise the ticket remains visible while Market info scrolls in the remaining space, and neither sticks if the ticket cannot fit. Research uses reviewed TradingView mappings and issuer catalog descriptions; holdings reuse the session-owned portfolio and indicative-price queries. The ticket's interactive selectors change presentation only, while amount entry, percentage controls and execution remain disabled. Orders and history are unavailable rather than simulated. Visible stale and verification states remain separate from the collapsed metadata disclosures.
+The authenticated asset page composes a research panel, an investment ticket, market information and account activity. Its container-aware layout stacks these panels on narrow content widths; on wider layouts the right column sticks below the shell header when it fits, otherwise the ticket remains visible while Market info scrolls in the remaining space, and neither sticks if the ticket cannot fit. Research uses reviewed TradingView mappings and issuer catalog descriptions; holdings reuse the session-owned portfolio and indicative-price queries. The ticket's behavior follows the applicable environment and verified available funds. Read-only environments offer indicative previews where supported; protected gecko-mainnet offers real Buy/Sell with explicit consent. Show actual order and transaction history where supported, never simulated receipts. Visible stale and verification states remain separate from the collapsed metadata disclosures.
 
 ### Home overview (implemented)
 

@@ -3,31 +3,38 @@ import { sortFinancialRows, type SortState } from "./sorting.mts";
 export { sortFinancialRows, toggleSort } from "./sorting.mts";
 export type { SortKey, SortState } from "./sorting.mts";
 export type FinancialRow = { asset: DemoAsset; quantity?: number | string; value?: number | null };
-export type DiscoverSortKey = "asset" | "type" | "market";
+export type DiscoverSortKey = "asset" | "type" | "market" | "price" | "change" | "change7d" | "change30d" | "change1y" | "volume" | "cap" | "liquidity";
+export const discoverSortKeys: readonly DiscoverSortKey[] = ["asset", "type", "market", "price", "change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"];
+export function isDiscoverSortKey(value: string | null): value is DiscoverSortKey {
+  return value !== null && (discoverSortKeys as readonly string[]).includes(value);
+}
+/** Keys with a sortable desktop column header. */
+export const discoverTableSortKeys: readonly DiscoverSortKey[] = ["asset", "type", "price", "change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"];
 export type DiscoverState = {
   query: string;
   category: "all" | "stock" | "etf";
   page: number;
   sort: { key: DiscoverSortKey; direction: SortState["direction"] };
+  /** Comma-separated secondary metric columns; null keeps the defaults. */
+  metrics: string | null;
 };
 export const pageSize = 25;
 export function readDiscoverState(params: Pick<URLSearchParams, "get">): DiscoverState {
   const category = params.get("category");
   const page = Number(params.get("page") ?? 1);
   const requested = params.get("sort");
-  // Price sorting is temporarily disabled: reference prices are fetched for the
-  // visible page, not the complete catalog. Legacy price/change (and any
-  // unknown) values resolve to a deterministic ticker A–Z order.
-  const key: DiscoverSortKey = requested === "type" || requested === "market" ? requested : "asset";
-  const legacy = requested !== null && requested !== key;
+  // Known sort keys are honored; an unknown or legacy value resolves to the
+  // deterministic ticker A–Z default without inheriting its direction.
+  const legacy = requested !== null && !isDiscoverSortKey(requested);
   return {
     query: params.get("q") ?? "",
     category: category === "stock" || category === "etf" ? category : "all",
     page: Number.isSafeInteger(page) && page > 0 ? page : 1,
     sort: {
-      key,
+      key: isDiscoverSortKey(requested) ? requested : "asset",
       direction: legacy || params.get("direction") !== "descending" ? "ascending" : "descending",
     },
+    metrics: params.get("metrics"),
   };
 }
 export function discoverQuery(state: DiscoverState) {
@@ -36,6 +43,7 @@ export function discoverQuery(state: DiscoverState) {
   if (state.category !== "all") params.set("category", state.category);
   if (state.sort.key !== "asset") params.set("sort", state.sort.key);
   if (state.sort.direction !== "ascending") params.set("direction", state.sort.direction);
+  if (state.metrics !== null) params.set("metrics", state.metrics);
   if (state.page > 1) params.set("page", String(state.page));
   return params.toString();
 }

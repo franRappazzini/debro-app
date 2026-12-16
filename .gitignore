@@ -16,6 +16,9 @@
 .env*
 !.env.example
 
+# Local MCP configuration (contains credentials; never commit)
+.mcp.json
+
 # Debug logs
 npm-debug.log*
 yarn-debug.log*

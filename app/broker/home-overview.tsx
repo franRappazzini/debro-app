@@ -1,78 +1,17 @@
 "use client";
-
-import type { Catalog } from "@/lib/xstocks/catalog.mts";
-import { catalogSnapshot } from "@/lib/xstocks/view.mts";
-import { useCatalog, unavailableCatalog } from "./catalog-query";
-import { useSnapshotStatus } from "./catalog-status";
+import { getI18n } from "@/lib/i18n/index.mts";
 import { usePortfolio } from "./portfolio-query";
-import { useReferencePrices } from "./reference-prices";
+import { useMarketData } from "./market-query";
+import { marketPrice, marketView } from "./market-presentation.mts";
 import HomeLayout from "./home/home-layout";
 import InvestedAssetsPanel from "./home/invested-assets-panel";
 import PositionsPanel from "./home/positions-panel";
 import MarketPanel, { MarketPanelLoading } from "./home/market-panel";
-import { investedView, positionsView, selectMarketAssets } from "./home/home-view.mts";
-
-const portfolioHref = "/portfolio";
-const discoverHref = "/discover";
-
-/**
- * Binds the existing session-owned portfolio, catalog and reference-price
- * queries to the presentational Home composition.
- */
+import { investedView, positionsView } from "./home/home-view.mts";
 export default function HomeOverview() {
-  const portfolio = usePortfolio();
-  const catalogQuery = useCatalog();
-  const checkedAt = portfolio.query.data?.fetchedAt ?? null;
-  const invested = investedView(portfolio.state, portfolio.total, portfolio.rows, checkedAt);
-  const positions = positionsView(portfolio.state, portfolio.rows);
-
-  return (
-    <HomeLayout
-      invested={<InvestedAssetsPanel view={invested} />}
-      positions={
-        <PositionsPanel view={positions} portfolioHref={portfolioHref} discoverHref={discoverHref} />
-      }
-      market={
-        !catalogQuery.data && catalogQuery.isPending ? (
-          <MarketPanelLoading />
-        ) : (
-          <MarketPanelConnection
-            catalog={catalogQuery.data ?? unavailableCatalog}
-            onRefresh={() => {
-              void catalogQuery.refetch();
-            }}
-            refreshing={catalogQuery.isFetching}
-            discoverHref={discoverHref}
-          />
-        )
-      }
-    />
-  );
-}
-
-function MarketPanelConnection({
-  catalog,
-  onRefresh,
-  refreshing,
-  discoverHref,
-}: {
-  catalog: Catalog;
-  onRefresh: () => void;
-  refreshing: boolean;
-  discoverHref: string;
-}) {
-  const status = useSnapshotStatus(catalogSnapshot(catalog));
-  const assets = selectMarketAssets(catalog.assets, 4);
-  const prices = useReferencePrices(assets);
-  const rows = assets.map((asset) => ({ asset, priceUsd: prices.get(asset.id) ?? null }));
-
-  return (
-    <MarketPanel
-      rows={rows}
-      status={status}
-      onRefresh={onRefresh}
-      refreshing={refreshing}
-      discoverHref={discoverHref}
-    />
-  );
+  const portfolio=usePortfolio(), market=useMarketData();
+  const checkedAt=portfolio.query.data?.positionsFetchedAt ?? portfolio.query.data?.fetchedAt ?? null;
+  const candidates=(market.data?.assets ?? []).filter(a=>a.indicativePriceUsd!==null && a.priceFreshness!=="unavailable");
+  const rows=candidates.slice(0,4).map(a=>({asset:marketView(a),priceUsd:Number(a.indicativePriceUsd),priceText:marketPrice(a.indicativePriceUsd),changeValue:a.change24hPercent,scopeLabel:a.priceScope==="aggregated_rwa"?getI18n().t("market.priceScope.aggregate"):undefined}));
+  return <HomeLayout invested={<InvestedAssetsPanel mainnet={portfolio.mainnet} view={investedView(portfolio.state,portfolio.total,portfolio.rows,checkedAt,portfolio.lastKnown)} onRefresh={portfolio.refresh} />} positions={<PositionsPanel mainnet={portfolio.mainnet} view={positionsView(portfolio.state,portfolio.rows)} portfolioHref="/portfolio" discoverHref="/discover" />} market={market.viewState==="loading"?<MarketPanelLoading />:<MarketPanel rows={rows} status={market.viewState} onRefresh={()=>void market.refetch()} refreshing={market.isFetching} discoverHref="/discover"/>}/>;
 }

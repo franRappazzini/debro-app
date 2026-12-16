@@ -1,0 +1,393 @@
+{
+  "capturedAt": "2026-12-10T15:31:22.729Z",
+  "environment": "Synthetic local fixture route (/preview-242, removed after capture); desktop/mobile viewports; no credentials or live services",
+  "results": [
+    {
+      "name": "desktop",
+      "width": 1280,
+      "height": 900,
+      "url": "/preview-242",
+      "overflow": false,
+      "rowCount": 5,
+      "rowTemplate": "\"identity price value\" \"identity price quantity\"",
+      "firstRow": {
+        "row": {
+          "x": 40,
+          "y": 108.796875,
+          "width": 1185,
+          "height": 54.6953125,
+          "top": 108.796875,
+          "right": 1225,
+          "bottom": 163.4921875,
+          "left": 40
+        },
+        "identity": {
+          "x": 48,
+          "y": 117.7734375,
+          "width": 998.6484375,
+          "height": 36.7421875,
+          "top": 117.7734375,
+          "right": 1046.6484375,
+          "bottom": 154.515625,
+          "left": 48
+        },
+        "price": {
+          "x": 1062.6484375,
+          "y": 117.1171875,
+          "width": 62.3046875,
+          "height": 38.046875,
+          "top": 117.1171875,
+          "right": 1124.953125,
+          "bottom": 155.1640625,
+          "left": 1062.6484375
+        },
+        "value": {
+          "x": 1140.953125,
+          "y": 116.796875,
+          "width": 76.046875,
+          "height": 19.5,
+          "top": 116.796875,
+          "right": 1217,
+          "bottom": 136.296875,
+          "left": 1140.953125
+        },
+        "quantity": {
+          "x": 1171.359375,
+          "y": 137.296875,
+          "width": 45.640625,
+          "height": 18.1953125,
+          "top": 137.296875,
+          "right": 1217,
+          "bottom": 155.4921875,
+          "left": 1171.359375
+        }
+      },
+      "changes": [
+        {
+          "ticker": "AAPLx",
+          "price": "$353.09",
+          "change": "+1.24%",
+          "tone": "positive",
+          "color": "rgb(50, 103, 77)",
+          "changeNote": "24-hour change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "TSLAx",
+          "price": "$421.90",
+          "change": "-2.31%",
+          "tone": "negative",
+          "color": "rgb(163, 63, 73)",
+          "changeNote": "24-hour market change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "SPYx",
+          "price": "$689.40",
+          "change": "0.00%",
+          "tone": "neutral",
+          "color": "rgb(32, 33, 36)",
+          "changeNote": "24-hour change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "NVDAx",
+          "price": "$183.20",
+          "change": "—",
+          "tone": "neutral",
+          "color": "rgb(93, 95, 103)",
+          "changeNote": "24-hour change unavailable",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "KOx",
+          "price": "—Value unavailable",
+          "tone": null,
+          "color": null,
+          "changeNote": null,
+          "logoLoaded": false
+        }
+      ],
+      "portfolioPriceCells": [
+        {
+          "price": "$353.09",
+          "change": "+1.24%",
+          "tone": "positive"
+        },
+        {
+          "price": "$421.90",
+          "change": "-2.31%",
+          "tone": "negative"
+        },
+        {
+          "price": "$689.40",
+          "change": "0.00%",
+          "tone": "neutral"
+        },
+        {
+          "price": "$183.20",
+          "change": "—",
+          "tone": "neutral"
+        }
+      ]
+    },
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 844,
+      "url": "/preview-242",
+      "overflow": false,
+      "rowCount": 5,
+      "rowTemplate": "\"identity value\" \"price quantity\"",
+      "firstRow": {
+        "row": {
+          "x": 40,
+          "y": 108.796875,
+          "width": 310,
+          "height": 94.7890625,
+          "top": 108.796875,
+          "right": 350,
+          "bottom": 203.5859375,
+          "left": 40
+        },
+        "identity": {
+          "x": 48,
+          "y": 116.796875,
+          "width": 201.953125,
+          "height": 36.7421875,
+          "top": 116.796875,
+          "right": 249.953125,
+          "bottom": 153.5390625,
+          "left": 48
+        },
+        "price": {
+          "x": 48,
+          "y": 157.5390625,
+          "width": 201.953125,
+          "height": 38.046875,
+          "top": 157.5390625,
+          "right": 249.953125,
+          "bottom": 195.5859375,
+          "left": 48
+        },
+        "value": {
+          "x": 265.953125,
+          "y": 125.4140625,
+          "width": 76.046875,
+          "height": 19.5,
+          "top": 125.4140625,
+          "right": 342,
+          "bottom": 144.9140625,
+          "left": 265.953125
+        },
+        "quantity": {
+          "x": 296.359375,
+          "y": 167.4609375,
+          "width": 45.640625,
+          "height": 18.1953125,
+          "top": 167.4609375,
+          "right": 342,
+          "bottom": 185.65625,
+          "left": 296.359375
+        }
+      },
+      "changes": [
+        {
+          "ticker": "AAPLx",
+          "price": "$353.09",
+          "change": "+1.24%",
+          "tone": "positive",
+          "color": "rgb(50, 103, 77)",
+          "changeNote": "24-hour change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "TSLAx",
+          "price": "$421.90",
+          "change": "-2.31%",
+          "tone": "negative",
+          "color": "rgb(163, 63, 73)",
+          "changeNote": "24-hour market change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "SPYx",
+          "price": "$689.40",
+          "change": "0.00%",
+          "tone": "neutral",
+          "color": "rgb(32, 33, 36)",
+          "changeNote": "24-hour change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "NVDAx",
+          "price": "$183.20",
+          "change": "—",
+          "tone": "neutral",
+          "color": "rgb(93, 95, 103)",
+          "changeNote": "24-hour change unavailable",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "KOx",
+          "price": "—Value unavailable",
+          "tone": null,
+          "color": null,
+          "changeNote": null,
+          "logoLoaded": false
+        }
+      ],
+      "portfolioPriceCells": [
+        {
+          "price": "$353.09",
+          "change": "+1.24%",
+          "tone": "positive"
+        },
+        {
+          "price": "$421.90",
+          "change": "-2.31%",
+          "tone": "negative"
+        },
+        {
+          "price": "$689.40",
+          "change": "0.00%",
+          "tone": "neutral"
+        },
+        {
+          "price": "$183.20",
+          "change": "—",
+          "tone": "neutral"
+        }
+      ]
+    },
+    {
+      "name": "small-mobile",
+      "width": 320,
+      "height": 740,
+      "url": "/preview-242",
+      "overflow": false,
+      "rowCount": 5,
+      "rowTemplate": "\"identity value\" \"price quantity\"",
+      "firstRow": {
+        "row": {
+          "x": 40,
+          "y": 108.796875,
+          "width": 240,
+          "height": 94.7890625,
+          "top": 108.796875,
+          "right": 280,
+          "bottom": 203.5859375,
+          "left": 40
+        },
+        "identity": {
+          "x": 48,
+          "y": 116.796875,
+          "width": 137.0234375,
+          "height": 36.7421875,
+          "top": 116.796875,
+          "right": 185.0234375,
+          "bottom": 153.5390625,
+          "left": 48
+        },
+        "price": {
+          "x": 48,
+          "y": 157.5390625,
+          "width": 137.0234375,
+          "height": 38.046875,
+          "top": 157.5390625,
+          "right": 185.0234375,
+          "bottom": 195.5859375,
+          "left": 48
+        },
+        "value": {
+          "x": 201.0234375,
+          "y": 126.0703125,
+          "width": 70.9765625,
+          "height": 18.1953125,
+          "top": 126.0703125,
+          "right": 272,
+          "bottom": 144.265625,
+          "left": 201.0234375
+        },
+        "quantity": {
+          "x": 226.359375,
+          "y": 167.4609375,
+          "width": 45.640625,
+          "height": 18.1953125,
+          "top": 167.4609375,
+          "right": 272,
+          "bottom": 185.65625,
+          "left": 226.359375
+        }
+      },
+      "changes": [
+        {
+          "ticker": "AAPLx",
+          "price": "$353.09",
+          "change": "+1.24%",
+          "tone": "positive",
+          "color": "rgb(50, 103, 77)",
+          "changeNote": "24-hour change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "TSLAx",
+          "price": "$421.90",
+          "change": "-2.31%",
+          "tone": "negative",
+          "color": "rgb(163, 63, 73)",
+          "changeNote": "24-hour market change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "SPYx",
+          "price": "$689.40",
+          "change": "0.00%",
+          "tone": "neutral",
+          "color": "rgb(32, 33, 36)",
+          "changeNote": "24-hour change",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "NVDAx",
+          "price": "$183.20",
+          "change": "—",
+          "tone": "neutral",
+          "color": "rgb(93, 95, 103)",
+          "changeNote": "24-hour change unavailable",
+          "logoLoaded": true
+        },
+        {
+          "ticker": "KOx",
+          "price": "—Value unavailable",
+          "tone": null,
+          "color": null,
+          "changeNote": null,
+          "logoLoaded": false
+        }
+      ],
+      "portfolioPriceCells": [
+        {
+          "price": "$353.09",
+          "change": "+1.24%",
+          "tone": "positive"
+        },
+        {
+          "price": "$421.90",
+          "change": "-2.31%",
+          "tone": "negative"
+        },
+        {
+          "price": "$689.40",
+          "change": "0.00%",
+          "tone": "neutral"
+        },
+        {
+          "price": "$183.20",
+          "change": "—",
+          "tone": "neutral"
+        }
+      ]
+    }
+  ]
+}

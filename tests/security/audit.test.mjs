@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { checkAudit } from "../../scripts/security/audit.mjs";
+import { auditContext, checkAudit } from "../../scripts/security/audit.mjs";
 
 const policy = JSON.parse(readFileSync(new URL("../../docs/security/privy-zod-exception.json", import.meta.url)));
 const lock = JSON.parse(readFileSync(new URL("../../package-lock.json", import.meta.url)));
@@ -55,4 +55,20 @@ test("fixed findings disappear without requiring vulnerable dependencies to rema
   report.metadata.vulnerabilities.high--;
   assert.equal(checkAudit(report, lock, policy, options).accepted.length, 11);
   assert.equal(checkAudit({ auditReportVersion: 2, vulnerabilities: {}, metadata: { vulnerabilities: { high: 0, critical: 0 } } }, lock, policy).rejected.length, 0);
+});
+
+test("canary audit exception requires the protected Owner Preview", () => {
+  const env = { DEBRO_AUDIT_CONTEXT: "gecko-mainnet", DEBRO_ENVIRONMENT: "gecko-mainnet",
+    VERCEL_GIT_COMMIT_REF: "gecko-mainnet", VERCEL_ENV: "preview",
+    DEBRO_CANARY_AUDIT_ACCESS: "protected-owner-only", DEBRO_CANARY_READ_ONLY: "true" };
+  assert.equal(checkAudit(fixture(), lock, policy, { ...auditContext(env, policy), now: options.now }).accepted.length, 12);
+  for (const patch of [{ VERCEL_ENV: "production" }, { VERCEL_GIT_COMMIT_REF: "gecko" },
+    { DEBRO_AUDIT_CONTEXT: "development" },
+    { DEBRO_CANARY_AUDIT_ACCESS: "public" }]) {
+    const context = auditContext({ ...env, ...patch }, policy);
+    assert.equal(checkAudit(fixture(), lock, policy, { ...context, now: options.now }).rejected.length, 12);
+  }
+  const partial = fixture();
+  partial.vulnerabilities.zod.nodes.pop();
+  assert.deepEqual(checkAudit(partial, lock, policy, { ...auditContext(env, policy), now: options.now }).rejected, ["zod"]);
 });

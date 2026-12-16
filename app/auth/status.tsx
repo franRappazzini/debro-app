@@ -20,7 +20,7 @@ export function AuthCard({
         <h1 id="auth-title">{heading}</h1>
         {description && <p className="auth-description">{description}</p>}
         {children && <div className="auth-content">{children}</div>}
-        <p className="auth-note">{t("auth.developmentNotice")}</p>
+        {process.env.NEXT_PUBLIC_DEBRO_CANARY !== "true" && <p className="auth-note">{t("auth.developmentNotice")}</p>}
       </Surface>
     </main>
   );

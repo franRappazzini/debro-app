@@ -52,7 +52,7 @@ export function priceOptions(client: QueryClient, asset: PriceIdentity) {
     queryKey: ["private", "indicative-usd", asset.id, asset.issuerId, asset.ticker, asset.mint],
     queryFn: ({ signal }) => enqueue(client, asset, signal),
     staleTime: 15_000, gcTime: 5 * 60_000, retry: false,
-    refetchInterval: 15_000,
+    refetchOnWindowFocus: false, refetchOnReconnect: false,
   });
 }
 // Cached values remain useful only until observation expiry, independently of

@@ -6,10 +6,12 @@ import ts from "typescript";
 import * as React from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
+import * as shellNavigation from "../components/shell/navigation.mts";
+import { getI18n } from "../lib/i18n/index.mts";
 
-// Render the shell's presentational components without the Next runtime.
-// Each component imports navigation types only (`import type`), so they are
-// erased at build time and no ESM module resolution is needed here.
+const { activeNavigation, localizeNavigation, mobileNavigation } = shellNavigation;
+
+// Render the shared shell without the Next router runtime.
 const modules = new Map();
 
 function cx(...values) {
@@ -43,12 +45,14 @@ function load(name) {
         const Link = ({ href, children, ...rest }) => jsx("a", { href, ...rest, children });
         return { __esModule: true, default: Link };
       }
-      if (id === "./icon") return load("icon");
-      if (id === "./NavigationItem") return load("NavigationItem");
+      if (id === "next/navigation") return { usePathname: () => "/discover" };
+      if (id === "./navigation.mts") return shellNavigation;
       if (id === "../ui/cx") return { __esModule: true, cx };
       if (id === "@/lib/i18n/index.mts") {
+        if (name === "AppFooter") return { getI18n };
         return { __esModule: true, getI18n: () => ({ t: (key) => key }) };
       }
+      if (id.startsWith("./")) return load(id.slice(2));
       throw new Error(`Unresolved module in shell test: ${id}`);
     },
     console,
@@ -63,7 +67,29 @@ function render(name, props) {
 
 const activeEntry = { id: "discover", href: "/discover", label: "Discover", icon: "discover" };
 const inactiveEntry = { id: "home", href: "/", label: "Home", icon: "home" };
-const unavailableEntry = { id: "watchlist", href: null, label: "Watchlist", icon: "watchlist" };
+const unavailableEntry = { id: "watchlist", href: null, label: "Watchlist", icon: "watchlist", status: "Coming soon" };
+const navigation = localizeNavigation(getI18n().t);
+const futuresEntry = navigation.find(({ id }) => id === "futures");
+
+test("ApplicationShell renders one localized footer after the page with verified external links", () => {
+  const html = render("ApplicationShell", { children: jsx("main", { id: "main-content", children: "Broker page" }) });
+  const footers = Array.from(html.matchAll(/<footer class="shell-footer">([\s\S]*?)<\/footer>/g));
+  assert.equal(footers.length, 1);
+  assert.ok(html.includes("</main><footer"));
+  const [, footer] = footers[0];
+  assert.ok(footer.includes(`© ${new Date().getUTCFullYear()} DeBro. All rights reserved.`));
+  assert.match(footer, /<nav[^>]+aria-label="DeBro links"/);
+  assert.deepEqual(
+    Array.from(footer.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer"(?: aria-label="([^"]+)")?>([^<]*)/g),
+      ([, href, label, text]) => [href, label ?? text]),
+    [
+      ["https://debro.finance", "Website"],
+      ["https://debro.finance/learn", "Learn"],
+      ["https://x.com/debrofinance", "DeBro on X"],
+    ],
+  );
+  assert.equal((footer.match(/<a /g) ?? []).length, 3);
+});
 
 test("NavigationItem keeps a real link, aria-current and the brand indicator", () => {
   const active = render("NavigationItem", { entry: activeEntry, active: true });
@@ -79,41 +105,61 @@ test("NavigationItem keeps a real link, aria-current and the brand indicator", (
   assert.match(inactive, /<a href="\/" class="shell-nav__item" title="Home">/);
 });
 
-test("NavigationItem preserves disabled unavailable destinations as buttons", () => {
+test("NavigationItem keeps unavailable destinations non-navigating but focusable", () => {
   const html = render("NavigationItem", { entry: unavailableEntry, active: false });
-  assert.match(html, /<button type="button" class="shell-nav__item" disabled="" title="Watchlist">/);
-  assert.doesNotMatch(html, /aria-current/);
+  assert.match(html, /<button type="button" class="shell-nav__item" aria-disabled="true" aria-describedby="shell-nav-watchlist-tooltip">/);
+  assert.doesNotMatch(html, /disabled=""/);
+  assert.doesNotMatch(html, /href=|aria-current/);
+  assert.match(html, /<span id="shell-nav-watchlist-tooltip" role="tooltip" class="shell-nav__tooltip">Watchlist · Coming soon<\/span>/);
   assert.match(html, /shell-nav__label">Watchlist<\//);
 });
 
+test("NavigationItem exposes the Futures placeholder with a Coming soon tooltip", () => {
+  const html = render("NavigationItem", { entry: futuresEntry, active: false });
+  assert.match(html, /aria-disabled="true" aria-describedby="shell-nav-futures-tooltip"/);
+  assert.match(html, /role="tooltip"[^>]*>Futures · Coming soon</);
+  assert.doesNotMatch(html, /href=|aria-current|data-active/);
+});
+
 test("NavigationItem labels are always in the DOM so names survive collapsing", () => {
-  for (const entry of [activeEntry, inactiveEntry, unavailableEntry]) {
+  for (const entry of [activeEntry, inactiveEntry, unavailableEntry, futuresEntry]) {
     assert.match(render("NavigationItem", { entry, active: false }), /class="shell-nav__label"/);
   }
 });
 
-test("MobileNavigation exposes equal-width destinations and an accessible active state", () => {
-  const html = render("MobileNavigation", {
-    navigation: [activeEntry, inactiveEntry, unavailableEntry],
-    active: "discover",
-  });
-  assert.match(html, /<nav class="shell-mobile-nav" aria-label="broker\.nav\.label">/);
-  assert.equal((html.match(/<li>/g) ?? []).length, 3);
-  assert.match(html, /aria-current="page" data-active="true"/);
-  assert.match(html, /shell-mobile-nav__label">Watchlist<\//);
-  assert.match(html, /<button type="button" disabled="" title="broker\.disabled">/);
-  assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+test("MobileNavigation renders four destinations, disabled Futures and one active link per route", () => {
+  for (const path of ["/", "/discover", "/portfolio"]) {
+    const html = render("MobileNavigation", {
+      navigation: mobileNavigation(navigation),
+      active: activeNavigation(path),
+    });
+    assert.match(html, /<nav class="shell-mobile-nav" aria-label="broker\.nav\.label">/);
+    assert.deepEqual(
+      Array.from(html.matchAll(/shell-mobile-nav__label">([^<]+)</g), ([, label]) => label),
+      ["Home", "Discover", "Portfolio", "Futures"],
+    );
+    assert.match(html, /<button type="button" disabled="" title="Futures · Coming soon">/);
+    assert.doesNotMatch(html, /href="\/futures"/);
+    assert.ok(html.includes(`<a href="${path}" aria-current="page" data-active="true">`));
+    assert.equal((html.match(/aria-current="page"/g) ?? []).length, 1);
+  }
 });
 
-test("AppSidebar renders the four destinations plus a collapse control", () => {
+test("AppSidebar renders the destinations plus a collapse control", () => {
   const html = render("AppSidebar", {
-    navigation: [activeEntry, inactiveEntry, unavailableEntry],
+    navigation,
     active: "discover",
     expanded: true,
     onToggle: () => {},
   });
   assert.match(html, /<aside class="shell-sidebar">/);
   assert.match(html, /<nav id="shell-navigation" class="shell-sidebar__nav" aria-label="broker\.nav\.label">/);
+  assert.deepEqual(
+    Array.from(html.matchAll(/shell-nav__label">([^<]+)</g), ([, label]) => label),
+    ["Home", "Discover", "Portfolio", "Watchlist", "Futures"],
+  );
+  assert.match(html, /shell-nav-watchlist-tooltip/);
+  assert.match(html, /shell-nav-futures-tooltip/);
   assert.match(html, /class="shell-nav__item shell-sidebar__toggle" aria-expanded="true" aria-controls="shell-navigation"/);
   assert.match(html, /shell-sidebar__label-expanded">broker\.nav\.collapse</);
   assert.match(html, /shell-sidebar__label-collapsed">broker\.nav\.expand</);
@@ -140,4 +186,23 @@ test("AppHeader brands the shell with both official marks and never adds actions
   assert.match(html, /<div class="shell-header__actions"><button>Account<\/button><\/div>/);
   // Only the two supplied controls; no deposit/notification/settings actions.
   assert.equal((html.match(/<button/g) ?? []).length, 2);
+});
+
+test("AppHeader places an optional environment badge beside the brand", () => {
+  const html = render("AppHeader", { search: null, account: null, badge: jsx("span", { children: "Mainnet · Beta" }) });
+  assert.match(html, /<div class="shell-header__lead">/);
+  assert.match(html, /Mainnet · Beta/);
+  assert.doesNotMatch(render("AppHeader", { search: null, account: null }), /shell-environment/);
+});
+
+test("EnvironmentBadge exposes its label and a hidden explanation controlled by the button", () => {
+  const html = render("EnvironmentBadge", { label: "Mainnet · Beta", description: "DeBro runs on Solana Mainnet." });
+  assert.match(html, /Mainnet · Beta/);
+  const button = html.match(/<button[^>]*>/u)?.[0] ?? "";
+  assert.match(button, /type="button"/);
+  assert.match(button, /aria-expanded="false"/);
+  const controls = button.match(/aria-controls="([^"]+)"/u)?.[1];
+  assert.ok(controls);
+  assert.match(html, new RegExp(`<div id="${controls}"[^>]*role="note"[^>]*hidden=""`));
+  assert.match(html, /DeBro runs on Solana Mainnet\./);
 });

@@ -11,6 +11,7 @@ import { usePathname } from "next/navigation";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { loginDestination } from "@/lib/auth/navigation.mts";
 import AuthStatus, { AuthCard } from "./status";
+import { WalletSession } from "@/app/broker/wallet-session";
 
 const AccountContext = createContext<{ logout: () => Promise<void>; busy: boolean; failed: boolean } | null>(null);
 
@@ -20,7 +21,7 @@ export function useBrokerAccount() {
   return account;
 }
 
-export default function BrokerSession({ userId, initialExpiresAt, children }: { userId: string; initialExpiresAt: number; children: React.ReactNode }) {
+export default function BrokerSession({ userId, cacheScope, initialExpiresAt, children }: { userId: string; cacheScope: string; initialExpiresAt: number; children: React.ReactNode }) {
   const { ready, authenticated, user, getAccessToken, logout } = usePrivy();
   const pathname = usePathname();
   const [closing, setClosing] = useState(false);
@@ -45,7 +46,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
   useEffect(() => {
     if (!ready || mismatch || closing || unavailable || revoked) return;
     void queryClient.prefetchQuery(catalogOptions);
-    void queryClient.prefetchQuery(portfolioOptions);
+    if (process.env.NEXT_PUBLIC_DEBRO_CANARY !== "true") void queryClient.prefetchQuery(portfolioOptions);
   }, [ready, mismatch, closing, unavailable, revoked, queryClient]);
 
   useEffect(() => {
@@ -63,7 +64,7 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
 
   useEffect(() => {
     if (!ready || mismatch || closing || revoked) return;
-    let cancelled = false;
+    const controller = new AbortController();
     let checking = false;
     async function check() {
       if (checking) return;
@@ -71,18 +72,22 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
       try {
         const token = await getAccessToken(); // Official SDK owns persistence and refresh.
         if (!token) throw new Error("Session unavailable");
-        const response = await fetch("/api/auth/session", { cache: "no-store", credentials: "same-origin" });
+        const response = await fetch("/api/auth/session", { cache: "no-store", credentials: "same-origin", signal: controller.signal });
         const identity = response.ok ? await response.json() : null;
-        if (cancelled) return;
+        if (controller.signal.aborted) return;
         if (response.status === 401 || response.status === 403 || (response.ok && (identity?.user?.id !== userId || !Number.isFinite(identity.expiresAt) || identity.expiresAt * 1000 <= Date.now()))) {
           setRevoked(true);
           window.location.replace(loginDestination(currentPath.current));
+        } else if (response.ok && response.headers.get("X-DeBro-Session-Scope") !== cacheScope) {
+          clearPrivateQueries(queryClient);
+          setRevoked(true);
+          window.location.reload();
         } else {
           setUnavailable(!response.ok);
           if (response.ok) setExpiresAt(identity.expiresAt);
         }
       } catch {
-        if (!cancelled) setUnavailable(true);
+        if (!controller.signal.aborted) setUnavailable(true);
       } finally {
         checking = false;
       }
@@ -109,14 +114,14 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
     window.addEventListener("pageshow", restore);
     void check();
     return () => {
-      cancelled = true;
+      controller.abort();
       window.clearInterval(interval);
       window.removeEventListener("focus", focus);
       document.removeEventListener("visibilitychange", visible);
       window.removeEventListener("pagehide", hide);
       window.removeEventListener("pageshow", restore);
     };
-  }, [ready, mismatch, closing, revoked, getAccessToken, userId]);
+  }, [ready, mismatch, closing, revoked, getAccessToken, userId, cacheScope, queryClient]);
 
   const { t } = getI18n();
   const signOut = async () => {
@@ -138,5 +143,6 @@ export default function BrokerSession({ userId, initialExpiresAt, children }: { 
     <StateMessage kind="error" title={t("auth.error")} />
     <Button size="lg" fullWidth onClick={() => window.location.assign(loginDestination(pathname))}>{t("auth.retry")}</Button>
   </AuthCard>;
-  return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}>{children}</QueryClientProvider></AccountContext>;
+  const walletLinkKey = user?.linkedAccounts?.flatMap(account => account.type === "wallet" && account.chainType === "solana" ? [account.address] : []).sort().join(",");
+  return <AccountContext value={{ logout: signOut, busy: closing, failed }}><QueryClientProvider client={queryClient}><WalletSession key={userId} sessionScope={cacheScope} walletLinkKey={walletLinkKey ?? ""} sessionValid={ready && authenticated && user?.id === userId} expiresAt={expiresAt}>{children}</WalletSession></QueryClientProvider></AccountContext>;
 }

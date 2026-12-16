@@ -1,32 +1,34 @@
 # DeBro — Agent Operating Contract
 
-You are working in the new `debro-app` repository. **Do not reuse or migrate code from archived `debro-web`.** Work in small, independently testable increments.
+Build a functional, fast, secure and maintainable broker. Deliver the requested product outcome, not a framework or a copy of the provider's internals. DeBro is a small modular monolith; do not reuse archived debro-web code.
 
-## Read before changing code
+## Start here
 
-1. [Brain index](docs/brain/README.md), then only the topic files relevant to the task.
-2. [Security rules](docs/security/SECURITY_RULES.md).
-3. [GitHub workflow](docs/GITHUB_WORKFLOW.md).
+For implementation, use a GitHub issue as the canonical task contract. `Implement issue #N` invokes [Task-to-PR](.factory/workflows/task-to-pr.md); `Resume issue #N` resumes the same task; `Review PR #N` invokes [Review](.factory/workflows/review.md). Read [Factory](.factory/README.md) for Spec, Improve, readiness and completion. A direct request authorizes only its stated scope; create/link an issue for non-trivial implementation when none exists. Read-only questions and trivial, isolated fixes need no new issue. No task may override security or Owner authority.
 
-## Working agreement
+## Work autonomously
 
-- Normal DeBro tasks use scoped feature branches and PRs targeting **`development`**. Only after the Human Owner creates the hackathon branch `dev3`, hackathon tasks use `dev3/*` feature branches and PRs targeting **only `dev3`**. Include goals, acceptance criteria, evidence and explicitly excluded scope. Avoid unnecessary agents, layers, scaffolding or abstractions.
-- Implement, run checks, inspect failures and report actual results. Prefer a separate reviewer when available, especially for security, financial and authentication changes.
-- CI may **automatically merge normal internal PRs into `development`** after checks pass, subject to its file safety gate; heads containing `dev3` never auto-merge to `development`. Once `dev3` exists, only internal non-draft `dev3/*` PRs targeting `dev3` may auto-merge after the same checks and sensitive-file gate. Workflow, `AGENTS.md`, workflow documentation and security changes always require manual merge. Never bypass failed checks.
-- Do not push directly to `dev3` or merge hackathon changes into `development` without Human Owner approval. Keep the hackathon worktree, Devnet-only wallets, secrets and deployment isolated from the normal app. This CI setup does **not** create `dev3`.
-- **NEVER directly push or merge into `staging` or `main`.** Never create or trigger staging/production deployment, configure public domains, enable Mainnet execution or move money without explicit Human Owner authorization. This rule applies even if GitHub technically permits the action.
-- The Human Owner manages GitHub branch settings, domains, production releases and Mainnet canary authorizations. There are intentionally no assumed server-enforced branch protections.
-- Do not add, change or leak production secrets; never store user private keys. Development must not submit transactions to Mainnet.
-- If a task encounters an unavailable capability, uncertainty about funds/authority, security issue or unclear decision, stop the affected operation and report the blocker. Never silently work around a gate.
-- Notion contains human-approved product and architecture decisions; these curated GitHub documents are the operational instructions. Report meaningful conflicts instead of assuming older documents are authoritative.
+- Read this file, the [security baseline](docs/security/SECURITY_RULES.md), [GitHub workflow](docs/GITHUB_WORKFLOW.md), and only the relevant [Brain](docs/brain/README.md) topic. Inspect the current branch and code before making assumptions. Historical evidence is reference, not an active task list.
+- Choose the smallest coherent solution. Use configured provider MCP tools, official documentation and SDKs when relevant; verify actual contracts and capabilities. If a tool is unavailable, use an authorized alternative or continue directly. A tool, IDE, model or agent is never a project dependency or a prerequisite to routine work.
+- Make routine technical decisions and use authorized local tools, fixtures, disposable databases, GitHub and safe test environments independently. Prefer a short plan only for complex work. Remove superseded code and unnecessary checks; preserve concrete safety and product invariants. Do not invent abstractions, policy engines or speculative features.
+- One accountable agent by default. Follow the relevant [factory workflow](.factory/README.md); delegate specialist work only when it materially improves delivery or the Owner requests it. Material high-risk changes require independent review of the exact final head before integration; a competent independent reviewer may use any available authorized runtime. Discover only the orchestration capabilities of the current environment. No prescribed launch commands, models, role hierarchy or extra approval. If delegation fails or runs out of capacity, the lead continues directly or reassigns within available resources.
+- Own the requested outcome through implementation, integration, verification and PR delivery. Do not stop at an audit, plan, passing helper tests or an intermediate checkpoint. Resolve concrete failures and continue independent work if another item is blocked. A real external, authority or execution-capacity blocker may justify a draft checkpoint; report the precise remaining work and recovery path, not a completion claim.
+- Verify the affected user flow and meaningful failure cases. Use provider-derived evidence when obtainable and disposable PostgreSQL for persistence changes. Do not duplicate full CI locally without a reason, or repeatedly audit unchanged code. Distinguish implementation, automated verification and live acceptance. Never fabricate measurements or tests.
+- Escalate only material product, financial, security, governance or release decisions outside the authorized scope, or an external prerequisite you cannot safely resolve. Do not ask for routine approvals, fixed test identities, new credentials or configuration merely to work around an implementation defect.
 
-## Current MVP invariants
+## Delivery and authority
 
-- English-only launch UI with **i18n foundation from day one**; initial display currency USD.
-- Solana Devnet development; **Jupiter V2 executes only on Solana Mainnet**. Use offline fixtures in development. Staging Mainnet is separately authorized, wallet-isolated and execution-default-off.
-- DeBro charges **no proprietary commission** in the initial MVP: no Jupiter referral account/fee integration, no fee configuration UI. External network/provider fees still require validation.
-- Privy authentication and wallets; exact-mint-verified xStocks assets; TradingView for informational charts; Jupiter as the only direct trading integration.
-- No speculative multi-provider architecture, fee sponsorship, direct alternative trade provider, xChange/Jito/escrow, privileged custody or automated production trading.
+Follow [GitHub workflow](docs/GITHUB_WORKFLOW.md) for branches, CI, PRs and issue closure. Use the requested integration branch (otherwise development), a dedicated feature branch and the existing PR when assigned. No direct pushes to integration branches, force pushes, unauthorized cross-branch synchronization or discarded worker changes.
+
+Commit and push coherent progress. Ordinary eligible PRs may be marked ready and integrated without another Owner approval once exact-head checks, required review and functional acceptance pass. Follow the [Definition of Done](.factory/definition-of-done.md); a missing Project integration is not permission to invent status or close incomplete issues. Governance (including these rules, .factory, Brain policy, GitHub workflow and security rules), CI controls, material financial policy, live-data migrations, secrets, access protection and releases retain explicit Owner authority. Governance PRs require manual Owner merge. Staging and main are always manual releases.
+
+## Product and financial boundaries
+
+- English launch UI, USD display, existing design system and i18n. Privy is the exclusive identity/wallet integration; use the verified asset registry and exact on-chain mints. CoinGecko/TradingView provide indicative market information. Jupiter Swap V2 /order + /execute is the only approved direct trading integration. No DeBro commission/referral, privileged custody, new execution provider or unapproved financial feature.
+- Development uses Devnet/offline fixtures; gecko is Mainnet research/read-only. gecko-mainnet is persistent Mainnet MVP testing with internet-reachable URLs and Privy-only user authentication, not production or staging. The [runbook](docs/security/GECKO_MAINNET_RUNBOOK.md) governs its existing authorized capability and manual disable/recovery. Ordinary integration-branch updates deploy automatically through existing Vercel configuration.
+- In gecko-mainnet, any authenticated user with a currently selected, server-verified associated Solana wallet may initiate supported trades inside the approved Privy-authenticated deployment, without Vercel login or a separate tester allowlist. No fixed tester identity, wallet, prior acquisition, campaign time/amount/count limits or extra testing approval. Preserve verified funds, exact consent, packet integrity, enforceable economic bounds, current state/expiry, user isolation, reservations, single dispatch and finalized reconciliation.
+- Never autonomously sign, submit or move Mainnet funds, activate new financial capabilities, change the approved access boundary, use production credentials, or store user signing keys. Application submission of the exact user-signed authorized packet is permitted under the existing testing policy. Preserve historical approvals and unresolved holds.
+- Use current [integration contracts](docs/brain/INTEGRATIONS.md). Prefer documented provider capabilities, not observed wallet addresses or historical profiles. Stop an affected unsafe action, not the whole task. Notion records Owner-approved decisions; resolve material contradictions with the Owner rather than inventing authority.
 
 <!-- BEGIN:nextjs-agent-rules -->
 

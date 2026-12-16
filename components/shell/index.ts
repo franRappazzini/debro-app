@@ -4,6 +4,9 @@ export type { ApplicationShellProps } from "./ApplicationShell";
 export { default as AppHeader } from "./AppHeader";
 export type { AppHeaderProps } from "./AppHeader";
 
+export { default as EnvironmentBadge } from "./EnvironmentBadge";
+export type { EnvironmentBadgeProps } from "./EnvironmentBadge";
+
 export { default as AppSidebar } from "./AppSidebar";
 export type { AppSidebarProps } from "./AppSidebar";
 

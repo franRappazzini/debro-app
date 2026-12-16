@@ -1,99 +1,98 @@
-# DeBro App
+# DeBro
 
-DeBro is a decentralized brokerage experience for tokenized assets on Solana, designed to make discovering, monitoring, and trading eligible tokenized equities feel as intuitive as using a traditional broker.
+**Invest in tokenized stocks and ETFs on Solana.**
 
-The MVP is a responsive web application with asset discovery, issuer metadata, wallet-linked portfolios, and eventually user-authorized trading. Availability depends on asset, wallet, liquidity, jurisdiction, and transaction safety checks; no asset is guaranteed to be tradable.
+DeBro is a decentralized broker that brings the familiar experience of an investment platform to on-chain markets. Its goal is to make investing in tokenized real-world assets more accessible, combining market discovery, company research, portfolio tracking and user-authorized trading in one application.
 
-**Project status:** Authenticated, read-only brokerage with official xStocks catalog integration on Solana Devnet. Home/Portfolio holdings remain illustrative. Trading and financial execution are disabled.
+**[Launch app](https://app.debro.finance)** · [Website](https://debro.finance) · [Learn](https://debro.finance/learn)
 
-## Engineering
+## What you can do
 
-This private repository is the implementation workspace. Start with [AGENTS.md](AGENTS.md) and [the Brain index](docs/brain/README.md). The current roadmap is in [ROADMAP.md](docs/brain/ROADMAP.md).
+- Sign in with email, Google or a supported Solana wallet.
+- Discover tokenized stocks and ETFs, explore market prices and charts, and research supported companies.
+- Review, buy and sell supported assets using your own Solana wallet.
+- Track holdings, valuations and transaction history in a unified portfolio.
+- Deposit and transfer supported funds through the available wallet flows.
 
-- `development`: integration and Devnet development (Jupiter is mocked here).
-- `staging`: human-controlled release candidates on Solana Mainnet, with execution disabled by default.
-- `main`: human-controlled production releases.
+## How it works
 
-Vercel Git deployments are configured only for `development`, `staging`, and `main`. Agents work through feature PRs to `development`; staging/production releases and environments remain Human Owner controlled.
+| Integration | Role |
+| --- | --- |
+| CoinGecko | Market data, asset discovery, indicative pricing and indexed portfolio data on Solana. |
+| xStocks | Tokenized stock and ETF identities and verified mint mappings. |
+| Jupiter | Swap routing and transaction construction through Swap API V2, with managed execution for embedded wallets and RPC submission for external wallets. |
+| Privy | Authentication, embedded wallets and external wallet connections. |
+| Solana | On-chain assets, verified balances and finalized transaction settlement. |
+| SEC EDGAR | Financial statements and corporate filings for supported issuers. |
+| TradingView | Interactive market charts. |
+
+CoinGecko data powers the investment discovery and portfolio experience. Executable balances and transaction settlement are verified independently on Solana, while every trade requires explicit user authorization. DeBro does not charge its own trading commission in this MVP; network and provider fees may apply.
+
+## What's new for the CoinGecko × Solana Hackathon (December 1–14, 2026)
+
+DeBro existed before this event as an authenticated, read-only brokerage on Solana Devnet. It already had a responsive broker interface, Privy authentication, xStocks asset metadata and TradingView charts, but its portfolio holdings were illustrative and trading was disabled.
+
+The distinct feature built during the hackathon is **a functional Mainnet investment experience for tokenized stocks and ETFs**, combining live market discovery, real wallet portfolios, company research, and user-authorized trading and settlement.
+
+The following work was implemented from December 1 onward:
+
+| Area | New functionality and improvements |
+| --- | --- |
+| CoinGecko market data | Integrated market prices and statistics across the verified xStocks catalog, multi-period returns, seven-day sparklines, and shared caching and automatic refresh. [#133](https://github.com/franRappazzini/debro-app/pull/133), [#135](https://github.com/franRappazzini/debro-app/pull/135), [#251](https://github.com/franRappazzini/debro-app/pull/251), [#259](https://github.com/franRappazzini/debro-app/pull/259) |
+| CoinGecko wallet portfolio | Integrated Solana wallet balances and indicative valuations, realized and unrealized P&L, and average buy prices for supported positions, with explicit freshness and partial-data states. [#163](https://github.com/franRappazzini/debro-app/pull/163), [#253](https://github.com/franRappazzini/debro-app/pull/253), [#255](https://github.com/franRappazzini/debro-app/pull/255) |
+| Jupiter Mainnet trading | Built live quotes, executable order review, explicit user consent, buy/sell signing and execution. Implemented Swap API V2 managed `/order` + `/execute` for embedded wallets and `/build` + Solana RPC submission for external wallets, including fee verification and shared rate-limit coordination. [#139](https://github.com/franRappazzini/debro-app/pull/139), [#141](https://github.com/franRappazzini/debro-app/pull/141), [#153](https://github.com/franRappazzini/debro-app/pull/153), [#262](https://github.com/franRappazzini/debro-app/pull/262), [#265](https://github.com/franRappazzini/debro-app/pull/265), [#269](https://github.com/franRappazzini/debro-app/pull/269), [#271](https://github.com/franRappazzini/debro-app/pull/271) |
+| Privy and wallet management | Extended the existing authentication integration to Mainnet wallet selection, user-authorized signing, native funding, and Solana transfers from embedded and external wallets, including supported Token-2022 assets. [#137](https://github.com/franRappazzini/debro-app/pull/137), [#174](https://github.com/franRappazzini/debro-app/pull/174), [#198](https://github.com/franRappazzini/debro-app/pull/198), [#250](https://github.com/franRappazzini/debro-app/pull/250), [#260](https://github.com/franRappazzini/debro-app/pull/260) |
+| Solana and financial infrastructure | Added verified Mainnet balances and mint/unit checks, transaction reservations, durable PostgreSQL operation records, idempotent submission, independent finalized settlement, portfolio synchronization, and transaction history with explorer links. [#139](https://github.com/franRappazzini/debro-app/pull/139), [#174](https://github.com/franRappazzini/debro-app/pull/174), [#179](https://github.com/franRappazzini/debro-app/pull/179), [#199](https://github.com/franRappazzini/debro-app/pull/199), [#277](https://github.com/franRappazzini/debro-app/pull/277) |
+| xStocks and TradingView | Extended the existing catalog to verified Mainnet identities and improved stock/ETF classification, asset mapping, and chart coverage, with labeled underlying-asset chart fallbacks. [#135](https://github.com/franRappazzini/debro-app/pull/135), [#191](https://github.com/franRappazzini/debro-app/pull/191) |
+| SEC EDGAR company research | Built a new fundamentals and filings integration with persisted issuer snapshots, annual/quarterly/TTM financials, historical metric charts, source links, and a bounded refresh worker. [#209](https://github.com/franRappazzini/debro-app/pull/209), [#215](https://github.com/franRappazzini/debro-app/pull/215), [#216](https://github.com/franRappazzini/debro-app/pull/216), [#217](https://github.com/franRappazzini/debro-app/pull/217), [#222](https://github.com/franRappazzini/debro-app/pull/222), [#227](https://github.com/franRappazzini/debro-app/pull/227), [#235](https://github.com/franRappazzini/debro-app/pull/235) |
+| Broker experience | Extended the existing Home, Discover, Portfolio and Asset Detail pages with real investment data, a responsive buy/sell ticket, holdings and history tabs, allocation charts, company research, funds management, and desktop/mobile usability improvements. [#155](https://github.com/franRappazzini/debro-app/pull/155), [#196](https://github.com/franRappazzini/debro-app/pull/196), [#201](https://github.com/franRappazzini/debro-app/pull/201), [#239](https://github.com/franRappazzini/debro-app/pull/239), [#279](https://github.com/franRappazzini/debro-app/pull/279), [#280](https://github.com/franRappazzini/debro-app/pull/280), [#283](https://github.com/franRappazzini/debro-app/pull/283) |
+
+The new Mainnet beta is available at [app.debro.finance](https://app.debro.finance). The institutional website, educational platform, initial application shell, and pre-existing Devnet work are not claimed as new hackathon features.
+
+**Development evidence:** [December 1 baseline](https://github.com/franRappazzini/debro-app/tree/9ec8d0b6e05e2a7ef8001192b560032da9923203) · [Submitted application snapshot](https://github.com/franRappazzini/debro-app/tree/4f110bbbfa321c6c0282804b61cf86c34c7e416f) · [Full Git comparison](https://github.com/franRappazzini/debro-app/compare/9ec8d0b6e05e2a7ef8001192b560032da9923203...4f110bbbfa321c6c0282804b61cf86c34c7e416f) (169 commits).
+
+## Try the MVP
+
+Open the hosted app, sign in, select a wallet and explore Discover or Portfolio. To try a trade, fund your selected wallet with supported assets, open an asset, enter an amount and review the order before signing.
+
+**Mainnet beta:** transactions use real assets and funds. Market prices are indicative, trading availability depends on liquidity and wallet eligibility, and successful submission is not the same as finalized settlement. Browsing and research do not require funding a wallet.
 
 ## Local development
 
-Use Node.js 26 LTS and the committed npm lockfile:
+Requirements: Node.js 26.x, npm and Git.
 
-```sh
+```bash
+git clone https://github.com/franRappazzini/debro-app.git
+cd debro-app
+git checkout gecko-mainnet
 npm ci
 npm run dev
 ```
 
-The validation commands match CI: `npm run lint`, `npm run typecheck`, `npm test`,
-`npm run build`, and `npm audit --audit-level=high`. Tests use Node's built-in test
-runner and native TypeScript stripping; no test framework or transpiler is required.
-`.mts` utility/test imports use explicit extensions, enabled for typechecking by
-`allowImportingTsExtensions` with `noEmit`.
+Open [http://localhost:3000](http://localhost:3000).
 
-ESLint 10 is supported by Next.js 16.4.6. Its bundled React, import and accessibility
-plugins still declare older ESLint peer ranges, as documented in the installed
-Next.js ESLint guide. Reproducible installation and lint pass without bypass flags;
-`npm ls --all` currently reports those peer-range mismatches. ESLint 9 is EOL.
+The app uses Next.js, React, TypeScript and PostgreSQL. Local authentication requires your own authorized Privy configuration in a git-ignored `.env.local`. Set `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_CLIENT_ID` (if applicable) and `PRIVY_APP_SECRET` using your own development app. Live integrations require separately configured provider credentials and database access. The hosted Mainnet deployment is the recommended way to evaluate the complete MVP; local development does not enable Mainnet trading.
 
-## Localization foundation
+### Verification
 
-`lib/i18n/catalogs/en.mts` is the English source catalog. Components and metadata
-use `getI18n()` and stable `t("home.title")` keys, including accessibility copy.
-The launch locale is `en`; unsupported locale requests resolve to English. Locale
-routing, detection and a language picker are deferred until another language ships.
+The automated checks use offline fixtures; live deployment credentials are not required.
 
-To add a language, provide the same keys in a catalog, register it in `catalogs`,
-and choose its locale at the `getI18n` boundary. Components keep the same message
-keys. `createI18n` supports testing a catalog independently. All registered catalogs
-are checked by `npm test` for missing/unknown keys, empty or incorrectly shaped
-messages, and invalid plural forms/placeholders. TypeScript rejects unknown keys
-and use of plural messages without a count.
+```bash
+npm run lint
+npm run typecheck
+npm test
+npm run build
+npm run test:auth:http
+```
 
-Plain messages contain text. Plural messages contain the locale's cardinal
-categories plus `other`, each with `{count}`; call
-`plural("accessibility.itemCount", count)`. Native `Intl.PluralRules` chooses the
-form and formats the count. This deliberately small API does not parse ICU message
-syntax or HTML. Missing/invalid translated messages fall back to the full English
-message and English plural rules; unknown runtime keys return the catalog's generic
-unavailable message. Catalog validation still fails CI for incomplete translations.
+The build can run without a configured live provider app. Authentication HTTP verification uses synthetic credentials. For database-backed lifecycle tests, see `scripts/check-transaction-postgres.sh` (disposable PostgreSQL).
 
-Use `number`, `currency`, and `date` for locale-aware display. Currency defaults to
-USD; an explicit currency changes formatting only and performs no conversion. Dates
-default to UTC for consistent rendering; provide `timeZone` explicitly when needed.
-These helpers format values; they do not validate financial inputs.
+## Repository
 
-## Brokerage demo
+The `gecko-mainnet` branch contains the current Mainnet beta of DeBro.
 
-Open `/` for the login-first broker: Home, Discover, Portfolio
-and Asset Detail pages. Privy verifies sessions on the server; configuration and
-validation evidence are in [authentication evidence](docs/evidence/privy-auth/README.md).
-The broker remains noindex/nofollow.
+- [Architecture](docs/brain/ARCHITECTURE.md)
+- [Integration contracts](docs/brain/INTEGRATIONS.md)
+- [Engineering and contribution workflow](AGENTS.md)
+- [Design system](docs/design-system/README.md)
 
-Canonical application routes are `/`, `/discover`, `/portfolio`, `/assets/[id]`
-and `/login`. Temporary `/design-preview` URLs redirect to their canonical
-counterparts; unknown paths retain normal 404 behavior.
-
-Discover, global search and Asset Detail read official xStocks v2 metadata through
-a typed server adapter. `XSTOCKS_ENVIRONMENT` defaults to `stage` (Owner-selected,
-**Solana Devnet**); `development` is an explicit alternative. Other values fail
-closed. No API key is required. Overlapping Stage rows are deduplicated by stable issuer ID; conflicting token
-identities are omitted without mixing fields.
-There is no automatic network or environment fallback.
-
-Exact API mints are checked through read-only Devnet RPC for initialized mint data,
-token program and decimals. Loading, stale, unavailable and error states remain
-explicit. The Owner-confirmed USD price endpoint supplies optional indicative reference
-quotes; source timestamps remain unknown. Quote failures do not block assets. Reviewed TradingView charts remain informational and independent
-of execution. Home/Portfolio retain deterministic illustrative holdings/valuations;
-no wallet balances, trading or Jupiter integration is enabled.
-
-See [xStocks evidence and API limitations](docs/evidence/xstocks/README.md) for
-configuration, cache policy, tests, screenshots and the Stage pagination blocker.
-Original approved SVGs remain in `public/brand/`. English catalog keys and native
-Intl formatting cover the application.
-
-Screenshots, checks and limitations are in [Phase 2B evidence](docs/evidence/phase-2b-4/README.md).
-Repeatable Orca production-browser checks are in `scripts/check-*-browser.mjs`;
-each takes the existing browser page ID and expects `npm run start -- --port 3001`.
-Unit tests and CI remain independent of Orca and external chart availability.

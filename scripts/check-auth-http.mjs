@@ -15,6 +15,8 @@ const env = {
   NEXT_PUBLIC_PRIVY_CLIENT_ID: "",
   PRIVY_APP_SECRET: "synthetic-not-a-secret",
   XSTOCKS_ENVIRONMENT: "stage",
+  COINGECKO_API_KEY: "",
+  JUPITER_API_KEY: "",
   DEBRO_OFFLINE_PUBLIC_JWK: JSON.stringify(publicJwk),
   NEXT_TELEMETRY_DISABLED: "1",
 };
@@ -31,8 +33,39 @@ async function build() {
 }
 if (!process.argv.includes("--skip-build")) await build();
 
-const port = 3199;
+const port = Number(process.env.DEBRO_HTTP_FIXTURE_PORT ?? 3199);
 const origin = `http://127.0.0.1:${port}`;
+async function assertCanaryStartupRejected() {
+  const invalid = spawn(process.execPath, [next, "start", "--hostname", "127.0.0.1", "--port", String(port)], {
+    env: { ...env, DEBRO_ENVIRONMENT: "gecko-mainnet", VERCEL_GIT_COMMIT_REF: "gecko-mainnet", VERCEL_ENV: "production" },
+    stdio: ["ignore", "pipe", "pipe"],
+  });
+  invalid.stdout.resume();
+  let stderr = "";
+  invalid.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-4096); });
+  const exited = new Promise(resolve => invalid.once("exit", resolve));
+  try {
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (invalid.exitCode !== null) {
+        assert.ok(stderr.includes("invalid-canary-environment"), "Canary startup must fail on environment isolation");
+        return;
+      }
+      const response = await fetch(origin + "/api/portfolio", { signal: AbortSignal.timeout(1000) }).catch(() => null);
+      if (response) {
+        await response.body?.cancel();
+        assert.ok(response.status >= 500, "An invalid canary must refuse application traffic");
+        if (stderr.includes("invalid-canary-environment")) return;
+      }
+      await pause(100);
+    }
+    assert.fail("Invalid canary did not report an environment isolation result");
+  } finally {
+    if (invalid.exitCode === null) invalid.kill("SIGTERM");
+    await exited;
+  }
+}
+await assertCanaryStartupRejected();
+
 const server = spawn(process.execPath, ["--import", preload, next, "start", "--hostname", "127.0.0.1", "--port", String(port)], { env, stdio: ["ignore", "pipe", "pipe"] });
 // Deliberately do not print server logs, cookies or synthetic tokens.
 server.stdout.resume();
@@ -45,7 +78,7 @@ function token(claims = {}, key = keys.privateKey) {
   })}`;
   return `${input}.${sign("sha256", Buffer.from(input), { key, dsaEncoding: "ieee-p1363" }).toString("base64url")}`;
 }
-let passed = 0;
+let passed = 1; // Invalid canary startup above.
 try {
   let ready = false;
   for (let attempt = 0; attempt < 100; attempt++) {
@@ -106,16 +139,28 @@ try {
     assert.deepEqual(await response.json(), { error: "unauthorized" });
     passed++;
   }
+  const cacheScopes = new Map();
   for (const [value, expected] of [[a, "did:privy:offline-a"], [b, "did:privy:offline-b"], [a, "did:privy:offline-a"]]) {
     const response = await request("/api/auth/session", value);
     assert.equal(response.status, 200);
     assert.deepEqual(await response.json(), { user: { id: expected }, expiresAt: now + 300 });
+    const scope = response.headers.get("x-debro-session-scope");
+    assert.match(scope ?? "", /^[a-f0-9]{64}$/u);
+    if (cacheScopes.has(expected)) assert.equal(scope, cacheScopes.get(expected));
+    cacheScopes.set(expected, scope);
     assert.match(response.headers.get("cache-control"), /no-store/u);
     passed++;
   }
+  assert.equal(new Set(cacheScopes.values()).size, 2);
   assert.equal((await request("/api/auth/session", a, { Authorization: "Bearer malformed" })).status, 401);
   assert.equal((await request("/api/auth/session", undefined, { Authorization: `Bearer ${b}` })).status, 200);
   passed += 2;
+  for (const path of ["/api/trading/canary-balance", "/api/trading/reference-costs"]) {
+    const response = await request(path);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
   for (const value of bad) {
     const response = await request("/api/assets/prices?asset=aaplx", value);
     assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
@@ -126,18 +171,109 @@ try {
   }
   assert.equal((await request("/api/assets/catalog", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
   for (const value of bad) {
+    const response = await request("/api/assets/market-data", value);
+    assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /private.*no-store/u); passed++;
+  }
+  for (const authorization of ["Bearer malformed", "malformed"]) {
+    const response = await request("/api/assets/market-data", a, { Authorization: authorization });
+    assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
+  }
+  const market = await request("/api/assets/market-data", a);
+  assert.equal(market.status, 200); assert.match(market.headers.get("cache-control"), /private.*no-store/u);
+  assert.ok((await market.json()).assets.every(asset => asset.network === "solana-mainnet" && asset.indicativePriceUsd === null)); passed++;
+
+  const quotePath = "/api/trading/quote?assetId=aaplx&direction=buy&inputAtoms=10000000";
+  for (const value of bad) {
+    const response = await request(quotePath, value);
+    assert.equal(response.status, 401);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
+  assert.equal((await request(quotePath, a, { Authorization: "Bearer malformed" })).status, 401); passed++;
+  assert.equal((await request(quotePath + "&network=devnet", a)).status, 400); passed++;
+  const sellQuotePath = "/api/trading/quote?assetId=aaplx&direction=sell&inputQuantity=0.1";
+  assert.equal((await request(sellQuotePath)).status, 401); passed++;
+  for (const path of [sellQuotePath + "&inputAtoms=1", sellQuotePath.replace("direction=sell", "direction=buy"),
+    sellQuotePath.replace("0.1", "-1"), sellQuotePath.replace("0.1", "0"), sellQuotePath + "&network=devnet"]) {
+    const response = await request(path, a);
+    assert.equal(response.status, 400);
+    assert.match(response.headers.get("cache-control"), /no-store/u);
+    passed++;
+  }
+  const chartPage = await request("/assets/aaplx", a);
+  assert.doesNotMatch(await chartPage.text(), /embed-widget-advanced-chart\.js/u);
+  passed++;
+  for (const path of ["/api/trading/order", "/api/trading/approval", "/api/trading/execute", "/api/trading/reconcile"]) {
+    assert.equal((await request(path, a)).status, 404);
+    passed++;
+  }
+  assert.equal((await fetch(origin + quotePath, { method: "POST", headers: { Cookie: `privy-token=${a}` } })).status, 405);
+  passed++;
+  // canary-operation and investment-plan return 404 (not found/unavailable in offline mode)
+  // canary-review returns 400 for invalid request body (empty {})
+  for (const path of ["/api/trading/canary-operation", "/api/trading/investment-plan"]) {
+    const response = await fetch(origin + path, { method: "POST", headers: {
+      Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
+    }, body: path.endsWith("/investment-plan") ? JSON.stringify({
+      wallet: "11111111111111111111111111111111", assetId: "aaplx", inputAtoms: "10000000",
+      direction: "buy",
+    }) : "{}" });
+    assert.equal(response.status, 404);
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
+  {
+    const response = await fetch(origin + "/api/trading/canary-review", { method: "POST", headers: {
+      Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
+    }, body: "{}" });
+    assert.equal(response.status, 400); // invalid request body
+    assert.match(response.headers.get("cache-control"), /private.*no-store/u);
+    passed++;
+  }
+  for (const action of ["approve", "sign", "submit", "decline", "status", "current"]) {
+    const response = await fetch(origin + "/api/trading/canary-operation", { method: "POST", headers: {
+      Cookie: `privy-token=${a}`, "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin",
+    }, body: JSON.stringify({ action, wallet: "11111111111111111111111111111111",
+      operationId: "00000000-0000-4000-8000-000000000001", key: "offline-review" }) });
+    assert.equal(response.status, 404);
+    assert.deepEqual(await response.json(), { error: "unavailable" });
+    passed++;
+  }
+  const missingJupiter = await request(quotePath, undefined, { Authorization: `Bearer ${b}` });
+  assert.equal(missingJupiter.status, 503);
+  assert.match(missingJupiter.headers.get("cache-control"), /private.*no-store/u);
+  assert.deepEqual(await missingJupiter.json(), { error: "quote_service_unavailable" });
+  passed++;
+
+  for (const value of bad) {
     const response = await request("/api/portfolio", value);
     assert.equal(response.status, 401); assert.match(response.headers.get("cache-control"), /no-store/u); passed++;
   }
   assert.equal((await request("/api/portfolio", a, { Authorization: "Bearer malformed" })).status, 401); passed++;
   assert.equal((await request("/api/portfolio?address=untrusted", a)).status, 400); passed++;
+  const association = await request("/api/portfolio?view=association", a);
+  assert.equal(association.status, 200);
+  assert.match(association.headers.get("cache-control"), /private.*no-store/u);
+  const associated = await association.json();
+  assert.deepEqual(Object.keys(associated).sort(), ["associatedWallets", "associationVerifiedAt"]);
+  assert.ok(associated.associationVerifiedAt > 0);
+  assert.equal((await request("/api/portfolio?view=association")).status, 401);
+  assert.equal((await request("/api/portfolio?view=association&address=untrusted", a)).status, 400);
+  assert.equal((await request("/api/assets/market-data?asset=unverified", a)).status, 400);
+  passed += 4;
   const portfolio = await request("/api/portfolio", a);
   assert.match(portfolio.headers.get("cache-control"), /no-store/u);
-  if (process.env.DEBRO_OFFLINE_CATALOG_MODE === "error" || process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "rpc-error") assert.equal(portfolio.status, 503);
-  else {
+  {
     assert.equal(portfolio.status, 200);
     const data = await portfolio.json();
-    assert.equal(data.walletCount, 1); assert.equal(data.cluster, "devnet");
+    assert.deepEqual(associated.associatedWallets, data.associatedWallets);
+    assert.equal(data.walletCount, process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? 2 : 1); assert.equal(data.cluster, "devnet");
+    const failedFunds = ["rpc-error", "balance-error"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE);
+    assert.deepEqual(data.associatedWallets, ["SysvarC1ock11111111111111111111111111111111", ...(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? ["SysvarRent111111111111111111111111111111111"] : [])]);
+    assert.equal(data.fundsStatus, failedFunds ? "unavailable" : "fresh");
+    assert.equal(data.positionsStatus, failedFunds || process.env.DEBRO_OFFLINE_CATALOG_MODE === "error" ? "unavailable" : "fresh");
+    if (failedFunds) assert.equal(data.solLamports, undefined);
+    else assert.equal(data.solLamports, ["populated", "partial", "balance-positive"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE) ? "1250000000" : process.env.DEBRO_OFFLINE_PORTFOLIO_MODE === "multi" ? "2500000000" : "0");
     // The default isolated fixture has no balances; the dedicated Home evidence
     // server opts into synthetic positive holdings through this variable.
     if (["populated", "partial"].includes(process.env.DEBRO_OFFLINE_PORTFOLIO_MODE)) assert.ok(data.positions.length > 0);

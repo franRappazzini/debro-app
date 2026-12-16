@@ -1,18 +1,49 @@
-# Active integration choices
+# Active integration contracts
 
-| Provider | MVP use | Boundary |
-| --- | --- | --- |
-| Jupiter Swap API V2 | Only approved direct swap execution provider | Mainnet-only. Offline mocked contract tests in development; restricted manual Mainnet staging canaries before production |
-| xStocks Public Assets API | Issuer identity, asset status, deployments | Development/Stage APIs are Devnet; Production API is Mainnet; reconcile exact mint, network, Token Program and decimals |
-| Privy | Exclusive authentication/session/wallet provider | Official React and Node SDKs through concrete adapters; [temporary development exception](../security/PRIVY_DEVELOPMENT_EXCEPTION.md) manually merged in PR #30; email/Google/Solana-only wallet login, server checks and official recovery are covered in [authentication evidence](../evidence/privy-auth/README.md); transaction signing remains excluded; the Owner approves wallet-ownership sign-in messages interactively |
-| Solana RPC | Token and balance reads, transaction inspection/simulation/finality | RPC cluster and genesis checks; no Devnet/Mainnet mixing |
-| TradingView widgets | Informational charts | Not a source for executable prices or settlement evidence |
+Use configured provider MCP tools, official documentation and existing SDKs. Verify actual API contracts and runtime behavior; use an authorized fallback if an MCP is unavailable. Historical evidence under [jupiter-spot-quotes](../evidence/jupiter-spot-quotes/) is reference material, not a mandatory implementation.
 
-The authenticated application embeds TradingView's Advanced Chart iframe and also loads the provider bootstrap script in the application document. That third-party script runs with authenticated page privileges; reviewing or isolating it is deferred security work required before live trading, and the iframe alone does not isolate the bootstrap. No CSP relaxation is part of this integration.
+| Provider | Responsibility |
+| --- | --- |
+| Jupiter Swap API V2 | Pricing, route/liquidity selection, provider fees, transaction construction and managed execution |
+| Privy | Exclusive authentication, wallet association and explicit user-authorized signing |
+| Solana RPC | Trusted chain, mint/account state, relevant simulation and finality |
+| xStocks Public Assets API | Issuer identity and exact asset/mint mapping |
+| CoinGecko | Indicative market prices and valuations, not wallet balances or spending authority |
+| TradingView | Informational charts |
+| Neon/PostgreSQL | Durable consent, reservations, operation state, recovery and receipts |
 
-## Jupiter transaction invariants
-`/order` → independent backend validation/inspection → explicit user-wallet signing → `/execute` → persisted states and on-chain finalized reconciliation. Validate programs, top-level/inner instructions/CPI, accounts, V0 Address Lookup Tables, signer, payer, mint, net economic effects, slippage, price impact, limits and all third-party/network fees. Reject unknown behavior.
+DeBro owns the investment experience, exact economic authorization, packet integrity, idempotency and independent reconciliation. Keep the monolith and prefer provider capabilities over recreating their engines.
 
-**No fee charged by DeBro in initial MVP:** do not implement Jupiter `referralAccount`, `referralFee`, fee accounts, monetization configuration or sponsor fees. The user pays applicable external fees; inspect amounts and payer. Initial guardrails: USD 1,000 per transaction / USD 5,000 per day, backend-enforced; user-editable slippage/impact within approved limits. Solana V0 only.
+## Privy — identity, wallets and funding
 
-No direct second liquidity/execution provider, xChange/Jito/escrow, gas sponsorship, or generic provider router for the MVP. Internal routers returned by Jupiter are permitted *only when each concrete transaction passes review*.
+Privy is the exclusive identity, wallet association and signing provider. In the Privy-authenticated Mainnet Preview, both Deposit entry points use Privy's supported Solana `useFundWallet` modal for the exact selected, server-verified associated wallet. Let Privy render the method chooser and configured user experience. Do not add a DeBro receive dialog, force `defaultFundingMethod: manual`, or promise methods or assets the isolated Privy app does not enable. Funding is user-initiated and provider-owned: DeBro does not sign funding transfers, initiate outgoing transfers, sponsor funding, implement fiat or bridge logic, or change account-wide provider settings. Modal exit, cancellation or error is not deposit or settlement evidence. Refresh only through the existing verified, wallet-scoped portfolio path, bounded to one request per exit and without completion polling.
+
+## Jupiter — provider-first trading
+
+Use /order and /execute. Keep taker-free indicative pricing separate from wallet-specific executable review. Jupiter selects routing, liquidity and provider cost structure; do not reproduce downstream DEX mechanics or restrict routing to an observed fixture. Use documented program semantics and verified transaction evidence to establish wallet-facing protections.
+
+For each executable packet, establish trusted chain, exact reviewed V0 message and resolved lookup tables, verified mints/programs/account identities, authorized signers and payers, exact total input debit, enforceable minimum net output, provider/network/rent costs, relevant wallet effects and actual expiry. Inspect relevant instructions/CPI and independently simulate where required to establish these effects. Reject unauthorized transfers, authority changes, unknown authorization and unverified protected effects. A successful simulation alone is not proof of enforceable execution bounds. Do not require unrelated internal route semantics or equality of legitimate variable liquidity effects.
+
+Support documented legitimate Metis, JupiterZ, DFlow and OKX profiles when the authorization and executable protections can be established. Resolve maker, fee payer, rent payer, sponsor and fee-recipient roles from documented contracts and packet evidence, not previously observed addresses or arbitrary response claims. Preserve canonical program and mint identities. Support legitimate input/output fee denominations and provider gasless costs; distinguish verified amounts from estimates and avoid double counting. Fixed-output RFQ must preserve its authorized economics; managed ExactIn may vary within exact debit and enforceable net output floor. Unknown authorization stays unsupported; attempt reasonable alternatives for recoverable unsigned failures, bounded by real lifetime, capacity and cancellation.
+
+Auto slippage follows the provider recommendation when the effective floor and tolerance are verified and disclosed; warn about unfavorable execution conditions. Custom 10–500 bps is exact; never silently widen it. Preserve approved consent and exact raw quantities. No DeBro commission/referral, integrator payer, DeBro-funded sponsorship or automatic funding transfers without separate approval.
+
+## Lifecycle and responsiveness
+
+Indicative quote → executable Review → user consent and durable reservation → Privy signing → validate exact signed packet and claim dispatch → Jupiter /execute → independent finalized reconciliation.
+
+Reuse the journal and valid reviewed evidence. Refresh only when actual expiry, relevant state changes or a concrete authorization check requires it. Avoid redundant auth, simulation, RPC and database work. Do not extend freshness artificially. Keep verified available funds and reservation state, exact consent and signed-message integrity, single dispatch and historical recovery. Provider success or confirmed status is not finalized settlement. Ambiguous submissions retain holds; no blind redispatch or fabricated absence proof. Independently verify finalized signature, message, accounts and actual effects before settling.
+
+Respect actual provider account capacity and retry headers across instances. Keep bounded abuse protection and prevent ordinary polling from starving trading actions; do not impose trade-count quotas or needless artificial pacing. Display user-payable SOL costs even if indicative USD conversion is unavailable; conversion is not a trading prerequisite. Measure actual user-path latency separately from provider response time. Use realistic integrated fixtures and disposable PostgreSQL (bash scripts/check-transaction-postgres.sh); use authorized read-only provider evidence when available. Only users sign and authorize live trades.
+
+## Asset, portfolio and identity
+
+Use the verified asset registry and exact mint/network, token program, decimals and applicable extensions. xStocks Stage/Development API maps to Devnet, not Mainnet staging. Use exact integer raw atoms and verified Scaled UI Amount multiplier/Clock, including scheduled changes. Never authorize spending from rounded display values.
+
+Solana RPC supplies authoritative wallet quantities; CoinGecko supplies indicative market prices and valuations, never executable balances. Finalized settlement effects update shared portfolio state with exact amounts, idempotency and response ordering. Separate verified spendable funds from total holdings, including non-ATA holdings; support legitimate spendability using documented provider capabilities. Never silently consolidate or transfer tokens. Show real stale/unavailable/insufficient states, not mock values. Use actual selected-wallet funds for Sell Max.
+
+Authenticate every protected request with official Privy SDKs; bind server-verified wallet association to the current user/session and exact operation. Login is not signing authority. Reuse request-scoped authorization without share-caching identity or secrets. Keep wallet selection, logout and state isolation correct.
+
+## Environment policy
+
+Development is Devnet/offline, gecko is research/read-only; the [Mainnet runbook](../security/GECKO_MAINNET_RUNBOOK.md) governs persistent user-initiated gecko-mainnet testing. No fixed DID, wallet, acquisition requirement, campaign time, amount or count cap applies. Keep verified Privy authentication and server-side authorization, available funds, freshness, consent, economic protections and recovery. The Owner permits internet-reachable Preview URLs without Vercel Authentication or a separate tester allowlist; all authenticated users may use the existing MVP features. This does not change the dependency audit exception or authorize anonymous financial requests. Staging and production remain separately isolated and manually activated. Do not introduce new financial capabilities or expose credentials.

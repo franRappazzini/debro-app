@@ -46,8 +46,8 @@ test("sorting occurs before slicing pages and unknown comparator values remain l
   for (const direction of ["ascending", "descending"] as const) assert.equal(sortFinancialRows(fixtures, { key: "price", direction }).at(-1)?.asset.priceUsd, null);
 });
 test("Discover state roundtrips in its URL for Back, reload and deep links", () => {
-  const state = { query: "xStock", category: "stock", page: 2, sort: { key: "market", direction: "descending" } } as const;
-  assert.deepEqual(readDiscoverState(new URLSearchParams(discoverQuery(state))), state);
+  const state = { query: "xStock", category: "stock", page: 2, metrics: null, sort: { key: "market", direction: "descending" } } as const;
+  assert.deepEqual(readDiscoverState(new URLSearchParams(discoverQuery(state))), {...state, metrics: null});
   const invalid = readDiscoverState(new URLSearchParams("page=-2&sort=unknown&category=unknown&direction=unknown"));
   assert.deepEqual(invalid, initial);
   assert.equal(selectDiscoverPage({ ...initial, page: 999 }).page, 2);

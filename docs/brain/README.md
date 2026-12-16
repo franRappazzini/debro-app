@@ -1,18 +1,14 @@
-# DeBro Brain — operational index
+# DeBro Brain — current context
 
-This directory is the **minimal current context** for Orca, not a history of every prior discussion.
+Read only what the task needs. AGENTS.md is the entry point; current code and environment determine implementation status. These files record durable decisions, not a backlog or exhaustive implementation plan. GitHub issues own task scope, acceptance and work status; the [factory](../../.factory/README.md) owns the delivery process. Notion records approved product decisions, not duplicate engineering tasks.
 
 | File | Use |
 | --- | --- |
-| [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | What DeBro is and what the MVP does |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Technology, environment separation and development constraints |
-| [PRODUCT_DESIGN.md](PRODUCT_DESIGN.md) | UX/UI, visual identity, accessibility, i18n |
-| [INTEGRATIONS.md](INTEGRATIONS.md) | Approved providers and their boundaries |
-| [ROADMAP.md](ROADMAP.md) | Approved implementation order |
-| [OPEN_DECISIONS.md](OPEN_DECISIONS.md) | Facts that must not be invented |
+| [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) | Product and MVP |
+| [ARCHITECTURE.md](ARCHITECTURE.md) | Stack, boundaries and environments |
+| [PRODUCT_DESIGN.md](PRODUCT_DESIGN.md) | UX, visual identity and i18n |
+| [INTEGRATIONS.md](INTEGRATIONS.md) | Provider responsibilities and authorization |
+| [ROADMAP.md](ROADMAP.md) | Current priorities, not a stage gate |
+| [OPEN_DECISIONS.md](OPEN_DECISIONS.md) | Material Owner decisions only |
 
-Also read [AGENTS.md](../../AGENTS.md), [GitHub workflow](../GITHUB_WORKFLOW.md) and [security rules](../security/SECURITY_RULES.md).
-
-Before implementing a task, Orca creates or finds a GitHub Issue, works from a dedicated branch, links the PR, and verifies CI and the merge into `development` before closing the Issue.
-
-Notion holds the approved human-facing architecture and decision record; this Brain is a concise curated execution snapshot. A contradiction should be raised, not settled by a guess. No old provider debate or obsolete changelog is an active instruction.
+[AGENTS.md](../../AGENTS.md), [security baseline](../security/SECURITY_RULES.md), [GitHub workflow](../GITHUB_WORKFLOW.md) and the applicable environment runbook govern execution. Notion records approved product decisions. Old evidence, completed milestones, dependency snapshots and Git history are references, not active requirements. Do not infer new authorization from obsolete documentation.

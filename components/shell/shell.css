@@ -63,6 +63,79 @@
   color: var(--ds-color-brand);
 }
 
+/* Brand and environment indicator share the leading header column. */
+.shell-header__lead {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  justify-self: start;
+  min-width: 0;
+}
+
+.shell-environment {
+  position: relative;
+  display: inline-flex;
+  min-width: 0;
+}
+
+.shell-environment__badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text-muted);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.shell-environment__badge:hover {
+  border-color: var(--ds-color-border-strong);
+  color: var(--ds-color-text);
+}
+
+.shell-environment__badge:focus-visible {
+  outline: 2px solid var(--ds-color-focus);
+  outline-offset: 2px;
+}
+
+/* A small amber cue: the environment is real-money Mainnet and still beta. */
+.shell-environment__dot {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  border-radius: var(--ds-radius-pill);
+  background: var(--ds-color-warning);
+}
+
+.shell-environment__popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  left: 0;
+  z-index: 8;
+  width: min(280px, calc(100vw - 32px));
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-panel);
+  background: var(--ds-color-surface);
+  color: var(--ds-color-text);
+  font-family: var(--ds-font-sans);
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.shell-environment__popover[hidden] {
+  display: none;
+}
+
 /* The two official SVGs are used unchanged, as a color mask. The horizontal
    2521.63 x 470.32 geometry keeps its aspect ratio at 120px wide. */
 .shell-header__logo {
@@ -181,12 +254,13 @@
   transition: background-color 150ms ease, color 150ms ease;
 }
 
-.shell-sidebar .shell-nav__item:not([data-active]):not(:disabled):hover {
+.shell-sidebar .shell-nav__item:not([data-active]):not(:disabled):not([aria-disabled="true"]):hover {
   background: var(--ds-color-surface-secondary);
   color: var(--ds-color-text);
 }
 
-.shell-sidebar .shell-nav__item:disabled {
+.shell-sidebar .shell-nav__item:disabled,
+.shell-sidebar .shell-nav__item[aria-disabled="true"] {
   color: var(--ds-color-text-muted);
   cursor: not-allowed;
   opacity: 0.55;
@@ -226,6 +300,33 @@
   white-space: nowrap;
 }
 
+/* Unavailable destinations keep an accessible explanation instead of a dead
+   control. The trigger stays focusable (aria-disabled, not disabled) and the
+   tooltip is fixed-positioned, so neither the scrollable rail nor its collapsed
+   width can clip it. Opacity (not visibility) hides it visually while keeping
+   the description in the accessibility tree. */
+.shell-nav__tooltip {
+  position: fixed;
+  z-index: 9;
+  padding: var(--ds-space-2) var(--ds-space-3);
+  border-radius: var(--ds-radius-small);
+  background: var(--ds-color-brand);
+  color: var(--ds-color-action-fg);
+  font-family: var(--ds-font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateY(-50%);
+  transition: opacity 120ms ease;
+}
+
+.shell-nav__tooltip[data-visible="true"] {
+  opacity: 1;
+}
+
 /* Scoped under `.shell-sidebar` so it outranks the broker sheet's
    `.broker-shell :where(button, a, input):focus-visible` (0,2,1) by
    specificity, not stylesheet order. */
@@ -260,6 +361,45 @@
   margin-inline: 0;
   padding: 0;
   box-sizing: border-box;
+}
+
+.shell-footer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  column-gap: var(--ds-space-3);
+  margin-block-start: auto;
+  padding-block-start: var(--ds-space-1);
+  border-block-start: 1px solid var(--ds-color-border);
+  color: var(--ds-color-text-muted);
+  font-size: var(--ds-font-size-auxiliary);
+  line-height: 1.5;
+}
+
+.shell-footer p {
+  margin: 0;
+}
+
+.shell-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.broker-shell .shell-footer__links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 36px;
+  min-height: 36px;
+  padding-inline: var(--ds-space-2);
+  border-radius: var(--ds-radius-small);
+  color: inherit;
+}
+
+.broker-shell .shell-footer__links a:hover {
+  background: var(--ds-color-hover);
+  color: var(--ds-color-text);
 }
 
 .shell-mobile-nav {
@@ -421,6 +561,22 @@
     padding-bottom: calc(64px + var(--ds-space-4) + env(safe-area-inset-bottom));
   }
 
+  .shell-footer {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  /* Leave room for the floating Buy/Sell shortcut at the end of Asset Detail. */
+  .shell-content:has(.detail-quick-trade[data-visible="true"]) .shell-footer {
+    margin-block-end: calc(var(--ds-space-9) + var(--ds-space-2));
+  }
+
+  .broker-shell .shell-footer__links a {
+    min-width: 44px;
+    min-height: 44px;
+    scroll-margin-block-end: calc(64px + var(--ds-space-4) + env(safe-area-inset-bottom));
+  }
+
   .shell-mobile-nav {
     position: fixed;
     inset-inline: 0;
@@ -512,9 +668,43 @@
   }
 }
 
+@media (max-width: 900px) {
+  /* Anchor the explanation to the viewport instead of the badge so it never
+     overflows beside the search/account controls on a narrow header. */
+  .shell-environment__popover {
+    position: fixed;
+    top: calc(var(--shell-header-height) + env(safe-area-inset-top) + 8px);
+    right: var(--ds-space-4);
+    left: var(--ds-space-4);
+    width: auto;
+  }
+}
+
+@media (max-width: 360px) {
+  /* Keep the full environment label without crowding search/account at 320px:
+     stack it under the wordmark inside the leading header column. */
+  .shell-header__lead {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 2px;
+  }
+
+  .shell-header__lead .shell-header__brand {
+    min-height: 0;
+  }
+
+  .shell-environment__badge {
+    height: 18px;
+    gap: 4px;
+    padding: 0 5px;
+    font-size: 10px;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .shell-sidebar,
-  .shell-nav__item {
+  .shell-nav__item,
+  .shell-nav__tooltip {
     transition: none;
   }
 }

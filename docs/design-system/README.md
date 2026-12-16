@@ -25,20 +25,24 @@ The shell is the shared structure every broker page renders inside. It depends o
 
 | Component | Key props | Notes |
 | --- | --- | --- |
-| `ApplicationShell` | `search`, `account`, `notice?`, `children` | Composes header, sidebar, main content and mobile navigation. Responsive defaults are CSS-owned; only a manual toggle is held in memory. |
+| `ApplicationShell` | `search`, `account`, `notice?`, `children` | Composes header, sidebar, main content and mobile navigation. Responsive defaults are CSS-owned; the manual toggle is kept for the session and the last desktop choice is restored from browser-local storage after a reload. |
 | `AppHeader` | `search`, `account` | 56px header. Brand switches from the horizontal wordmark to the compact icon when the rail collapses. |
 | `AppSidebar` | `navigation`, `active`, `expanded`, `onToggle` | Sticky vertical navigation with a bottom collapse/expand control. |
 | `MobileNavigation` | `navigation`, `active` | Bottom navigation (64px) for the ≤900px shell. |
 | `NavigationItem` | `entry`, `active` | Real `Link` with `aria-current`, or a disabled button while a destination is unavailable. |
 | `navigation.mts` | — | `shellNavigation`, `activeNavigation`, `breakpointForWidth`, `defaultCollapsed`, `localizeNavigation`, `sidebarAttribute`. One config for both surfaces. |
 
-Responsive contract: expanded at ≥1280px, compact at 901–1279px, mobile shell at ≤900px. Content uses a 24px/16px/16px gutter and no obsolete 1440px page wrapper. Collapse state is kept in memory for the client session only — no storage, cookie or account persistence.
+Responsive contract: expanded at ≥1280px, compact at 901–1279px, mobile shell at ≤900px. Content uses a 24px/16px/16px gutter and no obsolete 1440px page wrapper. Collapse state is kept for the client session and the last desktop/tablet choice is restored from browser-local storage after a reload; there is no cookie, account or server persistence, and the mobile shell never adopts the rail preference.
 
 ## Home overview
 
 `app/broker/home/` composes the Home panels from the shared components: `home-layout`, `invested-assets-panel`, `allocation-bar`, `positions-panel`, `market-panel` and the shared `asset-row`. Data still comes from the existing session-owned queries via `home-overview.tsx`; the components receive typed props. `home-view.mts` holds the pure state mapping, allocation gating and deterministic market selection, so it is covered by `node --test`.
 
 Layout is content-aware through a container query on the Home content width (`@container home (min-width: 880px)`): two columns ≈65/35 with a 12px gap and natural heights, otherwise one column in the order heading → invested → positions → market. The allocation bar uses dedicated desaturated categorical tokens (`--ds-color-category-stock`, `--ds-color-category-etf`) and always pairs colour with a labelled legend.
+
+## Portfolio allocation
+
+`app/broker/portfolio/allocation-pie.tsx` renders the same gated allocation segments as a compact responsive SVG pie with a labelled legend and percentage text. It reuses the categorical tokens, normalizes geometry to the summed positive segments, and exposes the allocation as an accessible `role="img"` text alternative. The Home `allocation-bar` is unchanged.
 
 ## Component API
 
@@ -57,7 +61,7 @@ Layout is content-aware through a container query on the Home content width (`@c
 | `Icon` | `name`, `size`, `className` | Inline stroke SVGs, always `aria-hidden`. |
 | `Tabs<T>` | `label`, `options`, `value`, `onChange` | Controlled tablist with associated panels, unique IDs, roving focus and arrow/Home/End navigation. |
 | `KeyValueList` | `items` | Semantic description list with wrapping values. |
-| `InvestmentTicket` | identity, side, denomination, callbacks and localized labels | Presentational disabled ticket; it performs no conversion, quotes or execution. |
+| `InvestmentTicket` | identity, side, denomination, callbacks and localized labels | Presentational ticket for editing, review, processing, delayed verification, success and expiry. It performs no conversion, quotes or execution. |
 
 Tabs use the soft secondary surface for the selected pill and primary text at weight 600, without an underline, in line with the Owner's direction. The fill alone does not meet 3:1 against the primary surface (1.18:1 in light mode), so it is a selected-state contrast limitation; selected text meets 4.5:1, selection is exposed through `aria-selected`, and keyboard focus has a separate visible indicator. The pre-existing selected-state contrast limitation for segmented controls and chips remains unchanged.
 

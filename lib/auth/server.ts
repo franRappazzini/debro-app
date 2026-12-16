@@ -3,12 +3,21 @@ import { cookies } from "next/headers";
 import { connection } from "next/server";
 import { redirect } from "next/navigation";
 import { createIdentityVerifier } from "./identity.mts";
+import { readCanaryConfiguration } from "../transactions/mainnet-canary.mts";
 import { loginDestination } from "./navigation.mts";
 
 let verify: ReturnType<typeof createIdentityVerifier> | undefined;
 
 export function authenticationConfigured() {
-  return Boolean(process.env.NEXT_PUBLIC_PRIVY_APP_ID && process.env.PRIVY_APP_SECRET);
+  return Boolean(authenticationOptions());
+}
+
+function authenticationOptions() {
+  const canary = readCanaryConfiguration(process.env);
+  if (canary) return { appId: canary.appId, appSecret: canary.appSecret };
+  const appId = process.env.NEXT_PUBLIC_PRIVY_APP_ID;
+  const appSecret = process.env.PRIVY_APP_SECRET;
+  return appId && appSecret ? { appId, appSecret } : null;
 }
 
 export async function verifyIdentity(token: string | undefined) {
@@ -16,12 +25,11 @@ export async function verifyIdentity(token: string | undefined) {
   // The official SDK also reads the clock on cached JWKS hits. Cookie access
   // alone does not exclude this warm-cache path from partial prerendering.
   await connection();
-  if (!authenticationConfigured()) throw new Error("Authentication configuration unavailable");
-  verify ??= createIdentityVerifier({
-    appId: process.env.NEXT_PUBLIC_PRIVY_APP_ID!,
-    appSecret: process.env.PRIVY_APP_SECRET!,
-  });
-  return verify(token);
+  const config = authenticationOptions();
+  if (!config) throw new Error("Authentication configuration unavailable");
+  verify ??= createIdentityVerifier({ appId: config.appId, appSecret: config.appSecret });
+  const identity = await verify(token);
+  return identity?.sessionId && identity.expiresAt * 1000 > Date.now() ? identity : null;
 }
 
 // Request-time only. Do not cache sessions, identities or tokens across requests.

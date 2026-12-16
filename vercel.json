@@ -5,7 +5,9 @@
       "*": false,
       "main": true,
       "staging": true,
-      "development": true
+      "development": true,
+      "gecko": true,
+      "gecko-mainnet": true
     }
   }
 }

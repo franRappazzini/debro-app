@@ -85,6 +85,28 @@ function findElements(node, type) {
   ];
 }
 
+test("auth card shows the development notice outside the Mainnet canary", () => {
+  const cardSource = ts.transpileModule(readFileSync(new URL("../app/auth/status.tsx", import.meta.url), "utf8"), {
+    compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  for (const flag of [undefined, "false", "true"]) {
+    const compiled = { exports: {} };
+    vm.runInNewContext(cardSource, {
+      exports: compiled.exports, module: compiled, process: { env: { NEXT_PUBLIC_DEBRO_CANARY: flag } },
+      require: name => {
+        if (name === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+        if (name === "@/components/ui/Skeleton" || name === "@/components/ui/Surface") return { default: () => null };
+        if (name === "@/lib/i18n/index.mts") return { getI18n };
+        throw new Error(`Unexpected import ${name}`);
+      },
+    });
+    const card = compiled.exports.AuthCard({ heading: "Sign in" });
+    const notices = findElements(card, "p").filter(element => element.props.className === "auth-note");
+    assert.equal(notices.length, flag === "true" ? 0 : 1);
+    if (notices.length) assert.equal(notices[0].props.children, "Development environment. Trading is unavailable.");
+  }
+});
+
 test("missing Privy configuration renders an unavailable card without a sign-in action", () => {
   const h = harness({ configured: false });
   const screen = h.render();

@@ -1,4 +1,4 @@
-# Temporary Privy development dependency exception
+# Temporary Privy dependency exception
 
 Status: Human Owner explicitly authorized the development-only Zod risk on
 2026-11-24. Activation requires Owner review and **manual merge** of the governance
@@ -27,8 +27,16 @@ Authentication implementation starts afterward on a fresh branch from updated
 - Proposed expiry: **2026-12-24 00:00 UTC** (30 days). The checker fails these
   findings at expiry. The Owner reviews this bounded lifetime with this PR;
   renewal or broader findings require a separate explicit decision and manual PR.
-- Applies only to local development and normal CI targeting/running `development`.
-  No staging, production, dev3, deployment, signing or financial authorization.
+- The Human Owner explicitly authorized extending the existing exception to local
+  development and normal CI targeting/running `gecko` on 2026-12-01. It also
+  applies to normal CI targeting/running `development`. PR heads containing
+  `dev3` remain strict for both base branches.
+- For C3.2, the Owner approved the same exact graph for the protected, Owner-only
+  `gecko-mainnet` Preview. The canary context checks the app environment,
+  Vercel Preview, exact Git ref and the deployment coordinator's protection
+  attestation. Confirm actual Vercel access protection separately before
+  setting the attestation. Staging, production, dev3 and participant access
+  retain strict auditing. This exception grants no signing or financial authority.
 - Owner: Human Owner. Removal: adopt supported patched dependencies, rerun the
   complete audit and integration checks, then remove the exception in a manual
   governance PR. Disappearing findings do not fail the checker or require keeping
@@ -39,7 +47,13 @@ Authentication implementation starts afterward on a fresh branch from updated
 `node scripts/security/audit.mjs` runs the complete `npm audit --json`, including
 development/optional dependencies. The default context is strict. Local approved
 development checks use `DEBRO_AUDIT_CONTEXT=development node scripts/security/audit.mjs`.
-CI assigns that context only to normal development checks. High/critical findings
+CI assigns that context to normal `development` and `gecko` checks and the
+offline `gecko-mainnet` PR and push checks. PR heads containing `dev3`
+retain strict auditing. Offline checks use synthetic authentication fixtures
+and grant no deployment authorization.
+The Owner-only build uses `DEBRO_AUDIT_CONTEXT=gecko-mainnet` and
+`DEBRO_CANARY_AUDIT_ACCESS=protected-owner-only` after completing the
+[runbook](GECKO_MAINNET_RUNBOOK.md). High/critical findings
 must match the reviewed policy; critical escalation, changed causes/paths/versions,
 audit failures or malformed reports fail closed. Lower severities remain reported,
 matching the existing high-severity threshold. Raw `npm audit --audit-level=high`

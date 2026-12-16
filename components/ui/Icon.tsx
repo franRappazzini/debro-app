@@ -13,12 +13,15 @@ const paths = {
   close: <path d="m6 6 12 12M18 6 6 18" />,
   plus: <path d="M12 5v14M5 12h14" />,
   check: <path d="m5 12 4 4 10-10" />,
+  copy: <><rect x="8" y="8" width="11" height="12" rx="2" /><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" /></>,
+  logout: <><path d="M10 4H5v16h5M14 8l4 4-4 4M8 12h10" /></>,
   "arrow-right": <path d="M5 12h14m-6-6 6 6-6 6" />,
   "arrow-up": <path d="m6 15 6-6 6 6" />,
   "arrow-down": <path d="m6 9 6 6 6-6" />,
   "chevron-left": <path d="m15 5-7 7 7 7" />,
   "chevron-right": <path d="m9 5 7 7-7 7" />,
   refresh: <><path d="M20 7v5h-5M20 12a8 8 0 1 0-2 5M20 7l-3-3" /></>,
+  settings: <><path d="M4 7h10M18 7h2M4 17h2M10 17h10" /><circle cx="16" cy="7" r="2" /><circle cx="8" cy="17" r="2" /></>,
   alert: (
     <>
       <path d="M12 3 2 21h20L12 3Z" />

@@ -1,0 +1,2157 @@
+{
+  "asOf": "2026-12-08T19:03:56.796Z",
+  "environment": "gecko-mainnet",
+  "catalog": "lib/market-data/verified-assets.snapshot.json",
+  "exchangeSource": "https://api.xstocks.fi/api/v2/public/assets?network=Solana",
+  "registry": {
+    "status": "ok",
+    "bytes": 518861
+  },
+  "totalAssets": 108,
+  "distinctRegistrantCandidates": 88,
+  "counts": {
+    "eligible": 5,
+    "verified": 57,
+    "foreign": 6,
+    "specialized": 21,
+    "fund": 17,
+    "unsupported": 1,
+    "unmapped": 1
+  },
+  "coverage": [
+    {
+      "security": {
+        "assetId": "aaplx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "AAPL",
+        "underlyingIsin": "US0378331005",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": true,
+      "candidateCik": "0000320193",
+      "registrant": {
+        "cik": "0000320193",
+        "name": "Apple Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0925"
+      },
+      "status": "verified",
+      "profile": "operating",
+      "reason": "Verified US GAAP operating-company candidate"
+    },
+    {
+      "security": {
+        "assetId": "abbvx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "ABBV",
+        "underlyingIsin": "US00287Y1091",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001551152",
+      "registrant": {
+        "cik": "0001551152",
+        "name": "AbbVie Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "abtx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "ABT",
+        "underlyingIsin": "US0028241000",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000001800",
+      "registrant": {
+        "cik": "0000001800",
+        "name": "ABBOTT LABORATORIES",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "acnx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "ACN",
+        "underlyingIsin": "IE00B4BNMY34",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001467373",
+      "registrant": {
+        "cik": "0001467373",
+        "name": "Accenture plc",
+        "entityType": "operating",
+        "fiscalYearEnd": "0831"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "adbex",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "ADBE",
+        "underlyingIsin": "US00724F1012",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000796343",
+      "registrant": {
+        "cik": "0000796343",
+        "name": "ADOBE INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1127"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "ambrx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "AMBR",
+        "underlyingIsin": "US45113Y2037",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001697818",
+      "registrant": {
+        "cik": "0001697818",
+        "name": "Amber International Holding Ltd",
+        "entityType": "other",
+        "fiscalYearEnd": null
+      },
+      "status": "verified",
+      "profile": "foreign",
+      "reason": "Foreign reporting profile"
+    },
+    {
+      "security": {
+        "assetId": "amdx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "AMD",
+        "underlyingIsin": "US0079031078",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000002488",
+      "registrant": {
+        "cik": "0000002488",
+        "name": "ADVANCED MICRO DEVICES INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1226"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "amznx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "AMZN",
+        "underlyingIsin": "US0231351067",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001018724",
+      "registrant": {
+        "cik": "0001018724",
+        "name": "AMAZON COM INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "antx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "ANT",
+        "underlyingIsin": "US03703U1079",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0002130357",
+      "registrant": {
+        "cik": "0002130357",
+        "name": "Anthropic, PBC",
+        "entityType": "other",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "appx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "APP",
+        "underlyingIsin": "US03831W1080",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001751008",
+      "registrant": {
+        "cik": "0001751008",
+        "name": "AppLovin Corp",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "asmlx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "ASML",
+        "underlyingIsin": "USN070592100",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000937966",
+      "registrant": {
+        "cik": "0000937966",
+        "name": "ASML HOLDING NV",
+        "entityType": "other",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "foreign",
+      "reason": "Foreign reporting profile"
+    },
+    {
+      "security": {
+        "assetId": "astsx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "ASTS",
+        "underlyingIsin": "US00217D1000",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001780312",
+      "registrant": {
+        "cik": "0001780312",
+        "name": "AST SpaceMobile, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "avgox",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "AVGO",
+        "underlyingIsin": "US11135F1012",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001730168",
+      "registrant": {
+        "cik": "0001730168",
+        "name": "Broadcom Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1101"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "aznx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "AZN",
+        "underlyingIsin": "US0463531089",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000901832",
+      "registrant": {
+        "cik": "0000901832",
+        "name": "ASTRAZENECA PLC",
+        "entityType": "other",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "foreign",
+      "reason": "Foreign reporting profile"
+    },
+    {
+      "security": {
+        "assetId": "bacx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "BAC",
+        "underlyingIsin": "US0605051046",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000070858",
+      "registrant": {
+        "cik": "0000070858",
+        "name": "BANK OF AMERICA CORP /DE/",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "bmnrx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "BMNR",
+        "underlyingIsin": "US09175A2069",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001829311",
+      "registrant": {
+        "cik": "0001829311",
+        "name": "BITMINE IMMERSION TECHNOLOGIES, INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0831"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "brk.bx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "BRK.B",
+        "underlyingIsin": "US0846707026",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001067983",
+      "registrant": {
+        "cik": "0001067983",
+        "name": "BERKSHIRE HATHAWAY INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "bspx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "BSP",
+        "underlyingIsin": "IT0005717696",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0002004711",
+      "registrant": {
+        "cik": "0002004711",
+        "name": "Bending Spoons S.p.A.",
+        "entityType": "other",
+        "fiscalYearEnd": null
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "btbtx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "BTBT",
+        "underlyingIsin": "KYG1144A1058",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001710350",
+      "registrant": {
+        "cik": "0001710350",
+        "name": "Bit Digital, Inc",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "foreign",
+      "reason": "Foreign reporting profile"
+    },
+    {
+      "security": {
+        "assetId": "btgox",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "BTGO",
+        "underlyingIsin": "US0919471013",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001740604",
+      "registrant": {
+        "cik": "0001740604",
+        "name": "BITGO HOLDINGS, INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0123"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "cegx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "CEG",
+        "underlyingIsin": "US21037T1097",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001868275",
+      "registrant": {
+        "cik": "0001868275",
+        "name": "Constellation Energy Corp",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "clskx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "CLSK",
+        "underlyingIsin": "US18452B2097",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000827876",
+      "registrant": {
+        "cik": "0000827876",
+        "name": "CLEANSPARK, INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0930"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "cmcsax",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "CMCSA",
+        "underlyingIsin": "US20030N1019",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001166691",
+      "registrant": {
+        "cik": "0001166691",
+        "name": "COMCAST CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "coinx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "COIN",
+        "underlyingIsin": "US19260Q1076",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001679788",
+      "registrant": {
+        "cik": "0001679788",
+        "name": "Coinbase Global, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "copxx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "COPX",
+        "underlyingIsin": "US37954Y8306",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "crclx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "CRCL",
+        "underlyingIsin": "US1725731079",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001876042",
+      "registrant": {
+        "cik": "0001876042",
+        "name": "Circle Internet Group, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "crmx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "CRM",
+        "underlyingIsin": "US79466L3024",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001108524",
+      "registrant": {
+        "cik": "0001108524",
+        "name": "Salesforce, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0131"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "crwdx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "CRWD",
+        "underlyingIsin": "US22788C1053",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": true,
+      "candidateCik": "0001535527",
+      "registrant": {
+        "cik": "0001535527",
+        "name": "CrowdStrike Holdings, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0131"
+      },
+      "status": "verified",
+      "profile": "operating",
+      "reason": "Verified US GAAP operating-company candidate"
+    },
+    {
+      "security": {
+        "assetId": "cscox",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "CSCO",
+        "underlyingIsin": "US17275R1023",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000858877",
+      "registrant": {
+        "cik": "0000858877",
+        "name": "CISCO SYSTEMS, INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0731"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "cvxx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "CVX",
+        "underlyingIsin": "US1667641005",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000093410",
+      "registrant": {
+        "cik": "0000093410",
+        "name": "CHEVRON CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "dfdvx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "DFDV",
+        "underlyingIsin": "US47100L3015",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001805526",
+      "registrant": {
+        "cik": "0001805526",
+        "name": "DeFi Development Corp.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "dhrx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "DHR",
+        "underlyingIsin": "US2358511028",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000313616",
+      "registrant": {
+        "cik": "0000313616",
+        "name": "DANAHER CORP /DE/",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "gldx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "GLD",
+        "underlyingIsin": "US78463V1070",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "glxyx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "GLXY",
+        "underlyingIsin": "US36317J2096",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001859392",
+      "registrant": {
+        "cik": "0001859392",
+        "name": "Galaxy Digital Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "gmex",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "GME",
+        "underlyingIsin": "US36467W1099",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001326380",
+      "registrant": {
+        "cik": "0001326380",
+        "name": "GameStop Corp.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0130"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "googlx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "GOOGL",
+        "underlyingIsin": "US02079K3059",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001652044",
+      "registrant": {
+        "cik": "0001652044",
+        "name": "Alphabet Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "gsx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "GS",
+        "underlyingIsin": "US38141G1040",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000886982",
+      "registrant": {
+        "cik": "0000886982",
+        "name": "GOLDMAN SACHS GROUP INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "hdx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "HD",
+        "underlyingIsin": "US4370761029",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000354950",
+      "registrant": {
+        "cik": "0000354950",
+        "name": "HOME DEPOT, INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0131"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "honx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "HON",
+        "underlyingIsin": "US4385161066",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000773840",
+      "registrant": {
+        "cik": "0000773840",
+        "name": "HONEYWELL INTERNATIONAL INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "hoodx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "HOOD",
+        "underlyingIsin": "US7707001027",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001783879",
+      "registrant": {
+        "cik": "0001783879",
+        "name": "Robinhood Markets, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "ibmx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "IBM",
+        "underlyingIsin": "US4592001014",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000051143",
+      "registrant": {
+        "cik": "0000051143",
+        "name": "INTERNATIONAL BUSINESS MACHINES CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "iemgx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "IEMG",
+        "underlyingIsin": "US46434G1031",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "intcx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "INTC",
+        "underlyingIsin": "US4581401001",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000050863",
+      "registrant": {
+        "cik": "0000050863",
+        "name": "INTEL CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "1226"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "iwmx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "IWM",
+        "underlyingIsin": "US4642876555",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "jmkex",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "JMKE",
+        "underlyingIsin": "US47668J1025",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0002127043",
+      "registrant": {
+        "cik": "0002127043",
+        "name": "Jersey Mike's Subs Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1228"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "jnjx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "JNJ",
+        "underlyingIsin": "US4781601046",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000200406",
+      "registrant": {
+        "cik": "0000200406",
+        "name": "JOHNSON & JOHNSON",
+        "entityType": "operating",
+        "fiscalYearEnd": "0103"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "jpmx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "JPM",
+        "underlyingIsin": "US46625H1005",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000019617",
+      "registrant": {
+        "cik": "0000019617",
+        "name": "JPMORGAN CHASE & CO",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "kox",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "KO",
+        "underlyingIsin": "US1912161007",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000021344",
+      "registrant": {
+        "cik": "0000021344",
+        "name": "COCA COLA CO",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "linx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "LIN",
+        "underlyingIsin": "IE00BZ12WP82",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001707925",
+      "registrant": {
+        "cik": "0001707925",
+        "name": "LINDE PLC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "llyx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "LLY",
+        "underlyingIsin": "US5324571083",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000059478",
+      "registrant": {
+        "cik": "0000059478",
+        "name": "ELI LILLY & Co",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "marax",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MARA",
+        "underlyingIsin": "US5657881067",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001507605",
+      "registrant": {
+        "cik": "0001507605",
+        "name": "MARA Holdings, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "max",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MA",
+        "underlyingIsin": "US57636Q1040",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001141391",
+      "registrant": {
+        "cik": "0001141391",
+        "name": "Mastercard Inc",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "mcdx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MCD",
+        "underlyingIsin": "US5801351017",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000063908",
+      "registrant": {
+        "cik": "0000063908",
+        "name": "MCDONALDS CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "mdtx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MDT",
+        "underlyingIsin": "IE00BTN1Y115",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001613103",
+      "registrant": {
+        "cik": "0001613103",
+        "name": "Medtronic plc",
+        "entityType": "operating",
+        "fiscalYearEnd": "0424"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "metax",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "META",
+        "underlyingIsin": "US30303M1027",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001326801",
+      "registrant": {
+        "cik": "0001326801",
+        "name": "Meta Platforms, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "moox",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MOO",
+        "underlyingIsin": "US92189F7006",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "mrkx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MRK",
+        "underlyingIsin": "US58933Y1055",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000310158",
+      "registrant": {
+        "cik": "0000310158",
+        "name": "Merck & Co., Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "mrnax",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MRNA",
+        "underlyingIsin": "US60770K1079",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001682852",
+      "registrant": {
+        "cik": "0001682852",
+        "name": "Moderna, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "mrvlx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MRVL",
+        "underlyingIsin": "US5738741041",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001835632",
+      "registrant": {
+        "cik": "0001835632",
+        "name": "Marvell Technology, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0130"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "msftx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MSFT",
+        "underlyingIsin": "US5949181045",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": true,
+      "candidateCik": "0000789019",
+      "registrant": {
+        "cik": "0000789019",
+        "name": "MICROSOFT CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "0630"
+      },
+      "status": "verified",
+      "profile": "operating",
+      "reason": "Verified US GAAP operating-company candidate"
+    },
+    {
+      "security": {
+        "assetId": "mstrx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MSTR",
+        "underlyingIsin": "US5949724083",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001050446",
+      "registrant": {
+        "cik": "0001050446",
+        "name": "Strategy Inc",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "mux",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "MU",
+        "underlyingIsin": "US5951121038",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000723125",
+      "registrant": {
+        "cik": "0000723125",
+        "name": "MICRON TECHNOLOGY INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "0902"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "nflxx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "NFLX",
+        "underlyingIsin": "US64110L1061",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001065280",
+      "registrant": {
+        "cik": "0001065280",
+        "name": "NETFLIX INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "nvdax",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "NVDA",
+        "underlyingIsin": "US67066G1040",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": true,
+      "candidateCik": "0001045810",
+      "registrant": {
+        "cik": "0001045810",
+        "name": "NVIDIA CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "0131"
+      },
+      "status": "verified",
+      "profile": "operating",
+      "reason": "Verified US GAAP operating-company candidate"
+    },
+    {
+      "security": {
+        "assetId": "nvox",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "NVO",
+        "underlyingIsin": "US6701002056",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000353278",
+      "registrant": {
+        "cik": "0000353278",
+        "name": "NOVO NORDISK A S",
+        "entityType": "other",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "foreign",
+      "reason": "Foreign reporting profile"
+    },
+    {
+      "security": {
+        "assetId": "oklox",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "OKLO",
+        "underlyingIsin": "US02156V1098",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001849056",
+      "registrant": {
+        "cik": "0001849056",
+        "name": "Oklo Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "openx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "OPEN",
+        "underlyingIsin": "US6837121036",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001801169",
+      "registrant": {
+        "cik": "0001801169",
+        "name": "Opendoor Technologies Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "orclx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "ORCL",
+        "underlyingIsin": "US68389X1054",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001341439",
+      "registrant": {
+        "cik": "0001341439",
+        "name": "ORACLE CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "0531"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "pallx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PALL",
+        "underlyingIsin": "US0032621023",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "panwx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PANW",
+        "underlyingIsin": "US6974351057",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001327567",
+      "registrant": {
+        "cik": "0001327567",
+        "name": "Palo Alto Networks Inc",
+        "entityType": "operating",
+        "fiscalYearEnd": "0731"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "pepx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PEP",
+        "underlyingIsin": "US7134481081",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000077476",
+      "registrant": {
+        "cik": "0000077476",
+        "name": "PEPSICO INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1226"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "pfex",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PFE",
+        "underlyingIsin": "US7170811035",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000078003",
+      "registrant": {
+        "cik": "0000078003",
+        "name": "PFIZER INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "pgx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PG",
+        "underlyingIsin": "US7427181091",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000080424",
+      "registrant": {
+        "cik": "0000080424",
+        "name": "PROCTER & GAMBLE Co",
+        "entityType": "operating",
+        "fiscalYearEnd": "0630"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "pltrx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PLTR",
+        "underlyingIsin": "US69608A1088",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001321655",
+      "registrant": {
+        "cik": "0001321655",
+        "name": "Palantir Technologies Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "pmx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PM",
+        "underlyingIsin": "US7181721090",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001413329",
+      "registrant": {
+        "cik": "0001413329",
+        "name": "Philip Morris International Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "ppltx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PPLT",
+        "underlyingIsin": "US0032601066",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "pyplx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "PYPL",
+        "underlyingIsin": "US70450Y1038",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001633917",
+      "registrant": {
+        "cik": "0001633917",
+        "name": "PayPal Holdings, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "qqqx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "QQQ",
+        "underlyingIsin": "US46090E1038",
+        "classification": "etf",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "rblxx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "RBLX",
+        "underlyingIsin": "US7710491033",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001315098",
+      "registrant": {
+        "cik": "0001315098",
+        "name": "Roblox Corp",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "riotx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "RIOT",
+        "underlyingIsin": "US7672921050",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001167419",
+      "registrant": {
+        "cik": "0001167419",
+        "name": "Riot Platforms, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "sbetx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "SBET",
+        "underlyingIsin": "US8200144058",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001981535",
+      "registrant": {
+        "cik": "0001981535",
+        "name": "Sharplink, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "schfx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "SCHF",
+        "underlyingIsin": "US8085248057",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "sheinx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "625",
+        "underlyingIsin": "KYG237451052",
+        "classification": "unknown",
+        "exchange": "HKEX"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "unknown",
+      "reason": "Unknown security classification"
+    },
+    {
+      "security": {
+        "assetId": "skhyx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "SKHY",
+        "underlyingIsin": "US78392B2060",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0002120882",
+      "registrant": {
+        "cik": "0002120882",
+        "name": "SK hynix Inc.",
+        "entityType": "other",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "slvx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "SLV",
+        "underlyingIsin": "US46428Q1094",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "sndkx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "SNDK",
+        "underlyingIsin": "US80004C2008",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0002023554",
+      "registrant": {
+        "cik": "0002023554",
+        "name": "Sandisk Corp",
+        "entityType": "operating",
+        "fiscalYearEnd": "0702"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "spcex",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "SPCE",
+        "underlyingIsin": "US92766K4031",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001706946",
+      "registrant": {
+        "cik": "0001706946",
+        "name": "Virgin Galactic Holdings, Inc",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "spcxx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "SPCX",
+        "underlyingIsin": "US84615Q1031",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001181412",
+      "registrant": {
+        "cik": "0001181412",
+        "name": "SPACE EXPLORATION TECHNOLOGIES CORP",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "spyx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "SPY",
+        "underlyingIsin": "US78462F1030",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "strcx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "STRC",
+        "underlyingIsin": "US5949728530",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001050446",
+      "registrant": {
+        "cik": "0001050446",
+        "name": "Strategy Inc",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "tbllx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "TBLL",
+        "underlyingIsin": "US46138G8886",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "tmox",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "TMO",
+        "underlyingIsin": "US8835561023",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000097745",
+      "registrant": {
+        "cik": "0000097745",
+        "name": "THERMO FISHER SCIENTIFIC INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "tonxx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "TONX",
+        "underlyingIsin": "US92337U3023",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001566610",
+      "registrant": {
+        "cik": "0001566610",
+        "name": "TON Strategy Co",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "tqqqx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "TQQQ",
+        "underlyingIsin": "US74347X8314",
+        "classification": "etf",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "tslax",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "TSLA",
+        "underlyingIsin": "US88160R1014",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": true,
+      "candidateCik": "0001318605",
+      "registrant": {
+        "cik": "0001318605",
+        "name": "Tesla, Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "operating",
+      "reason": "Verified US GAAP operating-company candidate"
+    },
+    {
+      "security": {
+        "assetId": "tsmx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "TSM",
+        "underlyingIsin": "US8740391003",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001046179",
+      "registrant": {
+        "cik": "0001046179",
+        "name": "TAIWAN SEMICONDUCTOR MANUFACTURING CO LTD",
+        "entityType": "other",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "foreign",
+      "reason": "Foreign reporting profile"
+    },
+    {
+      "security": {
+        "assetId": "uberx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "UBER",
+        "underlyingIsin": "US90353T1007",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001543151",
+      "registrant": {
+        "cik": "0001543151",
+        "name": "Uber Technologies, Inc",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "unhx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "UNH",
+        "underlyingIsin": "US91324P1021",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0000731766",
+      "registrant": {
+        "cik": "0000731766",
+        "name": "UNITEDHEALTH GROUP INC",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "urax",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "URA",
+        "underlyingIsin": "US37954Y8710",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "vcxx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "VCX",
+        "underlyingIsin": "US3608521072",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001867090",
+      "registrant": {
+        "cik": "0001867090",
+        "name": "Fundrise Innovation Fund, LLC",
+        "entityType": "other",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "vidax",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "VIDA",
+        "underlyingIsin": "US92649G1085",
+        "classification": "stock",
+        "exchange": "AMEX"
+      },
+      "eligible": false,
+      "status": "unmapped",
+      "reason": "No exact ticker and exchange match"
+    },
+    {
+      "security": {
+        "assetId": "vtix",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "VTI",
+        "underlyingIsin": "US9229087690",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "vtx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "VT",
+        "underlyingIsin": "US9220427424",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "vx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "V",
+        "underlyingIsin": "US92826C8394",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0001403161",
+      "registrant": {
+        "cik": "0001403161",
+        "name": "VISA INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0930"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "wmtx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "WMT",
+        "underlyingIsin": "US9311421039",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0000104169",
+      "registrant": {
+        "cik": "0000104169",
+        "name": "Walmart Inc.",
+        "entityType": "operating",
+        "fiscalYearEnd": "0131"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    },
+    {
+      "security": {
+        "assetId": "wulfx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "WULF",
+        "underlyingIsin": "US88080T1043",
+        "classification": "stock",
+        "exchange": "NASDAQ"
+      },
+      "eligible": false,
+      "candidateCik": "0001083301",
+      "registrant": {
+        "cik": "0001083301",
+        "name": "TERAWULF INC.",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "specialized",
+      "reason": "Financial or real estate SIC"
+    },
+    {
+      "security": {
+        "assetId": "xlex",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "XLE",
+        "underlyingIsin": "US81369Y5069",
+        "classification": "etf",
+        "exchange": "ARCA"
+      },
+      "eligible": false,
+      "status": "unsupported",
+      "profile": "fund",
+      "reason": "ETF or fund"
+    },
+    {
+      "security": {
+        "assetId": "xomx",
+        "issuerId": "xstocks-ecosystem",
+        "underlyingSymbol": "XOM",
+        "underlyingIsin": "US30231G1022",
+        "classification": "stock",
+        "exchange": "NYSE"
+      },
+      "eligible": false,
+      "candidateCik": "0002115436",
+      "registrant": {
+        "cik": "0002115436",
+        "name": "ExxonMobil Holdings Corp",
+        "entityType": "operating",
+        "fiscalYearEnd": "1231"
+      },
+      "status": "verified",
+      "profile": "unknown",
+      "reason": "Operating profile or taxonomy evidence incomplete"
+    }
+  ]
+}

@@ -1,0 +1,62 @@
+{
+  "capturedAt": "2026-12-10T15:18:00.000Z",
+  "environment": "Synthetic local fixture route (/review-246, removed after capture) rendering the real DiscoverPanel with 108 fixture MarketAsset rows through marketView; headless Chrome driven over the DevTools Protocol at exact viewport sizes; no credentials, wallet data or live services involved",
+  "results": [
+    {
+      "name": "small-mobile",
+      "width": 320,
+      "height": 1000,
+      "url": "/review-246",
+      "overflow": false,
+      "documentScrollWidth": 320,
+      "documentClientWidth": 320,
+      "desktopDisplay": "none",
+      "mobileDisplay": "block",
+      "desktopHeaders": ["Asset↑", "Price", "7-day change", "30-day change", "7-day price trend"],
+      "rowCount": 25,
+      "rowsOverflowing": 0,
+      "firstRowHeight": 73,
+      "mobileSparklines": 0,
+      "visibleSparklineWidths": [],
+      "metricsControlDisplay": "none",
+      "sortOptionCount": 22
+    },
+    {
+      "name": "mobile",
+      "width": 390,
+      "height": 1000,
+      "url": "/review-246",
+      "overflow": false,
+      "documentScrollWidth": 390,
+      "documentClientWidth": 390,
+      "desktopDisplay": "none",
+      "mobileDisplay": "block",
+      "desktopHeaders": ["Asset↑", "Price", "7-day change", "30-day change", "7-day price trend"],
+      "rowCount": 25,
+      "rowsOverflowing": 0,
+      "firstRowHeight": 73,
+      "mobileSparklines": 0,
+      "visibleSparklineWidths": [],
+      "metricsControlDisplay": "none",
+      "sortOptionCount": 22
+    },
+    {
+      "name": "desktop",
+      "width": 1440,
+      "height": 1000,
+      "url": "/review-246",
+      "overflow": false,
+      "documentScrollWidth": 1440,
+      "documentClientWidth": 1440,
+      "desktopDisplay": "block",
+      "mobileDisplay": "none",
+      "desktopHeaders": ["Asset↑", "Price", "7-day change", "30-day change", "7-day price trend"],
+      "rowCount": 25,
+      "rowsOverflowing": 0,
+      "mobileSparklines": 0,
+      "visibleSparklineWidths": [104],
+      "metricsControlDisplay": "block",
+      "sortOptionCount": 22
+    }
+  ]
+}

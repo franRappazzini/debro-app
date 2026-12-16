@@ -1,11 +1,9 @@
 import { requireIdentity } from "@/lib/auth/server";
 import PortfolioTable from "@/app/broker/portfolio-table";
 import VerifiedLayout from "@/app/broker/verified-layout";
-import { Suspense } from "react";
-import AuthStatus from "@/app/auth/status";
 
 export default function Portfolio() {
-  return <Suspense fallback={<AuthStatus />}><PortfolioEntry /></Suspense>;
+  return <PortfolioEntry />;
 }
 
 async function PortfolioEntry() {

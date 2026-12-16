@@ -10,12 +10,13 @@ const assetPattern = /^\/assets\/[a-zA-Z0-9][a-zA-Z0-9._-]{0,63}$/u;
 
 export function sanitizeDiscoverQuery(searchParams: URLSearchParams): string {
   const result = new URLSearchParams();
-  for (const key of ["q", "category", "sort", "direction", "page"]) {
+  for (const key of ["q", "category", "sort", "direction", "metrics", "page"]) {
     const value = searchParams.get(key);
     if (value === null) continue;
     if (key === "q" && value.length <= 100 && !/[\u0000-\u001f\u007f]/u.test(value)) result.set(key, value);
     if (key === "category" && ["all", "stock", "etf"].includes(value)) result.set(key, value);
-    if (key === "sort" && ["asset", "type", "market"].includes(value)) result.set(key, value);
+    if (key === "metrics" && value.length <= 80 && /^[a-z0-9,]*$/u.test(value)) result.set(key, value);
+    if (key === "sort" && ["asset", "type", "market", "price", "change", "change7d", "change30d", "change1y", "volume", "cap", "liquidity"].includes(value)) result.set(key, value);
     if (key === "direction" && ["ascending", "descending"].includes(value)) result.set(key, value);
     if (key === "page" && /^[1-9]\d{0,5}$/u.test(value)) result.set(key, value);
   }

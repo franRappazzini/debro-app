@@ -10,11 +10,12 @@ import type { PositionsView } from "./home-view.mts";
 
 export interface PositionsPanelProps {
   view: PositionsView;
+  mainnet?: boolean;
   portfolioHref: string;
   discoverHref: string;
 }
 
-export default function PositionsPanel({ view, portfolioHref, discoverHref }: PositionsPanelProps) {
+export default function PositionsPanel({ view, mainnet = false, portfolioHref, discoverHref }: PositionsPanelProps) {
   const { t } = getI18n();
   return (
     <Surface as="section" padding="none" className="home-panel home-positions" aria-labelledby="home-positions-title">
@@ -28,14 +29,16 @@ export default function PositionsPanel({ view, portfolioHref, discoverHref }: Po
       </div>
 
       <div className="home-panel__body">
-        {view.kind === "loading" ? <PositionsSkeleton /> : null}
+        {view.kind === "loading" ? <PositionsSkeleton mainnet={mainnet} /> : null}
         {view.kind === "unavailable" ? (
           <StateMessage
             kind="unavailable"
             title={t("home.positions.unavailableTitle")}
-            description={t("home.positions.unavailableDescription")}
+            description={t(mainnet ? "broker.portfolio.mainnetUnavailable" : "home.positions.unavailableDescription")}
           />
         ) : null}
+        {view.kind === "disabled" && <StateMessage kind="unavailable" title={t("broker.portfolio.readsDisabled")} />}
+        {view.kind === "stale" && <StateMessage kind="stale" title={t("portfolio.stale")} />}
         {view.kind === "noWallet" ? (
           <StateMessage
             kind="empty"
@@ -46,22 +49,24 @@ export default function PositionsPanel({ view, portfolioHref, discoverHref }: Po
         {view.kind === "empty" ? (
           <div className="home-empty">
             <ShellIcon name="portfolio" size={24} className="home-empty__icon" />
-            <h3 className="home-empty__title">{t("home.positions.emptyTitle")}</h3>
-            <p className="home-empty__text">{t("home.positions.emptyDescription")}</p>
+            <h3 className="home-empty__title">{t(mainnet ? "broker.portfolio.emptyTitle" : "home.positions.emptyTitle")}</h3>
+            <p className="home-empty__text">{t(mainnet ? "broker.portfolio.mainnetEmpty" : "home.positions.emptyDescription")}</p>
             <Link className="ds-button ds-button--primary ds-button--md home-empty__action" href={discoverHref}>
               {t("broker.discover.link")}
             </Link>
           </div>
         ) : null}
-        {view.kind === "rows" ? (
+        {(view.kind === "rows" || view.kind === "stale") && view.rows.length ? (
           <ul className="home-list">
             {view.rows.map((row) => (
               <li key={row.asset.id}>
                 <AssetRow
-                  href={`/assets/${row.asset.id}`}
+                  href={`/assets/${row.asset.id}${row.network === "mainnet" ? "?network=mainnet" : ""}`}
                   asset={row.asset}
                   value={row.value}
                   quantity={exactQuantity(row.quantity)}
+                  price={mainnet ? { value: row.asset.priceUsd ?? null, change: row.change ?? null } : undefined}
+                  valuationStale={row.valuationLastKnown}
                   unavailableDescription={t("broker.unavailable")}
                 />
               </li>
@@ -73,11 +78,11 @@ export default function PositionsPanel({ view, portfolioHref, discoverHref }: Po
   );
 }
 
-function PositionsSkeleton() {
+function PositionsSkeleton({ mainnet }: { mainnet: boolean }) {
   const { t } = getI18n();
   return (
-    <div className="home-skeleton-list" role="status" aria-label={t("home.loading")}>
-      <span className="ds-visually-hidden">{t("home.loading")}</span>
+    <div className="home-skeleton-list" role="status" aria-label={t(mainnet ? "broker.portfolio.mainnetLoading" : "home.loading")}>
+      <span className="ds-visually-hidden">{t(mainnet ? "broker.portfolio.mainnetLoading" : "home.loading")}</span>
       {[0, 1, 2].map((index) => (
         <div className="home-skeleton-row" key={index} aria-hidden="true">
           <Skeleton width={32} height={32} radius="compact" />

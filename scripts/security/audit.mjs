@@ -4,14 +4,25 @@ import { pathToFileURL } from "node:url";
 
 // npm's complete audit remains the source of findings. Only this reviewed graph
 // may use the temporary exception; changed versions/paths/causes require review.
-export function checkAudit(report, lock, policy, { development = false, now = Date.now() } = {}) {
+export function auditContext(env, policy) {
+  const scopedCanary = Boolean(policy.canary) && env.DEBRO_AUDIT_CONTEXT === policy.canary?.context &&
+    env.DEBRO_ENVIRONMENT === policy.canary?.context && env.VERCEL_GIT_COMMIT_REF === policy.canary?.context &&
+    env.VERCEL_ENV === policy.canary?.deployment && env.DEBRO_CANARY_AUDIT_ACCESS === policy.canary?.access;
+  return {
+    development: env.DEBRO_AUDIT_CONTEXT === "development" && env.DEBRO_ENVIRONMENT !== "gecko-mainnet" &&
+      !["production", "preview"].includes(env.VERCEL_ENV),
+    scopedCanary,
+  };
+}
+
+export function checkAudit(report, lock, policy, { development = false, scopedCanary = false, now = Date.now() } = {}) {
   if (report.auditReportVersion !== 2 || report.error ||
       !report.vulnerabilities || !report.metadata?.vulnerabilities) {
     throw new Error("Invalid or unavailable npm audit report");
   }
   const rejected = [];
   const accepted = [];
-  const active = development && Number.isFinite(Date.parse(policy.expiresAt)) &&
+  const active = (development || scopedCanary) && Number.isFinite(Date.parse(policy.expiresAt)) &&
     now < Date.parse(policy.expiresAt);
   for (const [name, finding] of Object.entries(report.vulnerabilities)) {
     if (!["info", "low", "moderate", "high", "critical"].includes(finding.severity)) {
@@ -23,7 +34,8 @@ export function checkAudit(report, lock, policy, { development = false, now = Da
       approved.severity === finding.severity &&
       Array.isArray(finding.via) && finding.via.length > 0 &&
       JSON.stringify(finding.via) === JSON.stringify(approved.via) &&
-      Array.isArray(finding.nodes) && finding.nodes.length > 0 &&
+      Array.isArray(finding.nodes) && finding.nodes.length === Object.keys(approved.nodes).length &&
+      new Set(finding.nodes).size === finding.nodes.length &&
       finding.nodes.every((node) => approved.nodes[node] &&
         lock.packages[node]?.version === approved.nodes[node]);
     (matches ? accepted : rejected).push(name);
@@ -43,11 +55,10 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     const report = JSON.parse(result.stdout);
     const lock = JSON.parse(readFileSync(new URL("../../package-lock.json", import.meta.url)));
     const policy = JSON.parse(readFileSync(new URL("../../docs/security/privy-zod-exception.json", import.meta.url)));
-    const { accepted, rejected } = checkAudit(report, lock, policy, {
-      development: process.env.DEBRO_AUDIT_CONTEXT === "development",
-    });
+    const { accepted, rejected } = checkAudit(report, lock, policy, auditContext(process.env, policy));
+    process.stdout.write(result.stdout);
     console.log("npm audit totals:", report.metadata.vulnerabilities);
-    console.log(`Temporary development exception: ${accepted.length} findings; expires ${policy.expiresAt}`);
+    console.log(`Temporary scoped exception: ${accepted.length} findings; expires ${policy.expiresAt}`);
     if (rejected.length) throw new Error(`Unapproved high/critical findings: ${rejected.join(", ")}`);
   } catch (error) {
     console.error(error.message);

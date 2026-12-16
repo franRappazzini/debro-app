@@ -1,6 +1,11 @@
 {
   "advisory": "https://github.com/advisories/GHSA-mrhx-c7xc-m3w5",
   "expiresAt": "2026-12-24T00:00:00Z",
+  "canary": {
+    "context": "gecko-mainnet",
+    "deployment": "preview",
+    "access": "protected-owner-only"
+  },
   "findings": {
     "@coinbase/cdp-sdk": {
       "severity": "high",

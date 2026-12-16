@@ -1,0 +1,46 @@
+name: "Bug"
+description: "Describe reproducible incorrect behavior"
+title: ""
+body:
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: "Observed behavior and reproduction"
+      description: "Expected versus actual behavior, steps and sanitized evidence. Never include secrets."
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: "Context and impact"
+      description: "Environment, affected flow and relevant constraints."
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: "Acceptance criteria"
+      description: "Observable outcomes and relevant failure cases; use a checklist."
+    validations:
+      required: true
+  - type: textarea
+    id: out_of_scope
+    attributes:
+      label: "Out of scope"
+      description: "Unrelated or prohibited changes."
+    validations:
+      required: false
+  - type: textarea
+    id: verification
+    attributes:
+      label: "Verification"
+      description: "Expected functional evidence and Owner-only acceptance, if applicable."
+    validations:
+      required: true
+  - type: textarea
+    id: delivery
+    attributes:
+      label: "Dependencies and delivery"
+      description: "Target branch, blocking issues (or none), risk low/medium/high, priority if known."
+    validations:
+      required: true
