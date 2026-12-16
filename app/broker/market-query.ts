@@ -32,7 +32,8 @@ export function useMarketAsset(id: string) {
   const query = useQuery(options);
   const fromCatalog = catalog.data?.assets.find(asset => asset.assetId === id);
   const asset = query.data?.assets[0];
-  const newer = hasNewerMarketPrice(fromCatalog, asset);
+  const newer = catalog.data?.provider === "jupiter" || query.data?.provider === "jupiter"
+    ? catalog.dataUpdatedAt > query.dataUpdatedAt : hasNewerMarketPrice(fromCatalog, asset);
   return useMarketView(newer && catalog.data && fromCatalog ? {
    ...query, data: { ...catalog.data, assets: [fromCatalog] }, dataUpdatedAt: catalog.dataUpdatedAt,
   } : query);
@@ -45,12 +46,13 @@ export function useMarketAsset(id: string) {
  */
 export function MarketDataClock() {
   const client = useQueryClient();
-  const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
+  const provider = useQuery({ ...marketDataOptions, enabled: false, select: result => result.provider }).data;
+  const refreshEnabled = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || provider === "jupiter";
   useEffect(()=>{tick();const timer=window.setInterval(tick,1000);return()=>window.clearInterval(timer)},[]);
   useEffect(() => {
     // The Mainnet broker session owns the automatic cadence; Devnet keeps its
     // existing on-demand refresh behavior.
-    if (!mainnet) return;
+    if (!refreshEnabled) return;
     const loop = createRefreshLoop({
       now: Date.now,
       visible: () => document.visibilityState === "visible",
@@ -84,6 +86,6 @@ export function MarketDataClock() {
       window.removeEventListener("focus", wake);
       window.removeEventListener("online", wake);
     };
-  }, [client, mainnet]);
+  }, [client, refreshEnabled]);
   return null;
 }
