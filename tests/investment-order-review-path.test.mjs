@@ -396,7 +396,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
   };
   return {
     clock, calls, fetchCalls, referenceEnabled,
-    render: () => renderer.render({ asset, logo: null, referencePriceUsd }),
+    render: () => renderer.render({ asset, logo: null, referencePriceUsd, referenceCostProvider: "coingecko" }),
     settle,
     ticket: () => ticket(renderer.tree),
     tree: () => renderer.tree,
@@ -480,18 +480,30 @@ test("candidate completion keeps exact settled amounts and renders only current 
     sol: { usdPrice: "150", observedAt: epoch - 1000, validUntil: epoch + 1000 },
     usdc: { usdPrice: "0.75", observedAt: epoch - 1000, validUntil: epoch + 1000 },
   };
-  const render = reference => renderToStaticMarkup(jsx(compiled.exports.default, { settlement, reference, symbol: "AAPLx" }));
+  const render = (reference, referenceCostProvider = "jupiter-price-v3", receipt = settlement, referenceUpdatedAt = epoch) =>
+    renderToStaticMarkup(jsx(compiled.exports.default, { settlement: receipt, referenceCostProvider, reference, referenceUpdatedAt, symbol: "AAPLx" }));
   const fresh = render(live);
   assert.match(fresh, /Additional costs \(indicative\).*≈ 0\.15 USD/);
   assert.match(fresh, /≈ 0\.20 USDC/);
   assert.match(fresh, /0\.001 SOL/);
   const fallback = render({ ...live, sol: { ...live.sol, validUntil: epoch } });
   assert.match(fallback, /Additional costs.*0\.001 SOL/);
+  const expiredOnArrival = render(live, "jupiter-price-v3", settlement, epoch + 1000);
+  assert.match(expiredOnArrival, /Additional costs.*0\.001 SOL/);
+  assert.doesNotMatch(expiredOnArrival, /≈/);
   assert.match(fallback, /Indicative USD estimate unavailable/);
   assert.doesNotMatch(fallback, /≈|2\.00 USDC/);
   assert.match(fallback, /Received 1\.000001 USDC/);
   assert.match(fresh, /Received 1\.000001 USDC/);
-  assert.match(render({ solUsd: 150, usdcUsd: 0.75 }), /Additional costs.*≈ 0\.20 USDC/);
+  const coinGecko = { solUsd: 150, usdcUsd: 0.75 };
+  for (const reference of [undefined, "invalid", { ...live, sol: null }, coinGecko]) {
+    const nativeOnly = render(reference, "jupiter-price-v3", { ...settlement, nativeCosts: "0.000000001" });
+    assert.match(nativeOnly, /Additional costs.*0\.000000001 SOL/);
+    assert.doesNotMatch(nativeOnly, /≈|2\.00 USDC/);
+  }
+  assert.match(render(coinGecko, "coingecko"), /Additional costs.*≈ 0\.20 USDC/);
+  assert.match(render(live, "coingecko"), /Additional costs.*≈ 2\.00 USDC/);
+  assert.match(render(undefined, "coingecko"), /Additional costs.*≈ 2\.00 USDC/);
 });
 
 test("an indicative edit without confirmation capability keeps its reference-only notice", async () => {

@@ -9,6 +9,7 @@ import { privateJson } from "@/lib/data/queries.mts";
 import type { InvestmentBalances } from "@/lib/portfolio/holdings.mts";
 import { claimCompletion, completesActiveInvestment, completionKey } from "@/lib/transactions/investment-completion.mts";
 import type { SettledCostReference } from "@/lib/transactions/settled-cost-reference.mts";
+import type { ReferenceCostProvider } from "@/lib/market-data/reference-cost-provider";
 import InvestmentCompletion from "./investment-completion";
 import TransactionSignatureLink from "./transaction-signature-link";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
@@ -148,6 +149,7 @@ function reportSigningDiagnostic(wallet: string, operationId: string, diagnostic
 type Props = {
   asset: PreviewRequest["asset"] & { symbol: string; name: string };
   referencePriceUsd?: string | number | null;
+  referenceCostProvider: ReferenceCostProvider;
   logo: ReactNode;
   balanceEvidence?: BalanceEvidence;
 };
@@ -191,7 +193,7 @@ export default function InvestmentOrder(props: Props) {
     balanceRefreshing={balancesQuery.isFetching} refreshBalance={() => { void balancesQuery.refetch(); }} />;
 }
 
-function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable, balanceRefreshing, refreshBalance }: Props & {
+function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, referenceCostProvider, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable, balanceRefreshing, refreshBalance }: Props & {
   wallet: string | null; verifiedBuy?: BalanceEvidence; verifiedSell?: BalanceEvidence; planningAvailable: boolean; confirmationAvailable: boolean;
   balanceRefreshing: boolean; refreshBalance: () => void;
 }) {
@@ -202,7 +204,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const queryClient = useQueryClient();
   const [operation, setOperation] = useState<Operation>();
   const [completion, setCompletion] = useState<{ key: string; settlement: NonNullable<Operation["settlement"]>; signature?: unknown }>();
-  const costPrices = useQuery({ queryKey: ["private", "settled-cost-reference"],
+  const costPrices = useQuery({ queryKey: ["private", "settled-cost-reference", referenceCostProvider],
     queryFn: ({ signal }): Promise<SettledCostReference> => privateJson("/api/trading/reference-costs", signal),
     enabled: completion?.settlement.nativeCosts !== undefined && completion.settlement.nativeCosts !== "0",
     staleTime: 60_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
@@ -1306,7 +1308,9 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
       disabled: (canary && Boolean(wallet) && !statusReady) || (canary ? !directReady : !live && !needsPrice) || (Boolean(statusIssue) && !retry) || (retryAt !== undefined && retryAt > now) || slippageInvalid, loading: pending,
       run: canary ? statusIssue ? refresh : openReview : statusIssue || !live ? refresh : openReview }}
   />
-    {completion && <InvestmentCompletion settlement={completion.settlement} signature={completion.signature} symbol={asset.symbol} reference={costPrices.data} returnFocusId={inputId} dismiss={() => {
+    {completion && <InvestmentCompletion settlement={completion.settlement} signature={completion.signature} symbol={asset.symbol} referenceCostProvider={referenceCostProvider}
+      reference={referenceCostProvider === "jupiter-price-v3" && (costPrices.isFetching || costPrices.isError) ? undefined : costPrices.data}
+      referenceUpdatedAt={costPrices.dataUpdatedAt} returnFocusId={inputId} dismiss={() => {
       try { localStorage.setItem(completion.key, "1"); } catch { /* Storage can be unavailable. */ }
       setCompletion(undefined);
     }} />}

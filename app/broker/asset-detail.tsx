@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import { notFound, useSearchParams } from "next/navigation";
+import type { ReferenceCostProvider } from "@/lib/market-data/reference-cost-provider";
 import ResearchDetail from "./research-detail";
 import { Disclosure, IconButton, InvestmentTicket, KeyValueList, StateMessage, Surface, Tabs } from "@/components/ui";
 import { catalogOptions } from "@/lib/data/queries.mts";
@@ -56,9 +57,9 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
     ]}/></Surface>} /><AssetActivity assetId={asset.id} mint={asset.verification === "verified" ? asset.mint : null}/>
   </div></main>;
 }
-export default function AssetContent({ id }: { id: string }) {
+export default function AssetContent({ id, referenceCostProvider }: { id: string; referenceCostProvider: ReferenceCostProvider }) {
   const params = useSearchParams();
-  if (process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || params.get("network") === "mainnet") return <ResearchDetail id={id}/>;
+  if (process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || params.get("network") === "mainnet") return <ResearchDetail id={id} referenceCostProvider={referenceCostProvider} />;
   return <DevnetAssetContent id={id}/>;
 }
 function DevnetAssetContent({ id }: { id: string }) {
