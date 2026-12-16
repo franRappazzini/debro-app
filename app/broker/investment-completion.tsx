@@ -25,9 +25,10 @@ export default function InvestmentCompletion({ settlement, signature, symbol, re
   const sale = settlement.direction === "sell";
   const amount = (value: string, cash = false) => decimal(value, { minimumFractionDigits: cash ? 2 : 0, maximumFractionDigits: 20 });
   const candidate = referenceCostProvider === "jupiter-price-v3";
-  const jupiter = candidate && reference && "provider" in reference && reference.provider === referenceCostProvider
-    ? reference : undefined;
-  const legacy = !candidate && reference && "solUsd" in reference ? reference : undefined;
+  const data = reference && typeof reference === "object" ? reference : undefined;
+  const jupiter = candidate && data && "provider" in data && data.provider === referenceCostProvider
+    ? data : undefined;
+  const legacy = !candidate && data && !("provider" in data) && "solUsd" in data ? data : undefined;
   const [now, setNow] = useState(() => Date.now());
   const exactNative = settlement.nativeCosts === undefined ? undefined : `${amount(settlement.nativeCosts)} SOL`;
   const indicative = jupiter && settlement.nativeCosts !== undefined ? settledJupiterCost(settlement.nativeCosts, jupiter, Math.max(now, referenceUpdatedAt)) : undefined;

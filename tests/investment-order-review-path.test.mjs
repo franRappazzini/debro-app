@@ -496,7 +496,7 @@ test("candidate completion keeps exact settled amounts and renders only current 
   assert.match(fallback, /Received 1\.000001 USDC/);
   assert.match(fresh, /Received 1\.000001 USDC/);
   const coinGecko = { solUsd: 150, usdcUsd: 0.75 };
-  for (const reference of [undefined, { ...live, sol: null }, coinGecko]) {
+  for (const reference of [undefined, "invalid", { ...live, sol: null }, coinGecko]) {
     const nativeOnly = render(reference, "jupiter-price-v3", { ...settlement, nativeCosts: "0.000000001" });
     assert.match(nativeOnly, /Additional costs.*0\.000000001 SOL/);
     assert.doesNotMatch(nativeOnly, /≈|2\.00 USDC/);
