@@ -7,6 +7,7 @@ import { pathToFileURL } from "node:url";
 import postgres from "postgres";
 import { createJupiterCoordinator } from "../lib/transactions/jupiter-request-coordinator.mts";
 import { postgresJupiterQuota } from "../lib/transactions/jupiter-postgres-quota.mts";
+import { createJupiterOptionalGet } from "../lib/market-data/jupiter-optional-get.mts";
 import { createManagedJupiterExecute } from "../lib/transactions/jupiter-adapter.mts";
 import { createJupiterManagedTrading } from "../lib/transactions/jupiter-managed-trading.mts";
 import { createCanaryInvestment } from "../lib/transactions/canary-investment.mts";
@@ -2080,6 +2081,51 @@ test("general execution on disposable PostgreSQL", { skip: !process.env.DEBRO_TE
       await late.release("old", 503, new Headers({ "retry-after": "3600" }), receivedAt, true);
       const longDeferred = await lateOther.acquire("later", false, signal);
       assert.ok(longDeferred && longDeferred.retryAt >= receivedAt + 3_600_000);
+    } finally {
+      await other.end();
+    }
+  });
+
+  await t.test("optional market instances share admission and cooldown in the existing quota table", async () => {
+    const other = connect();
+    try {
+      const scope = "fixture-market-organization:main";
+      const first = createJupiterCoordinator(postgresJupiterQuota(sql, scope), 5);
+      const second = createJupiterCoordinator(postgresJupiterQuota(other, scope), 5);
+      const signal = new AbortController().signal;
+      const target = new URL("https://api.jup.ag/price/v3?ids=fixture");
+      const parse = (response: Response): Promise<unknown> => response.json();
+      const marketHeaders = { "x-api-key": "fixture-key" };
+      const request = (coordinator: typeof first) => createJupiterOptionalGet({
+        coordinator,
+        fetcher: async () => Response.json({ fixture: true }),
+      });
+      const a = request(first);
+      const b = request(second);
+      const reads = await Promise.all([a, b, a, b, a, b].map(get => get(target, marketHeaders, signal, parse)));
+      assert.equal(reads.filter(result => result.kind === "ok").length, 4);
+      assert.equal(reads.filter(result => result.kind === "unavailable" && result.reason === "rate-limited").length, 2);
+      assert.equal(await second.acquire("interactive-reserved-slot", false, signal), null);
+
+      const cooldownScope = "fixture-market-cooldown:main";
+      const limited = createJupiterCoordinator(postgresJupiterQuota(sql, cooldownScope), 5);
+      const otherInstance = createJupiterCoordinator(postgresJupiterQuota(other, cooldownScope), 5);
+      const throttle = createJupiterOptionalGet({
+        coordinator: limited,
+        fetcher: async () => new Response(null, { status: 429, headers: { "retry-after": "60" } }),
+      });
+      const remote = createJupiterOptionalGet({
+        coordinator: otherInstance,
+        fetcher: async () => { assert.fail("shared cooldown allowed an upstream dispatch"); },
+      });
+      const result = await throttle(target, marketHeaders, signal, parse);
+      const deferred = await remote(target, marketHeaders, signal, parse);
+      assert.equal(result.kind, "unavailable");
+      assert.equal(deferred.kind, "unavailable");
+      if (result.kind === "unavailable" && deferred.kind === "unavailable") {
+        assert.equal(deferred.reason, "rate-limited");
+        assert.equal(deferred.retryAt, result.retryAt);
+      }
     } finally {
       await other.end();
     }

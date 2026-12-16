@@ -180,7 +180,17 @@ try {
   }
   const market = await request("/api/assets/market-data", a);
   assert.equal(market.status, 200); assert.match(market.headers.get("cache-control"), /private.*no-store/u);
-  assert.ok((await market.json()).assets.every(asset => asset.network === "solana-mainnet" && asset.indicativePriceUsd === null)); passed++;
+  assert.ok((await market.json()).assets.every(asset =>
+    asset.network === "solana-mainnet" && asset.indicativePriceUsd === null && "returns" in asset)); passed++;
+  const currentMarketPath = "/api/assets/market-data?history=0&asset=aaplx";
+  assert.equal((await request(currentMarketPath)).status, 401); passed++;
+  const currentMarket = await request(currentMarketPath, a);
+  assert.equal(currentMarket.status, 200);
+  assert.match(currentMarket.headers.get("cache-control"), /private.*no-store/u);
+  const { assets: currentAssets } = await currentMarket.json();
+  assert.deepEqual(currentAssets.map(asset => asset.assetId), ["aaplx"]);
+  assert.ok(currentAssets.every(asset => !("returns" in asset) && !("sparkline7d" in asset))); passed++;
+  assert.equal((await request(currentMarketPath + "&history=0", a)).status, 400); passed++;
 
   const quotePath = "/api/trading/quote?assetId=aaplx&direction=buy&inputAtoms=10000000";
   for (const value of bad) {

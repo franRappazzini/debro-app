@@ -3,8 +3,6 @@ export type DemoAsset = {
   id: string; ticker: string; name: string; underlying: string; exchange: string | null;
   type: "stock" | "etf" | null; priceScope?: "individual_xstock" | "aggregated_rwa" | null; logo: string | null; priceUsd: number | null; change: number | null;
   /** Same-observation multi-period returns and 7-day series; absent when unavailable. */
-  returns?: { change7dPercent: string | null; change30dPercent: string | null; change1yPercent: string | null } | null;
-  sparkline7d?: readonly number[] | null;
   volume24hUsd?: string | null; marketCapUsd?: string | null; liquidityUsd?: string | null;
 };
 // Identity and locally stored logos are sourced from issuer product pages.

@@ -106,7 +106,6 @@ const files = {
   "asset-identity": "../app/broker/asset-identity.tsx",
   "discover-columns": "../app/broker/discover-columns.tsx",
   "discover-panel": "../app/broker/discover-panel.tsx",
-  sparkline: "../app/broker/sparkline.tsx",
 };
 
 function load(name) {
@@ -142,7 +141,6 @@ function load(name) {
       if (id === "./asset-identity") return load("asset-identity");
       if (id === "./asset-logo") return { __esModule: true, default: AssetLogo };
       if (id === "./discover-columns") return load("discover-columns");
-      if (id === "./sparkline") return load("sparkline");
       if (id === "@/lib/market-data/returns.mts") return { __esModule: true, ...returns };
       if (id === "./table-data.mts") return { __esModule: true, ...tableData };
       if (id === "./discover-metrics.mts") return { __esModule: true, ...discoverMetrics };
@@ -178,8 +176,6 @@ function asset(overrides = {}) {
     tokenProgram: "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb",
     verification: "verified",
     halted: false,
-    returns: { change7dPercent: "2.5", change30dPercent: "-4.25", change1yPercent: "0" },
-    sparkline7d: [1, 2, 3, 2.5],
     volume24hUsd: "1000",
     marketCapUsd: "2000",
     liquidityUsd: "300",
@@ -213,7 +209,7 @@ function panel(overrides = {}) {
   });
 }
 
-test("Discover renders the compact toolbar, return columns and remaining controls", () => {
+test("Discover renders the compact toolbar, current-price columns and remaining controls", () => {
   const html = panel();
   // Required environment notice is owned by the shell; the panel adds no banner.
   assert.doesNotMatch(html, /Demo workspace/);
@@ -227,16 +223,12 @@ test("Discover renders the compact toolbar, return columns and remaining control
   assert.match(html, /aria-label="Refresh market data"/);
   assert.match(html, /<caption class="ds-visually-hidden">Official xStocks assets with indicative USD reference prices\.<\/caption>/);
   assert.match(html, /style="width:14%"/);
-  assert.match(html, /style="width:7rem"/);
-  assert.match(html, /style="width:9rem"/);
-  // The redundant Market/Solana column is gone; returns and the sparkline replace it.
-  const headerOrder = ["Asset", "Type", "Price", "7-day change", "30-day change", "7-day price trend"].map((name) => html.indexOf(`>${name}</span>`));
+  const headerOrder = ["Asset", "Type", "Price"].map((name) => html.indexOf(`>${name}</span>`));
   assert.ok(headerOrder.every((position) => position > -1));
   assert.deepEqual([...headerOrder].sort((a, b) => a - b), headerOrder);
   assert.doesNotMatch(html, />Market<\/span>/);
   assert.match(html, /<button type="button" class="ds-sortable-header"/);
   assert.match(html, /aria-label="Sort by Price, ascending"/);
-  assert.match(html, /aria-label="Sort by 7-day change, ascending"/);
   // Only the active column shows an arrow.
   assert.equal((html.match(/ds-sortable-header__arrow/gu) ?? []).length, 1);
   assert.match(html, /aria-sort="ascending"/);
@@ -309,32 +301,31 @@ test("desktop Type has its own sortable header and cells while mobile keeps comp
   // Mobile projection shares the data and offers every sortable metric.
   assert.match(html, /class="discover-mobile-meta">Stock · NASDAQ<\/span>/);
   assert.match(html, /<span class="discover-mobile-price">\$353\.09/);
-  for (const option of ["Asset: A–Z", "Asset: Z–A", "Type: A–Z", "24-hour change: low to high", "7-day change: high to low", "30-day change: low to high", "1-year change: high to low", "Volume: low to high", "Market cap: high to low", "Liquidity: low to high"]) {
+  for (const option of ["Asset: A–Z", "Asset: Z–A", "Type: A–Z", "24-hour change: low to high", "Volume: low to high", "Market cap: high to low", "Liquidity: low to high"]) {
     assert.match(html, new RegExp(`>${option}<`));
   }
 });
 
 test("missing values render a muted em dash with an accessible description, never zero", () => {
-  const missing = asset({ id: "unkx", ticker: "UNKx", name: "Unknown xStock", type: null, exchange: null, priceUsd: null, change: null, returns: null, sparkline7d: null, volume24hUsd: null, marketCapUsd: null, liquidityUsd: null });
+  const missing = asset({ id: "unkx", ticker: "UNKx", name: "Unknown xStock", type: null, exchange: null, priceUsd: null, change: null, volume24hUsd: null, marketCapUsd: null, liquidityUsd: null });
   const html = panel({ assets: [missing], rows: [{ asset: missing }] });
   assert.equal((html.match(/aria-hidden="true">—</gu) ?? []).length >= 2, true);
   assert.match(html, /<td(?: class="")?><span class="discover-muted">Unknown</);
   assert.match(html, /ds-visually-hidden">Price unavailable</);
-  assert.match(html, /ds-visually-hidden">Return unavailable</);
-  assert.match(html, /ds-visually-hidden">7-day price trend unavailable</);
   assert.match(html, /class="discover-mobile-meta">Unknown</);
   assert.doesNotMatch(html, /\$0\.00|>0\.00%</);
 });
 
-test("a valid zero return stays a real value while a missing one stays an em dash", () => {
-  const zero = asset({ id: "zerox", ticker: "ZEROx", change: 0, returns: { change7dPercent: "0", change30dPercent: null, change1yPercent: "-0.5" } });
-  const html = panel({ assets: [zero], rows: [{ asset: zero }], state: { ...defaultState, metrics: "change,change7d,change30d,change1y" } });
+test("24-hour change keeps real zeroes and omits unsupported metrics", () => {
+  const zero = asset({ id: "zerox", ticker: "ZEROx", change: 0 });
+  const missing = asset({ id: "missingx", ticker: "MISSx", change: null });
+  const html = panel({ assets: [zero, missing], rows: [{ asset: zero }, { asset: missing }], state: { ...defaultState, metrics: "change,change7d,change30d,change1y" } });
   assert.match(html, /data-tone="neutral">0\.00%/);
-  assert.match(html, /data-tone="negative">-0\.50%/);
-  assert.match(html, /ds-visually-hidden">Return unavailable</);
+  assert.match(html, /ds-visually-hidden">24-hour change unavailable</);
+  assert.doesNotMatch(html, /7-day|30-day|1-year|sparkline/);
 });
 
-test("mobile rows stay compact: identity, price/change and one sparkline slot", () => {
+test("mobile rows stay compact: identity, price/change without secondary metrics", () => {
   const row = asset({ id: "rowx", ticker: "ROWx" });
   const html = panel({ assets: [row], rows: [{ asset: row }], state: { ...defaultState, metrics: "change,change7d,change30d,change1y,volume,cap,liquidity" } });
   const mobile = html.slice(html.indexOf('class="discover-mobile"'));
@@ -342,20 +333,6 @@ test("mobile rows stay compact: identity, price/change and one sparkline slot", 
   assert.doesNotMatch(mobile, /discover-sparkline|discover-mobile-spark/);
   // The column control is desktop-only; mobile keeps the full sort selector.
   assert.match(html, /id="discover-sort"/);
-});
-
-test("each row has its own sparkline slot with a direction label and empty fallback", () => {
-  const up = asset({ id: "upx", ticker: "UPx", sparkline7d: [1, 2, 3] });
-  const flat = asset({ id: "flatx", ticker: "FLATx", sparkline7d: [2, 2, 2] });
-  const none = asset({ id: "nonex", ticker: "NONEx", sparkline7d: null });
-  const html = panel({ assets: [up, flat, none], rows: [up, flat, none].map((item) => ({ asset: item })) });
-  assert.match(html, /aria-label="7-day price trend, ending higher"/);
-  assert.match(html, /aria-label="7-day price trend, unchanged"/);
-  assert.match(html, /class="discover-sparkline discover-sparkline--empty"/);
-  // One chart slot per projected row (desktop and mobile), never a hover-only chart.
-  // The sparkline is a desktop column only: one slot per desktop row.
-  assert.equal((html.match(/class="discover-sparkline[^"]*"/gu) ?? []).length, 3);
-  assert.match(html, /<path d="M0\.00,30\.00L52\.00,16\.00L104\.00,2\.00"/);
 });
 
 test("mobile metadata shows whichever value exists and uses a middle dot for both", () => {
@@ -465,7 +442,6 @@ test("shared FinancialTable stays domain-free and Discover CSS is token-only and
   // Responsive rows: the chart slot has a bounded, responsive size and the
   // extra metrics wrap instead of forcing document horizontal overflow at the
   // 320/390 mobile widths; the desktop table returns above the 799px container.
-  assert.match(css, /\.discover-sparkline \{[\s\S]*?width: 104px;[\s\S]*?max-width: 100%;[\s\S]*?height: 32px/u);
   assert.match(css, /\.discover-mobile-row \{[\s\S]*?min-width: 0;/u);
   assert.doesNotMatch(css, /\.discover-mobile-spark/u);
   assert.match(css, /\.discover-metrics__options \{[\s\S]*?flex-wrap: wrap;/u);
