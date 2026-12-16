@@ -7,6 +7,7 @@ import { jsx, jsxs, Fragment } from "react/jsx-runtime";
 import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
 import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, exactQuantity, lastKnownValuation, portfolioState, positionMarketChange } from "../lib/portfolio/view.mts";
+import * as jupiterPortfolioDisplay from "../lib/portfolio/jupiter-portfolio-display.mts";
 import * as explorer from "../lib/portfolio/explorer.mts";
 import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
@@ -41,6 +42,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./allocation-bar") return { default: () => jsx("div", { children: "Allocation" }) };
         if (name === "../wallet-session" || name === "./wallet-session") return { WalletFunds: () => null, useWalletSession: () => wallet ? { selected: { address: wallet } } : null };
         if (name === "@/lib/portfolio/explorer.mts") return explorer;
+        if (name === "@/lib/portfolio/jupiter-portfolio-display.mts") return jupiterPortfolioDisplay;
         if (name === "./token-account-links") return { default: ({ accounts, cluster }) => (accounts ?? []).length ? jsxs(Fragment, { children: accounts.map(account => jsx("a", { href: `https://explorer.solana.com/account/${account.address}${cluster === "devnet" ? "?cluster=devnet" : ""}`, children: "↗" }, account.address)) }) : null };
         if (name === "@/components/ui/FinancialText") return { default: ({ children, className }) => jsx("span", { className, children }) };
         if (name === "./market-query") return { useMarketData: () => ({ viewState: "loading", data: { assets: marketAssets } }) };
@@ -279,4 +281,26 @@ test("Mainnet explorer links stay inside the selected wallet", () => {
 test("Devnet explorer links carry the cluster parameter", () => {
   const html = render({ data: explorerPortfolio() }, new Map()).html;
   assert.match(html, /explorer\.solana\.com\/account\/[^"]+\?cluster=devnet/u);
+});
+
+test("candidate Portfolio identifies Jupiter and withholds expired and incomplete indicative totals", () => {
+  const positions = ["Apple", "Tesla"].map((name, index) => ({
+    asset: { id: name.toLowerCase(), mint: `fixture-mint-${index}`, ticker: name, name, type: "stock", logo: null, priceUsd: null, change: null },
+    rawAmount: "100000000", baseAmount: "1", uiAmount: "1.5", multiplier: 1.5, scaled: true,
+  }));
+  const valuation = atoms => ({ atoms, multiplier: 1.5, priceUsd: null, valueUsd: "1.23", validUntil: 2_000 });
+  const jupiterValuations = Object.fromEntries(positions.map(position => [position.asset.mint, valuation(position.rawAmount)]));
+  const data = { ...empty, cluster: "mainnet", fundsStatus: "fresh", positionsStatus: "fresh",
+    fetchedAt: 1_000, positions, jupiterValuations };
+  const candidate = render({ data }, new Map(), "portfolio-table", { now: 1_000, mainnet: true }).html;
+  assert.match(candidate, /Estimated USD values use compatible Jupiter prices/u);
+  assert.doesNotMatch(candidate, /CoinGecko prices/u);
+  assert.match(candidate, /\$2\.46/u);
+  assert.match(candidate, /Allocation/u);
+  const expired = render({ data }, new Map(), "portfolio-table", { now: 2_000, mainnet: true }).html;
+  assert.doesNotMatch(expired, /\$2\.46|Allocation/u);
+  const partial = render({ data: { ...data, jupiterValuations: { [positions[0].asset.mint]: valuation(positions[0].rawAmount) } } },
+    new Map(), "portfolio-table", { now: 1_000, mainnet: true }).html;
+  assert.match(partial, /\$1\.23/u);
+  assert.doesNotMatch(partial, /\$2\.46|Allocation/u);
 });

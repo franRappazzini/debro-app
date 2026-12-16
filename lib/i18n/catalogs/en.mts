@@ -427,6 +427,7 @@ export const en = {
   "broker.portfolio.scope": "Read-only Solana Devnet balances across your associated wallets. Only verified xStock mints are shown, including holdings acquired outside DeBro. No trading is enabled.",
   "broker.portfolio.mainnetScope": "On-chain Solana Mainnet balances for the selected wallet. Only verified xStock mints are shown.",
   "broker.portfolio.mainnetValuation": "Estimated USD values use compatible CoinGecko prices and may lag on-chain activity.",
+  "broker.portfolio.jupiterValuation": "Estimated USD values use compatible Jupiter prices and may lag on-chain activity.",
   "broker.portfolio.mainnetLoading": "Reading your Mainnet portfolio…",
   "broker.portfolio.mainnetUnavailable": "Mainnet balances could not be verified. Refresh to retry.",
   "broker.portfolio.mainnetEmpty": "No supported xStocks in the latest wallet snapshot.",

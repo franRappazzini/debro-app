@@ -5,6 +5,7 @@ import { selectedPortfolioOptions, refreshPortfolio } from "@/lib/data/portfolio
 import { refreshMarketData } from "@/lib/data/queries.mts";
 import { marketRetentionMs, marketValuationRetentionMs, type MarketDataResult } from "@/lib/market-data/contract.mts";
 import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, lastKnownValuation, portfolioState, positionMarketChange } from "@/lib/portfolio/view.mts";
+import { jupiterPositionValue, totalJupiterPositionValues } from "@/lib/portfolio/jupiter-portfolio-display.mts";
 import { positionAccounts } from "@/lib/portfolio/explorer.mts";
 import { useWalletSession } from "./wallet-session";
 import { useReferencePrices } from "./reference-prices";
@@ -29,7 +30,10 @@ export function usePortfolio() {
   const positions = query.data?.positions ?? [];
   const prices = useReferencePrices(query.data?.cluster === "mainnet" ? [] : positions.map(position => position.asset));
   const mainnet = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || query.data?.cluster === "mainnet";
-  const market = useMarketData(mainnet && positions.length > 0);
+  const jupiterValuations = query.data?.jupiterValuations;
+  const candidateValues = jupiterValuations === undefined ? undefined : positions.map(position =>
+    jupiterPositionValue(jupiterValuations, position, holdingsState === "holdings" ? now : 0));
+  const market = useMarketData(mainnet && positions.length > 0 && candidateValues === undefined);
   // The market panels expire an observation after 15 minutes. Valuation display
   // keeps the same compatible observation longer, honestly marked last known,
   // while every identity/unit/multiplier check below still applies.
@@ -41,7 +45,16 @@ export function usePortfolio() {
   // A Mainnet snapshot reads exactly the selected wallet; a Devnet snapshot
   // reads the verified associated set. Explorer links never cross that set.
   const readWallets = wallet ? [wallet] : query.data?.associatedWallets ?? [];
-  const rows = positions.map(position => {
+  const rows = positions.map((position, index) => {
+    if (candidateValues) {
+      const valuation = candidateValues[index];
+      return {
+        asset: { ...position.asset, priceUsd: valuation?.priceUsd == null ? null : Number(valuation.priceUsd), change: null },
+        change: null, quantity: position.uiAmount, network: query.data?.cluster ?? "devnet",
+        value: valuation ? Number(valuation.valueUsd) : null, valuationLastKnown: false, valuationAt: null,
+        tokenAccounts: positionAccounts(query.data?.tokenAccounts, readWallets, position.asset.mint),
+      };
+    }
     const multiplierExpired = mainnet && position.multiplierChangeAt !== undefined && now >= position.multiplierChangeAt;
     // One exact-identity market observation feeds valuation, logos and the
     // 24h reference change; no position issues its own market request.
@@ -70,7 +83,7 @@ export function usePortfolio() {
   const lastKnown = rows.some(row => row.valuationLastKnown) ? { at: staleTimes.length ? Math.min(...staleTimes) : null } : undefined;
   function refresh() {
     void refreshPortfolio(client, wallet).catch(() => undefined);
-    if (mainnet && positions.length > 0) void refreshMarketData(client).catch(() => undefined);
+    if (mainnet && positions.length > 0 && candidateValues === undefined) void refreshMarketData(client).catch(() => undefined);
   }
-  return { query, state, mainnet, rows, refresh, total: estimatedTotal(rows.map(row => row.value)), lastKnown, now } as const;
+  return { query, state, mainnet, rows, refresh, total: candidateValues ? totalJupiterPositionValues(candidateValues) : estimatedTotal(rows.map(row => row.value)), lastKnown, now } as const;
 }

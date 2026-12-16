@@ -201,7 +201,8 @@ export default function PortfolioTable() {
                   <footer className="portfolio-holdings__footer">
                     <Disclosure label={t(mainnet ? "portfolio.disclosure.mainnetLabel" : "portfolio.disclosure.label")} className="portfolio-disclosure">
                       <p>{t(mainnet ? "broker.portfolio.mainnetScope" : "broker.portfolio.scope")}</p>
-                      <p>{t(mainnet ? "broker.portfolio.mainnetValuation" : "broker.portfolio.valuation")}</p>
+                      <p>{t(query.data?.jupiterValuations !== undefined ? "broker.portfolio.jupiterValuation"
+                        : mainnet ? "broker.portfolio.mainnetValuation" : "broker.portfolio.valuation")}</p>
                     </Disclosure>
                   </footer>
                 </>

@@ -1,6 +1,6 @@
 import { address, createSolanaRpc, getAddressEncoder, getProgramDerivedAddress, isAddress, type Slot } from "@solana/kit";
 import { object, parseMint, tokenPrograms, type Asset, type Catalog } from "../xstocks/catalog.mts";
-import { clockAddress, decimalAmount, rawAtomsToScaledUi, readMintAmountEvidence, readMintClock } from "../xstocks/mint-amounts.mts";
+import { clockAddress, decimalAmount, rawAtomsToScaledUi, readMintAmountEvidence, readMintClock, type MintAmountEvidence } from "../xstocks/mint-amounts.mts";
 import type { BalanceEvidence } from "../transactions/investment-preview.mts";
 import { activeWalletNetwork, assertRpcNetwork, type WalletNetworkConfig } from "./networks.mts";
 
@@ -12,16 +12,24 @@ type WireBalanceEvidence = Omit<BalanceEvidence, "mintEvidence"> & {
 };
 export type InvestmentBalances = { assetId: string; planningAvailable: boolean; confirmationAvailable?: boolean; buy: WireBalanceEvidence; sell: WireBalanceEvidence };
 export type PortfolioTokenAccount = { address: string; owner: string; mint: string; program: string; decimals: number; atoms: string; state: "initialized" | "frozen" | "unknown"; isAta?: boolean };
-export type Portfolio = { scopeMint?: string; observationSlots?: { sol: string; tokenPrograms: Record<string, string> }; tokenAccounts?: PortfolioTokenAccount[]; settlementFloor?: string; appliedSettlements?: string[]; pendingSettlements?: string[]; focusedSlots?: { sol: string; mints: Record<string, string> }; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; indexedAt?: number | null; status: "fresh"; positionsStatus?: "fresh" | "stale" | "unavailable"; positionsFetchedAt?: number; fundsFetchedAt?: number; fundsIndexedAt?: number | null; fundsStatus?: "fresh" | "stale" | "unavailable" | "disabled"; associatedWallets?: string[]; associationVerifiedAt?: number; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
-export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
-  return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null, minSlot?: bigint, scopeMint?: string): Promise<Portfolio> => {
+export type JupiterPortfolioValue = { atoms: string; multiplier: number; priceUsd: string | null; valueUsd: string; validUntil: number };
+export type Portfolio = { jupiterValuations?: Record<string, JupiterPortfolioValue>; scopeMint?: string; observationSlots?: { sol: string; tokenPrograms: Record<string, string> }; tokenAccounts?: PortfolioTokenAccount[]; settlementFloor?: string; appliedSettlements?: string[]; pendingSettlements?: string[]; focusedSlots?: { sol: string; mints: Record<string, string> }; cluster: "devnet" | "mainnet"; walletCount: number; positions: Position[]; fetchedAt: number; indexedAt?: number | null; status: "fresh"; positionsStatus?: "fresh" | "stale" | "unavailable"; positionsFetchedAt?: number; fundsFetchedAt?: number; fundsIndexedAt?: number | null; fundsStatus?: "fresh" | "stale" | "unavailable" | "disabled"; associatedWallets?: string[]; associationVerifiedAt?: number; solLamports?: string; walletBalances?: { address: string; solLamports: string; usdcTotalAtoms: string; usdcAvailableAtoms: string }[]; usdcTotalAtoms?: string; usdcAvailableAtoms?: string };
+type PortfolioRpc = Pick<ReturnType<typeof createSolanaRpc>,
+  "getGenesisHash" | "getBalance" | "getAccountInfo" | "getTokenAccountsByOwner" | "getMultipleAccounts">;
+export function createPortfolioReader(rpc: PortfolioRpc = createSolanaRpc(activeWalletNetwork.rpcUrl), network: WalletNetworkConfig = activeWalletNetwork) {
+  return async (wallets: readonly string[], catalog: (Pick<Catalog, "status" | "assets"> & { cluster: "devnet" | "mainnet" }) | null, minSlot?: bigint, scopeMint?: string,
+    { abortSignal, onMintEvidence }: { abortSignal?: AbortSignal; onMintEvidence?: (evidence: MintAmountEvidence) => void } = {},
+  ): Promise<Portfolio> => {
     const unique = [...new Set(wallets)];
     if (unique.some(wallet => !isAddress(wallet))) throw new Error("Invalid wallets");
     if (unique.length === 0) return { cluster: network.cluster, walletCount: 0, positions: [], walletBalances: [], fetchedAt: Date.now(), status: "fresh" };
     let catalogAvailable = catalog?.status === "fresh" && String(catalog.cluster) === network.cluster;
     // Each bounded RPC call gets its own deadline, so a user's number of
     // associated wallets does not become an implicit portfolio deadline.
-    const signal = () => AbortSignal.timeout(20_000);
+    const signal = () => {
+      const deadline = AbortSignal.timeout(20_000);
+      return abortSignal ? AbortSignal.any([abortSignal, deadline]) : deadline;
+    };
     await assertRpcNetwork(rpc, network, signal());
     let solLamports = BigInt(0);
     let solSlot: bigint | undefined;
@@ -134,6 +142,7 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
         const evidence = readMintAmountEvidence(response.value[index], {
           cluster: network.cluster, mint, decimals: asset.decimals, tokenProgram: asset.tokenProgram,
         }, clock);
+        onMintEvidence?.(evidence);
         const rawAmount = amount.raw.toString();
         positions.push({ asset, rawAmount, decimals: evidence.decimals, baseAmount: decimalAmount(amount.raw, evidence.decimals),
           uiAmount: rawAtomsToScaledUi(rawAmount, evidence, Date.now()), multiplier: evidence.multiplier,
@@ -141,6 +150,7 @@ export function createPortfolioReader(rpc = createSolanaRpc(activeWalletNetwork.
       }
     }
     } catch { catalogAvailable = false; }
+    abortSignal?.throwIfAborted();
     if (!catalogAvailable) positions.length = 0;
     return { ...(scopeMint === undefined ? {} : { scopeMint }), cluster: network.cluster, walletCount: unique.length, positions, fetchedAt: Date.now(), status: "fresh", fundsStatus: "fresh", observationSlots: { sol: String(solSlot), tokenPrograms: Object.fromEntries([...programSlots].map(([program, observed]) => [program, String(observed)])) }, tokenAccounts, positionsStatus: catalogAvailable ? "fresh" : "unavailable", solLamports: solLamports.toString(), walletBalances: [...walletBalances.values()], usdcTotalAtoms: usdcTotalAtoms.toString(), usdcAvailableAtoms: usdcAvailableAtoms.toString() };
   };
