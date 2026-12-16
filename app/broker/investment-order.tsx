@@ -8,6 +8,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { privateJson } from "@/lib/data/queries.mts";
 import type { InvestmentBalances } from "@/lib/portfolio/holdings.mts";
 import { claimCompletion, completesActiveInvestment, completionKey } from "@/lib/transactions/investment-completion.mts";
+import type { SettledCostReference } from "@/lib/transactions/settled-cost-reference.mts";
 import InvestmentCompletion from "./investment-completion";
 import TransactionSignatureLink from "./transaction-signature-link";
 import { useEffect, useEffectEvent, useId, useRef, useState, type ReactNode } from "react";
@@ -202,7 +203,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, verifi
   const [operation, setOperation] = useState<Operation>();
   const [completion, setCompletion] = useState<{ key: string; settlement: NonNullable<Operation["settlement"]>; signature?: unknown }>();
   const costPrices = useQuery({ queryKey: ["private", "settled-cost-reference"],
-    queryFn: ({ signal }): Promise<{ solUsd: number; usdcUsd: number }> => privateJson("/api/trading/reference-costs", signal),
+    queryFn: ({ signal }): Promise<SettledCostReference> => privateJson("/api/trading/reference-costs", signal),
     enabled: completion?.settlement.nativeCosts !== undefined && completion.settlement.nativeCosts !== "0",
     staleTime: 60_000, retry: false, refetchOnWindowFocus: false, refetchOnReconnect: false });
   const [dismissedId, setDismissedId] = useState<string>();

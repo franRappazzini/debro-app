@@ -168,7 +168,14 @@ export function mergeScopedSettlement(snapshot: Portfolio, next: Portfolio, wall
     const useSol = solSlot >= previousSol, useAsset = assetSlot >= previousAsset, useUsdc = usdcSlot >= previousUsdc;
     const replaceMints = new Set([...(useAsset ? [mint] : []), ...(useUsdc ? [usdc] : [])]);
     const pending = snapshot.pendingSettlements.filter(id => id !== operationId);
-    return { ...snapshot,
+    const jupiterValuations = useAsset && snapshot.jupiterValuations && next.jupiterValuations
+      ? { ...snapshot.jupiterValuations } : undefined;
+    if (jupiterValuations) {
+      const valuation = next.jupiterValuations?.[mint];
+      if (valuation) jupiterValuations[mint] = valuation;
+      else delete jupiterValuations[mint];
+    }
+    return { ...snapshot, ...(jupiterValuations && { jupiterValuations }),
       associatedWallets: next.associatedWallets, associationVerifiedAt: next.associationVerifiedAt,
       solLamports: useSol ? next.solLamports : snapshot.solLamports,
       usdcTotalAtoms: useUsdc ? next.usdcTotalAtoms : snapshot.usdcTotalAtoms,

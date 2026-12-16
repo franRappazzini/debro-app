@@ -3,13 +3,16 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import ts from "typescript";
+import * as react from "react";
 import { jsx, jsxs, Fragment } from "react/jsx-runtime";
+import { renderToStaticMarkup } from "react-dom/server";
 import { getI18n } from "../lib/i18n/index.mts";
 import * as investmentPreview from "../lib/transactions/investment-preview.mts";
 import * as slippageSettings from "../lib/transactions/slippage-settings.mts";
 import * as investmentReview from "../lib/transactions/investment-review.mts";
 import * as canaryDiagnostics from "../lib/transactions/canary-review-diagnostics.mts";
 import * as mintAmounts from "../lib/xstocks/mint-amounts.mts";
+import * as settledReference from "../lib/transactions/settled-cost-reference.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { resolveButtonState } from "../components/ui/state.mts";
 import { abbreviated, signatureLinkModule, syntheticSignature } from "./fixtures/transaction-signature-link.mjs";
@@ -243,6 +246,7 @@ function response(status, body) {
 function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), sell, reviewResponses, signApproved, statusBody, dismissResponse, executionMode, submitResponse, currentBody, referencePriceUsd, confirmationAvailable = true } = {}) {
   const current = { wallet, kind };
   const calls = [];
+  const referenceEnabled = [];
   let generatedKeys = 0;
   let buyEvidence = { cluster: "mainnet", wallet, mint: usdcMint, availableAtoms: "5000000", verifiedAt: clock.clock.value - 1, validUntil: clock.clock.value + 60_000 };
   let sellEvidence = sell ?? { cluster: "mainnet", wallet, mint: asset.mint, availableAtoms: "0", verifiedAt: clock.clock.value - 1, validUntil: clock.clock.value + 60_000 };
@@ -349,9 +353,12 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
         useSignTransaction: () => ({ signTransaction: async () => ({}) }),
       };
       if (id === "@tanstack/react-query") return {
-        useQuery: options => options.queryKey?.[1] === "investment-balances"
-          ? { data: { assetId: asset.assetId, buy: buyEvidence, sell: sellEvidence, planningAvailable: true, confirmationAvailable }, isError: false, isFetching: false, refetch: async () => {} }
-          : { data: undefined, isError: false, isFetching: false },
+        useQuery: options => {
+          if (options.queryKey?.[1] === "settled-cost-reference") referenceEnabled.push(options.enabled);
+          return options.queryKey?.[1] === "investment-balances"
+            ? { data: { assetId: asset.assetId, buy: buyEvidence, sell: sellEvidence, planningAvailable: true, confirmationAvailable }, isError: false, isFetching: false, refetch: async () => {} }
+            : { data: undefined, isError: false, isFetching: false };
+        },
         useQueryClient: () => queryClient,
       };
       if (id === "./wallet-session") return { useWalletSession: () => ({ selected: { address: current.wallet } }) };
@@ -388,7 +395,7 @@ function harness({ wallet = "wallet-a", kind = "external", clock = fakeClock(), 
     return renderer.tree;
   };
   return {
-    clock, calls, fetchCalls,
+    clock, calls, fetchCalls, referenceEnabled,
     render: () => renderer.render({ asset, logo: null, referencePriceUsd }),
     settle,
     ticket: () => ticket(renderer.tree),
@@ -442,7 +449,49 @@ test("editing a Mainnet amount does not request Jupiter and Review sends one exe
     assert.equal(h.ticket().props.kind, "review", `${kind}: the provider terms render for confirmation`);
     assert.equal(h.calls.length, 1, `${kind}: rendering the review does not repeat the order`);
     assert.equal(h.fetchCalls.some(call => call.path.startsWith("/api/trading/quote")), false);
+    assert.ok(h.referenceEnabled.length > 0 && h.referenceEnabled.every(value => value === false));
   }
+});
+
+test("candidate completion keeps exact settled amounts and renders only current indicative equivalents", () => {
+  const compiled = { exports: {} };
+  const content = ({ children }) => children;
+  vm.runInNewContext(transpile("../app/broker/investment-completion.tsx"), {
+    module: compiled, exports: compiled.exports, Error,
+    Date: class extends Date { static now() { return epoch; } },
+    require: id => {
+      if (id === "react/jsx-runtime") return { jsx, jsxs, Fragment };
+      if (id === "react") return react;
+      if (id === "next/navigation") return { useRouter: () => ({ push() {} }) };
+      if (id === "@/lib/i18n/index.mts") return { getI18n };
+      if (id === "@/lib/transactions/settled-cost-reference.mts") return settledReference;
+      if (id === "./transaction-signature-link") return signatureLinkModule;
+      if (id === "@/components/ui") return {
+        Button: content, FinancialText: content, Disclosure: content,
+        Icon: () => null, IconButton: () => null,
+        KeyValueList: ({ items }) => items.map(({ label, value }) => jsxs("p", { children: [label, " ", value] }, label)),
+      };
+      throw new Error(`unresolved completion module: ${id}`);
+    },
+  });
+  const settlement = Object.freeze({ direction: "sell", input: "0.00875023", output: "1.000001", nativeCosts: "0.001", additional: "2" });
+  const live = {
+    provider: "jupiter-price-v3",
+    sol: { usdPrice: "150", observedAt: epoch - 1000, validUntil: epoch + 1000 },
+    usdc: { usdPrice: "0.75", observedAt: epoch - 1000, validUntil: epoch + 1000 },
+  };
+  const render = reference => renderToStaticMarkup(jsx(compiled.exports.default, { settlement, reference, symbol: "AAPLx" }));
+  const fresh = render(live);
+  assert.match(fresh, /Additional costs \(indicative\).*≈ 0\.15 USD/);
+  assert.match(fresh, /≈ 0\.20 USDC/);
+  assert.match(fresh, /0\.001 SOL/);
+  const fallback = render({ ...live, sol: { ...live.sol, validUntil: epoch } });
+  assert.match(fallback, /Additional costs.*0\.001 SOL/);
+  assert.match(fallback, /Indicative USD estimate unavailable/);
+  assert.doesNotMatch(fallback, /≈|2\.00 USDC/);
+  assert.match(fallback, /Received 1\.000001 USDC/);
+  assert.match(fresh, /Received 1\.000001 USDC/);
+  assert.match(render({ solUsd: 150, usdcUsd: 0.75 }), /Additional costs.*≈ 0\.20 USDC/);
 });
 
 test("an indicative edit without confirmation capability keeps its reference-only notice", async () => {
