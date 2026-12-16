@@ -134,6 +134,9 @@ function createOrderGet({
 
   return async (request: JupiterQuoteRequest, taker?: string, options?: "metis" | "jupiterz" | OrderOptions,
     context: GetContext = {}): Promise<OrderResult> => {
+    // The configured Development key shares the frozen canary organisation.
+    // Standalone indicative quotes must respect the same activation hold.
+    if (env.VERCEL_GIT_COMMIT_REF === "development") return { kind: "coordination-failure" };
     const key = apiKey()?.trim();
     if (!key) return { kind: "missing-credentials" };
 
