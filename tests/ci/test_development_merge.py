@@ -164,3 +164,24 @@ class WorkflowWiringTest(unittest.TestCase):
         self.assertIn("github.event.pull_request.draft == false", job)
         self.assertIn("group: ci-development-integration", job)
         self.assertIn("cancel-in-progress: false", job)
+        self.assertIn(
+            "cancel-in-progress: ${{ github.event_name == 'pull_request' && github.base_ref != 'development' }}",
+            workflow,
+        )
+
+    def test_other_branches_ready_event_cannot_status_existing_checks(self):
+        workflow = (ROOT / ".github/workflows/ci.yml").read_text()
+        for job, name in (
+            ("foundation", "foundation"),
+            ("quality", "quality"),
+            ("merge-development", "Development"),
+            ("merge-dev3", "dev3"),
+        ):
+            with self.subTest(job=job):
+                self.assertIn(
+                    f"  {job}:\n"
+                    "    name: >-\n"
+                    "      ${{ (github.event.action == 'ready_for_review' && github.base_ref != 'development')\n"
+                    f"          && 'Ignored readiness event ({name})'",
+                    workflow,
+                )
