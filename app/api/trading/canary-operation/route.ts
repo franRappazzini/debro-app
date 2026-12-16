@@ -95,7 +95,20 @@ export async function POST(request: NextRequest) {
       if (managed.operationId) return json(managed, 200);
       if (typeof assetId !== "string") return json({ operationId: null }, 200);
       const id = await runtime.storage.unresolved({ userId: identity.userId, wallet }, assetId);
-      return json(id ? { operationId: id, ...await runtime.investment.reconcile(token, wallet, id, identity) } : { operationId: null }, 200);
+      if (!id) return json({ operationId: null }, 200);
+      const recovered = await runtime.investment.reconcile(token, wallet, id, identity);
+      // storage.unresolved intentionally lists historical unclaimed expiries so
+      // they can be inspected. For native mobile they must not keep blocking a
+      // fresh review once reconciliation proves the operation is terminal,
+      // unsubmitted and holds no reservation or continuation. A held
+      // reservation, uncertain outcome, resumable signing or funding leg keeps
+      // it blocking. Explicit status lookups are unaffected.
+      const nonblocking = native &&
+        recovered?.status === "expired" && recovered?.expiredUnsubmitted === true &&
+        recovered?.uncertain !== true && recovered?.canResumeSigning !== true &&
+        recovered?.fundingId == null && recovered?.settlement == null &&
+        !await runtime.storage.hasHeldReservations(wallet);
+      return json(nonblocking ? { operationId: null } : { operationId: id, ...recovered }, 200);
     }
     if (action === "decline") return json(await runtime.investment.cancelInvestment(token, wallet, operationId, identity), 200);
     if (action === "dismiss") return json(await runtime.managedTrading.dismiss(token, wallet, operationId, identity), 200);
