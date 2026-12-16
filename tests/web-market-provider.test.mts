@@ -28,3 +28,11 @@ test("web provider selection switches and rolls back without changing the shared
     { assets: [], retrievedAt: 1 });
   assert.deepEqual(calls, ["coingecko", "jupiter", "coingecko", "coingecko"]);
 });
+
+test("candidate errors never silently fall back to differently sourced data", async () => {
+  const upstreamFailure = new Error("fixture unavailable");
+  const candidate = selectWebMarketReader(async () => assert.fail("Unexpected CoinGecko call"), {
+    provider: "jupiter", read: async () => { throw upstreamFailure; },
+  });
+  await assert.rejects(candidate(), error => error === upstreamFailure);
+});
