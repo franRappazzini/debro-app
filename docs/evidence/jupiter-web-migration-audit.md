@@ -4,9 +4,11 @@
 
 ## Reproduce
 
-Run the [production-mode market browser fixture](../jupiter-web-market-consumers.md) and the quota/refresh suite from the repository root.
+Run the browser fixture on Node 26 with Playwright installed outside the repository, and run the quota/refresh suite from the repository root. [Market fixture setup](../jupiter-web-market-consumers.md)
 
 ```sh
+node scripts/check-jupiter-market-browser.mjs /absolute/path/to/playwright/index.mjs
+node scripts/check-jupiter-market-browser.mjs /absolute/path/to/playwright/index.mjs --portfolio-trade
 node --test tests/web-market-migration-budget.test.mts
 bash scripts/check-transaction-postgres.sh tests/web-market-migration-budget.test.mts
 ```
@@ -38,7 +40,7 @@ The combined fixture builds the real user interface with the prepared market, RP
 
 At 1440, 390 and 320 px the fixture verified one review for exactly 1,000,000 USDC atoms, with a displayed floor of 0.45 AAPLx and disabled confirmation. A simulated finalized operation produced exactly one scoped refresh at slot floor 121 and one reference HTTP read. The already warm Price cache added zero provider requests. The completion showed 0.001 SOL with clearly indicative 0.15 USD and 0.20 USDC at the fixture's depegged USDC price. The operation made zero signing or submission requests. After logout, an authenticated-only portfolio request returned 401.
 
-The browser asserted zero CoinGecko dispatch during candidate wallet and trade cases. It inspected successful same-origin browser JS, HTML, streamed RSC and private JSON responses for a synthetic server-only credential sentinel. No sentinel was present. Tests use the repository's settlement and consent regression suite for authorized amount, packet and finalized-effect invariants.
+The browser asserted zero CoinGecko dispatch during candidate wallet and trade cases. It inspected successful same-origin browser JS, HTML, streamed RSC and private JSON responses for a synthetic server-only credential sentinel. No sentinel was present across 62 successful responses at each width. Tests use the repository's settlement and consent regression suite for authorized amount, packet and finalized-effect invariants.
 
 ## Before cutover
 
