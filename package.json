@@ -39,6 +39,9 @@
   "overrides": {
     "viem@2.57.17": {
       "ws": "8.23.0"
+    },
+    "@reown/appkit@1.8.19": {
+      "semver": "7.8.6"
     }
   },
   "engines": {
