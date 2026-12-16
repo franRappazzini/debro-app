@@ -1,4 +1,5 @@
 "use client";
+import { MarketSource, marketSourceNote } from "./market-source";
 
 import Button from "@/components/ui/Button";
 import CompactControl, { CompactControlGroup } from "@/components/ui/CompactControl";
@@ -35,6 +36,7 @@ export interface DiscoverPageResult {
 }
 
 export interface DiscoverPanelProps {
+  provider?: "jupiter";
   catalog: { assets: readonly AssetIdentityValue[] };
   status: "fresh" | "stale" | "error";
   state: DiscoverState;
@@ -75,6 +77,7 @@ function nextSort(sort: DiscoverState["sort"], key: string): DiscoverState["sort
 /** Discover presentation: toolbar, table, pagination and market-data disclosure. */
 export default function DiscoverPanel({
   catalog,
+  provider,
   status,
   state,
   result,
@@ -291,8 +294,8 @@ export default function DiscoverPanel({
       ) : null}
 
       <Disclosure label={t("discover.disclosure.label")} className="discover-disclosure">
-        <p>{t("market.note")}</p>
-        <a className="discover-muted" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
+        <p>{marketSourceNote(provider)}</p>
+        <MarketSource provider={provider} className="discover-muted" />
       </Disclosure>
     </Surface>
   );

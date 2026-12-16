@@ -1,3 +1,4 @@
+import { MarketSource, marketSourceNote } from "../market-source";
 import Link from "next/link";
 import Button from "@/components/ui/Button";
 import Skeleton from "@/components/ui/Skeleton";
@@ -11,6 +12,7 @@ import type { MarketRow } from "./home-view.mts";
 export type MarketStatus = "fresh" | "stale" | "error";
 
 export interface MarketPanelProps {
+  provider?: "jupiter";
   rows: readonly MarketRow[];
   status: MarketStatus;
   onRefresh: () => void;
@@ -18,7 +20,7 @@ export interface MarketPanelProps {
   discoverHref: string;
 }
 
-export default function MarketPanel({ rows, status, onRefresh, refreshing, discoverHref }: MarketPanelProps) {
+export default function MarketPanel({ provider, rows, status, onRefresh, refreshing, discoverHref }: MarketPanelProps) {
   const { t } = getI18n();
   return (
     <Surface as="section" padding="none" className="home-panel home-market" aria-labelledby="home-market-title">
@@ -77,9 +79,9 @@ export default function MarketPanel({ rows, status, onRefresh, refreshing, disco
         </Link>
         <details className="home-disclosure">
           <summary className="home-disclosure__summary">{t("home.market.priceDisclosure")}</summary>
-          <p className="home-panel__note">{t("market.note")}</p>
+          <p className="home-panel__note">{marketSourceNote(provider)}</p>
         </details>
-        <a className="home-panel__note" href="https://www.coingecko.com/" target="_blank" rel="noopener noreferrer">{t("market.source")}</a>
+        <MarketSource provider={provider} className="home-panel__note" />
       </footer>
     </Surface>
   );
