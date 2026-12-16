@@ -115,7 +115,8 @@ export function createMarketObservationCache<T>({
     const value = entries.get(key(mint));
     if (!value) return;
     if (value.kind === "omitted") {
-      if (now() - value.retrievedAt < omissionMs) {
+      const age = now() - value.retrievedAt;
+      if (age >= 0 && age < omissionMs) {
         return { mint, status: "unavailable", reason: "omitted", retrievedAt: value.retrievedAt };
       }
       return;
@@ -136,7 +137,8 @@ export function createMarketObservationCache<T>({
       store(mint, { kind: "omitted", retrievedAt, prior: previous && stamp(previous) });
       return;
     }
-    if (result?.kind !== "observed" || !validStamp(result, time) || previous && older(result, previous)) return;
+    if (result?.kind !== "observed" || !validStamp(result, time) ||
+      current?.kind === "omitted" && result.retrievedAt < current.retrievedAt || previous && older(result, previous)) return;
     store(mint, result);
   }
 

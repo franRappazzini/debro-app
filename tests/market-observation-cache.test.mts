@@ -227,3 +227,24 @@ test("a projected omission keeps its source retrieval time", async () => {
   assert.deepEqual((await cache.read(["mint"]))[0], { mint: "mint", status: "unavailable", reason: "provider" });
   assert.equal(calls, 2);
 });
+
+test("a projected replay cannot resurrect data retrieved before the latest confirmed omission", async () => {
+  let clock = 100;
+  let row: MarketBatchEntry<string> = observed("first", 100, null, 1);
+  const cache = createMarketObservationCache({
+    scope, policy: { ...marketObservationPolicies.price, freshMs: 10, staleMs: 50, omissionMs: 5 },
+    now: () => clock,
+    load: async () => new Map([["mint", row]]),
+  });
+  await cache.read(["mint"]);
+  clock = 120;
+  row = { kind: "omitted", retrievedAt: 120 };
+  assert.deepEqual((await cache.read(["mint"]))[0], { mint: "mint", status: "unavailable", reason: "omitted", retrievedAt: 120 });
+  clock = 119;
+  assert.deepEqual((await cache.read(["mint"]))[0], { mint: "mint", status: "unavailable", reason: "provider" });
+  clock = 125;
+  row = observed("replay", 116, null, 2);
+  assert.deepEqual((await cache.read(["mint"]))[0], { mint: "mint", status: "unavailable", reason: "provider" });
+  row = observed("current", 125, null, 3);
+  assert.equal((await cache.read(["mint"]))[0].status, "fresh");
+});
