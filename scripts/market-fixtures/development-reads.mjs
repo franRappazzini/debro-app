@@ -14,6 +14,7 @@ export async function prepareDevelopmentReadsFixture({ root, fixture, env }) {
     DEBRO_DEVELOPMENT_PRIVY_APP_ID: env.NEXT_PUBLIC_PRIVY_APP_ID, DEBRO_DEVELOPMENT_PRIVY_CLIENT_ID: "synthetic-client",
     DEBRO_DEVELOPMENT_PRIVY_APP_SECRET: "synthetic-development-secret", DEBRO_DEVELOPMENT_RPC_URL: "https://development.rpc.invalid/access-fixture",
     DEBRO_DEVELOPMENT_RPC_ORIGIN: "https://development.rpc.invalid", JUPITER_API_KEY: "fixture-key-must-not-be-used",
+    PRIVY_API_BASE_URL: "https://unexpected-privy-origin.invalid", PRIVY_API_LOG: "debug",
   });
   env.DEBRO_DEVELOPMENT_RPC_URL_SHA256 = createHash("sha256").update(env.DEBRO_DEVELOPMENT_RPC_URL).digest("hex");
   const sdk = join(fixture, "scripts/auth-fixtures/offline-privy-client.mjs");
@@ -41,6 +42,7 @@ state.activatesAt = Math.floor(Date.now() / 1000) + 3600;
 globalThis.fetch = async (input, init) => {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);
   if (url.origin === "https://api.privy.io" && decodeURIComponent(url.pathname) === "/v1/users/did:privy:offline-a") {
+    if (init.redirect !== "error") throw new Error("Unpinned Privy transport");
     return Response.json({ id: "did:privy:offline-a", linked_accounts: portfolioFixtureWallets.map(address =>
       ({ type: "wallet", chain_type: "solana", address, wallet_client: "unknown" })) });
   }

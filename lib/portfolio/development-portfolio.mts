@@ -5,7 +5,7 @@ import { createPortfolioReader } from "./holdings.mts";
 import { mainnetPortfolioCatalog } from "./mainnet-catalog.mts";
 import { walletNetworks } from "./networks.mts";
 import { createWalletResolver } from "./wallets.mts";
-import type { readDevelopmentMainnetConfiguration } from "./development-mainnet.mts";
+import { developmentPrivyOptions, type readDevelopmentMainnetConfiguration } from "./development-mainnet.mts";
 
 type Configuration = Extract<ReturnType<typeof readDevelopmentMainnetConfiguration>, { status: "ready" }>;
 
@@ -29,8 +29,8 @@ export function createDevelopmentReadRpc(rpcUrl: string, fetcher = fetch) {
 }
 
 export function createDevelopmentPortfolioHandler(config: Configuration, {
-  verify = createIdentityVerifier({ appId: config.appId, appSecret: config.appSecret }),
-  resolve = createWalletResolver({ appId: config.appId, appSecret: config.appSecret }),
+  verify = createIdentityVerifier(developmentPrivyOptions(config)),
+  resolve = createWalletResolver(developmentPrivyOptions(config)),
   rpc = createDevelopmentReadRpc(config.rpcUrl), now = Date.now,
 } = {}) {
   if (typeof window !== "undefined") throw new Error("development-portfolio-server-only");

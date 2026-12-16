@@ -26,6 +26,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "react") return { useState: value => [value === 0 ? now : value, () => {}], useEffect: () => {} };
         if (name === "react/jsx-runtime") return { jsx, jsxs, Fragment };
         if (name === "@tanstack/react-query") return { useQueryClient: () => ({ invalidateQueries: () => {} }), useQueries: ({ queries }) => queries.map(() => ({})), useQuery: options => { assert.equal(options.queryKey, portfolioOptions.queryKey); return { refetch: () => refreshes.push(true), ...query }; } };
+        if (name === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
         if (name.includes("i18n")) return { getI18n };
         if (name === "@/lib/market-data/contract.mts") return { marketValuationRetentionMs: 86_400_000 };
         if (name === "./market-freshness.mts") return { marketAtElapsed: data => data };

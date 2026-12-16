@@ -106,6 +106,7 @@ function harness({ withdraw = true, embedded = true, mainnet = true, sessionVali
         selectedPortfolioOptions: wallet => ({ queryKey: ["portfolio", wallet] }), portfolioOptions: { queryKey: ["portfolio"] },
         refreshPortfolio: async (_client, wallet) => { refreshCalls.push(wallet); return portfolio; },
       };
+      if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
       if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
       if (id.includes("Button")) return { default: props => ({ type: "Button", props }) };
       throw Error(id);

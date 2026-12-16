@@ -8,7 +8,7 @@ import { createWalletResolver } from "@/lib/portfolio/wallets.mts";
 import { createPortfolioReader } from "@/lib/portfolio/holdings.mts";
 import { createPortfolioHandler, createAssociatedPortfolioLoader, createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
-import { readDevelopmentMainnetConfiguration } from "@/lib/portfolio/development-mainnet.mts";
+import { developmentPrivyOptions, readDevelopmentMainnetConfiguration } from "@/lib/portfolio/development-mainnet.mts";
 import { createDevelopmentPortfolioHandler } from "@/lib/portfolio/development-portfolio.mts";
 
 let resolveWallets: ReturnType<typeof createWalletResolver> | undefined;
@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
       // Receipt only needs verified Privy association and the configured network.
       // Portfolio refresh verifies the RPC cluster separately before reading balances.
       const resolver = developmentMainnet
-        ? (resolveDevelopmentWallets ??= createWalletResolver({ appId: development.appId, appSecret: development.appSecret }))
+        ? (resolveDevelopmentWallets ??= createWalletResolver(developmentPrivyOptions(development)))
         : config
         ? (resolveMainnetWallets ??= createWalletResolver({ appId: config.appId, appSecret: config.appSecret }))
         : resolve;
@@ -67,7 +67,7 @@ export async function GET(request: NextRequest) {
   if (developmentMainnet) {
     handleDevelopment ??= createDevelopmentPortfolioHandler(development, {
       verify: verifyIdentity,
-      resolve: resolveDevelopmentWallets ??= createWalletResolver({ appId: development.appId, appSecret: development.appSecret }),
+      resolve: resolveDevelopmentWallets ??= createWalletResolver(developmentPrivyOptions(development)),
     });
     return handleDevelopment(request, token);
   }

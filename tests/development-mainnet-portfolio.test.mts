@@ -32,6 +32,7 @@ test("Development uses the isolated profile only on the exact Preview ref with m
     { DEBRO_DEVELOPMENT_RPC_URL: "https://api.mainnet-beta.solana.com", DEBRO_DEVELOPMENT_RPC_ORIGIN: "https://api.mainnet-beta.solana.com" },
     { NEXT_PUBLIC_PRIVY_APP_ID: "canary-app" }, { NEXT_PUBLIC_PRIVY_CLIENT_ID: "canary-client" },
     { DEBRO_DEVELOPMENT_PRIVY_APP_SECRET: undefined }, { DEBRO_CANARY_PRIVY_APP_ID: "development-app" },
+    { NODE_TLS_REJECT_UNAUTHORIZED: "0" },
     { NEXT_PUBLIC_DEBRO_CANARY: "true" }, { DEBRO_DEVELOPMENT_TRADING_ENABLED: "true" },
     { DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED: "true" },
   ]) assert.equal(readDevelopmentMainnetConfiguration({ ...env, ...override }).status, "invalid");

@@ -32,7 +32,7 @@ test("the shared side layout keeps the ticket reachable and Market info accessib
   assert.match(css, /\.detail-quick-trade \{[^}]*position:fixed/u);
   assert.match(css, /@media \(max-width:900px\) \{\s*\.detail-quick-trade \{ bottom:calc\(64px/u);
   const research = readFileSync(new URL("../app/broker/research-detail.tsx", import.meta.url), "utf8");
-  assert.match(research, /<DetailSide quickTrade ticket=/u);
+  assert.match(research, /<DetailSide quickTrade=\{!mainnetReads\} ticket=\{mainnetReads/u);
   assert.doesNotMatch(research, /className="detail-side-column"/u);
   const ticket = readFileSync(new URL("../components/ui/InvestmentTicket.tsx", import.meta.url), "utf8");
   assert.match(ticket, /data-ticket-kind=\{props\.kind\}/u);

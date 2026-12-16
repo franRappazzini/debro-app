@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import type { PrivyClientOptions } from "@privy-io/node";
 
 type Environment = Readonly<Record<string, string | undefined>>;
 
@@ -6,7 +7,7 @@ export function readDevelopmentMainnetConfiguration(env: Environment) {
   const flag = env.DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED;
   if (flag === undefined || flag === "false") return { status: "off" } as const;
   const invalid = { status: "invalid" } as const;
-  if (flag !== "true" || env.VERCEL !== "1" || env.VERCEL_ENV !== "preview" ||
+  if (flag !== "true" || env.NODE_TLS_REJECT_UNAUTHORIZED === "0" || env.VERCEL !== "1" || env.VERCEL_ENV !== "preview" ||
       (env.VERCEL_TARGET_ENV !== undefined && env.VERCEL_TARGET_ENV !== "preview") ||
       env.VERCEL_GIT_PROVIDER !== "github" || env.VERCEL_GIT_COMMIT_REF !== "development" ||
       env.VERCEL_GIT_REPO_OWNER?.toLowerCase() !== "franrappazzini" ||
@@ -36,4 +37,8 @@ export function readDevelopmentMainnetConfiguration(env: Environment) {
   } catch {
     return invalid;
   }
+}
+
+export function developmentPrivyOptions({ appId, appSecret }: Pick<PrivyClientOptions, "appId" | "appSecret">): PrivyClientOptions {
+  return { appId, appSecret, apiUrl: "https://api.privy.io", logLevel: "off", fetchOptions: { redirect: "error" } };
 }

@@ -86,6 +86,7 @@ function harness() {
         selectedPortfolioOptions: () => ({ queryKey: ["portfolio"] }), portfolioOptions: { queryKey: ["portfolio"] },
         refreshPortfolio: async (_client, wallet) => { refreshCalls.push(wallet); },
       };
+      if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
       if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
       if (id.includes("Button")) return { default: () => null };
       throw Error(id);
