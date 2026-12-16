@@ -13,6 +13,7 @@ export type MarketReturns = {
  */
 export type MarketSparkline = readonly number[];
 export type MarketAsset = {
+  provider?: "jupiter"; priceBlockId?: number | null; classificationStatus?: "verified" | "missing" | "conflicting";
   assetId: string; symbol: string; name: string; classification: AssetClass;
   network: "solana-mainnet"; mint: string; imageUrl: string | null;
   indicativePriceUsd: string | null; change24hPercent: string | null;
@@ -30,7 +31,7 @@ export type MarketAsset = {
   priceUnitCompatibility: PriceUnitCompatibility; eligibleForValuation: false;
   onchainValuation?: { priceUsd: string; rawSupply: string; normalizedSupply: string; fdvUsd: string } | null;
 };
-export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number };
+export type MarketDataResult = { assets: MarketAsset[]; retrievedAt: number; provider?: "jupiter" };
 
 export const marketPriceMs = 60_000;
 export const marketMetadataMs = 24 * 60 * 60_000;
@@ -52,8 +53,11 @@ function sameMarketAsset(left: MarketAsset, right: MarketAsset) {
 /** Compare observations only within the same feed and declared price unit. */
 export function hasNewerMarketPrice(candidate: MarketAsset | undefined, current: MarketAsset | undefined) {
   if (!candidate || candidate.indicativePriceUsd === null || candidate.priceRetrievedAt === null) return false;
-  if (current && !sameMarketAsset(candidate, current)) return false;
+  if (current && (!sameMarketAsset(candidate, current) || candidate.provider !== current.provider)) return false;
   if (!current || current.indicativePriceUsd === null || current.priceRetrievedAt === null) return true;
+
+  if (candidate.provider === "jupiter" && candidate.priceBlockId != null && current.priceBlockId != null &&
+      candidate.priceBlockId !== current.priceBlockId) return candidate.priceBlockId > current.priceBlockId;
 
   if (candidate.priceScope !== null && candidate.priceScope === current.priceScope &&
       candidate.priceUnitCompatibility === current.priceUnitCompatibility &&
@@ -84,8 +88,19 @@ function seriesState(asset: MarketAsset): SeriesState {
  * time, while an explicitly unavailable series or an incompatible headline
  * basis clears it. Out-of-order responses never replace newer series evidence.
  */
-export function mergeMarketAsset(previous: MarketAsset | undefined, next: MarketAsset): MarketAsset {
-  if (!previous || !sameMarketAsset(previous, next)) return next;
+export function mergeMarketAsset(previous: MarketAsset | undefined, next: MarketAsset, now = Date.now()): MarketAsset {
+  if (!previous || !sameMarketAsset(previous, next) || previous.provider !== next.provider) return next;
+  if (next.provider === "jupiter") {
+    // Each server instance already reconciles omissions and stale fallback.
+    // A different instance can still deliver an older comparable block.
+    if (previous.priceBlockId == null || next.priceBlockId == null ||
+        previous.priceBlockId <= next.priceBlockId || previous.priceRetrievedAt === null ||
+        now - previous.priceRetrievedAt > marketRetentionMs ||
+        previous.indicativePriceUsd === null || next.indicativePriceUsd === null) return next;
+    return { ...next, indicativePriceUsd: previous.indicativePriceUsd, change24hPercent: previous.change24hPercent,
+      retrievedAt: previous.retrievedAt, priceRetrievedAt: previous.priceRetrievedAt, priceBlockId: previous.priceBlockId, priceScope: previous.priceScope,
+      priceFreshness: now - previous.priceRetrievedAt < marketPriceMs ? "fresh" : "stale" };
+  }
   const newer = (before: number | null, after: number | null) => before !== null && (after === null || before > after);
   const price = hasNewerMarketPrice(previous, next) ? previous : next;
   const nextIsNewer = price === next;

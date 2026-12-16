@@ -31,11 +31,46 @@ test("the inactive catalog preserves every exact verified identity and omits mar
     assert.equal("rwaId" in asset, false);
   }
   assert.equal(verifiedAssets.filter(asset => asset.rwaId).length, 107);
-  assert.equal(verifiedCatalog.filter(asset => asset.classificationStatus === "verified").length, 106);
-  assert.deepEqual(verifiedCatalog.filter(asset => asset.classificationStatus === "conflicting").map(asset => asset.assetId),
-    ["openx", "tonxx"]);
+  assert.equal(verifiedCatalog.filter(asset => asset.classificationStatus === "verified").length, 108);
   assert.equal(verifiedCatalog.find(asset => asset.assetId === "sheinx")?.classification, "stock");
   assert.equal(verifiedAssets.find(asset => asset.assetId === "sheinx")?.classification, "unknown");
+});
+
+test("the two reviewed Final Terms match the exact registry identity and establish stock exposure", () => {
+  const reviewed = [
+    {
+      assetId: "openx",
+      issuerId: "6c041cdb-afa7-499b-aa9e-f1e5396fed03",
+      mint: "XsGtpmjhmC8kyjVSWL4VicGu36ceq9u55PTgF8bhGv6",
+      tokenIsin: "CH1473120991",
+      underlyingIsin: "US6837121036",
+      descriptiveIsin: "US68371M1077",
+    },
+    {
+      assetId: "tonxx",
+      issuerId: "5af6f4fd-9b22-4ea8-8db8-9fe461390eed",
+      mint: "XscE4GUcsYhcyZu5ATiGUMmhxYa1D5fwbpJw4K6K4dp",
+      tokenIsin: "CH1173294211",
+      underlyingIsin: "US92337U3023",
+      descriptiveIsin: "US92337U2033",
+    },
+  ];
+
+  for (const { descriptiveIsin, ...identity } of reviewed) {
+    const asset = verifiedCatalog.find(row => row.mint === identity.mint);
+    const evidence = issuerEvidence.find(row => row.mint === identity.mint);
+    assert.ok(asset);
+    assert.ok(evidence);
+    for (const field of ["assetId", "issuerId", "mint", "tokenIsin", "underlyingIsin"] as const) {
+      assert.equal(asset[field], identity[field]);
+    }
+    assert.equal(asset.classificationStatus, "verified");
+    assert.equal(asset.classification, "stock");
+    assert.match(evidence.source, new RegExp(`/UPI/${identity.tokenIsin}/BF%20Final%20Terms`));
+    const [conflict] = buildVerifiedCatalog([asset], [{ ...evidence, underlyingIsin: descriptiveIsin }]);
+    assert.equal(conflict.classificationStatus, "conflicting");
+    assert.equal(conflict.classification, "unknown");
+  }
 });
 
 test("the parity report and Discover filter coverage preserve current classifications", () => {
@@ -63,6 +98,15 @@ test("the parity report and Discover filter coverage preserve current classifica
     for (let page = 1; page <= first.pages; page++) {
       assert.deepEqual(selectDiscoverPage({ ...state, page }, preserved), selectDiscoverPage({ ...state, page }, active));
     }
+  }
+  const candidate = verifiedCatalog.map((asset): DemoAsset => {
+    const current = byId.get(asset.assetId);
+    assert.ok(current);
+    return { ...current, type: asset.classification === "unknown" ? null : asset.classification };
+  });
+  for (const [category, total] of [["all", 108], ["stock", 91], ["etf", 17]] as const) {
+    const state = readDiscoverState(new URLSearchParams({ category }));
+    assert.equal(selectDiscoverPage(state, candidate).total, total);
   }
 });
 
