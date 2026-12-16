@@ -2,6 +2,7 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
     branches: [development, staging, main, dev3, gecko, gecko-mainnet]
   push:
     branches: [development, staging, main, dev3, gecko, gecko-mainnet]
@@ -11,15 +12,30 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: >-
+    ${{ (github.event.action == 'ready_for_review' && github.base_ref != 'development')
+        && format('ci-skipped-ready-{0}', github.run_id)
+        || (github.event_name == 'pull_request' && github.base_ref == 'development')
+        && format('ci-development-pr-{0}', github.event.pull_request.number)
+        || format('ci-{0}-{1}', github.workflow, github.event.pull_request.number || github.ref) }}
+  # Keep the running Development merge request inside its job-level lock.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' && github.base_ref != 'development' }}
 
 jobs:
   foundation:
-    name: Brain and documentation
+    name: >-
+      ${{ (github.event.action == 'ready_for_review' && github.base_ref != 'development')
+          && 'Ignored readiness event (foundation)'
+          || 'Brain and documentation' }}
+    if: github.event.action != 'ready_for_review' || github.base_ref == 'development'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Verify Development integration gate
+        if: github.event_name == 'pull_request' && github.base_ref == 'development'
+        run: |
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          python3 -B -m unittest discover -s tests/ci -p test_development_merge.py
       - name: Validate foundation documents
         shell: bash
         run: |
@@ -53,12 +69,19 @@ jobs:
           PY
 
   quality:
-    name: Lint, typecheck, tests, build and audit
+    name: >-
+      ${{ (github.event.action == 'ready_for_review' && github.base_ref != 'development')
+          && 'Ignored readiness event (quality)'
+          || 'Lint, typecheck, tests, build and audit' }}
+    if: github.event.action != 'ready_for_review' || github.base_ref == 'development'
     runs-on: ubuntu-latest
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
       - uses: actions/checkout@v4
+      - name: Verify Development merge revision
+        if: github.event_name == 'pull_request' && github.base_ref == 'development'
+        run: test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Detect application bootstrap
         id: app
         shell: bash
@@ -115,57 +138,49 @@ jobs:
         run: node scripts/security/audit.mjs
 
   merge-development:
-    name: Auto-merge safe internal PRs to development
+    name: >-
+      ${{ (github.event.action == 'ready_for_review' && github.base_ref != 'development')
+          && 'Ignored readiness event (Development)'
+          || 'Auto-merge safe internal PRs to development' }}
     needs: [foundation, quality]
     if: >-
+      success() &&
       github.event_name == 'pull_request' &&
       github.event.pull_request.base.ref == 'development' &&
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.pull_request.draft == false &&
       !contains(github.event.pull_request.head.ref, 'dev3')
     runs-on: ubuntu-latest
+    concurrency:
+      group: ci-development-integration
+      cancel-in-progress: false
     permissions:
       contents: write
-      pull-requests: write
+      pull-requests: read
     steps:
-      - name: Merge same validated revision, except governance changes
+      - name: Merge exact validated Development revision when eligible
         env:
           GH_TOKEN: ${{ github.token }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           REPO: ${{ github.repository }}
           EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_MERGE: ${{ github.sha }}
         shell: bash
         run: |
           set -euo pipefail
-
-          # Governance/security policy changes must be merged manually by the Human Owner.
-          files="$(gh api "repos/$REPO/pulls/$PR_NUMBER/files" --paginate --jq '.[].filename')"
-          while IFS= read -r file; do
-            case "$file" in
-              .github/workflows/*|AGENTS.md|docs/GITHUB_WORKFLOW.md|docs/security/*|scripts/security/*|tests/security/*)
-                echo "::notice::Manual merge required for governance-sensitive file: $file"
-                exit 0
-                ;;
-            esac
-          done <<< "$files"
-
-          current_pr="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
-          current_base="$(jq -r '.base.ref' <<< "$current_pr")"
-          current_ref="$(jq -r '.head.ref' <<< "$current_pr")"
-          current_head="$(jq -r '.head.sha' <<< "$current_pr")"
-          if [ "$current_base" != "development" ] ||
-             [[ "${current_ref,,}" == *dev3* ]]; then
-            echo "::error::PR base or head no longer eligible for development auto-merge."
-            exit 1
-          fi
-          if [ "$current_head" != "$EXPECTED_HEAD" ]; then
-            echo "PR head changed during CI; refusing stale merge."
-            exit 1
-          fi
-          gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch --match-head-commit "$EXPECTED_HEAD"
+          [[ "$EXPECTED_BASE" =~ ^[0-9a-f]{40}$ ]]
+          # Only the validated base supplies executable code to this write job.
+          gh api -H "Accept: application/vnd.github.raw+json" \
+            "repos/$REPO/contents/.github/development_merge.py?ref=$EXPECTED_BASE" \
+            > "$RUNNER_TEMP/development_merge.py"
+          python3 "$RUNNER_TEMP/development_merge.py"
 
   merge-dev3:
-    name: Auto-merge safe internal dev3 PRs to dev3
+    name: >-
+      ${{ (github.event.action == 'ready_for_review' && github.base_ref != 'development')
+          && 'Ignored readiness event (dev3)'
+          || 'Auto-merge safe internal dev3 PRs to dev3' }}
     needs: [foundation, quality]
     if: >-
       github.event_name == 'pull_request' &&
