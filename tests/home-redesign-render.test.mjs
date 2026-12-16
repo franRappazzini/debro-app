@@ -90,9 +90,6 @@ function load(name) {
     exports: compiled.exports,
     module: compiled,
     require: (id) => {
-      if (id === "./performance-value" || id === "../performance-value") return { __esModule: true,
-        PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
-        PerformanceCoverage: () => null };
       if (id === "./market-presentation.mts" || id === "../market-presentation.mts") return marketPresentation;
       if (id === "./financial-change" || id === "../financial-change") return load("financial-change");
       if (id === "../wallet-session") return { WalletFunds: () => null };

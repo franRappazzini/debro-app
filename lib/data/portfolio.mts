@@ -3,7 +3,6 @@ import { privateJson, RequestRateLimited } from "./queries.mts";
 import { retainPortfolioEvidence } from "../portfolio/view.mts";
 import type { Portfolio } from "../portfolio/holdings.mts";
 import { applyPortfolioSettlement, mergeScopedSettlement, type PortfolioSettlement, type SettlementPosition } from "../portfolio/settlement.mts";
-import { walletPnlBaseKey } from "./wallet-pnl.mts";
 import { verifiedAssets } from "../market-data/verified-assets.mts";
 
 import { portfolioRefreshMs } from "../portfolio/funds-view.mts";
@@ -68,8 +67,6 @@ export function refreshPortfolio(client: QueryClient, wallet?: string) {
 export function applySettlementToCache(client: QueryClient, wallet: string, effect: PortfolioSettlement,
   now: number, position?: SettlementPosition) {
   if (effect.wallet !== wallet) return false;
-  // Realized/unrealized evidence for this wallet is no longer current.
-  void client.invalidateQueries({ queryKey: walletPnlBaseKey(wallet) });
   const queryKey = selectedPortfolioOptions(wallet).queryKey;
   const state = client.getQueryState<Portfolio>(queryKey);
   if (!state?.data) return false;
@@ -81,7 +78,6 @@ export function applySettlementToCache(client: QueryClient, wallet: string, effe
 
 /** A single finalized RPC fallback survives navigation but not disposal of its private cache. */
 export function refreshAfterSettlement(client: QueryClient, operationId: string, slot: string | undefined, wallet: string, assetId?: string) {
-  void client.invalidateQueries({ queryKey: walletPnlBaseKey(wallet) });
   const validSlot = slot !== undefined && /^(0|[1-9]\d{0,19})$/u.test(slot) && BigInt(slot) <= BigInt("18446744073709551615") ? slot : undefined;
   const settlementKey = ["private", "portfolio-settlement", wallet, operationId];
   if (client.getQueryData(settlementKey) === true) return Promise.resolve(true);

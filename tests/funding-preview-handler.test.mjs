@@ -25,7 +25,6 @@ function harness({ mode = "development", flag = "true", sessionValid = true, rej
     if (id === "./transfer-dialog") return { default: () => null };
     if (id.includes("transfer-preview")) return { withdrawAssets: () => [], withdrawAssociationValid: () => false };
     if (id.includes("data/queries")) return { privateJson: async () => ({}) };
-    if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };
     if (id.includes("funding-preview")) return funding;
     if (id.includes("funds-view")) return helpers;
     if (id.includes("data/portfolio")) return { portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: {}, portfolioRefreshOptions, selectedPortfolioOptions: () => ({ queryKey: ["private", "portfolio"] }), portfolioOptions: { queryKey: ["private", "portfolio"] }, refreshPortfolio: async (_client, wallet) => { calls.push({ refresh: wallet }); } };

@@ -1,0 +1,36 @@
+[
+  {
+    "width": 1440,
+    "navigationAddedPortfolioRequests": 0,
+    "pnlRequests": 0,
+    "manualRefreshRequests": 1,
+    "views": [
+      "loading",
+      "holdings",
+      "market change",
+      "allocation",
+      "balances",
+      "history and fee",
+      "wallet switch",
+      "empty",
+      "initial error"
+    ]
+  },
+  {
+    "width": 390,
+    "navigationAddedPortfolioRequests": 0,
+    "pnlRequests": 0,
+    "manualRefreshRequests": 1,
+    "views": [
+      "loading",
+      "holdings",
+      "market change",
+      "allocation",
+      "balances",
+      "history and fee",
+      "wallet switch",
+      "empty",
+      "initial error"
+    ]
+  }
+]

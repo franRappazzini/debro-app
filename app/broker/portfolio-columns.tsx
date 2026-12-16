@@ -4,35 +4,23 @@ import type { SortDirection } from "@/components/ui/SortableColumnHeader";
 import { getI18n } from "@/lib/i18n/index.mts";
 import AssetIdentity from "./asset-identity";
 import { exactQuantity, type MarketChange } from "@/lib/portfolio/view.mts";
-import type { TokenPerformance } from "@/lib/portfolio/performance.mts";
 import type { ExplorerAccount } from "@/lib/portfolio/explorer.mts";
 import type { Asset } from "@/lib/xstocks/catalog.mts";
 import type { SortKey, SortState } from "./table-data.mts";
 import TokenAccountLinks from "./token-account-links";
 import MarketChangeValue from "./market-change";
-import { AverageBuyValue, PerformanceReasonHint, PerformanceValue } from "./performance-value";
 
-export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[]; change: MarketChange | null; performance?: TokenPerformance; performanceStale?: boolean; valuationLastKnown?: boolean };
+export type PortfolioRow = { asset: Asset; quantity: string; value: number | null; network: "mainnet" | "devnet"; tokenAccounts: ExplorerAccount[]; change: MarketChange | null; valuationLastKnown?: boolean };
 
-export const portfolioColumnSpecs = [
+const portfolioColumnSpecs = [
   { key: "asset", width: "35%", align: "left", sortable: true },
   { key: "quantity", width: "16%", align: "right", sortable: true },
   { key: "price", width: "18%", align: "right", sortable: true },
   { key: "value", width: "20%", align: "right", sortable: true },
-  { key: "performance", width: "15%", align: "right", sortable: false },
   { key: "explorer", width: "11%", align: "right", sortable: false },
 ] as const;
 
 type PortfolioColumnKey = (typeof portfolioColumnSpecs)[number]["key"];
-// Mainnet adds the P&L column; Devnet keeps its existing geometry.
-const mainnetWidths: Record<PortfolioColumnKey, string> = {
-  asset: "31%", quantity: "13%", price: "16%", value: "17%", performance: "15%", explorer: "8%",
-};
-export function portfolioColumnSpecsFor(network?: "mainnet" | "devnet") {
-  const specs = network === "mainnet" ? portfolioColumnSpecs : portfolioColumnSpecs.filter(spec => spec.key !== "performance");
-  return specs.map(spec => ({ ...spec, width: network === "mainnet" ? mainnetWidths[spec.key] : spec.width }));
-}
-
 export const portfolioSortOptions = [
   { value: "asset:ascending", key: "asset", direction: "ascending", label: "portfolio.sort.assetAsc" },
   { value: "asset:descending", key: "asset", direction: "descending", label: "portfolio.sort.assetDesc" },
@@ -72,16 +60,6 @@ function sortLabel(t: ReturnType<typeof getI18n>["t"], name: string, direction: 
 }
 
 type PortfolioColumnContent = Pick<FinancialTableColumn<PortfolioRow>, "header" | "rowHeader" | "sortAriaLabel" | "render">;
-
-function performanceReasons(performance: TokenPerformance | undefined) {
-  if (!performance) return [];
-  const { t } = getI18n();
-  return [
-    ...(performance.unrealizedReason ? [{ label: t("portfolio.performance.unrealized"), reason: performance.unrealizedReason }] : []),
-    ...(performance.averageBuyPriceUsd === null && performance.averageBuyReason
-      ? [{ label: t("portfolio.performance.averageBuy"), reason: performance.averageBuyReason }] : []),
-  ];
-}
 
 export function createPortfolioColumns(network?: "mainnet" | "devnet"): FinancialTableColumn<PortfolioRow>[] {
   const { t, currency } = getI18n();
@@ -133,30 +111,12 @@ export function createPortfolioColumns(network?: "mainnet" | "devnet"): Financia
           </span>
         ),
     },
-    performance: {
-      header: t("portfolio.performance.column"),
-      render: (row) => {
-        const performance = row.performance;
-        return (
-          <div className="portfolio-performance">
-            <PerformanceValue value={performance?.unrealizedPnlUsd ?? null} label={t("portfolio.performance.unrealized")} />
-            {performance?.averageBuyPriceUsd == null ? null : (
-              <span className="portfolio-performance__basis">
-                {t("portfolio.performance.averageBuyShort")} <AverageBuyValue value={performance.averageBuyPriceUsd} labelled={false} />
-              </span>
-            )}
-            <PerformanceReasonHint reasons={performanceReasons(performance)} />
-            {row.performance && row.performanceStale ? <span className="portfolio-performance__stale">{t("portfolio.performance.stale")}</span> : null}
-          </div>
-        );
-      },
-    },
     explorer: {
       header: t("portfolio.explorer"),
       render: (row) => <TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} />,
     },
   };
-  return portfolioColumnSpecsFor(network).map((spec) => ({
+  return portfolioColumnSpecs.map((spec) => ({
     ...content[spec.key],
     key: spec.key,
     width: spec.width,

@@ -97,7 +97,6 @@ function harness({ withdraw = true, embedded = true, mainnet = true, sessionVali
       if (id === "./transfer-dialog") return { default: props => ({ type: "TransferDialog", props }) };
       if (id.includes("funding-preview")) return funding;
       if (id.includes("transfer-preview")) return transfer;
-      if (id.includes("data/wallet-pnl")) return { walletPnlBaseKey: wallet => ["private", "wallet-pnl", wallet] };
       if (id.includes("data/queries")) return { privateJson: async url => { capacityRequests.push(url);
         if (rejectCapacity) throw new Error("synthetic capacity failure"); return capacity; } };
       if (id.includes("funds-view")) return helpers;
@@ -241,15 +240,15 @@ test("exit refreshes once for the launched wallet only when an action may have m
   await h.wallet().openWithdraw(); h.flush();
   h.exit({ refreshPortfolio: true });
   assert.deepEqual(h.refreshCalls, ["owned"]);
-  assert.deepEqual(JSON.parse(JSON.stringify(h.invalidations)), [{ queryKey: ["private", "wallet-pnl", "owned"] }]);
+  assert.deepEqual(h.invalidations, []);
   await h.wallet().openWithdraw(); h.flush();
   h.association.associatedWallets = [];
   h.exit({ refreshPortfolio: true });
   assert.deepEqual(h.refreshCalls, ["owned"]);
-  assert.equal(h.invalidations.length, 1);
+  assert.equal(h.invalidations.length, 0);
 });
 
-test("a settled transfer refreshes with bounded catch-up and invalidates P&L once", async () => {
+test("a settled transfer refreshes with bounded catch-up without an unrelated query invalidation", async () => {
   const h = harness();
   await h.wallet().openWithdraw(); h.flush();
   h.dialog().props.onSettled({ key: "usdc", atoms: "1" });
@@ -257,7 +256,7 @@ test("a settled transfer refreshes with bounded catch-up and invalidates P&L onc
   // three attempts and then stops instead of polling forever.
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.deepEqual(h.refreshCalls, ["owned", "owned", "owned"]);
-  assert.deepEqual(JSON.parse(JSON.stringify(h.invalidations)), [{ queryKey: ["private", "wallet-pnl", "owned"] }]);
+  assert.deepEqual(h.invalidations, []);
   h.exit({ refreshPortfolio: false });
   assert.equal(h.refreshCalls.length, 3);
 });
