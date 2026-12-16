@@ -17,4 +17,7 @@ trap cleanup EXIT
 initdb --no-locale -A trust -U debro_fixture -D "$cluster_dir/data" >/dev/null
 pg_ctl -D "$cluster_dir/data" -l "$cluster_dir/postgres.log" -o "-h '' -k $cluster_dir -p 5432" -w start >/dev/null
 createdb -h "$cluster_dir" -p 5432 -U debro_fixture debro_execution_fixture
-DEBRO_TEST_POSTGRES_SOCKET="$cluster_dir" node --test tests/jupiter-integration.test.mts tests/jupiter-order-inspection.test.mts
+if [[ "$#" == 0 ]]; then
+  set -- tests/jupiter-integration.test.mts tests/jupiter-order-inspection.test.mts
+fi
+DEBRO_TEST_POSTGRES_SOCKET="$cluster_dir" node --test "$@"
