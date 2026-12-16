@@ -3,10 +3,14 @@ import { test } from "node:test";
 import { createJupiterCoordinator, jupiterGetDeadlineMs, localJupiterQuota } from "../lib/transactions/jupiter-request-coordinator.mts";
 import { createJupiterOptionalGet } from "../lib/market-data/jupiter-optional-get.mts";
 import { createJupiterMarketAdapters } from "../lib/market-data/jupiter/adapter.mts";
+import { readJupiterReferenceCosts } from "../lib/market-data/jupiter/reference-costs.mts";
+import type { JupiterPrice } from "../lib/market-data/jupiter/records.mts";
+import type { MarketObservation } from "../lib/market-data/observation-cache.mts";
 import { exactJupiterIndicativeValue } from "../lib/market-data/jupiter/valuation.mts";
 import { verifiedCatalog } from "../lib/market-data/verified-catalog.mts";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { SOL_FEE_MINT } from "../lib/transactions/jupiter-economics.mts";
+import { settledJupiterCost } from "../lib/transactions/settled-cost-reference.mts";
 import { tokenPrograms } from "../lib/xstocks/catalog.mts";
 import { readMintAmountEvidence, readMintClock } from "../lib/xstocks/mint-amounts.mts";
 
@@ -64,6 +68,60 @@ function fixture(response: (batch: Batch, signal: AbortSignal) => Response | Pro
   });
   return { adapter, calls, forward: (milliseconds: number) => { clock += milliseconds; }, now };
 }
+
+function fixturePriceBasis({ value }: MarketObservation<JupiterPrice>) {
+  return { kind: "raw" as const, identity: value.identity, blockId: 300,
+    observedAt: epoch - 1_000, validUntil: epoch + 120_000 };
+}
+
+test("reference costs share the full-catalog cache and repeated presentation calls never refresh prices", async () => {
+  const { adapter, calls, now } = fixture(({ mints }) => Response.json(Object.fromEntries(mints.map(mint =>
+    [mint, mintPrice(mint, { usdPrice: mint === usdcMint ? 0.75 : 212.345 })]))));
+  const roster = [...verifiedCatalog.map(row => row.mint), SOL_FEE_MINT, usdcMint];
+  await adapter.price(roster);
+  const result = await readJupiterReferenceCosts({ price: adapter.price, basisForPrice: fixturePriceBasis, now });
+  assert.equal(result.provider, "jupiter-price-v3");
+  assert.equal(result.sol?.usdPrice, "212.345");
+  assert.equal(result.usdc?.usdPrice, "0.75");
+  assert.equal(result.sol?.observedAt, epoch - 1_000);
+  assert.equal(result.sol?.validUntil, epoch + 60_000);
+  assert.equal(calls.length, 3);
+  const settled = Object.freeze({ input: "1.000001", output: "0.00875023", nativeCosts: "0.001" });
+  for (const amount of ["0.0001", "0.001", "0.005", settled.nativeCosts]) {
+    assert.ok(settledJupiterCost(amount, result, now()).usdc);
+  }
+  assert.equal(calls.length, 3);
+  assert.deepEqual(settled, { input: "1.000001", output: "0.00875023", nativeCosts: "0.001" });
+});
+
+test("reference costs withhold missing, stale, and unproved observations and obey Jupiter cooldown", async () => {
+  const { adapter, calls, forward, now } = fixture(() => calls.length === 1
+    ? Response.json({ [SOL_FEE_MINT]: mintPrice(SOL_FEE_MINT) })
+    : new Response(null, { status: 429, headers: { "Retry-After": "15" } }));
+  const read = (basisForPrice: Parameters<typeof readJupiterReferenceCosts>[0]["basisForPrice"]) =>
+    readJupiterReferenceCosts({ price: adapter.price, basisForPrice, now });
+  const unavailable = { provider: "jupiter-price-v3", sol: null, usdc: null };
+  assert.deepEqual(await read(() => null), unavailable);
+  assert.deepEqual(await read(observation => ({ ...fixturePriceBasis(observation), blockId: 301 })), unavailable);
+  assert.deepEqual(await read(observation => ({ ...fixturePriceBasis(observation), observedAt: epoch - 120_000 })), unavailable);
+  assert.deepEqual(await read(observation => ({ ...fixturePriceBasis(observation), observedAt: epoch + 1 })), unavailable);
+  assert.deepEqual(await read(observation => ({
+    ...fixturePriceBasis(observation), kind: "scaled", multiplier: 1.5,
+  })), unavailable);
+  assert.deepEqual(await read(observation => ({
+    ...fixturePriceBasis(observation), identity: { ...observation.value.identity, cluster: "devnet" },
+  })), unavailable);
+  const partial = await read(fixturePriceBasis);
+  assert.equal(partial.sol?.usdPrice, "150");
+  assert.equal(partial.usdc, null);
+  assert.equal(calls.length, 1);
+  forward(60_000);
+  assert.deepEqual(await read(fixturePriceBasis), unavailable);
+  assert.deepEqual(await read(fixturePriceBasis), unavailable);
+  assert.equal(calls.length, 2);
+  assert.deepEqual(calls.map(call => [...call.mints].sort()), Array.from({ length: 2 }, () =>
+    [SOL_FEE_MINT, usdcMint].sort()));
+});
 
 test("cold full reads use three Price and two shared Tokens batches, with zero warm additions", async () => {
   const { adapter, calls } = fixture(({ route, mints }) => Response.json(route === "/price/v3"

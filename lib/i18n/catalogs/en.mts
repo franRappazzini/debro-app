@@ -175,6 +175,8 @@ export const en = {
   "investment.tradingCosts": "Trading costs",
   "investment.additionalFees": "Additional fees",
   "investment.additionalCosts": "Additional costs",
+  "investment.indicativeAdditionalCosts": "Additional costs (indicative)",
+  "investment.indicativeUsdUnavailable": "Indicative USD estimate unavailable",
   "investment.costUnknown": "Estimate unavailable",
   "investment.free": "Free",
   "investment.covered": "Covered for you",
