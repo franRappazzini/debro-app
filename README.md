@@ -18,7 +18,7 @@ DeBro is a decentralized broker that brings the familiar experience of an invest
 
 | Integration | Role |
 | --- | --- |
-| CoinGecko | Market data, asset discovery, indicative pricing and indexed portfolio data on Solana. |
+| CoinGecko | Current indicative market data integration where configured. Shared legacy indexed data APIs are retained. |
 | xStocks | Tokenized stock and ETF identities and verified mint mappings. |
 | Jupiter | Swap routing and transaction construction through Swap API V2, with managed execution for embedded wallets and RPC submission for external wallets. |
 | Privy | Authentication, embedded wallets and external wallet connections. |
@@ -26,9 +26,9 @@ DeBro is a decentralized broker that brings the familiar experience of an invest
 | SEC EDGAR | Financial statements and corporate filings for supported issuers. |
 | TradingView | Interactive market charts. |
 
-CoinGecko data powers the investment discovery and portfolio experience. Executable balances and transaction settlement are verified independently on Solana, while every trade requires explicit user authorization. DeBro does not charge its own trading commission in this MVP; network and provider fees may apply.
+CoinGecko provides indicative market prices on the configured market data paths. Privy and verified Solana RPC state govern wallet access and balances. Executable balances and transaction settlement are verified independently on Solana, while every trade requires explicit user authorization. DeBro does not charge its own trading commission in this MVP; network and provider fees may apply.
 
-The post-hackathon web portfolio displays balances, allocation, estimated market value, and transaction history. Personal P&L and average purchase price are temporarily removed ([#293](https://github.com/franRappazzini/debro-app/issues/293)).
+On `development`, the post-hackathon web portfolio displays balances, allocation, estimated market value, and transaction history. Personal P&L and average purchase price are temporarily removed ([#293](https://github.com/franRappazzini/debro-app/issues/293)).
 
 ## What's new for the CoinGecko × Solana Hackathon (December 1–14, 2026)
 
@@ -66,14 +66,14 @@ Requirements: Node.js 26.x, npm and Git.
 ```bash
 git clone https://github.com/franRappazzini/debro-app.git
 cd debro-app
-git checkout gecko-mainnet
+git switch development
 npm ci
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000).
 
-The app uses Next.js, React, TypeScript and PostgreSQL. Local authentication requires your own authorized Privy configuration in a git-ignored `.env.local`. Set `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_CLIENT_ID` (if applicable) and `PRIVY_APP_SECRET` using your own development app. Live integrations require separately configured provider credentials and database access. The hosted Mainnet deployment is the recommended way to evaluate the complete MVP; local development does not enable Mainnet trading.
+The app uses Next.js, React, TypeScript and PostgreSQL. Local authentication requires your own authorized Privy configuration in a git-ignored `.env.local`. Set `NEXT_PUBLIC_PRIVY_APP_ID`, `NEXT_PUBLIC_PRIVY_CLIENT_ID` (if applicable) and `PRIVY_APP_SECRET` using your own development app. Use Devnet and offline fixtures for web development. The hosted Mainnet beta belongs to the frozen hackathon branch and retains its existing user-authorized testing policy.
 
 ### Verification
 
@@ -91,7 +91,7 @@ The build can run without a configured live provider app. Authentication HTTP ve
 
 ## Repository
 
-The `gecko-mainnet` branch contains the current Mainnet beta of DeBro.
+Post-hackathon web work targets `development`. The `gecko-mainnet` branch is frozen for this migration. DeBro Mobile and React Native work are on hold. Releases from `staging` and `main` remain manual Owner decisions. See the [migration audit](docs/jupiter-market-data-migration.md) for the proposed Jupiter Price V3 and Tokens V2 migration and the [GitHub workflow](docs/GITHUB_WORKFLOW.md) for integration and environment boundaries.
 
 - [Architecture](docs/brain/ARCHITECTURE.md)
 - [Integration contracts](docs/brain/INTEGRATIONS.md)

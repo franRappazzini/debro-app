@@ -21,4 +21,4 @@ In GitHub, open the account's Projects page, create/reuse the private board, con
 
 If the current agent has issue access but no Project/label capability, use a concise comment `Status: In Progress | Lead: ... | Branch: ... | PR: ...` (with actual values) and record subsequent transitions in comments; use issue open/closed state and linked PR as durable evidence. If Project access later becomes available, reconcile from actual issue/PR state. Do not claim setup or status changes that did not occur. If even issue access is unavailable, preserve a checkpoint and report the limitation.
 
-GitHub issue forms are loaded from the default branch. Phase 1 prepares them on gecko-mainnet; until a separately Owner-approved promotion to main, use the [task brief](templates/task.md) or copy the form content into the issue body. Do not change the default branch or main just to activate forms.
+GitHub issue forms are loaded from the repository's live default branch. When a form is unavailable, use the [task brief](templates/task.md) in the issue body. Default branch and release settings remain under Owner authority.

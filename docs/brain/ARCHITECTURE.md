@@ -10,9 +10,10 @@
 ## Environment boundaries
 | Branch | Solana | External behavior | Permissions |
 | --- | --- | --- | --- |
-| development | Devnet | xStocks Development/Stage Devnet as appropriate; Jupiter deterministic fixtures/mocks only | No transactions to Mainnet |
-| gecko | Devnet wallet / Mainnet public market data | Indicative data and authorized read-only diagnostics | No financial execution |
-| gecko-mainnet | Mainnet isolated Privy-authenticated Preview | Persistent supported buy/sell and provider-native funding for authenticated users and verified selected wallets | Automatic branch deployments after integration; user explicitly authorizes every transaction and funding flow |
+| development | Devnet | Active post-hackathon web target. xStocks Development/Stage and offline Jupiter fixtures. | No Mainnet financial activity or new live provider activation |
+| gecko | Devnet wallet / Mainnet public market data | Existing research environment | Read-only; outside the migration |
+| gecko-mainnet | Mainnet isolated Privy-authenticated Preview | Frozen hackathon branch; existing supported buy/sell and provider-native funding remain governed by the runbook | No migration PRs; user explicitly authorizes every transaction and funding flow |
+| dev3 | Devnet | Existing separate test environment | Outside the migration |
 | staging | Mainnet | xStocks Mainnet data, real Jupiter; separate staging DB/Privy/wallets/secrets | Financial execution **off by default**, per-campaign manual canary approval |
 | main | Mainnet | Production systems and keys, strictly isolated from staging | Human Owner production release and trading activation |
 
@@ -20,9 +21,11 @@
 
 Validate trusted Solana RPC cluster/genesis identity, exact token mint, decimals and program on the server. Misconfigured endpoints, stale quotes and unexplained token effects must fail closed. No production or real-money deploys triggered by agents; owner manages domains/releases.
 
+Vercel branch deployment eligibility and variable scope are documented in the [GitHub workflow](../GITHUB_WORKFLOW.md#deployment-boundaries).
+
 Development may test Solana-native modules and deterministic Jupiter response/transaction fixtures; **it cannot establish Jupiter real execution compatibility**. Live route coverage, signing and settlement are demonstrated by user-authorized tests in the approved gecko-mainnet environment. Staging and production require separate release and activation approval.
 
-## Mainnet MVP testing
+## Preserved Mainnet MVP deployment
 
 `gecko-mainnet` is an isolated Mainnet MVP testing Preview. The Owner approved replacing D4-A with persistent buy/sell testing: no campaign window, notional/operation-count cap, prior acquisition requirement, fixed DID or fixed wallet. On 2026-12-08 the Owner intentionally disabled Vercel Deployment Protection and approved Privy-only access for all authenticated users (#210); the branch alias and generated URLs may be internet-reachable. The Privy-authenticated Preview also uses Privy's provider-native funding modal for the selected wallet; method and asset availability follow the isolated Privy app configuration. Use the isolated Privy app's authenticated session and its currently selected, server-verified associated Solana wallet. Keep user/wallet data isolation, available-funds checks, fresh transaction evidence, exact consent and finalized settlement. Protected pages and APIs must still enforce verified Privy sessions and server-side wallet/operation authorization; no anonymous protected access or public diagnostic proxy. The runtime requires matching app identity, verified RPC genesis and database enrollment. See the [Mainnet testing runbook](../security/GECKO_MAINNET_RUNBOOK.md) for current configuration. Staging and production retain separate manual activation.
 
