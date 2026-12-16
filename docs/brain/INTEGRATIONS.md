@@ -8,11 +8,14 @@ Use configured provider MCP tools, official documentation and existing SDKs. Ver
 | Privy | Exclusive authentication, wallet association and explicit user-authorized signing |
 | Solana RPC | Trusted chain, mint/account state, relevant simulation and finality |
 | xStocks Public Assets API | Issuer identity and exact asset/mint mapping |
-| CoinGecko | Indicative market prices and valuations, not wallet balances or spending authority |
-| TradingView | Informational charts |
+| CoinGecko | Current indicative market prices and valuations where configured |
+| TradingView | Separately labelled informational charts |
+| SEC EDGAR | Company fundamentals and filings for supported issuers |
 | Neon/PostgreSQL | Durable consent, reservations, operation state, recovery and receipts |
 
 DeBro owns the investment experience, exact economic authorization, packet integrity, idempotency and independent reconciliation. Keep the monolith and prefer provider capabilities over recreating their engines.
+
+The [web market-data migration](../jupiter-market-data-migration.md) evaluates Jupiter Price V3 and Tokens V2 for indicative data. The active adapter stays on CoinGecko until an Owner-approved cutover. Confirm exact-mint coverage and price units, organization quota and cross-environment coordination, and display, cache, retention and attribution rights before activation. Keep Swap V2 execution and private wallet data outside the migration.
 
 ## Privy — identity, wallets and funding
 
@@ -20,7 +23,7 @@ Privy is the exclusive identity, wallet association and signing provider. In the
 
 ## Jupiter — provider-first trading
 
-Use /order and /execute. Keep taker-free indicative pricing separate from wallet-specific executable review. Jupiter selects routing, liquidity and provider cost structure; do not reproduce downstream DEX mechanics or restrict routing to an observed fixture. Use documented program semantics and verified transaction evidence to establish wallet-facing protections.
+Preserve the existing Swap V2 managed /order and /execute path and the existing external-wallet /build path. Keep taker-free indicative pricing separate from wallet-specific executable review. Jupiter selects routing, liquidity and provider cost structure; do not reproduce downstream DEX mechanics or restrict routing to an observed fixture. Use documented program semantics and verified transaction evidence to establish wallet-facing protections.
 
 For each executable packet, establish trusted chain, exact reviewed V0 message and resolved lookup tables, verified mints/programs/account identities, authorized signers and payers, exact total input debit, enforceable minimum net output, provider/network/rent costs, relevant wallet effects and actual expiry. Inspect relevant instructions/CPI and independently simulate where required to establish these effects. Reject unauthorized transfers, authority changes, unknown authorization and unverified protected effects. A successful simulation alone is not proof of enforceable execution bounds. Do not require unrelated internal route semantics or equality of legitimate variable liquidity effects.
 
@@ -46,4 +49,4 @@ Authenticate every protected request with official Privy SDKs; bind server-verif
 
 ## Environment policy
 
-Development is Devnet/offline, gecko is research/read-only; the [Mainnet runbook](../security/GECKO_MAINNET_RUNBOOK.md) governs persistent user-initiated gecko-mainnet testing. No fixed DID, wallet, acquisition requirement, campaign time, amount or count cap applies. Keep verified Privy authentication and server-side authorization, available funds, freshness, consent, economic protections and recovery. The Owner permits internet-reachable Preview URLs without Vercel Authentication or a separate tester allowlist; all authenticated users may use the existing MVP features. This does not change the dependency audit exception or authorize anonymous financial requests. Staging and production remain separately isolated and manually activated. Do not introduce new financial capabilities or expose credentials.
+Use Devnet and offline fixtures on `development`. The read-only `gecko` environment stays outside this migration. The [Mainnet runbook](../security/GECKO_MAINNET_RUNBOOK.md) governs the existing user-initiated testing on frozen `gecko-mainnet`. No fixed DID, wallet, acquisition requirement, campaign time, amount or count cap applies. Keep verified Privy authentication and server-side authorization, available funds, freshness, consent, economic protections and recovery. The Owner permits internet-reachable Preview URLs without Vercel Authentication or a separate tester allowlist; all authenticated users may use the existing MVP features. This does not change the dependency audit exception or authorize anonymous financial requests. Staging and production remain separately isolated and manually activated. Do not introduce new financial capabilities or expose credentials.

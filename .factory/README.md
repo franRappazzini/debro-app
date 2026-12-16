@@ -9,7 +9,7 @@ GitHub issues are executable work contracts; PRs and actual evidence establish d
 | Review PR #N | [Review](workflows/review.md) |
 | Improve the factory | [Improve](workflows/improve.md) |
 
-Use the issue's approved scope, target and acceptance. A direct non-trivial implementation request without an issue should create/link one before implementation; read-only requests and trivial isolated fixes may proceed without a new issue. Never invent material product or financial authority. If issue access is unavailable, record a concise temporary task contract and blocker; do not claim a linked issue was created. Restore traceability when access returns. No parallel backlog in Notion or Brain.
+Use the issue's approved scope, target and acceptance. Post-hackathon web migration issues target `development`. The [GitHub workflow](../docs/GITHUB_WORKFLOW.md) defines the ordinary integration lifecycle and manual Owner gates. A direct non-trivial implementation request without an issue should create/link one before implementation; read-only requests and trivial isolated fixes may proceed without a new issue. Never invent material product or financial authority. If issue access is unavailable, record a concise temporary task contract and blocker; do not claim a linked issue was created. Restore traceability when access returns. No parallel backlog in Notion or Brain.
 
 **Definition of Ready:** one coherent outcome; current context; observable acceptance and verification; material constraints/out-of-scope; target branch; risk; no unresolved blocking dependencies or material Owner decisions. Avoid speculative future architecture or mandatory implementation detail. Small tasks can be brief.
 
