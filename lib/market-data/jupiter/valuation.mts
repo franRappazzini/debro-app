@@ -1,8 +1,9 @@
 import { mintQuantityRatio, type MintAmountEvidence, type MintIdentity } from "../../xstocks/mint-amounts.mts";
+import { decimalRatio } from "../decimal-ratio.mts";
 import type { MarketObservation } from "../observation-cache.mts";
 import type { JupiterPrice } from "./records.mts";
 
-type VerifiedPriceBasis = {
+export type VerifiedPriceBasis = {
   identity: MintIdentity;
   blockId: number;
   observedAt: number;
@@ -11,19 +12,6 @@ type VerifiedPriceBasis = {
 
 function sameMint(a: MintIdentity, b: MintIdentity) {
   return a.cluster === b.cluster && a.mint === b.mint && a.decimals === b.decimals && a.tokenProgram === b.tokenProgram;
-}
-
-function decimalRatio(value: string) {
-  const match = /^(0|[1-9]\d*)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/u.exec(value);
-  if (!match || value.length > 512 || !Number.isFinite(Number(value)) || Number(value) <= 0) return null;
-  const [, integer, fraction = "", exponent = "0"] = match;
-  const places = fraction.length - Number(exponent);
-  if (!Number.isSafeInteger(places) || Math.abs(places) > 1_024) return null;
-  const atom = BigInt(integer + fraction);
-  return {
-    numerator: places < 0 ? atom * BigInt(10) ** BigInt(-places) : atom,
-    denominator: places > 0 ? BigInt(10) ** BigInt(places) : BigInt(1),
-  };
 }
 
 /**
