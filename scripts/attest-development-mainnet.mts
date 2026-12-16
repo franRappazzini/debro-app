@@ -36,6 +36,7 @@ export async function attestQuotaDatabase(options: DatabaseOptions): Promise<Dat
   try {
     return await sql.begin("read only", async tx => {
       await tx`SET LOCAL statement_timeout = '1500ms'`;
+      await tx`SET LOCAL search_path = pg_catalog`;
       const [identity] = await tx`
         SELECT current_database() AS database, current_user AS role, session_user AS login`;
       if (identity?.database !== database || identity.role !== user || identity.login !== user) {
@@ -45,29 +46,51 @@ export async function attestQuotaDatabase(options: DatabaseOptions): Promise<Dat
         SELECT rolcanlogin AND NOT (rolsuper OR rolinherit OR rolcreaterole OR rolcreatedb OR rolreplication OR rolbypassrls)
             AND NOT EXISTS (SELECT 1 FROM pg_auth_members WHERE member = pg_roles.oid) AS restricted,
           NOT has_database_privilege(current_database(), 'CREATE,TEMP')
-            AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE has_schema_privilege(oid, 'CREATE')) AS no_ddl,
-          COALESCE(has_schema_privilege(to_regnamespace('debro_transactions'), 'USAGE'), false) AS schema_access,
-          to_regclass(${quota}) IS NOT NULL AS has_quota
+            AND NOT has_database_privilege(current_database(), 'CONNECT WITH GRANT OPTION')
+            AND NOT EXISTS (SELECT 1 FROM pg_namespace WHERE has_schema_privilege(oid, 'CREATE')) AS restricted_database,
+          COALESCE(has_schema_privilege(to_regnamespace('debro_transactions'), 'USAGE') AND
+            NOT has_schema_privilege(to_regnamespace('debro_transactions'), 'USAGE WITH GRANT OPTION'), false) AS schema_access
         FROM pg_roles WHERE rolname = current_user`;
-      if (!permissions?.restricted || !permissions.no_ddl || !permissions.schema_access || !permissions.has_quota) {
+      if (!permissions?.restricted || !permissions.restricted_database || !permissions.schema_access) {
         return "quota-baseline-mismatch";
       }
-      const [acl] = await tx`
-        SELECT has_column_privilege(${quota}, 'scope', 'SELECT') AND
-            has_column_privilege(${quota}, 'scope', 'INSERT') AND
-            has_column_privilege(${quota}, 'state', 'SELECT') AND
-            has_column_privilege(${quota}, 'state', 'INSERT') AND
-            has_column_privilege(${quota}, 'state', 'UPDATE') AS expected,
-          NOT has_column_privilege(${quota}, 'scope', 'UPDATE') AND
-            NOT has_table_privilege(${quota}, 'SELECT,INSERT,UPDATE,DELETE,TRUNCATE,REFERENCES,TRIGGER') AND
-            NOT has_any_column_privilege(${quota}, 'REFERENCES') AS extras_denied,
-          NOT EXISTS (
-            SELECT 1 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+      // ACL catalogs include privileges added by the database version, including
+      // PG17+ MAINTAIN, without asking older servers to parse that privilege name.
+      const [baseline] = await tx`
+        WITH quota_columns AS (
+          SELECT attname, atttypid, attnotnull, attacl, atthasdef, attidentity, attgenerated
+          FROM pg_attribute
+          WHERE attrelid = to_regclass(${quota}) AND attnum > 0 AND NOT attisdropped
+        ), column_grants AS (
+          SELECT col.attname, acl.grantee, acl.privilege_type, acl.is_grantable,
+            (col.attname, acl.privilege_type) IN (('scope', 'SELECT'), ('scope', 'INSERT'),
+              ('state', 'SELECT'), ('state', 'INSERT'), ('state', 'UPDATE')) AS allowed
+          FROM quota_columns col CROSS JOIN LATERAL aclexplode(col.attacl) acl
+        )
+        SELECT c.relkind = 'r' AND c.relpersistence = 'p' AND NOT c.relispartition
+            AND NOT c.relrowsecurity AND NOT c.relhasrules
+            AND (SELECT array_agg(attname::text || ':' || atttypid::regtype::text ||
+              CASE WHEN attnotnull AND NOT atthasdef AND attidentity = '' AND attgenerated = '' THEN '' ELSE '?' END
+              ORDER BY attname) FROM quota_columns) = ARRAY['scope:text', 'state:jsonb']
+            AND EXISTS (SELECT 1 FROM pg_index
+              WHERE indrelid = c.oid AND indisprimary AND indisvalid AND indisready AND indisunique
+                AND indnatts = 1 AND pg_get_indexdef(indexrelid, 1, false) = 'scope')
+            AND NOT EXISTS (SELECT 1 FROM pg_trigger WHERE tgrelid = c.oid) AS shape,
+          c.relowner <> r.oid
+            AND (SELECT count(DISTINCT (attname, privilege_type)) FROM column_grants
+              WHERE grantee = r.oid AND allowed AND NOT is_grantable) = 5
+            AND NOT EXISTS (SELECT 1 FROM column_grants
+              WHERE grantee = 0 OR grantee = r.oid AND (is_grantable OR NOT allowed))
+            AND NOT EXISTS (SELECT 1 FROM aclexplode(c.relacl) acl WHERE acl.grantee IN (0, r.oid)) AS restricted_acl,
+          to_regnamespace('debro_edgar') IS NULL AND NOT EXISTS (
+            SELECT 1 FROM pg_class other JOIN pg_namespace n ON n.oid = other.relnamespace
             WHERE n.nspname NOT IN ('pg_catalog', 'information_schema')
               AND n.nspname !~ '^pg_(toast|temp)'
-              AND c.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND c.oid <> to_regclass(${quota})
-          ) AS quota_only`;
-      return acl?.expected && acl.extras_denied && acl.quota_only ? "verified" : "quota-baseline-mismatch";
+              AND other.relkind IN ('r', 'p', 'v', 'm', 'f', 'S') AND other.oid <> c.oid
+          ) AS quota_only
+        FROM pg_class c JOIN pg_roles r ON r.rolname = current_user
+        WHERE c.oid = to_regclass(${quota})`;
+      return baseline?.shape && baseline.restricted_acl && baseline.quota_only ? "verified" : "quota-baseline-mismatch";
     });
   } catch {
     // Driver errors can contain host names and authentication details.
@@ -107,7 +130,7 @@ export async function attestDevelopmentMainnet(env: Environment, checks = {
     DEBRO_DEV_EXPECTED_POOLED_HOST: pooledHost, DEBRO_DEV_EXPECTED_DIRECT_HOST: directHost,
     DEBRO_DEVELOPMENT_PRIVY_APP_SECRET: appSecret, DEBRO_DEVELOPMENT_RPC_URL: rpcUrl } = env;
   if (env.VERCEL !== "1" || env.VERCEL_ENV !== "preview" || env.VERCEL_TARGET_ENV !== "preview" || env.VERCEL_GIT_PROVIDER !== "github" ||
-      env.VERCEL_GIT_COMMIT_REF !== "development" || env.VERCEL_GIT_REPO_OWNER !== "franRappazzini" ||
+      env.VERCEL_GIT_COMMIT_REF !== "development" || env.VERCEL_GIT_REPO_OWNER?.toLowerCase() !== "franrappazzini" ||
       env.VERCEL_GIT_REPO_SLUG !== "debro-app" || !commit || !/^[a-f0-9]{40}$/u.test(commit) ||
       commit !== env.VERCEL_GIT_COMMIT_SHA || !deployment?.startsWith("dpl_") || deployment !== env.VERCEL_DEPLOYMENT_ID ||
       !project?.startsWith("prj_") || project !== env.VERCEL_PROJECT_ID) return { status: "wrong-deployment" } as const;

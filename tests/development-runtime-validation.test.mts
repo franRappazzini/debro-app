@@ -85,7 +85,7 @@ test("attestation uses both TLS pins, verifies genesis and app, and reports only
       return id;
     },
   };
-  assert.deepEqual(await attestDevelopmentMainnet(genuine, checks), {
+  assert.deepEqual(await attestDevelopmentMainnet({ ...genuine, VERCEL_GIT_REPO_OWNER: "franrappazzini" }, checks), {
     status: "verified", pooled: "verified", direct: "verified", rpc: "verified", privy: "verified",
     walletReads: "disabled-as-expected",
   });
