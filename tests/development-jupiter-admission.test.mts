@@ -166,10 +166,10 @@ test("a cold or stale optional cache sheds work during pacing and a warm read ad
   assert.equal(sends, 2);
 });
 
-test("Development and untrusted hosted Previews cannot dispatch market, indicative or build calls", async t => {
-  const fetchSpy = t.mock.method(globalThis, "fetch", () => { throw new Error("Offline fixture must not dispatch"); });
+test("real Jupiter fetch requires trusted deployment metadata even when a key is configured", async t => {
+  const fetchSpy = t.mock.method(globalThis, "fetch", async () => Response.json({ fixture: true }));
   const hostedCanary = {
-    VERCEL: "1", VERCEL_ENV: "preview", VERCEL_TARGET_ENV: "preview",
+    VERCEL: "1", VERCEL_ENV: "preview", VERCEL_TARGET_ENV: "preview", VERCEL_URL: "canary.fixture.invalid",
     VERCEL_GIT_PROVIDER: "github", VERCEL_GIT_REPO_OWNER: "franRappazzini", VERCEL_GIT_REPO_SLUG: "debro-app",
     VERCEL_GIT_COMMIT_REF: "gecko-mainnet", DEBRO_ENVIRONMENT: "gecko-mainnet", DEBRO_CANARY_NETWORK: "mainnet",
     NEXT_PUBLIC_DEBRO_CANARY: "true", JUPITER_API_KEY: "offline-fixture",
@@ -191,28 +191,36 @@ test("Development and untrusted hosted Previews cannot dispatch market, indicati
   const build = createJupiterDiagnosticOrderGet(usdc);
   const { first, store } = fixture();
   const get = createJupiterOptionalGet({ coordinator: first });
+  const explicitFetchGet = createJupiterOptionalGet({ fetcher: globalThis.fetch, coordinator: first });
+  const explicitFetchOrder = createJupiterQuoteTransport({ fetcher: globalThis.fetch, coordinator: first });
   for (const change of [
     { VERCEL_GIT_COMMIT_REF: "development" }, { VERCEL_GIT_COMMIT_REF: undefined },
     { VERCEL_GIT_COMMIT_REF: "feature" }, { VERCEL_GIT_REPO_OWNER: "untrusted-owner" },
     { VERCEL_GIT_REPO_OWNER: undefined }, { VERCEL_ENV: undefined }, { VERCEL_ENV: "production" },
     { VERCEL_TARGET_ENV: "untrusted-preview" }, { NEXT_PUBLIC_DEBRO_CANARY: "false" },
+    { VERCEL: undefined, VERCEL_ENV: undefined, VERCEL_TARGET_ENV: undefined, VERCEL_URL: undefined,
+      VERCEL_GIT_PROVIDER: undefined, VERCEL_GIT_REPO_OWNER: undefined, VERCEL_GIT_REPO_SLUG: undefined,
+      VERCEL_GIT_COMMIT_REF: undefined, DEBRO_ENVIRONMENT: undefined, DEBRO_CANARY_NETWORK: undefined,
+      NEXT_PUBLIC_DEBRO_CANARY: undefined },
   ]) {
     setEnv({ ...hostedCanary, ...change });
     const response = await handler(request);
     assert.equal(response.status, 503);
     assert.deepEqual(await response.json(), { error: "quote_service_unavailable" });
     assert.equal((await fallback(order)).kind, "coordination-failure");
+    assert.equal((await explicitFetchOrder(order)).kind, "coordination-failure");
     assert.equal((await build(order, true, undefined, { build: true })).kind, "coordination-failure");
     assert.deepEqual(await get(priceUrl, {}, signal, payload => payload.json()), { kind: "unavailable", reason: "coordination" });
+    assert.deepEqual(await explicitFetchGet(priceUrl, {}, signal, payload => payload.json()), { kind: "unavailable", reason: "coordination" });
   }
   assert.deepEqual(await store(state => state.started), []);
   assert.equal(fetchSpy.mock.callCount(), 0);
 
   setEnv(hostedCanary);
-  const canary = createJupiterQuoteTransport({
-    apiKey: () => "canary-fixture", coordinator: first, fetcher: async () => Response.json({ fixture: true }),
-  });
-  assert.equal((await canary(order)).kind, "response");
+  assert.equal((await fallback(order)).kind, "response");
+  setEnv({ VERCEL_ENV: "production", VERCEL_TARGET_ENV: "production", VERCEL_GIT_COMMIT_REF: "main" });
+  assert.equal((await fallback(order)).kind, "response");
+  assert.equal(fetchSpy.mock.callCount(), 2);
 });
 
 const socket = process.env.DEBRO_TEST_POSTGRES_SOCKET;

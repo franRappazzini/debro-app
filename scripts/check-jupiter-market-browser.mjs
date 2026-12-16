@@ -69,7 +69,8 @@ const fixtureState = () => JSON.parse(readFileSync(process.env.FIXTURE_STATE!, "
 const now = () => Date.now() + fixtureState().offset;
 const state = initialJupiterQuota();
 const coordinator = createJupiterCoordinator(async change => change(state, now()), 30);
-const get = createJupiterOptionalGet({ coordinator, fetcher: fetch, now, jitter: () => 0 });
+// This build runs only with its local upstream interception preload.
+const get = createJupiterOptionalGet({ coordinator, fetcher: (...args) => fetch(...args), now, jitter: () => 0 });
 export const fixtureAdapters = createJupiterMarketAdapters({
   now, get: (url, signal, parse) => get(url, { "x-api-key": "fixture-only" }, signal, parse),
 });
