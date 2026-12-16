@@ -5,6 +5,7 @@ import vm from "node:vm";
 import ts from "typescript";
 import { sessionCacheScope } from "../lib/auth/identity.mts";
 import { privateHeaders } from "../lib/portfolio/api.mts";
+import * as developmentMainnet from "../lib/portfolio/development-mainnet.mts";
 
 const route = ts.transpileModule(readFileSync(new URL("../app/api/portfolio/route.ts", import.meta.url), "utf8"), {
   compilerOptions: { module: ts.ModuleKind.CommonJS },
@@ -36,6 +37,10 @@ async function associationRequest({ protectedAccess = true, withdraw = true, mai
       } };
       if (id.includes("portfolio/api")) return { createPortfolioHandler: () => {}, createAssociatedPortfolioLoader: () => {},
         createRequestLimit: () => () => true, privateHeaders };
+      if (id === "@/lib/portfolio/development-mainnet.mts") return developmentMainnet;
+      if (id === "@/lib/portfolio/development-portfolio.mts") return { createDevelopmentPortfolioHandler: () => {
+        throw Error("Development portfolio cannot serve the canary");
+      } };
       throw Error(id);
     },
   });

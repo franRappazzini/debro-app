@@ -15,7 +15,7 @@ export function authenticationConfigured() {
 
 function authenticationOptions() {
   const development = readDevelopmentMainnetConfiguration(process.env);
-  if (development.status === "invalid") return null;
+  if (development.status === "invalid") return false;
   if (development.status === "ready") return developmentPrivyOptions(development);
   const canary = readCanaryConfiguration(process.env);
   if (canary) return { appId: canary.appId, appSecret: canary.appSecret };
@@ -30,7 +30,8 @@ export async function verifyIdentity(token: string | undefined) {
   // alone does not exclude this warm-cache path from partial prerendering.
   await connection();
   const config = authenticationOptions();
-  if (!config) return null;
+  if (config === false) return null;
+  if (!config) throw new Error("Authentication configuration unavailable");
   verify ??= createIdentityVerifier(config);
   const identity = await verify(token);
   return identity?.sessionId && identity.expiresAt * 1000 > Date.now() ? identity : null;
