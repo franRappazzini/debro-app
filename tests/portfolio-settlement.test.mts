@@ -2,7 +2,6 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { QueryClient } from "@tanstack/react-query";
 import { applySettlementToCache, refreshAfterSettlement, selectedPortfolioOptions } from "../lib/data/portfolio.mts";
-import { walletPnlOptions } from "../lib/data/wallet-pnl.mts";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { applyPortfolioSettlement, mergeScopedSettlement, type PortfolioSettlement, type SettlementPosition } from "../lib/portfolio/settlement.mts";
 import { retainPortfolioEvidence } from "../lib/portfolio/view.mts";
@@ -127,17 +126,4 @@ test("scoped RPC fallback merges only affected holdings and prevents out-of-orde
   assert.equal(retainPortfolioEvidence(result, olderFull), result);
   assert.equal(mergeScopedSettlement({ ...result, pendingSettlements: ["c"] }, { ...scoped("15", "10", "900"), usdcTotalAtoms: "999" }, wallet, "c", asset.mint), null);
   client.clear();
-});
-
-test("settlement invalidates the wallet P&L query", async t => {
-  const client = new QueryClient();
-  const pnlKey = walletPnlOptions(wallet, "scope").queryKey;
-  client.setQueryData(pnlKey, { retrievedAt: 1, complete: true, tokens: [] });
-  t.mock.method(globalThis, "fetch", async () => Response.json({}));
-  await refreshAfterSettlement(client, "pnl", "11", wallet);
-  assert.equal(client.getQueryState(pnlKey)?.isInvalidated, true);
-  client.setQueryData(selectedPortfolioOptions(wallet).queryKey, snapshot());
-  client.setQueryData(pnlKey, { retrievedAt: 2, complete: true, tokens: [] });
-  assert.equal(applySettlementToCache(client, wallet, sale(), now), true);
-  assert.equal(client.getQueryState(pnlKey)?.isInvalidated, true);
 });

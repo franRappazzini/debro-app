@@ -28,6 +28,8 @@ DeBro is a decentralized broker that brings the familiar experience of an invest
 
 CoinGecko data powers the investment discovery and portfolio experience. Executable balances and transaction settlement are verified independently on Solana, while every trade requires explicit user authorization. DeBro does not charge its own trading commission in this MVP; network and provider fees may apply.
 
+The post-hackathon web portfolio displays balances, allocation, estimated market value, and transaction history. Personal P&L and average purchase price are temporarily removed ([#293](https://github.com/franRappazzini/debro-app/issues/293)).
+
 ## What's new for the CoinGecko × Solana Hackathon (December 1–14, 2026)
 
 DeBro existed before this event as an authenticated, read-only brokerage on Solana Devnet. It already had a responsive broker interface, Privy authentication, xStocks asset metadata and TradingView charts, but its portfolio holdings were illustrative and trading was disabled.

@@ -7,7 +7,6 @@ import { fundingPreviewRequest, mainnetAssociationFresh, mainnetFundingOptions }
 import { amountWithin, supportsMainnet, withdrawAssets, withdrawAssociationValid } from "@/lib/portfolio/transfer-preview.mts";
 import { privateJson } from "@/lib/data/queries.mts";
 import { associationOptions, associationValidityMs, portfolioOptions, portfolioRefreshOptions, refreshPortfolio, selectedPortfolioOptions } from "@/lib/data/portfolio.mts";
-import { walletPnlBaseKey } from "@/lib/data/wallet-pnl.mts";
 import { selectedAddress, fundsFresh, portfolioDisplayFreshness, formatAtoms, copyAddress } from "@/lib/portfolio/funds-view.mts";
 import type { Portfolio } from "@/lib/portfolio/holdings.mts";
 import { getI18n } from "@/lib/i18n/index.mts";
@@ -324,7 +323,6 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   // One scoped refresh plus a bounded catch-up while the finalized indexer
   // catches the confirmed transfer. Never an unbounded retry loop.
   const settleTransfer = useCallback((launch: WithdrawLaunch, input: { key: string; atoms: string }) => {
-    void queryClient.invalidateQueries({ queryKey: walletPnlBaseKey(launch.address) });
     void (async () => {
       const queryKey = selectedPortfolioOptions(launch.address).queryKey;
       const before = cachedAssetAtoms(queryClient.getQueryData(queryKey), launch.address, input.key);
@@ -344,7 +342,6 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     if (!outcome.refreshPortfolio || !launchIsCurrent(launch)) return;
     // A submitted-but-unresolved attempt may have moved funds.
     void refreshPortfolio(queryClient, launch.address).catch(() => undefined);
-    void queryClient.invalidateQueries({ queryKey: walletPnlBaseKey(launch.address) });
   };
 
   if (association.data && preference && !wallets.some(wallet => wallet.address === preference)) setPreference(null);

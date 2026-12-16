@@ -37,13 +37,6 @@ function load(name) {
       if (id === "./token-account-links") return { __esModule: true, default: () => null };
       if (id === "./market-change") return load("market-change");
       if (id === "./financial-change") return load("financial-change");
-      if (id === "./performance-value") return { __esModule: true,
-        PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
-        AverageBuyValue: ({ value, labelled = true }) => value === null ? null : jsx("span", { children: labelled ? `Avg ${value}` : value }),
-        PerformanceReasonHint: ({ reasons }) => reasons.length === 0 ? null : jsxs("details", { children: [
-          jsx("summary", { children: "Why?" }),
-          jsx("ul", { children: reasons.map(({ label, reason }) => jsx("li", { children: `${label}: ${reason}` }, `${label}:${reason}`)) }),
-        ] }) };
       if (id === "./market-presentation.mts") return { __esModule: true, ...marketPresentation };
       throw new Error(`Unresolved module in Portfolio price render test: ${id}`);
     },
@@ -89,28 +82,12 @@ test("Portfolio price marks a retained last-known valuation without hiding the f
   assert.match(html, /Last known valuation/u);
 });
 
-test("Portfolio keeps its geometry, adds P&L only on Mainnet and no standalone change column", () => {
-  const columns = load("portfolio-columns").createPortfolioColumns("mainnet");
-  assert.deepEqual(Array.from(columns, (column) => column.key), ["asset", "quantity", "price", "value", "performance", "explorer"]);
-  assert.equal(columns.find((column) => column.key === "price").width, "16%");
-  const devnet = load("portfolio-columns").createPortfolioColumns("devnet");
-  assert.deepEqual(Array.from(devnet, (column) => column.key), ["asset", "quantity", "price", "value", "explorer"]);
-  assert.equal(devnet.find((column) => column.key === "price").width, "18%");
-});
-
-test("Portfolio P&L cell shows only reconciled values and a verified average buy", () => {
-  const column = load("portfolio-columns").createPortfolioColumns("mainnet").find((candidate) => candidate.key === "performance");
-  const html = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "-0.25", averageBuyPriceUsd: "350.29", averageBuyReason: null, unrealizedReason: null, realizedReason: null } }));
-  assert.match(html, /-0\.25/u);
-  assert.match(html, /Avg buy/u);
-  assert.match(html, /350\.29/u);
-  const withheld = renderToStaticMarkup(column.render({ asset: {}, performance: { mint: "mint", realizedPnlUsd: null, unrealizedPnlUsd: null, averageBuyPriceUsd: null, averageBuyReason: "quantity-mismatch", unrealizedReason: "quantity-mismatch", realizedReason: "quantity-mismatch" } }));
-  assert.match(withheld, /P&amp;L unavailable/u);
-  assert.match(withheld, /Why\?/u);
-  assert.match(withheld, /quantity-mismatch/u);
-  assert.doesNotMatch(withheld, /Avg buy \$/u);
-  const stale = renderToStaticMarkup(column.render({ asset: {}, performanceStale: true, performance: { mint: "mint", realizedPnlUsd: "1", unrealizedPnlUsd: "0.5", averageBuyPriceUsd: "350.29", averageBuyReason: null, unrealizedReason: null, realizedReason: null } }));
-  assert.match(stale, /Last known/u);
+test("Portfolio uses the same five columns and full table width on both networks", () => {
+  for (const network of ["mainnet", "devnet"]) {
+    const columns = load("portfolio-columns").createPortfolioColumns(network);
+    assert.deepEqual(Array.from(columns, column => column.key), ["asset", "quantity", "price", "value", "explorer"]);
+    assert.equal(columns.reduce((total, column) => total + parseInt(column.width, 10), 0), 100);
+  }
 });
 
 test("Devnet Portfolio price stays exactly as before, without a Mainnet change line", () => {

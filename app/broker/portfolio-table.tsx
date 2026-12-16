@@ -20,7 +20,6 @@ import { sortFinancialRows, toggleSort, type SortKey, type SortState } from "./t
 import { investedView } from "./home/home-view.mts";
 import InvestedAssetsPanel from "./portfolio/invested-assets-panel";
 import AllocationPanel from "./portfolio/allocation-panel";
-import { useWalletPerformance } from "./performance-query";
 import {
   createPortfolioColumns,
   parsePortfolioSort,
@@ -32,21 +31,14 @@ import {
 
 export default function PortfolioTable() {
   const { t, currency, plural } = getI18n();
-  const { query, state, mainnet, rows: portfolioRows, refresh, total, lastKnown, now } = usePortfolio();
+  const { query, state, mainnet, rows, refresh, total, lastKnown } = usePortfolio();
   const [sort, setSort] = useState<SortState>({ key: "value", direction: "descending" });
   const checkedAt = query.data?.positionsFetchedAt ?? query.data?.fetchedAt ?? null;
-  const invested = investedView(state, total, portfolioRows, checkedAt, lastKnown);
+  const invested = investedView(state, total, rows, checkedAt, lastKnown);
   const allocation = invested.kind === "value" ? invested.allocation : null;
-  const positionsKnown = state === "holdings" || state === "stale" || state === "empty" ||
-    query.data?.positionsStatus === "fresh" || query.data?.positionsStatus === "stale";
-  const positionsStale = state === "stale" || query.data?.positionsStatus === "stale";
-  const performance = useWalletPerformance(query.data?.positions ?? [], positionsKnown, now, positionsStale);
-  const rows = portfolioRows.map(row => ({ ...row, performance: row.asset.mint ? performance.view?.tokens.get(row.asset.mint) : undefined,
-    performanceStale: performance.stale }));
   const sortedRows = sortFinancialRows(rows, sort);
   const columns = createPortfolioColumns(query.data?.cluster);
-  const detailColumns = columns.filter(({ key }) => key === "price" || key === "performance" || key === "explorer");
-  const refreshAll = () => { refresh(); performance.refresh(); };
+  const detailColumns = columns.filter(({ key }) => key === "price" || key === "explorer");
 
   return (
     <>
@@ -58,7 +50,7 @@ export default function PortfolioTable() {
           className="portfolio-refresh"
           aria-busy={query.isFetching}
           disabled={query.isFetching || state === "disabled"}
-          onClick={refreshAll}
+          onClick={refresh}
         />
       </header>
 
@@ -75,11 +67,7 @@ export default function PortfolioTable() {
       {state !== "loading" ? (
         <>
           <div className="portfolio-upper" data-has-allocation={allocation ? "true" : undefined}>
-            <InvestedAssetsPanel mainnet={mainnet} view={invested} onRefresh={refreshAll}
-              performance={positionsKnown ? performance.view : null}
-              performanceStale={performance.stale}
-              performanceUnavailable={performance.query.isError && performance.query.data === undefined &&
-                (state === "holdings" || state === "stale" || state === "empty")} />
+            <InvestedAssetsPanel mainnet={mainnet} view={invested} onRefresh={refresh} />
             {allocation ? <AllocationPanel segments={allocation} /> : null}
           </div>
         </>

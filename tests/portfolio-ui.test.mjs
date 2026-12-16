@@ -12,7 +12,7 @@ import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView, positionsView } from "../app/broker/home/home-view.mts";
 
-function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null, performance = null, performanceStale = false } = {}) {
+function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null } = {}) {
   const tables = [], refreshes = [];
   function load(component) {
     const path = component === "home/home-view" ? "../app/broker/home/home-view.mts" : `../app/broker/${component}.tsx`;
@@ -53,13 +53,6 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./market-change") return { default: () => null };
         if (name === "next/link") return { default: props => jsx("a", props) };
         if (name === "./asset-identity") return { default: ({ asset }) => jsx("span", { children: asset.ticker }) };
-        if (name === "./performance-value" || name === "../performance-value") return {
-          PerformanceValue: ({ value }) => value === null ? jsx("span", { children: "P&L unavailable" }) : jsx("span", { children: value }),
-          AverageBuyValue: ({ value, labelled = true }) => value === null ? null : jsx("span", { children: labelled ? `Avg ${value}` : value }),
-          PerformanceCoverage: ({ metric, kind }) => jsx("span", { children: `${kind}:${metric.known}:${metric.expected ?? "unknown"}:${metric.complete}` }),
-          PerformanceReasonHint: () => null,
-        };
-        if (name === "./performance-query") return { useWalletPerformance: () => ({ view: performance, stale: performanceStale, refresh: () => {}, query: { isError: false, data: undefined } }) };
         if (name === "./table-data.mts") return { sortFinancialRows, toggleSort: (s, k) => ({ key: k, direction: s.key === k && s.direction === "ascending" ? "descending" : "ascending" }) };
         if (name === "./reference-prices") return { useReferencePrices: () => quotes };
         if (name === "@/components/ui/FinancialTable") return { default: props => { tables.push(props); return jsx("table", { children: (props.rows || []).map(row => jsx("tr", { children: jsx("td", { children: row.quantity }) }, row.asset.id)) }); } };
@@ -210,6 +203,7 @@ test("normally cached Home and Portfolio show the observation time, holdings, va
     assert.match(cached, /\$23\.00/u);
     assert.match(cached, /aaplx/iu);
     assert.match(cached, /Allocation/u);
+    assert.doesNotMatch(cached, /P&amp;L|profit and loss|Avg buy|average purchase|cost basis/iu);
     assert.doesNotMatch(cached, /Showing older holdings|out of date/u);
     const stale = render({ data: { ...data, positionsStatus: "stale", fundsStatus: "stale" } }, new Map(), screen, options).html;
     assert.doesNotMatch(stale, /Allocation/u);
@@ -232,23 +226,6 @@ test("Mainnet holdings reuse the shared market logo and 24h change by exact iden
   assert.equal(mismatched.asset.logo, null);
   assert.equal(mismatched.change, null);
   assert.equal(mismatched.asset.priceUsd, 150);
-});
-
-test("Mainnet Portfolio presents separate xStock P&L summaries with coverage", () => {
-  const position = { asset: { id: "aaplx", mint: "mint", verification: "verified", ticker: "AAPLx", name: "Apple", type: "stock", priceUsd: null, change: null },
-    rawAmount: "200", baseAmount: "2", uiAmount: "2", multiplier: 1, scaled: false, indicativePriceUsd: 150, indicativeValueUsd: 300 };
-  const data = { ...empty, cluster: "mainnet", fetchedAt: Date.now(), positionsStatus: "fresh", fundsStatus: "fresh", positions: [position] };
-  const performance = { retrievedAt: 1000, summary: {
-    realized: { value: "1.25", known: 1, expected: null, complete: false },
-    unrealized: { value: "-0.5", known: 1, expected: 1, complete: true },
-  }, tokens: new Map([["mint", { mint: "mint", averageBuyPriceUsd: "350.29", averageBuyReason: null, unrealizedPnlUsd: "-0.5", unrealizedReason: null, realizedPnlUsd: "1.25", realizedReason: null }]]) };
-  const html = render({ data }, new Map(), "portfolio-table", { mainnet: true, performance }).html;
-  assert.match(html, /Realized/u); assert.match(html, /1\.25/u);
-  assert.match(html, /Unrealized/u); assert.match(html, /-0\.5/u);
-  assert.match(html, /realized:1:unknown:false/u);
-  assert.match(html, /unrealized:1:1:true/u);
-  assert.match(html, /xStocks only/u);
-  assert.match(render({ data }, new Map(), "portfolio-table", { mainnet: true, performance, performanceStale: true }).html, /Last known/u);
 });
 
 const explorerWallet = "11111111111111111111111111111111";
