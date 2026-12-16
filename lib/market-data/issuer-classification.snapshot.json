@@ -1,0 +1,866 @@
+[
+  {
+    "network": "solana-mainnet",
+    "mint": "XsbEhLAtcf6HdfpFZ5xEMdqW8nfAvcsP5bdudRLJzJp",
+    "tokenIsin": "CH1436219187",
+    "underlyingIsin": "US0378331005",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/apple-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XswbinNKyPmzTa5CskMbCPvMW6G5CMnZXZEeQSSQoie",
+    "tokenIsin": "CH1436219393",
+    "underlyingIsin": "US00287Y1091",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/abbvie-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsHtf5RpxsQ7jeJ9ivNewouZKJHbPxhPoEy6yYvULr7",
+    "tokenIsin": "CH1436219518",
+    "underlyingIsin": "US0028241000",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/abbott-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs5UJzmCRQ8DWZjskExdSQDnbE6iLkRu2jjrRAB1JSU",
+    "tokenIsin": "CH1436219617",
+    "underlyingIsin": "IE00B4BNMY34",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/accenture-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsDZMGEU8zadWFCkTtPBoPWYcUX3JHVmghnwf2Mve2q",
+    "tokenIsin": "CH1473121098",
+    "underlyingIsin": "US00724F1012",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/adobe-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsaQTCgebC2KPbf27KUhdv5JFvHhQ4GDAPURwrEhAzb",
+    "tokenIsin": "CH1436219765",
+    "underlyingIsin": "US45113Y2037",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/amber-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsXcJ6GZ9kVnjqGsjBnktRcuwMBmvKWh8S93RefZ1rF",
+    "tokenIsin": "CH1473121254",
+    "underlyingIsin": "US0079031078",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/amd-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs3eBt7uRfJX8QUs4suhyU8p2M6DoUDrJyWBa8LLZsg",
+    "tokenIsin": "CH1436219211",
+    "underlyingIsin": "US0231351067",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/amazon-com-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsYzw7XHj8K2WHeoeNQVyevMmzjzXfcJ8tQ4FmdN1DL",
+    "tokenIsin": "CH1588667217",
+    "underlyingIsin": "US03703U1079",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/anthropic-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsPdAVBi8Zc1xvv53k4JcMrQaEDTgkGqKYeh7AYgPHV",
+    "tokenIsin": "CH1436219641",
+    "underlyingIsin": "US03831W1080",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/applovin-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XshuHQ6o6SVpUNawvnnTMxsZ4tacZsNgVCLorv7TkFq",
+    "tokenIsin": "CH1473121262",
+    "underlyingIsin": "USN070592100",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/asml-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsR4LAtaBgTKTRUhiijY1ba13nx4bepeEcag2Pr4dZ1",
+    "tokenIsin": "CH1473121213",
+    "underlyingIsin": "US00217D1000",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/ast-spacemobile-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsgSaSvNSqLTtFuyWPBhK9196Xb9Bbdyjj4fH3cPJGo",
+    "tokenIsin": "CH1436219245",
+    "underlyingIsin": "US11135F1012",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/broadcom-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs3ZFkPYT2BN7qBMqf1j1bfTeTm1rFzEFSsQ1z3wAKU",
+    "tokenIsin": "CH1436219484",
+    "underlyingIsin": "US0463531089",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/astrazeneca-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XswsQk4duEQmCbGzfqUUWYmi7pV7xpJ9eEmLHXCaEQP",
+    "tokenIsin": "CH1436219500",
+    "underlyingIsin": "US0605051046",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/bank-of-america-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsrBCwaH8c46xiqXBChzobgufRKxQxAWUWbndgBNzFn",
+    "tokenIsin": "CH1173294385",
+    "underlyingIsin": "US09175A2069",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/bitmine-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs6B6zawENwAbWVi7w92rjazLuAr5Az59qgWKcNb45x",
+    "tokenIsin": "CH1436219260",
+    "underlyingIsin": "US0846707026",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/berkshire-hathaway-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsYMHtwJcWon5GkPHzdDbCCztKtKzEurJnbydxgjsqS",
+    "tokenIsin": "CH1580497001",
+    "underlyingIsin": "IT0005717696",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/bending-spoons-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsPLBFy59Q3hY59KLAJur8QyvziMF4xUxGTxXqXE7cT",
+    "tokenIsin": "CH1473121411",
+    "underlyingIsin": "KYG1144A1058",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/bit-digital-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsvHMmbDcd14DHHW16PkxPGW7ks77ehxUv1E9Zmxgj4",
+    "tokenIsin": "CH1500008516",
+    "underlyingIsin": "US0919471013",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/bitgo-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xssu2cDLdZXZYrq17frTVrb3meumRCAzEf7pXyxoWVN",
+    "tokenIsin": "CH1500008656",
+    "underlyingIsin": "US21037T1097",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/constellation-energy-corporation-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsn3H7ACEpSF2ULxeiD6kW4jRZXpurh8ZPttyfoS56W",
+    "tokenIsin": "CH1473121130",
+    "underlyingIsin": "US18452B2097",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/cleanspark-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsvKCaNsxg2GN8jjUmq71qukMJr7Q1c5R2Mk9P8kcS8",
+    "tokenIsin": "CH1436219567",
+    "underlyingIsin": "US20030N1019",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/comcast-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs7ZdzSHLU9ftNJsii5fCeJhoRWSC32SQGzGQtePxNu",
+    "tokenIsin": "CH1436219708",
+    "underlyingIsin": "US19260Q1076",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/coinbase-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsybfiKkD4UmjkAGT2uR8X2sq9AWFtvGJM2KTffoALZ",
+    "tokenIsin": "CH1500008540",
+    "underlyingIsin": "US37954Y8306",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/global-x-copper-miners-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsueG8BtpquVJX9LVLLEGuViXUungE6WmK5YZ3p3bd1",
+    "tokenIsin": "CH1436219773",
+    "underlyingIsin": "US1725731079",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/circle-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsczbcQ3zfcgAEt9qHQES8pxKAVG5rujPSHQEXi4kaN",
+    "tokenIsin": "CH1436219476",
+    "underlyingIsin": "US79466L3024",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/salesforce-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs7xXqkcK7K8urEqGg52SECi79dRp2cEKKuYjUePYDw",
+    "tokenIsin": "CH1436219674",
+    "underlyingIsin": "US22788C1053",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/crowdstrike-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsr3pdLQyXvDJBFgpR5nexCEZwXvigb8wbPYp4YoNFf",
+    "tokenIsin": "CH1436219435",
+    "underlyingIsin": "US17275R1023",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/cisco-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsNNMt7WTNA2sV3jrb1NNfNgapxRF5i4i6GcnTRRHts",
+    "tokenIsin": "CH1436219369",
+    "underlyingIsin": "US1667641005",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/chevron-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs2yquAgsHByNzx68WJC55WHjHBvG9JsMB7CWjTLyPy",
+    "tokenIsin": "CH1173294393",
+    "underlyingIsin": "US47100L3015",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/dfdv-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xseo8tgCZfkHxWS9xbFYeKFyMSbWEvZGFV1Gh53GtCV",
+    "tokenIsin": "CH1436219542",
+    "underlyingIsin": "US2358511028",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/danaher-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsv9hRk1z5ystj9MhnA7Lq4vjSsLwzL2nxrwmwtD3re",
+    "tokenIsin": "CH1436219740",
+    "underlyingIsin": "US78463V1070",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/gold-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs3c2aZenyRQwXjki5MDxJEJ2km27ef2rWQMFWx7QKJ",
+    "tokenIsin": "CH1473121049",
+    "underlyingIsin": "US36317J2096",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/galaxy-digital-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsf9mBktVB9BSU5kf4nHxPq5hCBJ2j2ui3ecFGxPRGc",
+    "tokenIsin": "CH1436219690",
+    "underlyingIsin": "US36467W1099",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/gamestop-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsCPL9dNWBMvFtTmwcCA5v3xWPSMEBCszbQdiLLq6aN",
+    "tokenIsin": "CH1436219237",
+    "underlyingIsin": "US02079K3059",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/alphabet-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsgaUyp4jd1fNBCxgtTKkW64xnnhQcvgaxzsbAq5ZD1",
+    "tokenIsin": "CH1436219682",
+    "underlyingIsin": "US38141G1040",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/goldman-sachs-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XszjVtyhowGjSC5odCqBpW1CtXXwXjYokymrk7fGKD3",
+    "tokenIsin": "CH1436219351",
+    "underlyingIsin": "US4370761029",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/home-depot-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsRbLZthfABAPAfumWNEJhPyiKDW6TvDVeAeW7oKqA2",
+    "tokenIsin": "CH1436219583",
+    "underlyingIsin": "US4385161066",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/honeywell-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsvNBAYkrDRNhA7wPHQfX3ZUXZyZLdnCQDfHZ56bzpg",
+    "tokenIsin": "CH1436219666",
+    "underlyingIsin": "US7707001027",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/robinhood-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XspwhyYPdWVM8XBHZnpS9hgyag9MKjLRyE3tVfmCbSr",
+    "tokenIsin": "CH1436219559",
+    "underlyingIsin": "US4592001014",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/international-business-machines-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsFnZawJdLdXfBSEt5Vw29K5vdBiHotdPLjUPafpfHs",
+    "tokenIsin": "CH1500008458",
+    "underlyingIsin": "US46434G1031",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/core-msci-emerging-markets-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XshPgPdXFRWB8tP1j82rebb2Q9rPgGX37RuqzohmArM",
+    "tokenIsin": "CH1436219609",
+    "underlyingIsin": "US4581401001",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/intel-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsbELVbLGBkn7xfMfyYuUipKGt1iRUc2B7pYRvFTFu3",
+    "tokenIsin": "CH1473121478",
+    "underlyingIsin": "US4642876555",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/russell-2000-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsBeB5z2oA2fvaVim3rRbqHV4Cxxz9nNCjqoUtFooXY",
+    "tokenIsin": "CH1588658554",
+    "underlyingIsin": "US47668J1025",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/jersey-mikes-subs-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsGVi5eo1Dh2zUpic4qACcjuWGjNv8GCt3dm5XcX6Dn",
+    "tokenIsin": "CH1436219294",
+    "underlyingIsin": "US4781601046",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/johnson-johnson-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsMAqkcKsUewDrzVkait4e5u4y8REgtyS7jWgCpLV2C",
+    "tokenIsin": "CH1436219302",
+    "underlyingIsin": "US46625H1005",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/jpmorgan-chase-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsaBXg8dU5cPM6ehmVctMkVqoiRG2ZjMo1cyBJ3AykQ",
+    "tokenIsin": "CH1436219419",
+    "underlyingIsin": "US1912161007",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/coca-cola-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsSr8anD1hkvNMu8XQiVcmiaTP7XGvYu7Q58LdmtE8Z",
+    "tokenIsin": "CH1436219468",
+    "underlyingIsin": "IE00BZ12WP82",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/linde-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsnuv4omNoHozR6EEW5mXkw8Nrny5rB3jVfLqi6gKMH",
+    "tokenIsin": "CH1436219328",
+    "underlyingIsin": "US5324571083",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/eli-lilly-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsguBZPkM9BDmxspmWe29EmrYZBv21ENcC27Pqh7grB",
+    "tokenIsin": "CH1473121064",
+    "underlyingIsin": "US5657881067",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/mara-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsApJFV9MAktqnAc6jqzsHVujxkGm9xcSUffaBoYLKC",
+    "tokenIsin": "CH1436219336",
+    "underlyingIsin": "US57636Q1040",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/mastercard-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsqE9cRRpzxcGKDXj1BJ7Xmg4GRhZoyY1KpmGSxAWT2",
+    "tokenIsin": "CH1436219534",
+    "underlyingIsin": "US5801351017",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/mcdonalds-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsDgw22qRLTv5Uwuzn6T63cW69exG41T6gwQhEK22u2",
+    "tokenIsin": "CH1436219575",
+    "underlyingIsin": "IE00BTN1Y115",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/medtronic-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsa62P5mvPszXL1krVUnU5ar38bBSVcWAB6fmPCo5Zu",
+    "tokenIsin": "CH1436219229",
+    "underlyingIsin": "US30303M1027",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/meta-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs72K1Ta1D5ccNy3RzSyQWGgZywWvphX78pL8WBk1Bo",
+    "tokenIsin": "CH1500008854",
+    "underlyingIsin": "US92189F7006",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/vaneck-agribusiness-etf-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsnQnU7AdbRZYe2akqqpibDdXjkieGFfSkbkjX1Sd1X",
+    "tokenIsin": "CH1436219385",
+    "underlyingIsin": "US58933Y1055",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/merck-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsViHjyRbiSBskjizb1gszGTmZqtAH8TuqwJ7sB5AcP",
+    "tokenIsin": "CH1580495757",
+    "underlyingIsin": "US60770K1079",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/moderna-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsuxRGDzbLjnJ72v74b7p9VY6N66uYgTCyfwwRjVCJA",
+    "tokenIsin": "CH1436219658",
+    "underlyingIsin": "US5738741041",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/marvell-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XspzcW1PRtgf6Wj92HCiZdjzKCyFekVD8P5Ueh3dRMX",
+    "tokenIsin": "CH1436219203",
+    "underlyingIsin": "US5949181045",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/microsoft-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsP7xzNPvEHS1m6qfanPUGjNmdnmsLKEoNAnHjdxxyZ",
+    "tokenIsin": "CH1436219633",
+    "underlyingIsin": "US5949724083",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/microstrategy-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsQLZycSZ7QnBBdBXQaTbQdiUcbRqjNJgyBGAMzhHav",
+    "tokenIsin": "CH1473121320",
+    "underlyingIsin": "US5951121038",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/micron-technology-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsEH7wWfJJu2ZT3UCFeVfALnVA6CP5ur7Ee11KmzVpL",
+    "tokenIsin": "CH1436219526",
+    "underlyingIsin": "US64110L1061",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/netflix-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh",
+    "tokenIsin": "CH1436219195",
+    "underlyingIsin": "US67066G1040",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/nvidia-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsfAzPzYrYjd4Dpa9BU3cusBsvWfVB9gBcyGC87S57n",
+    "tokenIsin": "CH1436219443",
+    "underlyingIsin": "US6701002056",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/novo-nordisk-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsJb1p4Ks6VFggq68JyMz7S3kdRfkqh4wA6EMyxi4DD",
+    "tokenIsin": "CH1473121056",
+    "underlyingIsin": "US02156V1098",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/oklo-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsGtpmjhmC8kyjVSWL4VicGu36ceq9u55PTgF8bhGv6",
+    "tokenIsin": "CH1473120991",
+    "underlyingIsin": "US68371M1077",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/open-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsjFwUPiLofddX5cWFHW35GCbXcSu1BCUGfxoQAQjeL",
+    "tokenIsin": "CH1436219450",
+    "underlyingIsin": "US68389X1054",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/oracle-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsTTtPA5V19YwHKDv4xeVXNM6kdsQNJvg3MyWkRUckt",
+    "tokenIsin": "CH1500008557",
+    "underlyingIsin": "US0032621023",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/abrdn-physical-palladium-shares-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsQ6NfzzLH8nspjrB9X8R2K64Zz7Tnxqu12juDiMPMW",
+    "tokenIsin": "CH1473121304",
+    "underlyingIsin": "US6974351057",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/palo-alto-networks-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsv99frTRUeornyvCfvhnDesQDWuvns1M852Pez91vF",
+    "tokenIsin": "CH1436219401",
+    "underlyingIsin": "US7134481081",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/pepsico-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsAtbqkAP1HJxy7hFDeq7ok6yM43DQ9mQ1Rh861X8rw",
+    "tokenIsin": "CH1436219377",
+    "underlyingIsin": "US7170811035",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/pfizer-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsYdjDjNUygZ7yGKfQaB6TxLh2gC6RRjzLtLAGJrhzV",
+    "tokenIsin": "CH1436219344",
+    "underlyingIsin": "US7427181091",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/procter-gamble-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsoBhf2ufR8fTyNSjqfU71DYGaE6Z3SUGAidpzriAA4",
+    "tokenIsin": "CH1436219625",
+    "underlyingIsin": "US69608A1088",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/palantir-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsba6tUnSjDae2VcopDB6FGGDaxRrewFCDa5hKn5vT3",
+    "tokenIsin": "CH1436219591",
+    "underlyingIsin": "US7181721090",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/philip-morris-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xst6eFD4YT6sz9RLMysN9SyvaZWtraSdVJQGu5ZkAme",
+    "tokenIsin": "CH1500008565",
+    "underlyingIsin": "US0032601066",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/abrdn-physical-platinum-shares-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XshWQWYVp5ff8CrAEsGmLVKD47nBWi3Ygn5v8wXK27G",
+    "tokenIsin": "CH1473121163",
+    "underlyingIsin": "US70450Y1038",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/paypal-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs8S1uUs1zvS2p7iwtsG3b6fkhpvmwz4GYU3gWAmWHZ",
+    "tokenIsin": "CH1436219724",
+    "underlyingIsin": "US46090E1038",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/nasdaq-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xss5RAku5EH6UViFdvW7ss9xQjwQLsrs2opPMhb3k43",
+    "tokenIsin": "CH1473121312",
+    "underlyingIsin": "US7710491033",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/roblox-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs31mE5EiqjSHEaiX9QDKCN6NvSGCqpJ6f1FNq2wri5",
+    "tokenIsin": "CH1473121072",
+    "underlyingIsin": "US7672921050",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/riot-platforms-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsEoih2x6nZuUjFwzGoba6MFmtzCkzW2c4YAm6baQbq",
+    "tokenIsin": "CH1473121122",
+    "underlyingIsin": "US8200144058",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/sharplink-gaming-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsWAnFM77x6YvpdaZoos79R12o4Yj4r7EVkaTWddzhU",
+    "tokenIsin": "CH1500008466",
+    "underlyingIsin": "US8085248057",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/schwab-international-equity-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs8w8HvDjT1DxYeHzhSkRT8wYUahJB9kRC7Fuiic2Hf",
+    "tokenIsin": "CH1588660667",
+    "underlyingIsin": "KYG237451052",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/shein-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsnhgGRQwhExfS2bmWzR6EYddKGPRGDEjeJsatkmKqU",
+    "tokenIsin": "CH1580497340",
+    "underlyingIsin": "US78392B2060",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/sk-hynix-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsxAd6okt8y1RRK6gNg7iJaqiWNiq5Md5EDf3ZrF2dm",
+    "tokenIsin": "CH1500008508",
+    "underlyingIsin": "US46428Q1094",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/ishares-silver-trust-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xswbpc8UqU6e1j9QZEWCjBMjyvz4twqD7PCy6j2e7jj",
+    "tokenIsin": "CH1500008748",
+    "underlyingIsin": "US80004C2008",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/sandisk-corporation-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsgrm4D6VBTfDx5bs7GNdjtmWDgZ8V79r3YpsYwf5py",
+    "tokenIsin": "CH1473121361",
+    "underlyingIsin": "US92766K4031",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/virgin-galactic-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs3oZwbHvqis4NYcf4YKWmEia2eC84wSiVrcYcTqpH8",
+    "tokenIsin": "CH1564487366",
+    "underlyingIsin": "US84615Q1031",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/spacex-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsoCS1TfEyfFhfvj8EtZ528L3CaKBDBRqRapnBbDF2W",
+    "tokenIsin": "CH1436219716",
+    "underlyingIsin": "US78462F1030",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/sp500-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs78JED6PFZxWc2wCEPspZW9kL3Se5J7L5TChKgsidH",
+    "tokenIsin": "CH1500008482",
+    "underlyingIsin": "US5949728530",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/strategy-pp-variable-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsqBC5tcVQLYt8wqGCHRnAUUecbRYXoJCReD6w7QEKp",
+    "tokenIsin": "CH1473121007",
+    "underlyingIsin": "US46138G8886",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/tbll-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs8drBWy3Sd5QY3aifG9kt9KFs2K3PGZmx7jWrsrk57",
+    "tokenIsin": "CH1436219492",
+    "underlyingIsin": "US8835561023",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/thermo-fisher-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XscE4GUcsYhcyZu5ATiGUMmhxYa1D5fwbpJw4K6K4dp",
+    "tokenIsin": "CH1173294211",
+    "underlyingIsin": "US92337U2033",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/ton-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsjQP3iMAaQ3kQScQKthQpx9ALRbjKAjQtHg6TFomoc",
+    "tokenIsin": "CH1436219757",
+    "underlyingIsin": "US74347X8314",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/tqqq-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsDoVfqeBukxuZHWhdvWHBhgEHjGNst4MLodqsJHzoB",
+    "tokenIsin": "CH1436219252",
+    "underlyingIsin": "US88160R1014",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/tesla-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsafvsGtzFqqHgTnA3aPC83EAMkacU5mcGtcSayhpVV",
+    "tokenIsin": "CH1473121247",
+    "underlyingIsin": "US8740391003",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/tsmc-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsAsZLF4MmsvS1sDxRMrUz7REjHfwbC9UAMXSRBqgEB",
+    "tokenIsin": "CH1473121114",
+    "underlyingIsin": "US90353T1007",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/uber-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XszvaiXGPwvk2nwb3o9C1CX4K6zH8sez11E6uyup6fe",
+    "tokenIsin": "CH1436219278",
+    "underlyingIsin": "US91324P1021",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/unitedhealth-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xsq9sEQjYiUTSZ55RrbHAzVfz8HotwFGrqgxkgiv4LB",
+    "tokenIsin": "CH1500008771",
+    "underlyingIsin": "US37954Y8710",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/global-x-uranium-etf-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs7UsqobM3EJgMeHwdAbmDBCZH1G5WTCjatpeYcCr8x",
+    "tokenIsin": "CH1500008755",
+    "underlyingIsin": "US3608521072",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/fundrise-innovation-fund-llc-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsfCC9VL4DamVGNgdJpfLXB3sBVa158Gbx8sh7NzmTk",
+    "tokenIsin": "CH1500008938",
+    "underlyingIsin": "US92649G1085",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/vida-global-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsssYEQjzxBCFgvYFFNuhJFBeHNdLWYeUSP8F45cDr9",
+    "tokenIsin": "CH1436219732",
+    "underlyingIsin": "US9229087690",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/vanguard-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsEdDDTcVGJU6nvdRdVnj53eKTrsCkvtrVfXGmUK68V",
+    "tokenIsin": "CH1500008474",
+    "underlyingIsin": "US9220427424",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/vanguard-total-world-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsqgsbXwWogGJsNcVZ3TyVouy2MbTkfCFhCGGGcQZ2p",
+    "tokenIsin": "CH1436219310",
+    "underlyingIsin": "US92826C8394",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/visa-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs151QeqTCiuKtinzfRATnUESM2xTU6V9Wy8Vy538ci",
+    "tokenIsin": "CH1436219427",
+    "underlyingIsin": "US9311421039",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/walmart-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsuwUbQSzCJN2wZabD1Gxf1MER2Ypa7hMzVMYB2WawJ",
+    "tokenIsin": "CH1473121080",
+    "underlyingIsin": "US88080T1043",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/terawulf-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "Xs54CrhmpVp6uxZXwgSTegrRH2kShh88XFPzgf4BExu",
+    "tokenIsin": "CH1500008763",
+    "underlyingIsin": "US81369Y5069",
+    "classification": "etf",
+    "source": "https://assets.backed.fi/products/energy-select-sector-spdr-fund-xstock"
+  },
+  {
+    "network": "solana-mainnet",
+    "mint": "XsaHND8sHyfMfsWPj6kSdd5VwvCayZvjYgKmmcNL5qh",
+    "tokenIsin": "CH1436219286",
+    "underlyingIsin": "US30231G1022",
+    "classification": "stock",
+    "source": "https://assets.backed.fi/products/exxon-mobil-xstock"
+  }
+]
