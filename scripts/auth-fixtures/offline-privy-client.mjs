@@ -39,3 +39,12 @@ export function useSignTransaction() {
     return { signedTransaction: Uint8Array.from(atob(fixture.signed), char => char.charCodeAt(0)) };
   } };
 }
+
+export function useTransfer() {
+  return { transfer: async () => { throw new Error("Transfer disabled in the offline fixture"); } };
+}
+
+export function useWalletActions() {
+  const disabled = async () => { throw new Error("Wallet actions disabled in the offline fixture"); };
+  return { getAction: disabled, listActions: disabled };
+}
