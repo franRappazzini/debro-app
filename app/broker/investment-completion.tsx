@@ -8,12 +8,13 @@ import { settledCostUsdc, settledJupiterCost, type SettledCostReference } from "
 import type { ReferenceCostProvider } from "@/lib/market-data/reference-cost-provider";
 import TransactionSignatureLink from "./transaction-signature-link";
 
-export default function InvestmentCompletion({ settlement, signature, symbol, referenceCostProvider, reference, returnFocusId, dismiss }: {
+export default function InvestmentCompletion({ settlement, signature, symbol, referenceCostProvider, reference, referenceUpdatedAt, returnFocusId, dismiss }: {
   settlement: { direction: "buy" | "sell"; input: string; output: string; nativeCosts?: string; additional: string | null };
   signature?: unknown;
   symbol: string;
   referenceCostProvider: ReferenceCostProvider;
   reference?: SettledCostReference;
+  referenceUpdatedAt: number;
   returnFocusId: string;
   dismiss: () => void;
 }) {
@@ -29,7 +30,7 @@ export default function InvestmentCompletion({ settlement, signature, symbol, re
   const legacy = !candidate && reference && "solUsd" in reference ? reference : undefined;
   const [now, setNow] = useState(() => Date.now());
   const exactNative = settlement.nativeCosts === undefined ? undefined : `${amount(settlement.nativeCosts)} SOL`;
-  const indicative = jupiter && settlement.nativeCosts !== undefined ? settledJupiterCost(settlement.nativeCosts, jupiter, now) : undefined;
+  const indicative = jupiter && settlement.nativeCosts !== undefined ? settledJupiterCost(settlement.nativeCosts, jupiter, Math.max(now, referenceUpdatedAt)) : undefined;
   const estimate = settlement.nativeCosts === undefined ? null : settledCostUsdc(settlement.nativeCosts, legacy);
   const legacyCosts = estimate !== null ? "≈ " + number(estimate, { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + " USDC"
     : settlement.additional !== null ? "≈ " + amount(settlement.additional, true) + " USDC" : t("investment.costUnknown");

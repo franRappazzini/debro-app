@@ -480,14 +480,17 @@ test("candidate completion keeps exact settled amounts and renders only current 
     sol: { usdPrice: "150", observedAt: epoch - 1000, validUntil: epoch + 1000 },
     usdc: { usdPrice: "0.75", observedAt: epoch - 1000, validUntil: epoch + 1000 },
   };
-  const render = (reference, referenceCostProvider = "jupiter-price-v3", receipt = settlement) =>
-    renderToStaticMarkup(jsx(compiled.exports.default, { settlement: receipt, referenceCostProvider, reference, symbol: "AAPLx" }));
+  const render = (reference, referenceCostProvider = "jupiter-price-v3", receipt = settlement, referenceUpdatedAt = epoch) =>
+    renderToStaticMarkup(jsx(compiled.exports.default, { settlement: receipt, referenceCostProvider, reference, referenceUpdatedAt, symbol: "AAPLx" }));
   const fresh = render(live);
   assert.match(fresh, /Additional costs \(indicative\).*≈ 0\.15 USD/);
   assert.match(fresh, /≈ 0\.20 USDC/);
   assert.match(fresh, /0\.001 SOL/);
   const fallback = render({ ...live, sol: { ...live.sol, validUntil: epoch } });
   assert.match(fallback, /Additional costs.*0\.001 SOL/);
+  const expiredOnArrival = render(live, "jupiter-price-v3", settlement, epoch + 1000);
+  assert.match(expiredOnArrival, /Additional costs.*0\.001 SOL/);
+  assert.doesNotMatch(expiredOnArrival, /≈/);
   assert.match(fallback, /Indicative USD estimate unavailable/);
   assert.doesNotMatch(fallback, /≈|2\.00 USDC/);
   assert.match(fallback, /Received 1\.000001 USDC/);

@@ -1309,7 +1309,8 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, refere
       run: canary ? statusIssue ? refresh : openReview : statusIssue || !live ? refresh : openReview }}
   />
     {completion && <InvestmentCompletion settlement={completion.settlement} signature={completion.signature} symbol={asset.symbol} referenceCostProvider={referenceCostProvider}
-      reference={referenceCostProvider === "jupiter-price-v3" && costPrices.isError ? undefined : costPrices.data} returnFocusId={inputId} dismiss={() => {
+      reference={referenceCostProvider === "jupiter-price-v3" && (costPrices.isFetching || costPrices.isError) ? undefined : costPrices.data}
+      referenceUpdatedAt={costPrices.dataUpdatedAt} returnFocusId={inputId} dismiss={() => {
       try { localStorage.setItem(completion.key, "1"); } catch { /* Storage can be unavailable. */ }
       setCompletion(undefined);
     }} />}
