@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { Button, Disclosure, FinancialText, Icon, IconButton, KeyValueList } from "@/components/ui";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { settledCostUsdc, settledJupiterCost, type SettledCostReference } from "@/lib/transactions/settled-cost-reference.mts";
+import type { ReferenceCostProvider } from "@/lib/market-data/reference-cost-provider";
 import TransactionSignatureLink from "./transaction-signature-link";
 
-export default function InvestmentCompletion({ settlement, signature, symbol, reference, returnFocusId, dismiss }: {
+export default function InvestmentCompletion({ settlement, signature, symbol, referenceCostProvider, reference, returnFocusId, dismiss }: {
   settlement: { direction: "buy" | "sell"; input: string; output: string; nativeCosts?: string; additional: string | null };
   signature?: unknown;
   symbol: string;
+  referenceCostProvider: ReferenceCostProvider;
   reference?: SettledCostReference;
   returnFocusId: string;
   dismiss: () => void;
@@ -21,8 +23,10 @@ export default function InvestmentCompletion({ settlement, signature, symbol, re
   const { t, decimal, number } = getI18n();
   const sale = settlement.direction === "sell";
   const amount = (value: string, cash = false) => decimal(value, { minimumFractionDigits: cash ? 2 : 0, maximumFractionDigits: 20 });
-  const jupiter = reference && "provider" in reference ? reference : undefined;
-  const legacy = reference && "solUsd" in reference ? reference : undefined;
+  const candidate = referenceCostProvider === "jupiter-price-v3";
+  const jupiter = candidate && reference && "provider" in reference && reference.provider === referenceCostProvider
+    ? reference : undefined;
+  const legacy = !candidate && reference && "solUsd" in reference ? reference : undefined;
   const [now, setNow] = useState(() => Date.now());
   const exactNative = settlement.nativeCosts === undefined ? undefined : `${amount(settlement.nativeCosts)} SOL`;
   const indicative = jupiter && settlement.nativeCosts !== undefined ? settledJupiterCost(settlement.nativeCosts, jupiter, now) : undefined;
@@ -31,7 +35,7 @@ export default function InvestmentCompletion({ settlement, signature, symbol, re
     : settlement.additional !== null ? "≈ " + amount(settlement.additional, true) + " USDC" : t("investment.costUnknown");
   const indicativeText = (value: NonNullable<NonNullable<typeof indicative>["usd"]>, unit: "USD" | "USDC") =>
     `${value.belowMinimum ? "<" : "≈"} ${decimal(value.amount, { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${unit}`;
-  const costs = jupiter
+  const costs = candidate
     ? indicative?.usd ? indicativeText(indicative.usd, "USD") : exactNative ?? t("investment.costUnknown")
     : legacyCosts;
 
@@ -64,9 +68,9 @@ export default function InvestmentCompletion({ settlement, signature, symbol, re
       <KeyValueList items={[
         { label: t(sale ? "investment.received" : "investment.spent"), value: <FinancialText>{amount(sale ? settlement.output : settlement.input, true)} USDC</FinancialText> },
         { label: t(indicative?.usd ? "investment.indicativeAdditionalCosts" : "investment.additionalCosts"),
-          value: <FinancialText>{costs}{jupiter && !indicative?.usd && exactNative && ` · ${t("investment.indicativeUsdUnavailable")}`}</FinancialText> },
+          value: <FinancialText>{costs}{candidate && !indicative?.usd && exactNative && ` · ${t("investment.indicativeUsdUnavailable")}`}</FinancialText> },
       ]} />
-      {exactNative !== undefined && (!jupiter || indicative?.usd) && <Disclosure label={t("investment.costDetails")}>
+      {exactNative !== undefined && (!candidate || indicative?.usd) && <Disclosure label={t("investment.costDetails")}>
         <FinancialText>{exactNative}</FinancialText>
         {indicative?.usdc && <FinancialText>{indicativeText(indicative.usdc, "USDC")}</FinancialText>}
       </Disclosure>}

@@ -37,6 +37,10 @@ export async function preparePortfolioTradeFixture({ root, fixture, env }) {
   writeFileSync(upstream, replace(readFileSync(upstream, "utf8"), "usdPrice: 127.125",
     "usdPrice: mint === [...references.keys()][0] ? 150 : references.has(mint) ? 0.75 : 127.125"));
 
+  const provider = join(fixture, "lib/market-data/reference-cost-provider.ts");
+  writeFileSync(provider, replace(readFileSync(provider, "utf8"),
+    'ReferenceCostProvider = "coingecko";', 'ReferenceCostProvider = "jupiter-price-v3";'));
+
   const sdk = join(fixture, "scripts/auth-fixtures/offline-privy-client.mjs");
   writeFileSync(sdk, replace(readFileSync(sdk, "utf8"), "logout: noop", `logout: async () => {
     sessionStorage.removeItem("debro-market-test-token");
@@ -138,7 +142,7 @@ function tradeBalance(wallet) {
 function finalizedOrder() {
   return {
     operationId, status: "finalized", stage: "investment-finalized", wasPending: true, settlementSlot: "121",
-    settlement: { direction: "buy", input: "1", output: "0.5", additional: null, nativeCosts: "0.001", scaled: false },
+    settlement: { direction: "buy", input: "1", output: "0.5", additional: "2", nativeCosts: "0.001", scaled: false },
   };
 }
 
@@ -148,6 +152,7 @@ export async function checkPortfolioTrade({ browser, origin, token, wallets, rea
     const context = await browser.newContext({
       viewport: { width, height: 844 }, extraHTTPHeaders: { "x-debro-fixture-case": String(width) },
     });
+    const referenceGate = Promise.withResolvers();
     try {
       await context.addCookies([{ name: "privy-token", value: token, url: origin, httpOnly: true }]);
       await context.addInitScript(value => {
@@ -166,7 +171,10 @@ export async function checkPortfolioTrade({ browser, origin, token, wallets, rea
       await context.route(origin + "/api/trading/**", async route => {
         const request = route.request();
         const url = new URL(request.url());
-        if (url.pathname === referencePath) return route.continue();
+        if (url.pathname === referencePath) {
+          await referenceGate.promise;
+          return width === 390 ? route.fulfill({ status: 503 }) : route.continue();
+        }
         if (url.pathname === "/api/trading/canary-balance") {
           return route.fulfill({ json: tradeBalance(url.searchParams.get("wallet")) });
         }
@@ -265,11 +273,21 @@ export async function checkPortfolioTrade({ browser, origin, token, wallets, rea
       await navigate("/portfolio");
       finalized = true;
       await navigate(detailPath);
-      const completion = page.getByRole("dialog").filter({ hasText: "Cost details" });
-      await completion.getByText("≈ 0.15 USD", { exact: true }).waitFor();
-      await completion.getByText("Cost details", { exact: true }).click();
-      await completion.getByText("0.001 SOL", { exact: true }).waitFor();
-      await completion.getByText("≈ 0.20 USDC", { exact: true }).waitFor();
+      const completion = page.getByRole("dialog", { name: "Investment complete" });
+      await completion.getByText(/0\.001 SOL.*Indicative USD estimate unavailable/).waitFor();
+      assert.doesNotMatch(await completion.innerText(), /≈|2\.00 USDC/);
+      const referenceResponse = page.waitForResponse(origin + referencePath);
+      referenceGate.resolve();
+      assert.equal((await referenceResponse).status(), width === 390 ? 503 : 200);
+      if (width === 390) {
+        await completion.getByText(/0\.001 SOL.*Indicative USD estimate unavailable/).waitFor();
+        assert.doesNotMatch(await completion.innerText(), /≈|2\.00 USDC/);
+      } else {
+        await completion.getByText("≈ 0.15 USD", { exact: true }).waitFor();
+        await completion.getByText("Cost details", { exact: true }).click();
+        await completion.getByText("0.001 SOL", { exact: true }).waitFor();
+        await completion.getByText("≈ 0.20 USDC", { exact: true }).waitFor();
+      }
       await completion.getByRole("button", { name: "View portfolio" }).click();
       await page.waitForURL("**/portfolio");
       await holding("AAPLx").getByText(/\$254\.25/).waitFor();
@@ -291,17 +309,18 @@ export async function checkPortfolioTrade({ browser, origin, token, wallets, rea
       for (const content of ["text/html", "text/x-component"]) {
         assert.ok(responses.some(response => response.content === content), `No ${content} payloads inspected`);
       }
-      for (const endpoint of [portfolioPath, referencePath, "/api/assets/market-data"]) {
+      for (const endpoint of [portfolioPath, "/api/assets/market-data", ...(width === 390 ? [] : [referencePath])]) {
         assert.ok(responses.some(response => response.pathname === endpoint), "An expected private response was not inspected");
       }
       assert.equal(responses.some(response => response.leaked), false, "Server-only fixture marker reached browser");
       assert.equal(readLog().slice(providerOffset).filter(call => call === "coingecko").length, 0);
-      const report = { width, warmSwitchProviderRequests: 0, referenceRequests: 1, scopedRefreshes: 1,
+      const report = { width, warmSwitchProviderRequests: 0, referenceRequests: 1, referenceStatus: width === 390 ? 503 : 200, pendingNativeOnly: true, scopedRefreshes: 1,
         reviewRequests: reviewRequests.length, signingOrSubmissionRequests: 0, logoutProtectedStatus: 401,
         tradeLifecycleProviderRequests: 0, candidateCoinGeckoRequests: 0, checkedBrowserResponses: responses.length, leakedServerMarkers: 0 };
       results.push(report);
       console.log(JSON.stringify(report));
     } finally {
+      referenceGate.resolve();
       await context.close();
     }
   }

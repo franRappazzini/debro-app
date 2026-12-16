@@ -15,9 +15,10 @@ import BackButton from "./back-button";
 import ChartPanel from "./chart-panel";
 import AssetActivity from "./asset-activity";
 import AssetFinancials from "./asset-financials";
+import type { ReferenceCostProvider } from "@/lib/market-data/reference-cost-provider";
 import InvestmentOrder from "./investment-order";
 import DetailSide from "./detail-side";
-export default function ResearchDetail({id}:{id:string}) {
+export default function ResearchDetail({ id, referenceCostProvider }: { id: string; referenceCostProvider: ReferenceCostProvider }) {
  const {t}=getI18n(), query=useMarketAsset(id);
  const [tab,setTab]=useState<"chart"|"research"|"about">("chart"),[source,setSource]=useState<"token"|"underlying">("token");
  const verified=verifiedAssets.find(a=>a.assetId===id);
@@ -35,7 +36,7 @@ export default function ResearchDetail({id}:{id:string}) {
    <Tabs className="detail-research-tabs" label={t("detail.research")} value={tab} onChange={setTab} options={[{value:"chart",label:t("detail.chart"),content:<ChartPanel details={details} source={source} onSourceChange={setSource}/>},...(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? [{value:"research" as const,label:t("financials.researchTitle"),content:<AssetFinancials key={verified.assetId} assetId={verified.assetId}/>}]:[]),{value:"about",label:t("detail.about"),content:<div className="detail-about"><KeyValueList items={[{label:t("broker.detail.underlyingIsin"),value:verified.underlyingIsin},{label:t("broker.detail.mint"),value:verified.mint}]}/><a href={verified.identitySource} target="_blank" rel="noopener noreferrer">{t("broker.detail.source")} ↗</a></div>}]}/>
    <Disclosure label={t("detail.marketData")}><p>{marketSourceNote(provider)}</p><p>{t("market.statsNote")}</p><MarketSource provider={provider} className="detail-muted" /></Disclosure>
   </Surface>
-  <DetailSide quickTrade ticket={<InvestmentOrder asset={verified} referencePriceUsd={provider === "jupiter" ? null : asset?.indicativePriceUsd ?? null} logo={<AssetLogo src={asset?.imageUrl} name={verified.name} size={24}/>} />}
+  <DetailSide quickTrade ticket={<InvestmentOrder asset={verified} referenceCostProvider={referenceCostProvider} referencePriceUsd={provider === "jupiter" ? null : asset?.indicativePriceUsd ?? null} logo={<AssetLogo src={asset?.imageUrl} name={verified.name} size={24}/>} />}
    market={<Surface padding="md" className="detail-market"><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[{label:t("market.tokenVolume"),value:label(marketCompact(asset?.volume24hUsd??null))},{label:t("market.cap"),value:label(marketCompact(asset?.marketCapUsd??null))},{label:t("market.liquidity"),value:label(marketCompact(asset?.liquidityUsd??null))},{label:t("market.fdv"),value:label(marketCompact(asset?.fullyDilutedValuationUsd??null))}]}/></Surface>} />
  {process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" ? <AssetActivity assetId={verified.assetId} mint={verified.mint} />
   : <Surface padding="md" className="detail-activity"><h2>{t("detail.activity")}</h2><p className="detail-muted">{t("market.holdingsNote")}</p><Link className="detail-link" href="/portfolio">{t("detail.viewPortfolio")}</Link></Surface>}
