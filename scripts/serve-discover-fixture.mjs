@@ -56,7 +56,9 @@ if (typeof window !== "undefined") {
   Object.assign(env, {
     NEXT_PUBLIC_DEBRO_CANARY: "true",
     NEXT_PUBLIC_PRIVY_CLIENT_ID: "synthetic-browser-client",
-    DEBRO_ENVIRONMENT: "gecko-mainnet", VERCEL_ENV: "preview", VERCEL_GIT_COMMIT_REF: "gecko-mainnet",
+    VERCEL: "1", VERCEL_ENV: "preview", VERCEL_TARGET_ENV: "preview", VERCEL_GIT_COMMIT_REF: "gecko-mainnet",
+    VERCEL_GIT_PROVIDER: "github", VERCEL_GIT_REPO_OWNER: "franRappazzini", VERCEL_GIT_REPO_SLUG: "debro-app",
+    DEBRO_ENVIRONMENT: "gecko-mainnet",
     DEBRO_CANARY_NETWORK: "mainnet", DEBRO_CANARY_READ_ONLY: "true",
     DEBRO_CANARY_OWNER_ID: "did:privy:offline", DEBRO_CANARY_WALLET: "SysvarRent111111111111111111111111111111111",
     DEBRO_CANARY_PRIVY_APP_ID: appId, DEBRO_CANARY_PRIVY_APP_SECRET: "synthetic-canary-secret",

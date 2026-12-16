@@ -5,6 +5,7 @@ import { parseArgs } from "node:util";
 import { verifiedAssets } from "../lib/market-data/verified-assets.mts";
 import { assertRpcNetwork, walletNetworks } from "../lib/portfolio/networks.mts";
 import { createJupiterDiagnosticOrderGet, createJupiterQuoteTransport } from "../lib/transactions/jupiter-quote-transport.mts";
+import { jupiterReadAllowed } from "../lib/transactions/jupiter-preview-policy.mts";
 import { inspectJupiterDiagnosticOrder, readOrderTokenAccount, takerTokenAddress } from "../lib/transactions/jupiter-order-inspection.mts";
 
 // Read-only: never signs or submits a packet. Amounts are raw input atoms.
@@ -13,6 +14,7 @@ const network = walletNetworks.mainnet;
 const routers = ["metis", "jupiterz", "dflow", "okx"] as const;
 const usdc = { mint: network.usdcMint, tokenProgram: network.usdcProgram, decimals: network.usdcDecimals };
 async function run() {
+  if (!jupiterReadAllowed(process.env)) throw new Error("jupiter-runtime-unverified");
   const { values } = parseArgs({ options: { wallet: { type: "string" }, asset: { type: "string" },
     direction: { type: "string", default: "buy" }, amount: { type: "string" }, router: { type: "string" } } });
   const asset = values.asset ? verifiedAssets.find(item => item.assetId === values.asset || item.symbol.toLowerCase() === values.asset?.toLowerCase()) : verifiedAssets[0];
@@ -79,6 +81,6 @@ async function run() {
 }
 try { await run(); } catch {
   // Provider exceptions can contain credentials, addresses or packet data.
-  console.error("Diagnostic unavailable. Check arguments, credentials and Mainnet RPC; indicative mode requires --amount in raw atoms.");
+  console.error("Diagnostic unavailable. Check the authorized runtime, arguments, credentials and Mainnet RPC; indicative mode requires --amount in raw atoms.");
   process.exitCode = 1;
 }

@@ -14,6 +14,8 @@ export type JupiterQuotaState = {
   leaseSerial?: Record<string, number>;
   probe?: string | null;
   orphan?: Record<string, { serial: number; until: number }>;
+  pacedUntil?: number;
+  interactiveUntil?: number;
 };
 export const initialJupiterQuota = (): JupiterQuotaState => ({
   started: [], active: {}, blockedUntil: 0, remaining: null, resetAt: 0, observed: null,
@@ -48,8 +50,11 @@ export function readJupiterRateHeaders(headers: Headers, now: number, status: nu
 }
 
 /** Shared sliding-window admissions and conservative recovery from provider exhaustion. */
-export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: number) {
+export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: number, minimumSpacingMs = 0) {
   if (!Number.isInteger(capacity) || capacity < 1 || capacity > 9_000) throw new Error("invalid-jupiter-capacity");
+  if (!Number.isSafeInteger(minimumSpacingMs) || minimumSpacingMs < 0 || minimumSpacingMs > windowMs) {
+    throw new Error("invalid-jupiter-spacing");
+  }
   return {
     acquire(id: string, optional: boolean, signal: AbortSignal) {
       return store((state, now) => {
@@ -60,6 +65,7 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         for (const [lease, expires] of Object.entries(state.active)) {
           if (expires <= now) {
             delete state.active[lease];
+            if (minimumSpacingMs) state.pacedUntil = Math.max(state.pacedUntil ?? 0, expires + minimumSpacingMs);
             state.orphan[lease] = { serial: state.leaseSerial[lease] ?? 0, until: now + windowMs };
             delete state.leaseSerial[lease];
             if (state.probe === lease) state.probe = null;
@@ -72,17 +78,34 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         // The advertised cap persists across idle windows by design: only a
         // newer provider header may raise it, never an arbitrary timer.
         const limit = Math.min(capacity, state.observed?.limit ?? capacity);
-        const reserve = optional && limit > 1 ? Math.max(1, Math.floor(limit / 5)) : 0;
+        const reserve = optional && (limit > 1 || minimumSpacingMs > 0) ? Math.max(1, Math.floor(limit / 5)) : 0;
         const localLimit = limit - reserve;
-        const windowReady = state.started.length >= localLimit
+        const windowReady = localLimit === 0 ? now + windowMs : state.started.length >= localLimit
           ? (state.started[state.started.length - localLimit] ?? now) + windowMs : now;
         const exhausted = state.remaining !== null && state.remaining <= reserve;
         // A reset only permits one recovery probe; it does not refill credit.
         const probeDue = exhausted && state.resetAt <= now && !state.probe && Object.keys(state.active).length === 0;
         const providerReady = state.probe ? now + 100 :
           exhausted && !probeDue ? Math.max(state.resetAt, now + 25) : now;
-        const retryAt = Math.max(windowReady, providerReady, state.blockedUntil);
-        if (signal.aborted || retryAt > now) return { retryAt: Math.max(retryAt, now + 25) };
+        const eligibleAt = Math.max(windowReady, providerReady, state.blockedUntil);
+        // A paced row allows one in-flight request, so a delayed transport
+        // cannot dispatch alongside a later admission. Poll briefly for a
+        // release only on the existing deadline-bounded interactive path.
+        const pacedAt = minimumSpacingMs
+          ? Math.max(state.pacedUntil ?? 0, Object.keys(state.active).length > 0 ? now + 250 : 0) : 0;
+        const priorityAt = minimumSpacingMs && optional ? state.interactiveUntil ?? 0 : 0;
+        const retryAt = Math.max(eligibleAt, pacedAt, priorityAt);
+        if (signal.aborted) return { retryAt: Math.max(retryAt, now + 25) };
+        if (retryAt > now) {
+          // An interactive caller waiting briefly on pacing, provider
+          // recovery or the sliding window gets first use of the next slot.
+          // Let abandoned demand expire within one GET deadline.
+          if (minimumSpacingMs && !optional && retryAt <= now + jupiterGetDeadlineMs) {
+            state.interactiveUntil = Math.max(state.interactiveUntil ?? 0, now + jupiterGetDeadlineMs);
+          }
+          return { retryAt: Math.max(retryAt, now + 25) };
+        }
+        if (minimumSpacingMs && !optional) state.interactiveUntil = 0;
         const serial = (state.serial ?? 0) + 1;
         state.serial = serial;
         state.leaseSerial[id] = serial;
@@ -98,12 +121,15 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
         const orphan = state.orphan?.[id];
         if (state.active[id] === undefined && !orphan) {
           // A retry can arrive after a committed release or after orphan
-          // retention elapsed. Reapply only restrictive absolute evidence;
-          // never restore credit or charge a second admission.
+          // retention elapsed. Only add restrictions. When paced, anchor
+          // relative hints to the database clock even for late observations.
           if (headers && status !== undefined && receivedAt !== undefined) {
-            const late = readJupiterRateHeaders(headers, receivedAt, status);
+            const lateAt = minimumSpacingMs ? now : receivedAt;
+            const late = readJupiterRateHeaders(headers, lateAt, status);
             if (late.remaining !== null) state.remaining = Math.min(state.remaining ?? late.remaining, late.remaining);
-            const until = Math.max(late.retryAt ?? 0, status === 429 ? late.resetAt ?? 0 : 0);
+            const fallback = minimumSpacingMs && status === 429 && late.resetAt === null && late.retryAt === null
+              ? lateAt + 1000 : 0;
+            const until = Math.max(late.retryAt ?? 0, status === 429 ? late.resetAt ?? 0 : 0, fallback);
             if (status === 429) state.remaining = Math.min(state.remaining ?? 0, 0);
             if (until > now) {
               state.blockedUntil = Math.max(state.blockedUntil, until);
@@ -112,13 +138,16 @@ export function createJupiterCoordinator(store: JupiterQuotaStore, capacity: num
           }
           return null;
         }
+        if (minimumSpacingMs) state.pacedUntil = Math.max(state.pacedUntil ?? 0, now + minimumSpacingMs);
         const serial = state.leaseSerial?.[id] ?? orphan?.serial ?? 0;
         delete state.active[id];
         if (state.orphan) delete state.orphan[id];
         if (state.leaseSerial) delete state.leaseSerial[id];
         const probe = state.probe === id;
         if (probe) state.probe = null;
-        const observedAt = receivedAt ?? now;
+        // Use the locked database clock for paced cooldown. Relative hints
+        // should never be shortened by a slow or skewed application clock.
+        const observedAt = minimumSpacingMs ? now : receivedAt ?? now;
         const rate = headers && status !== undefined ? readJupiterRateHeaders(headers, observedAt, status) : null;
         // Older responses cannot replace newer observations. Subtract all local
         // admissions since the request began, including completed ones.

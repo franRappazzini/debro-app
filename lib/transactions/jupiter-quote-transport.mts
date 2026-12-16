@@ -3,6 +3,7 @@ import { setTimeout as wait } from "node:timers/promises";
 import { createJupiterCoordinator, jupiterGetDeadlineMs, localJupiterQuota, readJupiterRateHeaders } from "./jupiter-request-coordinator.mts";
 import { address } from "@solana/kit";
 import { env } from "node:process";
+import { jupiterReadAllowed, usesJupiterFixtureFetch } from "./jupiter-preview-policy.mts";
 import { exactInOrderParams, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 
 const orderUrl = "https://api.jup.ag/swap/v2/order";
@@ -41,9 +42,9 @@ export async function readJupiterJson(response: Response): Promise<unknown> {
 }
 
 function createOrderGet({
-  fetcher = fetch,
+  fetcher: suppliedFetch,
   apiKey = () => env.JUPITER_API_KEY,
-  coordinator = fetcher === fetch ? standalone : createJupiterCoordinator(localJupiterQuota(), 9000),
+  coordinator: suppliedCoordinator,
   now = Date.now,
   delay = (ms: number, signal: AbortSignal) => wait(ms, undefined, { signal }),
   jitter = () => Math.floor(Math.random() * 80),
@@ -53,6 +54,9 @@ function createOrderGet({
   now?: () => number; delay?: (ms: number, signal: AbortSignal) => Promise<void>; jitter?: () => number;
 } = {}) {
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
+  const fixture = usesJupiterFixtureFetch(suppliedFetch);
+  const fetcher = suppliedFetch ?? fetch;
+  const coordinator = suppliedCoordinator ?? (fixture ? createJupiterCoordinator(localJupiterQuota(), 9000) : standalone);
   const flights = new Map<string, { promise: Promise<OrderResult>; controller: AbortController; subscribers: number }>();
 
   async function exchange(url: URL, key: string, optional: boolean, signal: AbortSignal): Promise<OrderResult> {
@@ -134,6 +138,9 @@ function createOrderGet({
 
   return async (request: JupiterQuoteRequest, taker?: string, options?: "metis" | "jupiterz" | OrderOptions,
     context: GetContext = {}): Promise<OrderResult> => {
+    // The configured Development key shares the frozen canary organisation.
+    // Standalone indicative quotes must respect the same activation hold.
+    if (!jupiterReadAllowed(env, fixture)) return { kind: "coordination-failure" };
     const key = apiKey()?.trim();
     if (!key) return { kind: "missing-credentials" };
 
