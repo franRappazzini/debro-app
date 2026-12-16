@@ -32,6 +32,14 @@ The earlier CoinGecko [audit](../jupiter-market-data-migration.md) modeled nine 
 
 The market browser verifies search, category filtering and width, a missing quote and legitimate zero change, the shared cooldown, stale and expired observations, and the unmarked shared CoinGecko API including historical percentage fields. Source switching does not infer a compatible execution unit or underlying issuer statistic from an exact token price. [Consumer evidence](../jupiter-web-market-consumers.md)
 
+## Wallet and trade browser cases
+
+The combined fixture builds the real user interface with the prepared market, RPC portfolio and reference-cost readers. A server-side mock supplies two associated wallets, verified RPC quantities and independent synthetic price basis. The app keeps an unpriced position visible and withholds the incomplete total and allocation. Switching wallets uses the selected server-verified wallet, adds zero browser market requests and dispatches zero additional upstream market reads. The fixture uses independent private admission state per viewport and reuses the same public market cache.
+
+At 1440, 390 and 320 px the fixture verified one review for exactly 1,000,000 USDC atoms, with a displayed floor of 0.45 AAPLx and disabled confirmation. A simulated finalized operation produced exactly one scoped refresh at slot floor 121 and one reference HTTP read. The already warm Price cache added zero provider requests. The completion showed 0.001 SOL with clearly indicative 0.15 USD and 0.20 USDC at the fixture's depegged USDC price. The operation made zero signing or submission requests. After logout, an authenticated-only portfolio request returned 401.
+
+The browser asserted zero CoinGecko dispatch during candidate wallet and trade cases. It inspected successful same-origin browser JS, HTML, streamed RSC and private JSON responses for a synthetic server-only credential sentinel. No sentinel was present. Tests use the repository's settlement and consent regression suite for authorized amount, packet and finalized-effect invariants.
+
 ## Before cutover
 
 - Verify actual Preview endpoint, branch, database, user and grants with the Owner-run diagnostic. Confirm Devnet application resources and no release/canary contamination. Use the quota-only SQL and rollback from the [persistence runbook](../development-market-persistence.md).
