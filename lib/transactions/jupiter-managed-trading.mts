@@ -547,7 +547,7 @@ export function createJupiterManagedTrading(input: {
     const input = settledInput ? (row.direction === "buy" ? decimalAmount(u64(settledInput), 6) : shares(settledInput)) : "";
     const output = settledOutput ? (row.direction === "buy" ? shares(settledOutput) : decimalAmount(u64(settledOutput), 6)) : undefined;
     return {
-      operationId: row.id, status: state, executionMode: build ? "build" : "managed",
+      operationId: row.id, assetId: row.asset_id, status: state, executionMode: build ? "build" : "managed",
       ...(build && isSuccess && execute && output && {
         settlementSlot: execute.slot, settledAt: execute.blockTimeMs,
         portfolioEffects: execute.portfolioEffects && { ...execute.portfolioEffects as object, operationId: row.id, slot: execute.slot },
@@ -629,16 +629,23 @@ export function createJupiterManagedTrading(input: {
     return operationStatus(row, verified.sessionId);
   }
 
-  async function current(token: string, wallet: string, assetId: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
+  async function current(token: string, wallet: string, assetId?: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
     const verified = await authorize(token, wallet, identity);
     await releaseExpiredOrders({ userId: verified.userId, wallet });
     await releaseExpiredApproval(sql, input.rpc, wallet, now);
     // Discovery is owner+wallet scoped so a new session can see an outstanding
-    // order. Signing and submission still load by the original session.
-    const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-      WHERE environment = 'gecko-mainnet' AND user_id = $1 AND wallet = $2 AND asset_id = $3
-        AND status IN ('approved', 'pending', 'unresolved')
-      ORDER BY submission_id IS NOT NULL DESC, created_at_ms DESC LIMIT 1`, [verified.userId, wallet, assetId]);
+    // order. Without an assetId it returns the wallet-wide order that blocks
+    // startSigning, including orders belonging to another asset. Signing and
+    // submission still load by the original session.
+    const [row] = await (assetId
+      ? sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
+        WHERE environment = 'gecko-mainnet' AND user_id = $1 AND wallet = $2 AND asset_id = $3
+          AND status IN ('approved', 'pending', 'unresolved')
+        ORDER BY submission_id IS NOT NULL DESC, created_at_ms DESC LIMIT 1`, [verified.userId, wallet, assetId])
+      : sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
+        WHERE environment = 'gecko-mainnet' AND user_id = $1 AND wallet = $2
+          AND (status IN ('pending', 'unresolved') OR (status = 'approved' AND economics->>'executionMode' = 'build'))
+        ORDER BY submission_id IS NOT NULL DESC, created_at_ms DESC LIMIT 1`, [verified.userId, wallet]));
     return row ? operationStatus(row, verified.sessionId) : { operationId: null };
   }
 

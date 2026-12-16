@@ -90,9 +90,10 @@ export async function POST(request: NextRequest) {
       return json(result, 200);
     }
     if (action === "current") {
-      if (typeof assetId !== "string" || !investmentAsset(assetId)) return json({ error: "invalid_request" }, 400);
-      const managed = await runtime.managedTrading.current(token, wallet, assetId, identity);
+      if (assetId !== undefined && (typeof assetId !== "string" || !investmentAsset(assetId))) return json({ error: "invalid_request" }, 400);
+      const managed = await runtime.managedTrading.current(token, wallet, typeof assetId === "string" ? assetId : undefined, identity);
       if (managed.operationId) return json(managed, 200);
+      if (typeof assetId !== "string") return json({ operationId: null }, 200);
       const id = await runtime.storage.unresolved({ userId: identity.userId, wallet }, assetId);
       return json(id ? { operationId: id, ...await runtime.investment.reconcile(token, wallet, id, identity) } : { operationId: null }, 200);
     }
