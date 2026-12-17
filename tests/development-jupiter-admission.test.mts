@@ -249,6 +249,10 @@ test("Development requires a signed, scoped and unexpired approval for the exact
   };
   const approval = signGrant(grant);
   const context = developmentJupiterContext(env, "market")!;
+  const marketOnly = { ...env, DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED: "false", DEBRO_DEVELOPMENT_TRADING_ENABLED: "false" };
+  assert.deepEqual(developmentJupiterContext(marketOnly, "market"), context);
+  assert.equal(developmentJupiterContext(marketOnly, "trading"), null);
+  assert.equal(developmentJupiterContext({ ...marketOnly, DEBRO_DEVELOPMENT_TRADING_ENABLED: "true" }, "trading"), null);
   assert.deepEqual(verifyDevelopmentJupiterApproval(context, approval, fingerprint, epoch), {
     expiresAt: grant.expiresAt, market: true, trading: false, referenceCosts: false,
   });
@@ -263,7 +267,7 @@ test("Development requires a signed, scoped and unexpired approval for the exact
   for (const invalid of [
     { VERCEL_GIT_REPO_OWNER: "untrusted" }, { VERCEL_GIT_COMMIT_REF: "feature" }, { VERCEL_TARGET_ENV: "production" },
     { NODE_TLS_REJECT_UNAUTHORIZED: "0" }, { DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED: "false" },
-    { DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED: "false" }, { DEBRO_DEVELOPMENT_JUPITER_OWNER_PUBLIC_KEY: undefined },
+    { DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED: "invalid" }, { DEBRO_DEVELOPMENT_JUPITER_OWNER_PUBLIC_KEY: undefined },
     { DEBRO_CANARY_APP_SECRET: "synthetic" },
   ]) assert.equal(developmentJupiterContext({ ...env, ...invalid }, "market"), null);
 });
@@ -301,6 +305,10 @@ test("two restricted PostgreSQL sessions serialize Development admission and sha
   await admin`GRANT UPDATE (scope) ON debro_transactions.jupiter_main_quota TO debro_development_market`;
   assert.equal(await verifyDevelopmentMarketRole(sessions[1]), false);
   await admin`REVOKE UPDATE (scope) ON debro_transactions.jupiter_main_quota FROM debro_development_market`;
+  await admin`CREATE FUNCTION debro_transactions.fixture_definer() RETURNS integer
+    LANGUAGE SQL SECURITY DEFINER RETURN 1`;
+  assert.equal(await verifyDevelopmentMarketRole(sessions[1]), false);
+  await admin`REVOKE EXECUTE ON FUNCTION debro_transactions.fixture_definer() FROM PUBLIC`;
   assert.equal(await verifyDevelopmentMarketRole(sessions[1]), true);
 
   const [first, second] = sessions.map(developmentJupiterCoordinator);

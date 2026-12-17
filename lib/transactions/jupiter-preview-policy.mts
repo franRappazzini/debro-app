@@ -6,9 +6,10 @@ export type DevelopmentJupiterUse = "market" | "trading";
 
 export function developmentJupiterContext(env: Environment, use: DevelopmentJupiterUse) {
   const flag = use === "market" ? env.DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED : env.DEBRO_DEVELOPMENT_TRADING_ENABLED;
+  const reads = env.DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED;
   const { VERCEL_PROJECT_ID: projectId, VERCEL_DEPLOYMENT_ID: deploymentId, VERCEL_GIT_COMMIT_SHA: revision,
     DEBRO_DEV_EXPECTED_POOLED_HOST: pooledHost, DEBRO_DEVELOPMENT_JUPITER_OWNER_PUBLIC_KEY: publicKey } = env;
-  if (flag !== "true" || env.DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED !== "true" ||
+  if (flag !== "true" || (use === "trading" ? reads !== "true" : ![undefined, "true", "false"].includes(reads)) ||
       env.VERCEL !== "1" || env.VERCEL_ENV !== "preview" || env.VERCEL_TARGET_ENV !== "preview" ||
       env.VERCEL_GIT_COMMIT_REF !== "development" || env.VERCEL_GIT_PROVIDER !== "github" ||
       env.VERCEL_GIT_REPO_OWNER?.toLowerCase() !== "franrappazzini" || env.VERCEL_GIT_REPO_SLUG !== "debro-app" ||
