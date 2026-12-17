@@ -1,3 +1,4 @@
+import type { MainnetTransactionEnvironment } from "./canary-storage.mts";
 import type { ExternalCheck } from "./external-diagnostics.mts";
 import type { Sql } from "postgres";
 import { createHash } from "node:crypto";
@@ -20,15 +21,16 @@ const hashPacket = (packet: string) => createHash("sha256").update(packet, "base
 
 // No wall-clock approximation. Never release a claimed submission, even
 // when the user has changed sessions or the blockhash is no longer valid.
-export async function releaseExpiredApproval(sql: Sql, rpc: Rpc, wallet: string, now: () => number) {
+export async function releaseExpiredApproval(sql: Sql, rpc: Rpc, wallet: string, now: () => number,
+  environment: MainnetTransactionEnvironment = "gecko-mainnet") {
   const [approval] = await sql`SELECT id, last_valid_block_height FROM debro_transactions.jupiter_managed_orders
-    WHERE wallet = ${wallet} AND status = 'approved' AND economics->>'executionMode' = 'build' LIMIT 1`;
+    WHERE environment = ${environment} AND wallet = ${wallet} AND status = 'approved' AND economics->>'executionMode' = 'build' LIMIT 1`;
   if (!approval) return;
   const height = await rpc.getBlockHeight({ commitment: "confirmed" }).send({ abortSignal: AbortSignal.timeout(6000) });
   if (height <= u64(approval.last_valid_block_height)) return;
   await sql`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable', updated_at_ms = ${now()},
     order_error = 'Order expired before submission. Review again.'
-    WHERE id = ${approval.id} AND status = 'approved' AND submission_id IS NULL`;
+    WHERE id = ${approval.id} AND environment = ${environment} AND status = 'approved' AND submission_id IS NULL`;
 }
 
 export async function externalLifetimeValid(rpc: Rpc, row: ExternalOrder) {
