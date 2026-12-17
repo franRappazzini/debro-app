@@ -3,7 +3,8 @@ import { setTimeout as wait } from "node:timers/promises";
 import { createJupiterCoordinator, jupiterGetDeadlineMs, localJupiterQuota, readJupiterRateHeaders } from "./jupiter-request-coordinator.mts";
 import { address } from "@solana/kit";
 import { env } from "node:process";
-import { jupiterReadAllowed, usesJupiterFixtureFetch } from "./jupiter-preview-policy.mts";
+import { jupiterReadAllowed, developmentJupiterContext, usesJupiterFixtureFetch } from "./jupiter-preview-policy.mts";
+import type { DevelopmentJupiterAccess } from "./development-jupiter";
 import { exactInOrderParams, type JupiterQuoteRequest, type JupiterRouter } from "./jupiter-contract.mts";
 
 const orderUrl = "https://api.jup.ag/swap/v2/order";
@@ -45,21 +46,27 @@ function createOrderGet({
   fetcher: suppliedFetch,
   apiKey = () => env.JUPITER_API_KEY,
   coordinator: suppliedCoordinator,
+  development,
   now = Date.now,
   delay = (ms: number, signal: AbortSignal) => wait(ms, undefined, { signal }),
   jitter = () => Math.floor(Math.random() * 80),
 }: {
   fetcher?: typeof fetch; apiKey?: () => string | undefined;
   coordinator?: ReturnType<typeof createJupiterCoordinator>;
+  development?: DevelopmentJupiterAccess;
   now?: () => number; delay?: (ms: number, signal: AbortSignal) => Promise<void>; jitter?: () => number;
 } = {}) {
   if (typeof window !== "undefined") throw new Error("jupiter-server-only");
   const fixture = usesJupiterFixtureFetch(suppliedFetch);
   const fetcher = suppliedFetch ?? fetch;
-  const coordinator = suppliedCoordinator ?? (fixture ? createJupiterCoordinator(localJupiterQuota(), 9000) : standalone);
+  const coordinator = development?.coordinator ?? suppliedCoordinator ?? (fixture ? createJupiterCoordinator(localJupiterQuota(), 9000) : standalone);
+  const mayDispatch = () => development
+    ? development.use === "trading" && Boolean(developmentJupiterContext(env, "trading")) && development.allowsDispatch()
+    : jupiterReadAllowed(env, fixture);
   const flights = new Map<string, { promise: Promise<OrderResult>; controller: AbortController; subscribers: number }>();
 
   async function exchange(url: URL, key: string, optional: boolean, signal: AbortSignal): Promise<OrderResult> {
+    if (!mayDispatch()) return { kind: "coordination-failure" };
     const id = randomUUID();
     // A shared-store failure is coordination unavailability, not provider
     // throttling: report it distinctly so callers can show a truthful state.
@@ -72,6 +79,7 @@ function createOrderGet({
     let result: OrderResult;
     try {
       signal.throwIfAborted();
+      if (!mayDispatch()) throw new Error("jupiter-deployment-held");
       dispatched = true;
       response = await fetcher(url, {
         method: "GET", headers: { "x-api-key": key, Accept: "application/json" },
@@ -93,7 +101,8 @@ function createOrderGet({
         }
       }
     } catch {
-      result = { kind: signal.aborted ? "timeout" : "provider-failure", retryAt: now() };
+      result = !mayDispatch() && !dispatched ? { kind: "coordination-failure" }
+        : { kind: signal.aborted ? "timeout" : "provider-failure", retryAt: now() };
     }
     // Repeating this exact release is idempotent even if the database
     // committed but its acknowledgement was lost. Never repeat the GET.
@@ -140,8 +149,8 @@ function createOrderGet({
     context: GetContext = {}): Promise<OrderResult> => {
     // The configured Development key shares the frozen canary organisation.
     // Standalone indicative quotes must respect the same activation hold.
-    if (!jupiterReadAllowed(env, fixture)) return { kind: "coordination-failure" };
-    const key = apiKey()?.trim();
+    if (!mayDispatch()) return { kind: "coordination-failure" };
+    const key = development?.apiKey ?? apiKey()?.trim();
     if (!key) return { kind: "missing-credentials" };
 
     const url = new URL(context.build ? "https://api.jup.ag/swap/v2/build" : orderUrl);
