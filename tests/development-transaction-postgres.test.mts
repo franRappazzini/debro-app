@@ -4,6 +4,7 @@ import { readFile } from "node:fs/promises";
 import test from "node:test";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
+import { assertDevelopmentTransactionDatabase, developmentTransactionDatabaseOptions } from "../lib/transactions/development-transaction-storage.mts";
 import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { readInvestmentHistory } from "../lib/transactions/investment-history.mts";
 import { migrations, key, fixtureAddress, signatureFor } from "./financial-regression/fixtures.mts";
@@ -49,6 +50,32 @@ async function insertOrder(sql: Sql, environment: string, direction = "buy") {
     )`;
 }
 
+test("Development transaction URL is bound to the pinned Preview role, with verified TLS", () => {
+  const env = {
+    VERCEL: "1", VERCEL_ENV: "preview", VERCEL_TARGET_ENV: "preview", VERCEL_GIT_PROVIDER: "github",
+    VERCEL_GIT_COMMIT_REF: "development", VERCEL_GIT_REPO_OWNER: "franRappazzini", VERCEL_GIT_REPO_SLUG: "debro-app",
+    DEBRO_DEV_EXPECTED_POOLED_HOST: "fixture-pooler.example", DEBRO_DEV_EXPECTED_DIRECT_HOST: "fixture.example",
+    DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL:
+      "postgresql://debro_development_transactions:fixture@fixture-pooler.example/neondb?sslmode=require",
+  };
+  const options = developmentTransactionDatabaseOptions(env);
+  assert.deepEqual(options?.ssl, { rejectUnauthorized: true, servername: "fixture-pooler.example" });
+  assert.equal(options?.prepare, false);
+  for (const changed of [{ VERCEL_GIT_COMMIT_REF: "gecko-mainnet" }, { VERCEL_TARGET_ENV: "production" },
+    { VERCEL_GIT_REPO_SLUG: "other-app" }, { NODE_TLS_REJECT_UNAUTHORIZED: "0" },
+    { DEBRO_DEV_EXPECTED_POOLED_HOST: "other-pooler.example" },
+    { DEBRO_DEV_EXPECTED_DIRECT_HOST: "fixture-pooler.example" },
+    { DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL: undefined },
+  ]) assert.equal(developmentTransactionDatabaseOptions({ ...env, ...changed }), null);
+  for (const url of [
+    env.DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL.replace("sslmode=require", "sslmode=disable"),
+    env.DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL + "&sslmode=verify-full",
+    env.DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL + "&hostaddr=127.0.0.1",
+    env.DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL.replace("/neondb", "/otherdb"),
+    env.DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL.replace("debro_development_transactions", "debro_development_market"),
+  ]) assert.equal(developmentTransactionDatabaseOptions({ ...env, DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL: url }), null);
+});
+
 test("Development journal bootstrap and recovery on disposable PostgreSQL", { skip: !socket }, async (t) => {
   const bootstrap = execFileSync(process.execPath, ["scripts/prepare-development-transaction-sql.mjs"], { encoding: "utf8" });
   const postgresAdmin = connect("postgres");
@@ -65,6 +92,8 @@ test("Development journal bootstrap and recovery on disposable PostgreSQL", { sk
     await admin`GRANT SELECT (scope, state), INSERT (scope, state), UPDATE (state)
       ON debro_transactions.jupiter_main_quota TO debro_development_market`;
     market = connect("neondb", "debro_development_market");
+    await assert.rejects(assertDevelopmentTransactionDatabase(market, "fixture-development"),
+      /development-transaction-database-identity/u);
     await market`INSERT INTO debro_transactions.jupiter_main_quota VALUES ('fixture-allocation', '{"requests":[12]}')`;
 
     await t.test("overbroad grants fail atomically, then the exact baseline keeps quota and prepares transactions", async () => {
@@ -95,10 +124,56 @@ test("Development journal bootstrap and recovery on disposable PostgreSQL", { sk
       await assert.rejects(insertOrder(admin, "development"), { code: "23503" });
       await assert.rejects(admin`INSERT INTO debro_transactions.canary_environment VALUES ('gecko-mainnet', ${genesis}, 'fixture')`, { code: "23514" });
       await assert.rejects(admin`INSERT INTO debro_transactions.canary_environment VALUES ('development', 'wrong-genesis', 'fixture')`, { code: "23514" });
-      await admin`INSERT INTO debro_transactions.canary_environment VALUES ('development', ${genesis}, 'fixture-development')`;
-      await assert.rejects(openCanaryStorage(admin, "fixture-development"), /unverified-canary-database/u);
       await admin`ALTER ROLE debro_development_transactions LOGIN`;
       runtime = connect("neondb", "debro_development_transactions");
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-enrollment/u);
+      await admin`INSERT INTO debro_transactions.canary_environment VALUES ('development', ${genesis}, 'fixture-development')`;
+      await assert.rejects(openCanaryStorage(admin, "fixture-development"), /unverified-canary-database/u);
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "other-privy-app"),
+        /development-transaction-database-enrollment/u);
+      await assert.rejects(assertDevelopmentTransactionDatabase(admin, "fixture-development"),
+        /development-transaction-database-identity/u);
+      await assertDevelopmentTransactionDatabase(runtime, "fixture-development");
+      const wrongDatabase = connect("debro_execution_fixture", "debro_development_transactions");
+      try {
+        await assert.rejects(assertDevelopmentTransactionDatabase(wrongDatabase, "fixture-development"),
+          /development-transaction-database-identity/u);
+      } finally {
+        await wrongDatabase.end();
+      }
+
+      await admin`GRANT debro_development_market TO debro_development_transactions`;
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-grants/u);
+      await admin`REVOKE debro_development_market FROM debro_development_transactions`;
+      await admin`GRANT UPDATE (commitment) ON debro_transactions.canary_approval_seals TO debro_development_transactions`;
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-grants/u);
+      await admin`REVOKE UPDATE (commitment) ON debro_transactions.canary_approval_seals FROM debro_development_transactions`;
+      await admin`GRANT SELECT (id) ON debro_transactions.intents TO debro_development_market`;
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-grants/u);
+      await admin`REVOKE SELECT (id) ON debro_transactions.intents FROM debro_development_market`;
+      await admin`ALTER TABLE debro_transactions.intents DISABLE TRIGGER canary_intent_finalized_receipt`;
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-schema/u);
+      await admin`ALTER TABLE debro_transactions.intents ENABLE TRIGGER canary_intent_finalized_receipt`;
+      await admin`ALTER TABLE debro_transactions.intents DROP CONSTRAINT development_intent_requires_review,
+        ADD CONSTRAINT development_intent_requires_review CHECK (true)`;
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-schema/u);
+      await admin`ALTER TABLE debro_transactions.intents DROP CONSTRAINT development_intent_requires_review,
+        ADD CONSTRAINT development_intent_requires_review CHECK (canary_policy IS NOT NULL)`;
+      await admin`CREATE FUNCTION debro_transactions.fixture_definer() RETURNS integer
+        LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'`;
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-grants/u);
+      await admin`DROP FUNCTION debro_transactions.fixture_definer()`;
+      await assertDevelopmentTransactionDatabase(runtime, "fixture-development");
+      const storage = await openCanaryStorage(runtime, "fixture-development", Date.now, undefined, "development");
+      await assert.rejects(storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: key(8), observedAt: 1 }),
+        /wrong-reservation-environment/u);
       await assert.rejects(insertOrder(runtime, "gecko-mainnet"), { code: "23514" });
       await assert.rejects(runtime`SELECT * FROM debro_transactions.jupiter_main_quota`, { code: "42501" });
       await assert.rejects(market!`SELECT * FROM debro_transactions.intents`, { code: "42501" });
@@ -176,7 +251,9 @@ test("Development journal bootstrap and recovery on disposable PostgreSQL", { sk
             ${input}, ${receipt.outputCreditAtoms}, '5000', '0', ${tx.json(receipt)}, 16)`;
       });
       assert.equal((await settle(sql)).length, 0);
-      const own = await readInvestmentHistory(sql, owner, null, null, "development");
+      const storage = await openCanaryStorage(sql, "fixture-development", Date.now, undefined, "development");
+      const own = await storage.investmentHistory(owner, null, null);
+      assert.equal(await storage.latestFinalizedSlot(owner.wallet), BigInt(receipt.slot));
       assert.equal(own.trades[0]?.investment.usdc, "18446744073709.551615");
       assert.equal(own.trades[0]?.investment.signature, signature);
       assert.deepEqual((await readInvestmentHistory(sql, { ...owner, userId: "another" }, null, null, "development")).trades, []);
