@@ -58,10 +58,10 @@ function Detail({ asset, catalog }: { asset: Asset; catalog: Catalog }) {
     ]}/></Surface>} /><AssetActivity assetId={asset.id} mint={asset.verification === "verified" ? asset.mint : null}/>
   </div></main>;
 }
-export default function AssetContent({ id, referenceCostProvider }: { id: string; referenceCostProvider: ReferenceCostProvider }) {
+export default function AssetContent({ id, referenceCostProvider, developmentTrading = false }: { id: string; referenceCostProvider: ReferenceCostProvider; developmentTrading?: boolean }) {
   const params = useSearchParams();
   const mainnetReads = useDevelopmentMainnetReads();
-  if (mainnetReads || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || params.get("network") === "mainnet") return <ResearchDetail id={id} referenceCostProvider={referenceCostProvider} />;
+  if (mainnetReads || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || params.get("network") === "mainnet") return <ResearchDetail id={id} referenceCostProvider={referenceCostProvider} developmentTrading={developmentTrading} />;
   return <DevnetAssetContent id={id}/>;
 }
 function DevnetAssetContent({ id }: { id: string }) {

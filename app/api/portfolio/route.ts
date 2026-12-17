@@ -64,20 +64,22 @@ export async function GET(request: NextRequest) {
       return json({ error: "association_unavailable" }, 503);
     }
   }
-  if (developmentMainnet) {
+  const developmentRuntime = developmentMainnet ? await import("@/lib/transactions/mainnet-trading-runtime") : null;
+  const developmentRecovery = developmentRuntime?.developmentTradingMode() != null;
+  if (developmentMainnet && !developmentRecovery) {
     handleDevelopment ??= createDevelopmentPortfolioHandler(development, {
       verify: verifyIdentity,
       resolve: resolveDevelopmentWallets ??= createWalletResolver(developmentPrivyOptions(development)),
     });
     return handleDevelopment(request, token);
   }
-  if (!config) return handle(request, token);
+  if (!config && !developmentRecovery) return handle(request, token);
   const selectedWallet = request.nextUrl.searchParams.get("wallet") ?? undefined;
   const minSlot = request.nextUrl.searchParams.get("minSlot") ?? undefined;
   const assetId = request.nextUrl.searchParams.get("asset") ?? undefined;
   const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary, selectedWallet, minSlot, assetId,
     load: async userId => {
-      const runtime = await getCanaryRuntime();
+      const runtime = await (developmentRecovery ? developmentRuntime!.getMainnetTradingRuntime("recovery") : getCanaryRuntime());
       if (!runtime) throw new Error("canary-runtime-unavailable");
       if (!selectedWallet) return { cluster: "mainnet", walletCount: (await runtime.resolveWallets(userId)).length,
         positions: [], fetchedAt: Date.now(), status: "fresh", fundsStatus: "unavailable", positionsStatus: "unavailable" };

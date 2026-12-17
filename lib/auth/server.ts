@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { createIdentityVerifier } from "./identity.mts";
 import { readCanaryConfiguration } from "../transactions/mainnet-canary.mts";
 import { loginDestination } from "./navigation.mts";
-import { developmentPrivyOptions, readDevelopmentMainnetConfiguration } from "../portfolio/development-mainnet.mts";
+import { developmentPrivyOptions, readDevelopmentPrivyConfiguration } from "../portfolio/development-mainnet.mts";
 
 let verify: ReturnType<typeof createIdentityVerifier> | undefined;
 
@@ -14,7 +14,7 @@ export function authenticationConfigured() {
 }
 
 function authenticationOptions() {
-  const development = readDevelopmentMainnetConfiguration(process.env);
+  const development = readDevelopmentPrivyConfiguration(process.env);
   if (development.status === "invalid") return false;
   if (development.status === "ready") return developmentPrivyOptions(development);
   const canary = readCanaryConfiguration(process.env);

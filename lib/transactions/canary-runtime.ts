@@ -4,7 +4,7 @@ import postgres from "postgres";
 import { assertRpcNetwork, walletNetworks } from "../portfolio/networks.mts";
 import { createCanaryPortfolioLoader } from "../portfolio/api.mts";
 import { createPortfolioReader } from "../portfolio/holdings.mts";
-import { verifiedAssets } from "../market-data/verified-assets.mts";
+import { createInvestmentBalances } from "./investment-balances.mts";
 import { createWalletResolver } from "../portfolio/wallets.mts";
 import { mainnetPortfolioCatalog } from "../portfolio/mainnet-catalog.mts";
 import { createCoinGeckoWalletPnlReader } from "../portfolio/coingecko-pnl.mts";
@@ -49,19 +49,7 @@ async function openRuntime(config: NonNullable<ReturnType<typeof readCanaryConfi
     const { canConfirm } = investment;
     const resolveWallets = createWalletResolver({ appId: config.appId, appSecret: config.appSecret });
     const portfolio = createCanaryPortfolioLoader({ resolve: resolveWallets, read: readPortfolio });
-    async function investmentBalances(token: string, wallet: string, asset: typeof verifiedAssets[number],
-      identity?: Awaited<ReturnType<typeof reader.authorize>>) {
-      const balance = await reader.balance(token, wallet, asset, undefined, identity);
-      if (Date.now() >= balance.expiresAt) throw new Error("stale-balance-evidence");
-      const { clock, ...mint } = balance.xstock.mint;
-      const evidence = { cluster: "mainnet", wallet: balance.wallet,
-        verifiedAt: balance.observedAt, validUntil: balance.expiresAt } as const;
-      return { assetId: asset.assetId, planningAvailable: true, confirmationAvailable: canConfirm(),
-        buy: { ...evidence, mint: balance.usdc.mint.mint, availableAtoms: balance.usdc.availableAtoms },
-        sell: { ...evidence, mint: mint.mint, availableAtoms: balance.xstock.availableAtoms,
-          mintEvidence: { ...mint, clock: { ...clock, slot: String(clock.slot), unixTimestamp: String(clock.unixTimestamp) } } },
-      };
-    }
+    const investmentBalances = createInvestmentBalances(reader, canConfirm);
     return { rpc, storage, reader, portfolio, readPortfolio, resolveWallets, investmentBalances, investment, managedTrading,
       quoteTransport, readPnl };
   } catch {
