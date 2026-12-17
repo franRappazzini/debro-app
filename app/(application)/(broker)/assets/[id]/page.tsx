@@ -3,7 +3,7 @@ import { requireIdentity } from "@/lib/auth/server";
 import AssetContent from "@/app/broker/asset-detail";
 import { getI18n } from "@/lib/i18n/index.mts";
 import { Suspense } from "react";
-import { referenceCostProvider } from "@/lib/market-data/reference-cost-provider";
+import { getReferenceCostProvider } from "@/lib/market-data/reference-cost-provider";
 import AuthStatus from "@/app/auth/status";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
@@ -18,5 +18,5 @@ async function AssetEntry({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await requireAssetIfKnown(id);
   await requireIdentity(`/assets/${id}`);
-  return <AssetContent id={id} referenceCostProvider={referenceCostProvider} />;
+  return <AssetContent id={id} referenceCostProvider={await getReferenceCostProvider()} />;
 }
