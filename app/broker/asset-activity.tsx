@@ -15,6 +15,7 @@ export default function AssetActivity({ assetId, mint, developmentHistory = fals
   const retry = <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("broker.retry")}</Button>;
   const content = () => {
     if (state === "loading") return <Skeleton height="56px" label={t(mainnet ? "broker.portfolio.mainnetLoading" : "broker.portfolio.loading")} />;
+    if (state === "select") return <StateMessage kind="empty" title={t("wallet.selectPrompt")} />;
     if (state === "disabled") return <StateMessage kind="unavailable" title={t("broker.portfolio.readsDisabled")} />;
     if (state === "unavailable") return <StateMessage kind="unavailable" title={t("detail.holdingsUnavailable")} description={mainnet ? t("broker.portfolio.mainnetUnavailable") : undefined} action={retry} />;
     if (state === "noWallet" || (query.data && !query.data.walletCount)) return <>{state === "stale" && <StateMessage kind="stale" title={t("detail.staleHoldings")} action={retry} />}<StateMessage kind="unavailable" title={t("detail.walletUnavailable")} /></>;

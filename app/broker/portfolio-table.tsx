@@ -49,7 +49,7 @@ export default function PortfolioTable() {
           label={t("broker.catalog.refresh")}
           className="portfolio-refresh"
           aria-busy={query.isFetching}
-          disabled={query.isFetching || state === "disabled"}
+          disabled={query.isFetching || state === "disabled" || state === "select" || (mainnet && state === "noWallet")}
           onClick={refresh}
         />
       </header>
@@ -104,6 +104,7 @@ export default function PortfolioTable() {
                 />
               ) : null}
 
+              {state === "select" && <StateMessage kind="empty" title={t("wallet.selectPrompt")} />}
               {state === "disabled" && <StateMessage kind="unavailable" title={t("broker.portfolio.readsDisabled")} />}
 
               {state === "noWallet" ? (

@@ -13,7 +13,7 @@ import { portfolioOptions } from "../lib/data/portfolio.mts";
 import { sortFinancialRows } from "../app/broker/table-data.mts";
 import { investedView, positionsView } from "../app/broker/home/home-view.mts";
 
-function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null } = {}) {
+function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0, mainnet = false, marketAssets = [], wallet = null, developmentWalletState } = {}) {
   const tables = [], refreshes = [];
   function load(component) {
     const path = component === "home/home-view" ? "../app/broker/home/home-view.mts" : `../app/broker/${component}.tsx`;
@@ -26,7 +26,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "react") return { useState: value => [value === 0 ? now : value, () => {}], useEffect: () => {} };
         if (name === "react/jsx-runtime") return { jsx, jsxs, Fragment };
         if (name === "@tanstack/react-query") return { useQueryClient: () => ({ invalidateQueries: () => {} }), useQueries: ({ queries }) => queries.map(() => ({})), useQuery: options => { assert.equal(options.queryKey, portfolioOptions.queryKey); return { refetch: () => refreshes.push(true), ...query }; } };
-        if (name === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
+        if (name === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => developmentWalletState !== undefined };
         if (name.includes("i18n")) return { getI18n };
         if (name === "@/lib/market-data/contract.mts") return { marketValuationRetentionMs: 86_400_000 };
         if (name === "./market-freshness.mts") return { marketAtElapsed: data => data };
@@ -41,7 +41,7 @@ function render(query, quotes = new Map(), screen = "portfolio-table", { now = 0
         if (name === "./home/invested-assets-panel") return load("home/invested-assets-panel");
         if (name === "../data-status" || name === "./data-status") return load("data-status");
         if (name === "./allocation-bar") return { default: () => jsx("div", { children: "Allocation" }) };
-        if (name === "../wallet-session" || name === "./wallet-session") return { WalletFunds: () => null, useWalletSession: () => wallet ? { selected: { address: wallet } } : null };
+        if (name === "../wallet-session" || name === "./wallet-session") return { WalletFunds: () => null, useWalletSession: () => developmentWalletState ? { state: developmentWalletState, selected: null } : wallet ? { selected: { address: wallet } } : null };
         if (name === "@/lib/portfolio/explorer.mts") return explorer;
         if (name === "@/lib/portfolio/jupiter-portfolio-display.mts") return jupiterPortfolioDisplay;
         if (name === "./token-account-links") return { default: ({ accounts, cluster }) => (accounts ?? []).length ? jsxs(Fragment, { children: accounts.map(account => jsx("a", { href: `https://explorer.solana.com/account/${account.address}${cluster === "devnet" ? "?cluster=devnet" : ""}`, children: "↗" }, account.address)) }) : null };
@@ -304,4 +304,11 @@ test("candidate Portfolio identifies Jupiter and withholds expired and incomplet
     new Map(), "portfolio-table", { now: 1_000, mainnet: true }).html;
   assert.match(partial, /\$1\.23/u);
   assert.doesNotMatch(partial, /\$2\.46|Allocation/u);
+});
+
+
+test("Development Mainnet holdings prompt for wallet selection without reporting a provider failure", () => {
+  const { html } = render({ isError: false }, new Map(), "portfolio-table", { developmentWalletState: "select" });
+  assert.match(html, /Select a wallet in your account menu/u);
+  assert.doesNotMatch(html, /Holdings unavailable|Positions unavailable/iu);
 });

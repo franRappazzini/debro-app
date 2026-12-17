@@ -340,6 +340,7 @@ test("Development Mainnet asks for a choice when multiple verified wallets have 
     const wallet = fixture.flush();
     assert.equal(wallet.selected, null);
     assert.equal(wallet.state, "select");
+    assert.deepEqual(fixture.requestKeys, []);
     wallet.select("client-only");
     assert.equal(fixture.flush().selected, null);
   }

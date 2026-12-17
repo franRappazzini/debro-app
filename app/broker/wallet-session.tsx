@@ -126,19 +126,18 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   // Reading is authorized by the server-verified session and the server
   // re-checks wallet association on every request. Association freshness still
   // gates every action; it no longer discards the last read on ordinary aging.
-  // Wait for association before opening the no-wallet query so the first
-  // Mainnet paint is a loading state, not a false "unavailable".
-  const portfolioEnabled = sessionValid && (mainnetReads ? selectionReady : !mainnet || address !== null || addresses !== undefined);
+  // Development Mainnet opens a portfolio query only after resolving a wallet.
+  const portfolioEnabled = sessionValid && (mainnetReads ? address !== null : !mainnet || address !== null || addresses !== undefined);
   const query = useQuery({ ...portfolio, ...portfolioRefreshOptions(mainnet && address !== null), enabled: portfolioEnabled });
   const wallets = (addresses ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const selected = wallets.find(wallet => wallet.address === address) ?? null;
-  const snapshot = query.data;
+  const snapshot = mainnetReads && address === null ? undefined : query.data;
   const indexedAt = snapshot?.fundsIndexedAt === undefined ? snapshot?.indexedAt : snapshot.fundsIndexedAt;
   const observedAt = indexedAt;
   const balanceFreshness = snapshot && portfolioDisplayFreshness(snapshot.fundsFetchedAt ?? snapshot.fetchedAt,
     observedAt, now, query.isError || snapshot.fundsStatus === "stale");
   const canCopy = associationFresh && selected !== null;
-  const state = !snapshot ? query.isError || mainnetReads && association.isError ? "unavailable" :
+  const state = !snapshot ? (portfolioEnabled && query.isError) || mainnetReads && association.isError ? "unavailable" :
     mainnetReads && selectionReady && !address ? (addresses?.length ? "select" : "noWallet") : "loading"
     : snapshot.fundsStatus === "disabled" ? fundsFresh(snapshot.fetchedAt, now, query.isError) ? "disabled" : "unavailable"
     : snapshot.walletCount === 0 ? "noWallet"

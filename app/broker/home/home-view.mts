@@ -2,7 +2,7 @@ import type { Asset } from "@/lib/xstocks/catalog.mts";
 import type { MarketChange } from "@/lib/portfolio/view.mts";
 import { sortFinancialRows } from "../sorting.mts";
 
-export type PortfolioViewState = "loading" | "disabled" | "unavailable" | "stale" | "noWallet" | "holdings" | "empty";
+export type PortfolioViewState = "loading" | "disabled" | "unavailable" | "stale" | "select" | "noWallet" | "holdings" | "empty";
 
 export type AllocationCategory = "stock" | "etf";
 export type AllocationSegment = { category: AllocationCategory; percentage: number };
@@ -10,7 +10,7 @@ export type AllocationInput = { asset: Pick<Asset, "type">; value: number | null
 
 export type InvestedView =
   | { kind: "loading" }
-  | { kind: "disabled" | "unavailable" }
+  | { kind: "disabled" | "unavailable" | "select" }
   | { kind: "empty"; checkedAt: number | null }
   | { kind: "value"; total: number; allocation: readonly AllocationSegment[] | null; checkedAt: number | null; lastKnown?: LastKnownValuation }
   | { kind: "partial"; checkedAt: number | null }
@@ -23,7 +23,7 @@ export type PositionRow = { network?: "mainnet" | "devnet"; asset: Asset; quanti
 
 export type PositionsView =
   | { kind: "loading" }
-  | { kind: "disabled" | "unavailable" }
+  | { kind: "disabled" | "unavailable" | "select" }
   | { kind: "noWallet" }
   | { kind: "empty" }
   | { kind: "stale" | "rows"; rows: readonly PositionRow[] };
@@ -65,7 +65,7 @@ export function investedView(
   lastKnown?: LastKnownValuation,
 ): InvestedView {
   if (state === "loading") return { kind: "loading" };
-  if (state === "disabled" || state === "unavailable") return { kind: state };
+  if (state === "disabled" || state === "unavailable" || state === "select") return { kind: state };
   // `$0.00` is reserved for a confirmed-absent portfolio. A missing associated
   // wallet means holdings could not be read, so the total is unavailable, not 0.
   if (state === "noWallet") return { kind: "unavailable" };
@@ -77,7 +77,7 @@ export function investedView(
 
 export function positionsView(state: PortfolioViewState, rows: readonly PositionRow[]): PositionsView {
   if (state === "loading") return { kind: "loading" };
-  if (state === "disabled" || state === "unavailable") return { kind: state };
+  if (state === "disabled" || state === "unavailable" || state === "select") return { kind: state };
   // A missing associated wallet is a distinct state from an empty but checked
   // portfolio; it keeps the existing "No Solana wallet associated" guidance.
   if (state === "noWallet") return { kind: "noWallet" };

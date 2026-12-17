@@ -28,7 +28,9 @@ export function usePortfolio() {
     window.addEventListener("focus", update);
     return () => { clearInterval(timer); window.removeEventListener("focus", update); };
   }, []);
-  const holdingsState = portfolioState(query.data, query.isError, now);
+  const holdingsState = mainnetReads && !wallet
+    ? session?.state === "select" || session?.state === "noWallet" || session?.state === "unavailable" ? session.state : "loading"
+    : portfolioState(query.data, query.isError, now);
   const positions = query.data?.positions ?? [];
   const prices = useReferencePrices(query.data?.cluster === "mainnet" ? [] : positions.map(position => position.asset));
   const mainnet = mainnetReads || process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || query.data?.cluster === "mainnet";
@@ -84,6 +86,7 @@ export function usePortfolio() {
   const staleTimes = rows.filter(row => row.valuationLastKnown).map(row => row.valuationAt).filter((at): at is number => at !== null);
   const lastKnown = rows.some(row => row.valuationLastKnown) ? { at: staleTimes.length ? Math.min(...staleTimes) : null } : undefined;
   function refresh() {
+    if (mainnetReads && !wallet) return;
     void refreshPortfolio(client, wallet).catch(() => undefined);
     if (mainnet && positions.length > 0 && candidateValues === undefined) void refreshMarketData(client).catch(() => undefined);
   }
