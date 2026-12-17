@@ -44,7 +44,7 @@ export default function ResearchDetail({ id, referenceCostProvider, developmentT
        logo={<AssetLogo src={asset?.imageUrl} name={verified.name} size={24}/>} />
    : <InvestmentOrder developmentTrading={developmentTrading} asset={verified} referenceCostProvider={referenceCostProvider} referencePriceUsd={provider === "jupiter" ? null : asset?.indicativePriceUsd ?? null} logo={<AssetLogo src={asset?.imageUrl} name={verified.name} size={24}/>} />}
    market={<Surface padding="md" className="detail-market"><h2>{t("detail.marketInfo")}</h2><KeyValueList items={[{label:t("market.tokenVolume"),value:label(marketCompact(asset?.volume24hUsd??null))},{label:t("market.cap"),value:label(marketCompact(asset?.marketCapUsd??null))},{label:t("market.liquidity"),value:label(marketCompact(asset?.liquidityUsd??null))},{label:t("market.fdv"),value:label(marketCompact(asset?.fullyDilutedValuationUsd??null))}]}/></Surface>} />
- {(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || developmentTrading) ? <AssetActivity assetId={verified.assetId} mint={verified.mint} />
+ {(process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || developmentTrading) ? <AssetActivity assetId={verified.assetId} mint={verified.mint} developmentHistory={developmentTrading} />
   : <Surface padding="md" className="detail-activity"><h2>{t("detail.activity")}</h2><p className="detail-muted">{t("market.holdingsNote")}</p><Link className="detail-link" href="/portfolio">{t("detail.viewPortfolio")}</Link></Surface>}
  </div></main>;
 }

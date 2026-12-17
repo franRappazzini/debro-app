@@ -93,10 +93,10 @@ function HistoryPages({ wallet, scope, assetId }: { wallet: string; scope: strin
   </>;
 }
 
-export default function InvestmentHistory({ assetId }: { assetId?: string }) {
+export default function InvestmentHistory({ assetId, developmentHistory = false }: { assetId?: string; developmentHistory?: boolean }) {
   const { t } = getI18n();
   const session = useWalletSession();
-  if (process.env.NEXT_PUBLIC_DEBRO_CANARY !== "true") return null;
+  if (process.env.NEXT_PUBLIC_DEBRO_CANARY !== "true" && !developmentHistory) return null;
   const wallet = session?.selected?.address;
   return <div className="history-panel">
     <p className="history-muted">{t("history.scope")}</p>
