@@ -174,3 +174,64 @@ test("request cancellation reaches the in-flight probe and prevents later provid
   assert.deepEqual(await response.json(), { status: "timed-out" });
   assert.deepEqual(visited, [pooledHost]);
 });
+
+test("split-role authorization requires the matching server profile and both market logins plus journal attestation", async () => {
+  const transactionUrl = `postgresql://debro_development_transactions:${secret}@${pooledHost}/neondb?sslmode=verify-full`;
+  const splitEnvironment = {
+    ...env, DEBRO_RUNTIME_ATTESTATION_STORAGE_PROFILE: "split-role",
+    DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL: transactionUrl,
+  };
+  const body = signed(JSON.stringify({ ...claims, phase: "split-role" }));
+  const makeHandler = (settings: Record<string, string | undefined>, transactionVerified: boolean) => {
+    const visited: string[] = [];
+    const handler = createDevelopmentAttestationHandler({
+      environment: () => settings, now: () => time,
+      probe: (bindings, signal, storage) => attestDevelopmentMainnet(bindings, {
+        database: async () => assert.fail("the quota-only probe must not accept a split-role schema"),
+        marketDatabase: async (options, deadline) => {
+          assert.equal(deadline, signal);
+          assert.equal(options.user, "debro_development_market");
+          assert.deepEqual(options.ssl, { rejectUnauthorized: true, servername: options.host });
+          visited.push(options.host);
+          return "verified";
+        },
+        transactionDatabase: async (configured, appId, host, deadline) => {
+          assert.equal(appId, claims.privyApp);
+          assert.equal(host, pooledHost);
+          assert.equal(deadline, signal);
+          assert.equal(configured.DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL, transactionUrl);
+          visited.push("journal");
+          return transactionVerified ? "verified" : "unverified";
+        },
+        rpcGenesis: async () => walletNetworks.mainnet.genesis,
+        privyApp: async () => claims.privyApp,
+      }, signal, storage),
+    });
+    return { handler, visited };
+  };
+
+  const matching = makeHandler(splitEnvironment, true);
+  assert.deepEqual(await (await matching.handler(request(body))).json(), { status: "verified" });
+  assert.deepEqual(matching.visited, [pooledHost, directHost, "journal"]);
+
+  const denied = makeHandler(env, true);
+  assert.equal((await denied.handler(request(body))).status, 404);
+  assert.deepEqual(denied.visited, []);
+
+  const oldPhase = makeHandler(splitEnvironment, true);
+  assert.equal((await oldPhase.handler(request())).status, 404);
+  assert.deepEqual(oldPhase.visited, []);
+
+  const wrongRole = makeHandler({ ...splitEnvironment, DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL: databaseUrl(pooledHost) }, true);
+  assert.deepEqual(await (await wrongRole.handler(request(body))).json(), { status: "database-configuration-mismatch" });
+  assert.deepEqual(wrongRole.visited, []);
+
+  const drift = makeHandler(splitEnvironment, false);
+  assert.deepEqual(await (await drift.handler(request(body))).json(), { status: "failed" });
+
+  for (const flag of ["DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED", "DEBRO_DEVELOPMENT_TRADING_ENABLED"]) {
+    const enabled = makeHandler({ ...splitEnvironment, [flag]: "true" }, true);
+    assert.deepEqual(await (await enabled.handler(request(body))).json(), { status: "capability-mismatch" });
+    assert.deepEqual(enabled.visited, []);
+  }
+});

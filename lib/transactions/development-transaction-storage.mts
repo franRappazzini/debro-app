@@ -192,17 +192,23 @@ export async function openDevelopmentTransactionStorage(env: Environment, appId:
 }
 
 /** Invoke only from the separately authorized private, exact-revision verification context. */
-export async function attestDevelopmentTransactionStorage(env: Environment, appId: string, pooledHost: string) {
+export async function attestDevelopmentTransactionStorage(
+  env: Environment, appId: string, pooledHost: string, signal?: AbortSignal,
+) {
   const options = developmentTransactionDatabaseOptions(env);
   if (!options || pooledHost !== env.DEBRO_DEV_EXPECTED_POOLED_HOST ||
       !appId || appId !== env.DEBRO_DEVELOPMENT_PRIVY_APP_ID) return "configuration-mismatch";
+  if (signal?.aborted) return "unverified";
   const sql = postgres({ ...options, max: 1 });
+  const abort = () => { void sql.end({ timeout: 0 }).catch(() => {}); };
+  signal?.addEventListener("abort", abort, { once: true });
   try {
     await assertDevelopmentTransactionDatabase(sql, appId);
     return "verified";
   } catch {
     return "unverified";
   } finally {
-    await sql.end({ timeout: 1 }).catch(() => {});
+    signal?.removeEventListener("abort", abort);
+    await sql.end({ timeout: signal?.aborted ? 0 : 1 }).catch(() => {});
   }
 }

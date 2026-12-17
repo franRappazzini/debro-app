@@ -27,7 +27,13 @@ The script checks both verified TLS connections, `current_database()`, `session_
 
 ## Candidate Owner-authenticated handler
 
-The Node.js handler runs the same probe inside the requested Vercel Function. It supports the quota-only schema with wallet reads disabled (`quota-only`) or separately enabled (`wallet-only`). Keep market and trading off in both phases. The quota-only database contract rejects application tables introduced by transaction migration. Post-migration split-role attestation under [#337](https://github.com/franRappazzini/debro-app/issues/337) requires its own verification. This handler has no Jupiter entry point.
+The Node.js handler runs the same probe inside the requested Vercel Function. It supports the quota-only schema with wallet reads disabled (`quota-only`) or separately enabled (`wallet-only`). Keep market and trading off in both phases. The quota-only database contract rejects application tables introduced by transaction migration. After the separately authorized transaction migration and enrollment, use the explicit split-role profile under [#337](https://github.com/franRappazzini/debro-app/issues/337). This handler has no Jupiter entry point.
+
+### Split-role storage
+
+On the new exact Preview, independently confirm the direct and pooled authorities belong to the same isolated Development compute. Scope `DEBRO_RUNTIME_ATTESTATION_STORAGE_PROFILE=split-role` and the separately approved `DEBRO_DEVELOPMENT_TRANSACTION_DATABASE_URL` to Preview/`development`. The transaction URL uses the pooled host and `debro_development_transactions`. The two existing market URLs retain `debro_development_market`. Leave `DEBRO_ENVIRONMENT` unset.
+
+Use signed phase `split-role` with wallet reads off, or `split-role-wallet-only` after separate authorization for wallet reads. Both require market and trading to be off. The server rejects a mismatch between the signed phase and its storage selector before opening connections. The read-only probe verifies both actual market sessions and the separate pooled journal login under hostname-verified TLS. It checks the market role's quota-only access alongside the expanded inventory and verifies the journal role, sole Development Privy enrollment, exact ACLs and installed constraints. The response keeps the fixed verdict format. Use the quota-only profile before migration. A split-role verdict does not establish authenticated wallet behavior or cover a flag-on held snapshot.
 
 ### Repeat safety decision
 
