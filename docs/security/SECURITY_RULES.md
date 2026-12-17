@@ -1,6 +1,6 @@
 # Security baseline — non-negotiable
 
-- **No Mainnet financial activity from development.** Solana Devnet app checks and Jupiter fixtures are not evidence of live Jupiter settlement. Owner-authorized read-only diagnostics in isolated scopes do not authorize signing or submission. Jupiter operates only on Mainnet.
+- **No Mainnet financial activity from development.** The [Development financial policy review](DEVELOPMENT_MAINNET_POLICY.md) records decisions required before the Owner can authorize any exception. Solana Devnet app checks and Jupiter fixtures are not evidence of live Jupiter settlement. Owner-authorized read-only diagnostics in isolated scopes do not authorize signing or submission. Jupiter operates only on Mainnet.
 - **Staging Mainnet is financially real:** no trading enabled by default. A human approves the isolated wallet, funded exposure, permitted assets, time window and monitoring for each canary. Staging and production have separate databases, Privy projects, credentials and wallets.
 - No agents may promote to `staging`, push/merge to `main`, deploy, set public domains, enable transactions or use production secrets on their own, even when GitHub has no enforced branch protections.
 - The private repo, PRs, logs and prompts must contain no private keys, account credentials, session tokens or sensitive user records.
