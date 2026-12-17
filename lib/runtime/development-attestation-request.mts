@@ -1,5 +1,5 @@
 import { createPublicKey, verify } from "node:crypto";
-import { attestDevelopmentMainnet } from "./development-mainnet-attestation.mts";
+import { attestDevelopmentMainnet, type AttestationStorage } from "./development-mainnet-attestation.mts";
 
 const path = "/api/internal/development-attestation";
 const audience = "debro:development:runtime-attestation:v1";
@@ -11,6 +11,13 @@ const maxBodyMs = 2_000;
 const privateHeaders = { "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" };
 
 type Environment = Readonly<Record<string, string | undefined>>;
+const phases = {
+  "quota-only": { storage: "quota-only", walletReads: false },
+  "wallet-only": { storage: "quota-only", walletReads: true },
+  "split-role": { storage: "split-role", walletReads: false },
+  "split-role-wallet-only": { storage: "split-role", walletReads: true },
+} as const;
+
 type Deployment = { project: string; deployment: string; commit: string; hostname: string };
 type Authorization = Deployment & {
   iss: "debro-owner";
@@ -21,7 +28,7 @@ type Authorization = Deployment & {
   nonce: string;
   issuedAt: number;
   expiresAt: number;
-  phase: "quota-only" | "wallet-only";
+  phase: keyof typeof phases;
   pooledHost: string;
   directHost: string;
   privyApp: string;
@@ -110,7 +117,7 @@ function signedAuthorization(body: string, key: string, expected: Deployment, no
       parsed.replay !== replayPolicy || typeof parsed.nonce !== "string" || !/^[0-9a-f]{32}$/u.test(parsed.nonce) ||
       typeof issuedAt !== "number" || typeof expiresAt !== "number" || !Number.isSafeInteger(issuedAt) ||
       !Number.isSafeInteger(expiresAt) || issuedAt > now || expiresAt <= now || expiresAt - issuedAt > maxAuthorizationMs ||
-      (parsed.phase !== "quota-only" && parsed.phase !== "wallet-only") || parsed.project !== expected.project ||
+      (typeof parsed.phase !== "string" || !Object.hasOwn(phases, parsed.phase)) || parsed.project !== expected.project ||
       parsed.deployment !== expected.deployment || parsed.commit !== expected.commit || parsed.hostname !== expected.hostname ||
       !host(pooledHost) || !host(directHost) || pooledHost === directHost || !identifier(privyApp) || !identifier(privyClient) ||
       !rpc || rpc.protocol !== "https:" || rpc.origin !== rpcOrigin || typeof rpcUrlSha256 !== "string" ||
@@ -125,11 +132,11 @@ const verdicts = new Set([
 
 export function createDevelopmentAttestationHandler({
   environment,
-  probe = (env, signal) => attestDevelopmentMainnet(env, undefined, signal),
+  probe = (env, signal, storage) => attestDevelopmentMainnet(env, undefined, signal, storage),
   now = Date.now,
 }: {
   environment: () => Environment;
-  probe?: (env: Environment, signal: AbortSignal) => Promise<{ status: string }>;
+  probe?: (env: Environment, signal: AbortSignal, storage: AttestationStorage) => Promise<{ status: string }>;
   now?: () => number;
 }) {
   // A warm worker suppresses repeat requests within the authorization window. A
@@ -157,6 +164,9 @@ export function createDevelopmentAttestationHandler({
         authorization.pooledHost !== env.DEBRO_DEV_EXPECTED_POOLED_HOST ||
         authorization.directHost !== env.DEBRO_DEV_EXPECTED_DIRECT_HOST) return inactiveAttestation();
 
+    const phase = phases[authorization.phase];
+    if (phase.storage !== (env.DEBRO_RUNTIME_ATTESTATION_STORAGE_PROFILE ?? "quota-only")) return inactiveAttestation();
+
     const remaining = Math.min(authorization.expiresAt, start + maxProbeMs) - now();
     if (remaining <= 0) return inactiveAttestation();
     suppressedUntil = authorization.expiresAt;
@@ -172,8 +182,8 @@ export function createDevelopmentAttestationHandler({
         DEBRO_ATTEST_EXPECTED_PRIVY_CLIENT_ID: authorization.privyClient,
         DEBRO_ATTEST_EXPECTED_RPC_ORIGIN: authorization.rpcOrigin,
         DEBRO_ATTEST_EXPECTED_RPC_URL_SHA256: authorization.rpcUrlSha256,
-        DEBRO_ATTEST_EXPECTED_WALLET_READS: String(authorization.phase === "wallet-only"),
-      }, signal);
+        DEBRO_ATTEST_EXPECTED_WALLET_READS: String(phase.walletReads),
+      }, signal, phase.storage);
       const status = signal.aborted ? "timed-out" : verdicts.has(result.status) ? result.status : "failed";
       return Response.json({ status }, { headers: privateHeaders });
     } catch {

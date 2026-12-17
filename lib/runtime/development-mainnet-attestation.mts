@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { PrivyClient } from "@privy-io/node";
 import postgres from "postgres";
 import { walletNetworks } from "../portfolio/networks.mts";
+import { attestDevelopmentTransactionStorage, developmentTransactionDatabaseOptions } from "../transactions/development-transaction-storage.mts";
+import { verifyDevelopmentMarketRole } from "../transactions/jupiter-postgres-quota.mts";
 
 const database = "neondb";
 const user = "debro_development_market";
@@ -30,6 +32,22 @@ export function pinnedDevelopmentDatabase(value: string | undefined, pin: string
 }
 
 type DatabaseOptions = NonNullable<ReturnType<typeof pinnedDevelopmentDatabase>>;
+export type AttestationStorage = "quota-only" | "split-role";
+
+async function attestMarketDatabase(options: DatabaseOptions, signal?: AbortSignal): Promise<DatabaseVerdict> {
+  if (signal?.aborted) return "database-unavailable";
+  const sql = postgres(options);
+  const abort = () => { void sql.end({ timeout: 0 }).catch(() => {}); };
+  signal?.addEventListener("abort", abort, { once: true });
+  try {
+    return await verifyDevelopmentMarketRole(sql) ? "verified" : "quota-baseline-mismatch";
+  } catch {
+    return "database-unavailable";
+  } finally {
+    signal?.removeEventListener("abort", abort);
+    await sql.end({ timeout: signal?.aborted ? 0 : 1 }).catch(() => {});
+  }
+}
 
 export async function attestQuotaDatabase(options: DatabaseOptions, signal?: AbortSignal): Promise<DatabaseVerdict> {
   if (signal?.aborted) return "database-unavailable";
@@ -141,11 +159,15 @@ async function privyApp(appId: string, appSecret: string, signal?: AbortSignal) 
   return (await client.apps().getSettings()).id;
 }
 
-export async function attestDevelopmentMainnet(env: Environment, checks = {
-  database: attestQuotaDatabase,
-  rpcGenesis,
-  privyApp,
-}, signal?: AbortSignal) {
+const defaultChecks = { database: attestQuotaDatabase, rpcGenesis, privyApp };
+type Checks = typeof defaultChecks & {
+  marketDatabase?: typeof attestMarketDatabase;
+  transactionDatabase?: typeof attestDevelopmentTransactionStorage;
+};
+
+export async function attestDevelopmentMainnet(
+  env: Environment, checks: Checks = defaultChecks, signal?: AbortSignal, storage: AttestationStorage = "quota-only",
+) {
   const { DEBRO_ATTEST_EXPECTED_COMMIT: commit, DEBRO_ATTEST_EXPECTED_DEPLOYMENT_ID: deployment,
     DEBRO_ATTEST_EXPECTED_PROJECT_ID: project, DEBRO_ATTEST_EXPECTED_PRIVY_APP_ID: appId,
     DEBRO_ATTEST_EXPECTED_PRIVY_CLIENT_ID: clientId, DEBRO_ATTEST_EXPECTED_WALLET_READS: walletReads,
@@ -163,6 +185,7 @@ export async function attestDevelopmentMainnet(env: Environment, checks = {
       ![env.DEBRO_DEVELOPMENT_TRADING_ENABLED, env.DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED,
         env.DEBRO_MAINNET_TRADING_ENABLED, env.NEXT_PUBLIC_DEBRO_CANARY].every(disabled) ||
       env.DEBRO_ENVIRONMENT === "gecko-mainnet" ||
+      (storage === "split-role" && env.DEBRO_ENVIRONMENT !== undefined) ||
       Object.keys(env).some(key => key.startsWith("DEBRO_CANARY_") && !!env[key])) {
     return { status: "capability-mismatch" } as const;
   }
@@ -178,6 +201,7 @@ export async function attestDevelopmentMainnet(env: Environment, checks = {
       rpc.username || rpc.password || rpc.hash || env.NODE_TLS_REJECT_UNAUTHORIZED === "0") {
     return { status: "rpc-configuration-mismatch" } as const;
   }
+  if (!pooledHost || !directHost) return { status: "database-configuration-mismatch" } as const;
   let pooled, direct;
   try {
     pooled = pinnedDevelopmentDatabase(env.DATABASE_URL, pooledHost);
@@ -185,7 +209,10 @@ export async function attestDevelopmentMainnet(env: Environment, checks = {
   } catch {
     return { status: "database-configuration-mismatch" } as const;
   }
-  if (!pooled || !direct || pooled.host === direct.host) return { status: "database-configuration-mismatch" } as const;
+  if (!pooled || !direct || pooled.host === direct.host ||
+      (storage === "split-role" && !developmentTransactionDatabaseOptions(env))) {
+    return { status: "database-configuration-mismatch" } as const;
+  }
 
   const safeCheck = async <T,>(probe: () => Promise<T>, unavailable: T) => {
     try {
@@ -195,8 +222,14 @@ export async function attestDevelopmentMainnet(env: Environment, checks = {
       return unavailable;
     }
   };
-  const pool = await safeCheck(() => checks.database(pooled, signal), "database-unavailable");
-  const primary = await safeCheck(() => checks.database(direct, signal), "database-unavailable");
+  const checkDatabase = storage === "split-role" ? checks.marketDatabase ?? attestMarketDatabase : checks.database;
+  const pool = await safeCheck(() => checkDatabase(pooled, signal), "database-unavailable");
+  const primary = await safeCheck(() => checkDatabase(direct, signal), "database-unavailable");
+  if (storage === "split-role") {
+    const checkTransaction = checks.transactionDatabase ?? attestDevelopmentTransactionStorage;
+    const transaction = await safeCheck(() => checkTransaction(env, appId, pooledHost, signal), "unverified");
+    if (transaction !== "verified") return { status: "failed" } as const;
+  }
   const genesis = await safeCheck(() => checks.rpcGenesis(rpc, signal), null);
   const app = await safeCheck(() => checks.privyApp(appId, appSecret, signal), null);
   const rpcVerdict = genesis === walletNetworks.mainnet.genesis ? "verified" : "mainnet-genesis-unverified";

@@ -5,6 +5,7 @@ import test from "node:test";
 import postgres, { type Sql, type TransactionSql } from "postgres";
 import { walletNetworks } from "../lib/portfolio/networks.mts";
 import { assertDevelopmentTransactionDatabase, developmentTransactionDatabaseOptions } from "../lib/transactions/development-transaction-storage.mts";
+import { verifyDevelopmentMarketRole } from "../lib/transactions/jupiter-postgres-quota.mts";
 import { openCanaryStorage } from "../lib/transactions/canary-storage.mts";
 import { readInvestmentHistory } from "../lib/transactions/investment-history.mts";
 import { migrations, key, fixtureAddress, signatureFor } from "./financial-regression/fixtures.mts";
@@ -135,6 +136,8 @@ test("Development journal bootstrap and recovery on disposable PostgreSQL", { sk
       await assert.rejects(assertDevelopmentTransactionDatabase(admin, "fixture-development"),
         /development-transaction-database-identity/u);
       await assertDevelopmentTransactionDatabase(runtime, "fixture-development");
+      assert.equal(await verifyDevelopmentMarketRole(market!), true);
+      assert.equal(await verifyDevelopmentMarketRole(runtime), false);
       const wrongDatabase = connect("debro_execution_fixture", "debro_development_transactions");
       try {
         await assert.rejects(assertDevelopmentTransactionDatabase(wrongDatabase, "fixture-development"),
@@ -152,6 +155,7 @@ test("Development journal bootstrap and recovery on disposable PostgreSQL", { sk
         /development-transaction-database-grants/u);
       await admin`REVOKE UPDATE (commitment) ON debro_transactions.canary_approval_seals FROM debro_development_transactions`;
       await admin`GRANT SELECT (id) ON debro_transactions.intents TO debro_development_market`;
+      assert.equal(await verifyDevelopmentMarketRole(market!), false);
       await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
         /development-transaction-database-grants/u);
       await admin`REVOKE SELECT (id) ON debro_transactions.intents FROM debro_development_market`;
