@@ -27,8 +27,8 @@ test("exclusive handover carries the exact slot floor into the existing wallet e
   const floor = developmentHandoverSlot(drained);
   assert.ok(floor);
   assert.equal(developmentBalanceFloor(floor, null), BigInt(drained.finalizedSlot));
-  assert.equal(developmentBalanceFloor(floor, 9n as Slot), floor);
-  assert.equal(developmentBalanceFloor(floor, 9007199254741002n as Slot), 9007199254741002n);
+  assert.equal(developmentBalanceFloor(floor, BigInt(9) as Slot), floor);
+  assert.equal(developmentBalanceFloor(floor, BigInt("9007199254741002") as Slot), BigInt("9007199254741002"));
 });
 
 test("recovery permits scoped discovery and reconciliation while blocking new dispatch", () => {
