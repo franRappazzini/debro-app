@@ -1,7 +1,18 @@
 import "server-only";
+import { getDevelopmentJupiterAccess } from "../transactions/development-jupiter";
+import { createJupiterMarketServer } from "./jupiter/server";
+import { createJupiterWebMarket } from "./jupiter/web-market.mts";
 import { getMarketData } from "./server";
 import { selectWebMarketReader } from "./web-provider.mts";
 
-// The reviewed deployment composition remains CoinGecko. Only the offline
-// fixture supplies Jupiter until a separately approved release changes this.
-export const getWebMarketData = selectWebMarketReader(getMarketData);
+const coingecko = selectWebMarketReader(getMarketData);
+let jupiter: ReturnType<typeof selectWebMarketReader> | undefined;
+
+export const getWebMarketData: typeof coingecko = async (ids, options) => {
+  const access = await getDevelopmentJupiterAccess("market");
+  if (!access) return coingecko(ids, options);
+  jupiter ??= selectWebMarketReader(getMarketData, {
+    provider: "jupiter", read: createJupiterWebMarket(createJupiterMarketServer(access)),
+  });
+  return jupiter(ids, options);
+};
