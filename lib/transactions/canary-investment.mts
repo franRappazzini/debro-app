@@ -98,6 +98,7 @@ export function createCanaryInvestment(config: Pick<MainnetReaderConfiguration, 
       const review = await fresh(token, wallet, id, undefined, authorization, true);
       authorized();
       await storage.startSigning(review.owner, id, review.commitment);
+      authorized();
       const { wire } = review;
       return { transaction: review.transaction, expiresAt: review.deadline, messageCommitment: wire.messageCommitment,
         expected: { feePayer: wire.feePayer, recentBlockhash: wire.recentBlockhash, signers: wire.signers },

@@ -25,7 +25,7 @@ test("Development review selects the wallet path from the verified association",
     investment: { canConfirm: () => true },
     storage: { async getReviewByRequest(owner: unknown, key: string) {
       observed.push({ path: "consent-journal", owner, key });
-      return { terms: { assetId: "aaplx", direction: "buy", inputAtoms: "10001", expiresAt: Date.now() + 10_000 },
+      return { messageCommitment: "message-commitment", terms: { assetId: "aaplx", direction: "buy", inputAtoms: "10001", expiresAt: Date.now() + 10_000 },
         slippage: { mode: "auto" } };
     } },
     async externalReview(_token: string, _wallet: string, _asset: object, direction: string, atoms: string) {
@@ -38,7 +38,11 @@ test("Development review selects the wallet path from the verified association",
   assert.equal((await handleCanaryReview(request(), "dev-cookie", load)).status, 200);
   assert.deepEqual(observed.at(-1), { path: "external-build", direction: "buy", atoms: "10001" });
   kind = "embedded";
-  assert.equal((await handleCanaryReview(request(), "dev-cookie", load)).status, 200);
+  const embedded = await handleCanaryReview(request(), "dev-cookie", load);
+  assert.equal(embedded.status, 200);
+  const consent = await embedded.json();
+  assert.equal(consent.approvalRequired, true);
+  assert.equal(consent.messageCommitment, "message-commitment");
   assert.deepEqual(observed.at(-1), { path: "consent-journal",
     owner: { userId: "development-user", sessionId: "development-session", wallet }, key: "fixture" });
   kind = null;
