@@ -39,6 +39,7 @@ export default function InvestedAssetsPanel({ view, mainnet = false, onRefresh }
         {t("home.invested.label")}
       </h2>
 
+      {view.kind === "select" && <p role="status">{t("wallet.selectPrompt")}</p>}
       {view.kind === "loading" ? (
         <Skeleton className="portfolio-invested__skeleton" width="min(220px, 70%)" height={40} radius="compact" label={t(mainnet ? "broker.portfolio.mainnetLoading" : "home.loading")} />
       ) : null}

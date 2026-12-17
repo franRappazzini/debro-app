@@ -9,7 +9,7 @@ const source = ts.transpileModule(readFileSync(new URL("../app/broker/wallet-ses
   compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
 }).outputText;
 
-function harness() {
+function harness({ mainnetReads = false, storage = new Map() } = {}) {
   const hooks = [];
   const effectIndices = new Set();
   let index = 0, pending = [];
@@ -19,6 +19,9 @@ function harness() {
   let exitCallback = null;
   const modal = { isOpen: false };
   const deferred = { manual: false, reject: false, queue: [] };
+  const requestKeys = [];
+  const user = { id: "first", linkedAccounts: [] };
+  let associationPending = mainnetReads;
   const session = { sessionValid: true, walletLinkKey: "links", sessionScope: "scope" };
   const depsEqual = (a, b) => !!a && !!b && a.length === b.length && a.every((value, i) => Object.is(value, b[i]));
   const react = {
@@ -50,7 +53,7 @@ function harness() {
     exports: compiled.exports, module: compiled, Date, clearInterval: () => {}, console: { warn: () => {} },
     process: { env: { NODE_ENV: "production", NEXT_PUBLIC_DEBRO_CANARY: "true", NEXT_PUBLIC_PRIVY_FUNDING_PREVIEW: "true" } },
     navigator: { clipboard: { writeText: async () => {} } },
-    window: { location: { hostname: "localhost" },
+    window: { localStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, value) }, location: { hostname: "localhost" },
       setInterval: () => 0, clearInterval: () => {},
       setTimeout: (callback, delay) => { const id = nextTimer++; timers.set(id, callback); timerDelays.push(delay); return id; },
       clearTimeout: id => { timers.delete(id); },
@@ -61,15 +64,21 @@ function harness() {
       if (id === "react") return react;
       if (id === "react/jsx-runtime") return { jsx: (type, props) => ({ type, props }), jsxs: (type, props) => ({ type, props }) };
       if (id === "@tanstack/react-query") return {
-        useQuery: options => options.refetchInterval
-          ? { data: association, isError: false, dataUpdatedAt: Date.now() }
-          : { data: portfolio, isError: false, dataUpdatedAt: Date.now() },
+        useQuery: options => {
+          if (options.refetchInterval) return { data: associationPending ? undefined : association, isError: false, dataUpdatedAt: Date.now() };
+          if (mainnetReads) {
+            if (options.enabled) requestKeys.push(options.queryKey[1] ?? null);
+            return { data: undefined, isError: false };
+          }
+          return { data: portfolio, isError: false, dataUpdatedAt: Date.now() };
+        },
         useQueryClient: () => ({
+          cancelQueries: async () => {},
           fetchQuery: () => deferred.manual ? new Promise((resolve, reject) => deferred.queue.push(() => deferred.reject ? reject(new Error("synthetic")) : resolve(association))) : Promise.resolve(association),
           invalidateQueries: async () => {}, resetQueries: async () => {},
         }),
       };
-      if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: modal.isOpen }), usePrivy: () => ({ user: { linkedAccounts: [] } }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
+      if (id === "@privy-io/react-auth") return { useModalStatus: () => ({ isOpen: modal.isOpen }), usePrivy: () => ({ user }), useWalletActions: () => ({ getAction: async () => ({}), listActions: async () => ({ data: [] }) }) };
       if (id === "@privy-io/react-auth/solana") return { useWallets: () => ({ ready: true, wallets: [] }), useFundWallet: options => {
         exitCallback = options?.onUserExited;
         return { fundWallet: async request => { fundingCalls.push(request); modal.isOpen = true; flush(); } };
@@ -83,10 +92,10 @@ function harness() {
       if (id.includes("data/portfolio")) return {
         portfolioRoute: () => true, associationValidityMs: 120_000, associationOptions: { queryKey: ["association"] },
         portfolioRefreshOptions: () => ({}),
-        selectedPortfolioOptions: () => ({ queryKey: ["portfolio"] }), portfolioOptions: { queryKey: ["portfolio"] },
+        selectedPortfolioOptions: address => ({ queryKey: ["portfolio", address] }), portfolioOptions: { queryKey: ["portfolio"] },
         refreshPortfolio: async (_client, wallet) => { refreshCalls.push(wallet); },
       };
-      if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => false };
+      if (id === "@/app/auth/chain") return { useDevelopmentMainnetReads: () => mainnetReads };
       if (id.includes("i18n")) return { getI18n: () => ({ t: key => key }) };
       if (id.includes("Button")) return { default: () => null };
       throw Error(id);
@@ -120,7 +129,7 @@ function harness() {
     for (const callback of callbacks) callback();
   }
   wallet = flush();
-  return { flush, unmount, runTimers, modal, fundingCalls, refreshCalls, stateWrites, deferred, session, association,
+  return { requestKeys, user, storage, verify: () => { associationPending = false; }, flush, unmount, runTimers, modal, fundingCalls, refreshCalls, stateWrites, deferred, session, association,
     pendingTimers: () => timers.size, timerDelays: () => timerDelays,
     exit: params => exitCallback?.({ address: "owned", chain: "solana:mainnet", fundingMethod: "manual", ...params }),
     get wallet() { return wallet; } };
@@ -280,4 +289,100 @@ test("unmount clears a pending release timer", async () => {
   assert.equal(h.pendingTimers(), 1);
   h.unmount();
   assert.equal(h.pendingTimers(), 0);
+});
+
+function linkedWallets(fixture, addresses, embedded = []) {
+  fixture.session.walletLinkKey = addresses.join(",");
+  fixture.user.linkedAccounts = addresses.map(address => ({
+    type: "wallet", chainType: "solana", address,
+    connectorType: embedded.includes(address) ? "embedded" : "injected",
+    walletClientType: embedded.includes(address) ? "privy" : "external",
+  }));
+}
+
+test("Development Mainnet login waits for verification then opens only the sole wallet query", () => {
+  const fixture = harness({ mainnetReads: true });
+  linkedWallets(fixture, ["owned", "client-only"]);
+  assert.equal(fixture.flush().state, "loading");
+  assert.deepEqual(fixture.requestKeys, []);
+  fixture.verify();
+  const selected = fixture.flush();
+  assert.equal(selected.selected.address, "owned");
+  assert.equal(selected.state, "loading");
+  assert.deepEqual(fixture.requestKeys, ["owned"]);
+});
+
+test("Development Mainnet prefers a unique embedded wallet and restores a manual choice on reload", () => {
+  const storage = new Map();
+  for (const expected of ["embedded", "external"]) {
+    const fixture = harness({ mainnetReads: true, storage });
+    fixture.association.associatedWallets = ["external", "embedded"];
+    linkedWallets(fixture, ["external", "embedded"], ["embedded"]);
+    fixture.verify();
+    const wallet = fixture.flush();
+    assert.equal(wallet.selected.address, expected);
+    assert.deepEqual(fixture.requestKeys, [expected]);
+    if (expected === "embedded") {
+      fixture.flush().select("external");
+      assert.equal(fixture.flush().selected.address, "external");
+      assert.deepEqual(fixture.refreshCalls, []);
+    }
+    fixture.unmount();
+  }
+});
+
+test("Development Mainnet asks for a choice when multiple verified wallets have no unique embedded wallet", () => {
+  for (const embedded of [[], ["a", "b"], ["client-only"]]) {
+    const fixture = harness({ mainnetReads: true });
+    fixture.association.associatedWallets = ["a", "b"];
+    linkedWallets(fixture, ["a", "b", "client-only"], embedded);
+    fixture.verify();
+    const wallet = fixture.flush();
+    assert.equal(wallet.selected, null);
+    assert.equal(wallet.state, "select");
+    assert.deepEqual(fixture.requestKeys, []);
+    wallet.select("client-only");
+    assert.equal(fixture.flush().selected, null);
+  }
+});
+
+test("Development Mainnet unlink keeps the other wallet unselected until explicitly chosen", () => {
+  const fixture = harness({ mainnetReads: true });
+  fixture.association.associatedWallets = ["a", "b"];
+  linkedWallets(fixture, ["a", "b"], ["a"]);
+  fixture.verify();
+  assert.equal(fixture.flush().selected.address, "a");
+  fixture.flush();
+  linkedWallets(fixture, ["b"]);
+  assert.equal(fixture.flush().selected, null);
+  fixture.association.associatedWallets = ["b"];
+  const wallet = fixture.flush();
+  assert.equal(wallet.state, "select");
+  assert.ok(!fixture.requestKeys.includes("b"));
+  const reload = harness({ mainnetReads: true, storage: fixture.storage });
+  reload.association.associatedWallets = ["b"];
+  linkedWallets(reload, ["b"]);
+  reload.verify();
+  assert.equal(reload.flush().selected, null);
+  wallet.select("b");
+  assert.equal(fixture.flush().selected.address, "b");
+});
+
+test("Development Mainnet session changes and logout hide prior selection and scope preferences by user", () => {
+  const fixture = harness({ mainnetReads: true });
+  fixture.association.associatedWallets = ["a", "b"];
+  linkedWallets(fixture, ["a", "b"]);
+  fixture.verify();
+  fixture.flush().select("b");
+  assert.equal(fixture.flush().selected.address, "b");
+  const count = fixture.requestKeys.length;
+  fixture.session.sessionValid = false;
+  assert.equal(fixture.flush().selected, null);
+  fixture.user.id = "second";
+  fixture.session.sessionScope = "second-session";
+  fixture.session.sessionValid = true;
+  assert.equal(fixture.flush().selected, null);
+  assert.equal(fixture.requestKeys.length, count);
+  fixture.association.sessionScope = "second-session";
+  assert.equal(fixture.flush().state, "select");
 });

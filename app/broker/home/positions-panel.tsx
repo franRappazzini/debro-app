@@ -29,6 +29,7 @@ export default function PositionsPanel({ view, mainnet = false, portfolioHref, d
       </div>
 
       <div className="home-panel__body">
+        {view.kind === "select" && <StateMessage kind="empty" title={t("wallet.selectPrompt")} />}
         {view.kind === "loading" ? <PositionsSkeleton mainnet={mainnet} /> : null}
         {view.kind === "unavailable" ? (
           <StateMessage
