@@ -1,4 +1,5 @@
 import "server-only";
+import type { Slot } from "@solana/kit";
 import { PrivyClient } from "@privy-io/node";
 import { createIdentityVerifier } from "../auth/identity.mts";
 import { createCanaryPortfolioLoader } from "../portfolio/api.mts";
@@ -25,8 +26,8 @@ type Provider = {
   readonly allowsDispatch: () => boolean;
 };
 
-export async function openDevelopmentMainnetRuntime(profile: Profile, provider: Provider | null) {
-  if (profile.mode === "intake" && (!provider || !provider.allowsDispatch())) throw new Error("development-provider-unavailable");
+export async function openDevelopmentMainnetRuntime(profile: Omit<Profile, "floor"> & { floor?: Slot }, provider: Provider | null) {
+  if (profile.mode === "intake" && (profile.floor === undefined || !provider || !provider.allowsDispatch())) throw new Error("development-provider-unavailable");
   const canTrade = () => profile.mode === "intake" && Date.now() < profile.expiresAt && provider?.allowsDispatch() === true;
   const privileges = developmentPrivyOptions(profile.configuration);
   const rpc = createDevelopmentTransactionRpc(profile.configuration.rpcUrl, canTrade);
@@ -45,7 +46,7 @@ export async function openDevelopmentMainnetRuntime(profile: Profile, provider: 
     const resolveWallets = async (userId: string) => [...(await associated(userId)).keys()];
     const latestFinalizedSlot = async (wallet: string) => {
       const local = await storage.latestFinalizedSlot(wallet);
-      return profile.mode === "intake" ? developmentBalanceFloor(profile.floor, local) : local;
+      return profile.floor === undefined ? local : developmentBalanceFloor(profile.floor, local);
     };
     const orderGet: Provider["orderGet"] = provider?.orderGet ?? (() => async () => ({ kind: "missing-credentials" }));
     const execute: Provider["execute"] = async request => canTrade() && provider
@@ -65,7 +66,7 @@ export async function openDevelopmentMainnetRuntime(profile: Profile, provider: 
     if (Date.now() >= profile.expiresAt || (profile.mode === "intake" && !canTrade())) {
       throw new Error("development-runtime-verification-failed");
     }
-    return { rpc, reader, storage, resolveWallets, investment, managedTrading, portfolio,
+    return { rpc, reader, storage, resolveWallets, investment, managedTrading, portfolio, approvalExpiresAt: profile.expiresAt,
       investmentBalances: createInvestmentBalances(reader, canTrade),
       quoteTransport: provider?.quoteTransport ?? createJupiterQuoteTransport() };
   } catch {

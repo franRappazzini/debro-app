@@ -24,21 +24,12 @@ export async function handleCanaryReview(
     console.warn(JSON.stringify({ event: "canary_review_failed", ...diagnostic }));
     return json(ownerVerified ? { error, diagnostic, recovery, ...(attempts?.length ? { attempts } : {}) } : { error }, status);
   };
-  let runtime;
-  try {
-    runtime = await load();
-  } catch {
-    return failure("unavailable", 503, { code: "runtime_unavailable" });
-  }
-  if (!runtime?.investment.canConfirm()) return json({ error: "unavailable" }, 404);
-  // Require same-origin browser authorization before creating a review.
-  if (request.headers.get("sec-fetch-site") !== "same-origin" ||
+  // Validate the browser envelope before opening the runtime.
+  const url = new URL(request.url);
+  const origin = request.headers.get("origin");
+  if (request.headers.get("sec-fetch-site") !== "same-origin" || url.search ||
+      (origin !== null && origin !== url.origin) ||
       request.headers.get("content-type") !== "application/json") return json({ error: "invalid_request" }, 400);
-  if (runtime.externalReview) {
-    const url = new URL(request.url);
-    const origin = request.headers.get("origin");
-    if (url.search || (origin !== null && origin !== url.origin)) return json({ error: "invalid_request" }, 400);
-  }
   if (!token) return failure("unauthorized", 401, { code: "authentication_required" });
   const length = Number(request.headers.get("content-length"));
   if (!Number.isSafeInteger(length) || length <= 0 || length > 1024) return json({ error: "invalid_request" }, 400);
@@ -51,6 +42,13 @@ export async function handleCanaryReview(
       typeof key !== "string" || !/^[a-z0-9-]{1,64}$/u.test(key)) return json({ error: "invalid_request" }, 400);
   let slippage: SlippageSetting;
   try { slippage = readSlippageSetting(body.slippage); } catch { return json({ error: "invalid_request" }, 400); }
+  let runtime;
+  try {
+    runtime = await load();
+  } catch {
+    return failure("unavailable", 503, { code: "runtime_unavailable" });
+  }
+  if (!runtime?.investment.canConfirm()) return json({ error: "unavailable" }, 404);
   let identity;
   try {
     identity = await runtime.reader.authorize(token, wallet);
@@ -131,6 +129,7 @@ export async function handleCanaryReview(
   const presentedAt = Date.now();
   if (presentedAt >= review.terms.expiresAt) return orderFailure({ code: "review_expired" });
   return json({ ...review, presentedAt, canConfirm: runtime.investment.canConfirm(),
+    ...(runtime.externalReview ? { approvalRequired: true } : {}),
     ...(attempts?.length ? { attempts } : {}) }, 200);
   } finally {
     const remaining = (reviewsInFlight.get(identity.userId) ?? 1) - 1;

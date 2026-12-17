@@ -8,7 +8,7 @@ import { readDevelopmentTransactionProfile, type DevelopmentTransactionApproval 
 
 type Capability = "intake" | "recovery";
 export type MainnetTradingRuntime = Pick<NonNullable<Awaited<ReturnType<typeof getCanaryRuntime>>>,
-  "reader" | "investmentBalances" | "investment" | "managedTrading" | "resolveWallets" | "storage" | "quoteTransport" | "rpc" | "portfolio">;
+  "reader" | "investmentBalances" | "investment" | "managedTrading" | "resolveWallets" | "storage" | "quoteTransport" | "rpc" | "portfolio"> & { approvalExpiresAt?: number };
 
 function getDevelopmentApproval(): DevelopmentTransactionApproval | null {
   // #338 is pending. Environment switches and deployment attestation alone cannot authorize trading or recovery.
@@ -25,15 +25,17 @@ type DevelopmentProfile = NonNullable<ReturnType<typeof getDevelopmentProfile>>;
 let recovery: Promise<MainnetTradingRuntime> | undefined;
 let intake: Promise<MainnetTradingRuntime> | undefined;
 
-async function loadDevelopmentTradingRuntime(profile: DevelopmentProfile): Promise<MainnetTradingRuntime | null> {
-  if (profile.mode === "recovery") {
-    return recovery ??= openDevelopmentMainnetRuntime(profile, null).catch(() => {
-      recovery = undefined;
-      throw new Error("development-runtime-unavailable");
-    });
-  }
-  const access = await getDevelopmentJupiterAccess("trading");
-  if (!access || !access.allowsDispatch()) return null;
+function loadDevelopmentRecovery(profile: DevelopmentProfile): Promise<MainnetTradingRuntime> {
+  return recovery ??= openDevelopmentMainnetRuntime({ ...profile, mode: "recovery" }, null).catch(() => {
+    recovery = undefined;
+    throw new Error("development-runtime-unavailable");
+  });
+}
+
+async function loadDevelopmentTradingRuntime(profile: DevelopmentProfile, capability: Capability): Promise<MainnetTradingRuntime | null> {
+  if (profile.mode === "recovery") return loadDevelopmentRecovery(profile);
+  const access = await getDevelopmentJupiterAccess("trading").catch(() => null);
+  if (!access || !access.allowsDispatch()) return capability === "recovery" ? loadDevelopmentRecovery(profile) : null;
   return intake ??= openDevelopmentMainnetRuntime(profile, {
     orderGet: wallet => createJupiterDiagnosticOrderGet(wallet, { development: access }),
     quoteTransport: createJupiterQuoteTransport({ development: access }),
@@ -51,7 +53,7 @@ export function getMainnetTradingRuntime(capability: Capability): Promise<Mainne
   if (process.env.VERCEL_GIT_COMMIT_REF === "development") {
     const profile = getDevelopmentProfile();
     if (!profile || (capability === "intake" && profile.mode !== "intake")) return null;
-    return loadDevelopmentTradingRuntime(profile);
+    return loadDevelopmentTradingRuntime(profile, capability);
   }
   return getCanaryRuntime();
 }

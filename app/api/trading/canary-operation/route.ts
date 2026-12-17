@@ -98,7 +98,9 @@ export async function POST(request: NextRequest) {
         ? await runtime.managedTrading.startSigning(token, wallet, operationId, commitment, identity)
         : await runtime.investment.startSigning(token, wallet, operationId, identity);
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "packet-preparation-accepted");
-      return json(packet, 200);
+      const deadline = runtime.approvalExpiresAt;
+      if (deadline !== undefined && Date.now() >= deadline) return json({ error: "unavailable" }, 404);
+      return json(deadline === undefined ? packet : { ...packet, expiresAt: Math.min(packet.expiresAt, deadline) }, 200);
     }
     if (action === "submit" && typeof signedTransaction === "string") {
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "submission-requested");

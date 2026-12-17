@@ -55,7 +55,7 @@ function solFee(lamports: unknown) {
 
 type ReviewedQuote = InvestmentQuote & {
   verifiedCosts?: { total: string };
-  approval?: { operationId: string; commitment: string; messageCommitment?: string; managed?: boolean };
+  approval?: { operationId: string; commitment: string; messageCommitment?: string; managed?: boolean; approvalRequired?: boolean };
   requestInputAtoms?: string;
   costs?: InvestmentPresentation["costs"];
   requestedSlippageBps?: number;
@@ -73,11 +73,12 @@ function parseSlippagePercent(text: string): number | undefined {
   return Number.isSafeInteger(bps) && bps >= slippageLimits.minimumBps && bps <= slippageLimits.maximumBps ? bps : undefined;
 }
 
-function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment, messageCommitment, managed, requestInputAtoms, presentation }: {
+function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment, messageCommitment, managed, approvalRequired, requestInputAtoms, presentation }: {
   terms: { inputAtoms: string; outputAtoms: string; minimumOutputAtoms: string; expiresAt: number; display: GeneralCanaryOrder["display"];
     requestedSlippageBps?: number | null; returnedSlippageBps?: number | null; priceImpactBps?: number; priceImpactFavorable?: boolean };
   presentedAt: number; canConfirm: boolean; operationId: string; commitment: string; messageCommitment?: string;
   managed?: boolean;
+  approvalRequired?: boolean;
   requestInputAtoms?: string; presentation?: InvestmentPresentation;
 }, assetId: string, direction: TradeSide, began: number): ReviewedQuote {
   const shown = presentation ?? terms;
@@ -90,7 +91,7 @@ function reviewedQuote({ terms, presentedAt, canConfirm, operationId, commitment
   return { assetId, direction, inputAtoms: terms.inputAtoms, outputAtoms: shown.outputAtoms,
     minimumAtoms: shown.minimumOutputAtoms, input: display.input, output: display.output, minimum: display.minimum,
     price: display.orderPrice, tradingRate: display.tradingRate, presentedAt, quoteUntil: deadline, mintUntil: deadline,
-    ...(canConfirm ? { approval: { operationId, commitment, messageCommitment, ...(managed ? { managed: true } : {}) } } : {}), requestInputAtoms, costs: presentation?.costs,
+    ...(canConfirm ? { approval: { operationId, commitment, messageCommitment, ...(managed ? { managed: true } : {}), ...(approvalRequired === true ? { approvalRequired: true } : {}) } } : {}), requestInputAtoms, costs: presentation?.costs,
     ...(requestedSlippageBps === undefined ? {} : { requestedSlippageBps }),
     ...(slippageBps === undefined ? {} : { slippageBps }),
     ...(priceImpactBps === undefined ? {} : { priceImpactBps, priceImpactFavorable: shown.priceImpactFavorable === true }),
@@ -194,7 +195,7 @@ export default function InvestmentOrder(props: Props) {
     balanceRefreshing={balancesQuery.isFetching} refreshBalance={() => { void balancesQuery.refetch(); }} />;
 }
 
-function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, referenceCostProvider, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable, balanceRefreshing, refreshBalance }: Props & {
+function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, referenceCostProvider, developmentTrading, verifiedBuy, verifiedSell, planningAvailable, confirmationAvailable, balanceRefreshing, refreshBalance }: Props & {
   wallet: string | null; verifiedBuy?: BalanceEvidence; verifiedSell?: BalanceEvidence; planningAvailable: boolean; confirmationAvailable: boolean;
   balanceRefreshing: boolean; refreshBalance: () => void;
 }) {
@@ -630,7 +631,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, refere
     const commitment = approval?.commitment ?? operation?.commitment;
     const messageCommitment = approval?.messageCommitment ?? operation?.messageCommitment;
     try {
-      if (approval && !approval.managed && !approval.messageCommitment) {
+      if (approval && !approval.managed && (approval.approvalRequired || !approval.messageCommitment)) {
         const result = await canaryAction(wallet, "approve", approval, attempt.signal);
         if (result.status !== "prepared") throw new Error("investment-already-started");
       }
@@ -1309,7 +1310,7 @@ function Order({ asset, logo, wallet, balanceEvidence, referencePriceUsd, refere
       disabled: (canary && Boolean(wallet) && !statusReady) || (canary ? !directReady : !live && !needsPrice) || (Boolean(statusIssue) && !retry) || (retryAt !== undefined && retryAt > now) || slippageInvalid, loading: pending,
       run: canary ? statusIssue ? refresh : openReview : statusIssue || !live ? refresh : openReview }}
   />
-    {completion && <InvestmentCompletion settlement={completion.settlement} signature={completion.signature} symbol={asset.symbol} referenceCostProvider={referenceCostProvider}
+    {completion && <InvestmentCompletion settlement={completion.settlement} signature={completion.signature} symbol={asset.symbol} referenceCostProvider={referenceCostProvider} preferNativeFallback={developmentTrading}
       reference={referenceCostProvider === "jupiter-price-v3" && (costPrices.isFetching || costPrices.isError) ? undefined : costPrices.data}
       referenceUpdatedAt={costPrices.dataUpdatedAt} returnFocusId={inputId} dismiss={() => {
       try { localStorage.setItem(completion.key, "1"); } catch { /* Storage can be unavailable. */ }

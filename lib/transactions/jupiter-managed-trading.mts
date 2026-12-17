@@ -408,6 +408,7 @@ export function createJupiterManagedTrading(input: {
         if (!approved) throw new JupiterManagedTradingFailure("Jupiter order was already claimed for signing.", 409);
       });
     }
+    checkDevelopmentIntake();
     return {
       executionMode: build ? "build" : "managed",
       transaction: row.transaction,
