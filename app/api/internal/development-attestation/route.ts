@@ -1,7 +1,6 @@
 import "server-only";
 import { createDevelopmentAttestationHandler, inactiveAttestation } from "@/lib/runtime/development-attestation-request.mts";
 
-export const runtime = "nodejs";
 export const maxDuration = 40;
 
 export const POST = createDevelopmentAttestationHandler({ environment: () => process.env });
