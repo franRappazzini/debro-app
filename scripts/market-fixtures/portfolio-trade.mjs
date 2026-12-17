@@ -40,8 +40,8 @@ export async function preparePortfolioTradeFixture({ root, fixture, env }) {
     "usdPrice: mint === [...references.keys()][0] ? 150 : references.has(mint) ? 0.75 : 127.125"));
 
   const provider = join(fixture, "lib/market-data/reference-cost-provider.ts");
-  writeFileSync(provider, replace(readFileSync(provider, "utf8"),
-    'ReferenceCostProvider = "coingecko";', 'ReferenceCostProvider = "jupiter-price-v3";'));
+  writeFileSync(provider, 'export type ReferenceCostProvider = "coingecko" | "jupiter-price-v3";\n' +
+    'export function getReferenceCostProvider(): ReferenceCostProvider { return "jupiter-price-v3"; }\n');
 
   const sdk = join(fixture, "scripts/auth-fixtures/offline-privy-client.mjs");
   writeFileSync(sdk, replace(readFileSync(sdk, "utf8"), "logout: noop", `logout: async () => {

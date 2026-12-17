@@ -12,9 +12,13 @@ type Configuration = Extract<ReturnType<typeof readDevelopmentMainnetConfigurati
 // Restrict transport to reads used by the holdings path and to the pinned URL.
 export function createDevelopmentReadRpc(rpcUrl: string, fetcher = fetch) {
   const methods = new Set(["getGenesisHash", "getBalance", "getAccountInfo", "getTokenAccountsByOwner", "getMultipleAccounts"]);
+  return createPinnedDevelopmentRpc(rpcUrl, method => methods.has(method), fetcher);
+}
+
+export function createPinnedDevelopmentRpc(rpcUrl: string, permits: (method: string) => boolean, fetcher = fetch) {
   const transport: RpcTransport = async ({ payload, signal }) => {
     if (!payload || typeof payload !== "object" || !("method" in payload) ||
-        typeof payload.method !== "string" || !methods.has(payload.method)) throw new Error("unsupported-development-rpc-method");
+        typeof payload.method !== "string" || !permits(payload.method)) throw new Error("unsupported-development-rpc-method");
     const response = await fetcher(rpcUrl, { method: "POST", cache: "no-store", redirect: "error", signal,
       headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     if (!response.ok) throw new Error("development-rpc-unavailable");

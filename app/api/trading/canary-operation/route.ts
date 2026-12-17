@@ -5,7 +5,8 @@ import { CanaryReviewFailure } from "@/lib/transactions/canary-review-diagnostic
 import {
   isSigningTraceId, parseSigningDiagnostic, type SigningDiagnosticReason, type SigningDiagnosticStage, type SigningDiagnostic,
 } from "@/lib/transactions/signing-diagnostics.mts";
-import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
+import { allowsDevelopmentOperation } from "@/lib/transactions/development-wallet-handover.mts";
+import { developmentTradingMode, getMainnetTradingRuntime } from "@/lib/transactions/mainnet-trading-runtime";
 import { JupiterManagedTradingFailure } from "@/lib/transactions/jupiter-managed-trading.mts";
 
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
@@ -31,8 +32,9 @@ function signingFailureReason(error: unknown): SigningDiagnosticReason {
 
 export async function POST(request: NextRequest) {
   const json = (body: unknown, status: number) => Response.json(body, { status, headers: privateHeaders });
-  const runtime = await getCanaryRuntime();
-  if (!runtime) return json({ error: "unavailable" }, 404);
+  const development = process.env.VERCEL_GIT_COMMIT_REF === "development";
+  let runtime = development ? null : await getMainnetTradingRuntime("intake");
+  if (!development && !runtime) return json({ error: "unavailable" }, 404);
   if (request.headers.get("sec-fetch-site") !== "same-origin" ||
       request.headers.get("content-type") !== "application/json") return json({ error: "invalid_request" }, 400);
   const token = request.cookies.get("privy-token")?.value;
@@ -46,10 +48,33 @@ export async function POST(request: NextRequest) {
       (typeof operationId !== "string" || !/^[a-f\d]{8}(?:-[a-f\d]{4}){3}-[a-f\d]{12}$/u.test(operationId)))) {
     return json({ error: "invalid_request" }, 400);
   }
+  if (development) {
+    const mode = developmentTradingMode();
+    if (!mode || !allowsDevelopmentOperation(mode, action)) return json({ error: "unavailable" }, 404);
+    const origin = request.headers.get("origin");
+    if (origin !== null && origin !== new URL(request.url).origin) return json({ error: "invalid_request" }, 400);
+    const capability = action === "current" || action === "status" ? "recovery" : "intake";
+    try {
+      runtime = await getMainnetTradingRuntime(capability);
+    } catch {
+      return json({ error: "unavailable" }, 503);
+    }
+  }
+  if (!runtime) return json({ error: "unavailable" }, 404);
   const identity = await runtime.reader.authorize(token, wallet).catch(() => null);
   if (!identity) return json({ error: "unauthorized" }, 401);
   if (!allow(identity.userId, action)) return json({ error: "rate_limited" }, 429);
   const requestTraceId = isSigningTraceId(traceId) ? traceId : null;
+  const externalOrLegacyManaged = development ? identity.walletKind === "external" :
+    typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment);
+  if (development && (action === "approve" || action === "sign" || action === "submit") &&
+      (identity.walletKind === null || (action === "approve" && externalOrLegacyManaged))) {
+    return json({ error: "unavailable" }, 404);
+  }
+  if (externalOrLegacyManaged && (action === "sign" || action === "submit") &&
+      (typeof commitment !== "string" || !/^[a-f\d]{64}$/u.test(commitment))) {
+    return json({ error: "invalid_request" }, 400);
+  }
   try {
     if (action === "signing-diagnostic") {
       const diagnostic = parseSigningDiagnostic(body);
@@ -69,15 +94,17 @@ export async function POST(request: NextRequest) {
     }
     if (action === "sign") {
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "packet-preparation-requested");
-      const packet = typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment)
+      const packet = externalOrLegacyManaged && typeof commitment === "string"
         ? await runtime.managedTrading.startSigning(token, wallet, operationId, commitment, identity)
         : await runtime.investment.startSigning(token, wallet, operationId, identity);
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "packet-preparation-accepted");
-      return json(packet, 200);
+      const deadline = runtime.approvalExpiresAt;
+      if (deadline !== undefined && Date.now() >= deadline) return json({ error: "unavailable" }, 404);
+      return json(deadline === undefined ? packet : { ...packet, expiresAt: Math.min(packet.expiresAt, deadline) }, 200);
     }
     if (action === "submit" && typeof signedTransaction === "string") {
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "submission-requested");
-      const result = typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment)
+      const result = externalOrLegacyManaged && typeof commitment === "string"
         ? await runtime.managedTrading.submit(token, wallet, operationId, commitment, signedTransaction, identity)
         : await runtime.investment.submit(token, wallet, operationId, signedTransaction, identity);
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "submission-accepted");

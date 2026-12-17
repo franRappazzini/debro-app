@@ -8,11 +8,12 @@ import { settledCostUsdc, settledJupiterCost, type SettledCostReference } from "
 import type { ReferenceCostProvider } from "@/lib/market-data/reference-cost-provider";
 import TransactionSignatureLink from "./transaction-signature-link";
 
-export default function InvestmentCompletion({ settlement, signature, symbol, referenceCostProvider, reference, referenceUpdatedAt, returnFocusId, dismiss }: {
+export default function InvestmentCompletion({ settlement, signature, symbol, referenceCostProvider, preferNativeFallback = false, reference, referenceUpdatedAt, returnFocusId, dismiss }: {
   settlement: { direction: "buy" | "sell"; input: string; output: string; nativeCosts?: string; additional: string | null };
   signature?: unknown;
   symbol: string;
   referenceCostProvider: ReferenceCostProvider;
+  preferNativeFallback?: boolean;
   reference?: SettledCostReference;
   referenceUpdatedAt: number;
   returnFocusId: string;
@@ -34,7 +35,7 @@ export default function InvestmentCompletion({ settlement, signature, symbol, re
   const indicative = jupiter && settlement.nativeCosts !== undefined ? settledJupiterCost(settlement.nativeCosts, jupiter, Math.max(now, referenceUpdatedAt)) : undefined;
   const estimate = settlement.nativeCosts === undefined ? null : settledCostUsdc(settlement.nativeCosts, legacy);
   const legacyCosts = estimate !== null ? "≈ " + number(estimate, { minimumFractionDigits: 2, maximumFractionDigits: 6 }) + " USDC"
-    : settlement.additional !== null ? "≈ " + amount(settlement.additional, true) + " USDC" : t("investment.costUnknown");
+    : preferNativeFallback && exactNative ? exactNative : settlement.additional !== null ? "≈ " + amount(settlement.additional, true) + " USDC" : t("investment.costUnknown");
   const indicativeText = (value: NonNullable<NonNullable<typeof indicative>["usd"]>, unit: "USD" | "USDC") =>
     `${value.belowMinimum ? "<" : "≈"} ${decimal(value.amount, { minimumFractionDigits: 2, maximumFractionDigits: 6 })} ${unit}`;
   const costs = candidate

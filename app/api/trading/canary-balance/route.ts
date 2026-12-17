@@ -1,6 +1,6 @@
 import { type NextRequest, connection } from "next/server";
 import { createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
-import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
+import { getMainnetTradingRuntime } from "@/lib/transactions/mainnet-trading-runtime";
 
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 
@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
   const asset = investmentAsset(searchParams.get("assetId") ?? "");
   if (!wallet || !asset || searchParams.size !== 2) return json({ error: "invalid_request" }, 400);
   try {
-    const runtime = await getCanaryRuntime();
+    const runtime = await getMainnetTradingRuntime("intake");
     if (!runtime) return json({ error: "unavailable" }, 404);
     const identity = await runtime.reader.authorize(token, wallet).catch(() => null);
     if (!identity) return json({ error: "unauthorized" }, 401);

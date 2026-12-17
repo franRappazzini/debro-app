@@ -1,9 +1,11 @@
 import { type NextRequest, connection } from "next/server";
 import { cgGet } from "@/lib/market-data/coingecko/client.mts";
+import { getReferenceCostProvider } from "@/lib/market-data/reference-cost-provider";
+import type { JupiterCostReference } from "@/lib/transactions/settled-cost-reference.mts";
 import { object } from "@/lib/xstocks/catalog.mts";
 import { createRequestLimit, privateHeaders } from "@/lib/portfolio/api.mts";
 import { verifyIdentity } from "@/lib/auth/server";
-import { getCanaryRuntime } from "@/lib/transactions/canary-runtime";
+import { getMainnetTradingRuntime } from "@/lib/transactions/mainnet-trading-runtime";
 
 const allow = createRequestLimit();
 export async function GET(request: NextRequest) {
@@ -13,7 +15,15 @@ export async function GET(request: NextRequest) {
   const token = request.cookies.get("privy-token")?.value;
   if (!token) return json({ error: "unauthorized" }, 401);
   try {
-    const runtime = await getCanaryRuntime();
+    if (await getReferenceCostProvider() === "jupiter-price-v3") {
+      const identity = await verifyIdentity(token);
+      if (!identity || identity.expiresAt * 1000 <= Date.now()) return json({ error: "unauthorized" }, 401);
+      if (!allow(identity.userId)) return json({ error: "rate_limited" }, 429);
+      // No production source yet proves exact mint basis and observation time.
+      // Keep the settled SOL display and avoid reserving GETs for unusable prices.
+      return json({ provider: "jupiter-price-v3", sol: null, usdc: null } satisfies JupiterCostReference, 200);
+    }
+    const runtime = await getMainnetTradingRuntime("recovery");
     if (!runtime) return json({ error: "unavailable" }, 404);
     const identity = await verifyIdentity(token);
     if (!identity) return json({ error: "unauthorized" }, 401);

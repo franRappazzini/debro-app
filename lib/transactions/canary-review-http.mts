@@ -2,6 +2,7 @@ import { privateHeaders } from "../portfolio/api.mts";
 import { CanaryReviewFailure, canaryReviewFailure, type CanaryReviewAttempt, type CanaryReviewDiagnostic } from "./canary-review-diagnostics.mts";
 import { investmentAsset, type createCanaryReader } from "./mainnet-canary.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
+import { JupiterManagedTradingFailure, type createJupiterManagedTrading } from "./jupiter-managed-trading.mts";
 import { readSlippageSetting, sameSlippageSetting, type SlippageSetting } from "./slippage-settings.mts";
 
 // Bound expensive pre-admission work per instance without imposing a trade
@@ -10,6 +11,7 @@ const reviewsInFlight = new Map<string, number>();
 type ReviewRuntime = {
   reader: Pick<ReturnType<typeof createCanaryReader>, "authorize">;
   storage: Pick<Awaited<ReturnType<typeof openCanaryStorage>>, "getReviewByRequest" | "saveReview">;
+  externalReview?: ReturnType<typeof createJupiterManagedTrading>["prepareReview"];
   investment: { canConfirm: () => boolean; prepareReview: ReturnType<typeof import("./canary-investment.mts").createCanaryInvestment>["prepareReview"] };
 };
 
@@ -22,15 +24,11 @@ export async function handleCanaryReview(
     console.warn(JSON.stringify({ event: "canary_review_failed", ...diagnostic }));
     return json(ownerVerified ? { error, diagnostic, recovery, ...(attempts?.length ? { attempts } : {}) } : { error }, status);
   };
-  let runtime;
-  try {
-    runtime = await load();
-  } catch {
-    return failure("unavailable", 503, { code: "runtime_unavailable" });
-  }
-  if (!runtime?.investment.canConfirm()) return json({ error: "unavailable" }, 404);
-  // Require same-origin browser authorization before creating a review.
-  if (request.headers.get("sec-fetch-site") !== "same-origin" ||
+  // Validate the browser envelope before opening the runtime.
+  const url = new URL(request.url);
+  const origin = request.headers.get("origin");
+  if (request.headers.get("sec-fetch-site") !== "same-origin" || url.search ||
+      (origin !== null && origin !== url.origin) ||
       request.headers.get("content-type") !== "application/json") return json({ error: "invalid_request" }, 400);
   if (!token) return failure("unauthorized", 401, { code: "authentication_required" });
   const length = Number(request.headers.get("content-length"));
@@ -44,6 +42,13 @@ export async function handleCanaryReview(
       typeof key !== "string" || !/^[a-z0-9-]{1,64}$/u.test(key)) return json({ error: "invalid_request" }, 400);
   let slippage: SlippageSetting;
   try { slippage = readSlippageSetting(body.slippage); } catch { return json({ error: "invalid_request" }, 400); }
+  let runtime;
+  try {
+    runtime = await load();
+  } catch {
+    return failure("unavailable", 503, { code: "runtime_unavailable" });
+  }
+  if (!runtime?.investment.canConfirm()) return json({ error: "unavailable" }, 404);
   let identity;
   try {
     identity = await runtime.reader.authorize(token, wallet);
@@ -66,6 +71,20 @@ export async function handleCanaryReview(
     return failure(unauthorized ? "unauthorized" : limited ? "rate_limited" : "order_unavailable",
       unauthorized ? 401 : limited ? 429 : 422, diagnostic, !unauthorized, recovery, attempts);
   };
+  if (runtime.externalReview && identity.walletKind !== "embedded") {
+    if (identity.walletKind !== "external") return failure("unauthorized", 401, { code: "wallet_not_associated" });
+    try {
+      return json(await runtime.externalReview(token, wallet, asset, direction, inputAtoms, key, request.signal, slippage, identity), 200);
+    } catch (error) {
+      if (error instanceof JupiterManagedTradingFailure) {
+        return json({ error: error.status === 429 ? "rate_limited" : "order_unavailable",
+          recovery: { newReviewKey: true, ...(error.retryAfterMs === undefined ? {} : { retryAfterMs: error.retryAfterMs }) },
+        }, error.status);
+      }
+      return orderFailure(canaryReviewFailure(error, "unexpected_review_failure"),
+        error instanceof CanaryReviewFailure ? error.retryAt : undefined);
+    }
+  }
   let review;
   try {
     review = await runtime.storage.getReviewByRequest(owner, key);
@@ -89,6 +108,7 @@ export async function handleCanaryReview(
     // review and is never stored, committed or used to authorize anything.
     attempts = "attempts" in order ? order.attempts : undefined;
     try {
+      if (!runtime.investment.canConfirm()) return json({ error: "unavailable" }, 404);
       review = await runtime.storage.saveReview(order, key, slippage);
     } catch (error) {
       const diagnostic = canaryReviewFailure(error, "db_review_save");
@@ -109,6 +129,7 @@ export async function handleCanaryReview(
   const presentedAt = Date.now();
   if (presentedAt >= review.terms.expiresAt) return orderFailure({ code: "review_expired" });
   return json({ ...review, presentedAt, canConfirm: runtime.investment.canConfirm(),
+    ...(runtime.externalReview ? { approvalRequired: true } : {}),
     ...(attempts?.length ? { attempts } : {}) }, 200);
   } finally {
     const remaining = (reviewsInFlight.get(identity.userId) ?? 1) - 1;

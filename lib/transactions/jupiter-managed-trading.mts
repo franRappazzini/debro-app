@@ -1,3 +1,4 @@
+import type { MainnetTransactionEnvironment } from "./canary-storage.mts";
 import { logExternal, type ExternalCheck } from "./external-diagnostics.mts";
 import { randomUUID } from "node:crypto";
 import type { Sql } from "postgres";
@@ -119,7 +120,7 @@ function orderDisplay(inputAtoms: string, outputAtoms: string, minimumOutputAtom
 }
 
 export function createJupiterManagedTrading(input: {
-  config: { environment: "gecko-mainnet"; network: "mainnet"; tradingEnabled: boolean; jupiterApiKey: string };
+  config: { environment: MainnetTransactionEnvironment; network: "mainnet"; tradingEnabled: boolean; jupiterApiKey: string };
   reader: Reader;
   rpc: ReturnType<typeof createSolanaRpc>;
   sql: Sql;
@@ -130,7 +131,11 @@ export function createJupiterManagedTrading(input: {
   now?: () => number;
 }) {
   const { config, reader, sql, statusLookup } = input;
+  const { environment } = config;
   const now = input.now ?? Date.now;
+  function checkDevelopmentIntake() {
+    if (config.environment === "development" && !config.tradingEnabled) throw new Error("mainnet-trading-disabled");
+  }
   const columnList = `id, user_id, session_id, wallet, asset_id, asset_mint, asset_decimals, quantity_scale, direction,
     input_mint, output_mint, input_atoms, requested_slippage_bps, output_atoms, minimum_output_atoms, provider_request_id, transaction,
     last_valid_block_height, provider_expires_at_ms, economics, display, commitment, message_commitment, status, order_error, signature,
@@ -138,8 +143,8 @@ export function createJupiterManagedTrading(input: {
 
   async function load(owner: Owner, id: string) {
     const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-      WHERE id = $1 AND environment = 'gecko-mainnet' AND user_id = $2 AND session_id = $3 AND wallet = $4`,
-    [id, owner.userId, owner.sessionId, owner.wallet]);
+      WHERE id = $1 AND environment = $5 AND user_id = $2 AND session_id = $3 AND wallet = $4`,
+    [id, owner.userId, owner.sessionId, owner.wallet, environment]);
     if (!row) throw new Error("jupiter-order-unavailable");
     return row;
   }
@@ -178,8 +183,8 @@ export function createJupiterManagedTrading(input: {
     };
   }
 
-  async function authorize(token: string, wallet: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
-    if (!config.tradingEnabled) throw new Error("mainnet-trading-disabled");
+  async function authorize(token: string, wallet: string, identity?: Awaited<ReturnType<Reader["authorize"]>>, recovery = false) {
+    if (!config.tradingEnabled && !(config.environment === "development" && recovery)) throw new Error("mainnet-trading-disabled");
     const verified = identity ?? await reader.authorize(token, wallet);
     if (verified.selectedWallet !== wallet || verified.expiresAt * 1000 <= now()) throw new Error("unauthorized-wallet");
     return verified;
@@ -208,8 +213,8 @@ export function createJupiterManagedTrading(input: {
     const verified = await authorize(token, wallet, identity);
     const owner = { userId: verified.userId, sessionId: verified.sessionId, wallet };
     const [existing] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-      WHERE environment = 'gecko-mainnet' AND user_id = $1 AND session_id = $2 AND wallet = $3 AND idempotency_key = $4`,
-    [owner.userId, owner.sessionId, owner.wallet, key]);
+      WHERE environment = $5 AND user_id = $1 AND session_id = $2 AND wallet = $3 AND idempotency_key = $4`,
+    [owner.userId, owner.sessionId, owner.wallet, key, environment]);
     if (existing) {
       if (existing.asset_id !== asset.assetId || existing.direction !== direction || existing.input_atoms !== inputAtoms ||
           existing.requested_slippage_bps !== (slippageRequestBps(slippage) ?? null)) {
@@ -222,6 +227,7 @@ export function createJupiterManagedTrading(input: {
       throw new JupiterManagedTradingFailure("Could not verify the selected wallet type. Reconnect it and review again.");
     }
     const build = verified.walletKind === "external";
+    if (config.environment === "development" && !build) throw new Error("development-external-wallet-required");
     const amount = u64(inputAtoms);
     if (amount <= BigInt(0)) throw new JupiterManagedTradingFailure("Enter a positive amount.", 400);
     const balance = await reader.balance(token, wallet, asset, signal, verified);
@@ -234,17 +240,18 @@ export function createJupiterManagedTrading(input: {
     const id = randomUUID();
     const at = now();
     const quantityScale = { numerator: String(scale.numerator), denominator: String(scale.denominator) };
+    checkDevelopmentIntake();
     const [created] = await sql.unsafe<OrderRow[]>(`INSERT INTO debro_transactions.jupiter_managed_orders (
       id, environment, user_id, session_id, wallet, idempotency_key, asset_id, asset_mint, asset_decimals,
       quantity_scale, direction, input_mint, output_mint, input_atoms, requested_slippage_bps, status, created_at_ms, updated_at_ms
-    ) VALUES ($1, 'gecko-mainnet', $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, 'ordering', $15, $15)
+    ) VALUES ($1, $16, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12, $13, $14, 'ordering', $15, $15)
     ON CONFLICT (environment, user_id, session_id, wallet, idempotency_key) DO NOTHING
     RETURNING ${columnList}`, [id, owner.userId, owner.sessionId, owner.wallet, key, asset.assetId, asset.mint,
-      asset.decimals, sql.json(quantityScale), direction, inputMint, outputMint, inputAtoms, slippageRequestBps(slippage) ?? null, at]);
+      asset.decimals, sql.json(quantityScale), direction, inputMint, outputMint, inputAtoms, slippageRequestBps(slippage) ?? null, at, environment]);
     if (!created) {
       const [concurrent] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-        WHERE environment = 'gecko-mainnet' AND user_id = $1 AND session_id = $2 AND wallet = $3 AND idempotency_key = $4`,
-      [owner.userId, owner.sessionId, owner.wallet, key]);
+        WHERE environment = $5 AND user_id = $1 AND session_id = $2 AND wallet = $3 AND idempotency_key = $4`,
+      [owner.userId, owner.sessionId, owner.wallet, key, environment]);
       if (!concurrent) throw new Error("Jupiter order could not be saved.");
       return review(concurrent);
     }
@@ -258,8 +265,8 @@ export function createJupiterManagedTrading(input: {
     } catch {
       if (build) logExternal(id, { stage: "build-request", reason: "request-failed" }, "rejected");
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
-        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`,
-      ["Jupiter order request failed. Review again to retry.", now(), id]);
+        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND environment = $4 AND status = 'ordering'`,
+      ["Jupiter order request failed. Review again to retry.", now(), id, environment]);
       throw new JupiterManagedTradingFailure("Jupiter order request failed. Review again to retry.", 503);
     }
 
@@ -278,7 +285,7 @@ export function createJupiterManagedTrading(input: {
         : response.kind === "missing-credentials" ? "Jupiter trading is not configured."
         : "Jupiter could not return an order. Review again.";
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
-        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`, [message, now(), id]);
+        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND environment = $4 AND status = 'ordering'`, [message, now(), id, environment]);
       throw new JupiterManagedTradingFailure(message, response.kind === "rate-limited" ? 429 : 503,
         response.kind === "rate-limited" && "retryAt" in response && response.retryAt !== undefined
           ? Math.max(100, response.retryAt - now()) : undefined);
@@ -287,14 +294,14 @@ export function createJupiterManagedTrading(input: {
       if (build) logExternal(id, { stage: "build-response", reason: "no-route" }, "rejected");
       const message = providerMessage(build ? null : raw.errorMessage ?? raw.error, "Jupiter found no route for this order.");
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
-        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`, [message, now(), id]);
+        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND environment = $4 AND status = 'ordering'`, [message, now(), id, environment]);
       throw new JupiterManagedTradingFailure(message, 422);
     }
     if (response.status !== 200 || raw.transaction === "" || raw.errorMessage != null || raw.error != null) {
       if (build) logExternal(id, { stage: "build-response", reason: "provider-error" }, "rejected");
       const message = providerMessage(build ? null : raw.errorMessage ?? raw.error, "Jupiter could not build a transaction for this order.");
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
-        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`, [message, now(), id]);
+        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND environment = $4 AND status = 'ordering'`, [message, now(), id, environment]);
       throw new JupiterManagedTradingFailure(message, 422);
     }
 
@@ -315,14 +322,15 @@ export function createJupiterManagedTrading(input: {
         minimumOutputAtoms: order.minimumOutputAtoms, requestId: order.requestId,
         transaction: order.transaction, lastValidBlockHeight, providerExpiresAt, display, economics });
       const updatedAt = now();
+      checkDevelopmentIntake();
       const [saved] = await sql.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders SET
         output_atoms = $1, minimum_output_atoms = $2, provider_request_id = $3, transaction = $4,
         last_valid_block_height = $5, provider_expires_at_ms = $6, economics = $7::jsonb, display = $8::jsonb,
         commitment = $9, status = 'reviewed', updated_at_ms = $10
-        WHERE id = $11 AND status = 'ordering' RETURNING ${columnList}`,
+        WHERE id = $11 AND environment = $12 AND status = 'ordering' RETURNING ${columnList}`,
       [order.outputAtoms, order.minimumOutputAtoms, jupiterRequestId(order.requestId),
         order.transaction, lastValidBlockHeight, providerExpiresAt, sql.json(economics as JSONValue),
-        sql.json(display as JSONValue), commitment, updatedAt, id]);
+        sql.json(display as JSONValue), commitment, updatedAt, id, environment]);
       if (!saved) throw new Error("Jupiter order review was already completed.");
       return review(saved);
     } catch (error) {
@@ -331,7 +339,7 @@ export function createJupiterManagedTrading(input: {
         ? "The transaction or its costs could not be verified. Review again."
         : providerMessage(error instanceof Error ? error.message : null, "Jupiter returned an unusable order.");
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
-        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND status = 'ordering'`, [message, now(), id]);
+        order_error = $1, updated_at_ms = $2 WHERE id = $3 AND environment = $4 AND status = 'ordering'`, [message, now(), id, environment]);
       throw new JupiterManagedTradingFailure(message, 422);
     }
   }
@@ -341,17 +349,17 @@ export function createJupiterManagedTrading(input: {
     const at = now();
     await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
       order_error = 'Order expired before submission.', updated_at_ms = $1
-      WHERE user_id = $2 AND wallet = $3
+      WHERE user_id = $2 AND wallet = $3 AND environment = $4
         AND status IN ('reviewed', 'approved')
         AND provider_expires_at_ms IS NOT NULL
         AND provider_expires_at_ms <= $1
-        AND submission_id IS NULL`, [at, owner.userId, owner.wallet]);
+        AND submission_id IS NULL`, [at, owner.userId, owner.wallet, environment]);
   }
 
   async function rejectUnsigned(row: OrderRow, message: string): Promise<never> {
     const [released] = await sql`UPDATE debro_transactions.jupiter_managed_orders SET status = 'unavailable',
       order_error = ${message}, updated_at_ms = ${now()}
-      WHERE id = ${row.id} AND status IN ('reviewed', 'approved') AND submission_id IS NULL RETURNING id`;
+      WHERE id = ${row.id} AND environment = ${environment} AND status IN ('reviewed', 'approved') AND submission_id IS NULL RETURNING id`;
     if (!released) throw new JupiterManagedTradingFailure("Check the status of this order before continuing.", 409);
     throw new JupiterManagedTradingFailure(message, 422, undefined, "invalid-response");
   }
@@ -368,6 +376,9 @@ export function createJupiterManagedTrading(input: {
       throw new JupiterManagedTradingFailure("Jupiter order expired. Review again for a current order.", 409);
     }
     const build = row.economics?.executionMode === "build";
+    if (config.environment === "development" && (!build || verified.walletKind !== "external")) {
+      throw new Error("development-external-wallet-required");
+    }
     if (build && !await externalLifetimeValid(input.rpc, row)) {
       logExternal(row.id, { stage: "lifetime", reason: "expired-blockhash" }, "rejected");
       return rejectUnsigned(row, "The transaction expired. Nothing was submitted. Review again.");
@@ -376,12 +387,12 @@ export function createJupiterManagedTrading(input: {
     if (!packet.signers.includes(address(wallet))) throw new Error("Jupiter order no longer requires the selected wallet.");
     const digest = await commitmentOf(packet.messageBytes);
     if (row.status === "reviewed") {
-      await releaseExpiredApproval(sql, input.rpc, wallet, now);
+      await releaseExpiredApproval(sql, input.rpc, wallet, now, environment);
       await sql.begin(async tx => {
         // Serialize the reservation with legacy approvals and other sessions.
         await tx`SELECT pg_advisory_xact_lock(38142097, hashtext(${wallet}))`;
         const [busy] = await tx`SELECT 1 FROM debro_transactions.jupiter_managed_orders
-          WHERE wallet = ${wallet} AND id <> ${id}
+          WHERE environment = ${environment} AND wallet = ${wallet} AND id <> ${id}
             AND ((status IN ('pending', 'unresolved') AND (${build} OR economics->>'executionMode' = 'build'))
               OR (status = 'approved' AND economics->>'executionMode' = 'build')) LIMIT 1`;
         if (busy) throw new JupiterManagedTradingFailure("Finish the outstanding wallet order before signing another.", 409);
@@ -390,12 +401,14 @@ export function createJupiterManagedTrading(input: {
             WHERE wallet = ${wallet} AND canary_policy IS NOT NULL AND reservation = 'held' LIMIT 1`;
           if (held) throw new JupiterManagedTradingFailure("An earlier transaction still holds funds in this wallet.", 409);
         }
+        checkDevelopmentIntake();
         const [approved] = await tx`UPDATE debro_transactions.jupiter_managed_orders SET
           status = 'approved', approved_at_ms = ${now()}, updated_at_ms = ${now()}, message_commitment = ${digest}
-          WHERE id = ${id} AND status = 'reviewed' AND commitment = ${commitment} RETURNING id`;
+          WHERE id = ${id} AND environment = ${environment} AND status = 'reviewed' AND commitment = ${commitment} RETURNING id`;
         if (!approved) throw new JupiterManagedTradingFailure("Jupiter order was already claimed for signing.", 409);
       });
     }
+    checkDevelopmentIntake();
     return {
       executionMode: build ? "build" : "managed",
       transaction: row.transaction,
@@ -421,6 +434,9 @@ export function createJupiterManagedTrading(input: {
     if (!row.message_commitment) {
       throw new JupiterManagedTradingFailure("Jupiter order is missing message commitment. Please restart signing.", 409);
     }
+    if (config.environment === "development" && (row.economics?.executionMode !== "build" || verified.walletKind !== "external")) {
+      throw new Error("development-external-wallet-required");
+    }
     if (row.economics?.executionMode === "build") {
       const check: ExternalCheck = { stage: "wallet-validation" };
       let proof;
@@ -438,10 +454,11 @@ export function createJupiterManagedTrading(input: {
         logExternal(row.id, { stage: "session", reason: "session-expired" }, "rejected");
         return rejectUnsigned(row, "Session expired. Nothing was submitted. Review again.");
       }
+      checkDevelopmentIntake();
       const [claimed] = await sql.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'pending',
         submission_id = $1, submission_at_ms = $2, updated_at_ms = $2, signature = $3, execute_result = $4::jsonb
-        WHERE id = $5 AND commitment = $6 AND status = 'approved' AND submission_id IS NULL
-        RETURNING ${columnList}`, [randomUUID(), at, proof.signature, sql.json(proof as JSONValue), id, commitment]);
+        WHERE id = $5 AND commitment = $6 AND environment = $7 AND status = 'approved' AND submission_id IS NULL
+        RETURNING ${columnList}`, [randomUUID(), at, proof.signature, sql.json(proof as JSONValue), id, commitment, environment]);
       if (!claimed) throw new JupiterManagedTradingFailure("Check the status of this order before continuing.", 409);
       await broadcastExternalPacket(input.rpc, signedTransaction).then(
         () => logExternal(row.id, { stage: "rpc-submission" }, "acknowledged"),
@@ -478,11 +495,11 @@ export function createJupiterManagedTrading(input: {
       await tx`SELECT pg_advisory_xact_lock(38142097, hashtext(${wallet}))`;
       const [result] = await tx.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders SET status = 'pending',
       submission_id = $1, submission_at_ms = $2, updated_at_ms = $2
-      WHERE id = $3 AND user_id = $4 AND session_id = $5 AND wallet = $6
+      WHERE id = $3 AND user_id = $4 AND session_id = $5 AND wallet = $6 AND environment = $8
         AND commitment = $7 AND status = 'approved' AND submission_id IS NULL
         AND NOT EXISTS (SELECT 1 FROM debro_transactions.jupiter_managed_orders
-          WHERE wallet = $6 AND status IN ('approved', 'pending') AND economics->>'executionMode' = 'build')
-      RETURNING ${columnList}`, [attemptId, submissionAt, id, owner.userId, owner.sessionId, owner.wallet, commitment]);
+          WHERE wallet = $6 AND environment = $8 AND status IN ('approved', 'pending') AND economics->>'executionMode' = 'build')
+      RETURNING ${columnList}`, [attemptId, submissionAt, id, owner.userId, owner.sessionId, owner.wallet, commitment, environment]);
       return result;
     });
     if (!claimed) throw new JupiterManagedTradingFailure("This Jupiter order has already been submitted or is no longer available.", 409);
@@ -518,8 +535,8 @@ export function createJupiterManagedTrading(input: {
     try {
       await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = $1, signature = $2,
         execute_result = $3::jsonb, updated_at_ms = $4
-        WHERE id = $5 AND submission_id = $6 AND status = 'pending'`,
-      [status, signatureValue, sql.json(result as JSONValue), now(), id, attemptId]);
+        WHERE id = $5 AND submission_id = $6 AND environment = $7 AND status = 'pending'`,
+      [status, signatureValue, sql.json(result as JSONValue), now(), id, attemptId, environment]);
       persisted = true;
     } catch {
       console.error(JSON.stringify({ event: "jupiter_managed_result_persist_failed", orderId: id }));
@@ -560,7 +577,7 @@ export function createJupiterManagedTrading(input: {
       summary: { direction: row.direction, input, ...(output === undefined ? {} : { output }) },
       submittedAt: row.submission_at_ms === null ? undefined : Number(row.submission_at_ms),
       uncertain: row.status === "pending" || row.status === "unresolved",
-      canResumeSigning: row.status === "approved" && (sessionId === undefined || row.session_id === sessionId) &&
+      canResumeSigning: (config.environment !== "development" || config.tradingEnabled) && row.status === "approved" && (sessionId === undefined || row.session_id === sessionId) &&
         (row.provider_expires_at_ms === null || now() < Number(row.provider_expires_at_ms)),
       commitment: row.commitment,
       messageCommitment: row.message_commitment,
@@ -573,13 +590,13 @@ export function createJupiterManagedTrading(input: {
   }
 
   async function status(token: string, wallet: string, id: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
-    const verified = await authorize(token, wallet, identity);
-    await releaseExpiredApproval(sql, input.rpc, wallet, now);
+    const verified = await authorize(token, wallet, identity, true);
+    await releaseExpiredApproval(sql, input.rpc, wallet, now, environment);
     // Allow cross-session status read for the same authenticated user and wallet.
     // Signing/submission still require the original session (enforced in startSigning/submit).
     const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-      WHERE id = $1 AND environment = 'gecko-mainnet' AND user_id = $2 AND wallet = $3`,
-    [id, verified.userId, wallet]);
+      WHERE id = $1 AND environment = $4 AND user_id = $2 AND wallet = $3`,
+    [id, verified.userId, wallet, environment]);
     if (!row) return null;
     if (row.economics?.executionMode === "build") {
       if (row.status === "pending" && row.signature) {
@@ -591,8 +608,8 @@ export function createJupiterManagedTrading(input: {
         if (receipt) {
           const [updated] = await sql.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders
             SET status = $1, execute_result = $2::jsonb, updated_at_ms = $3
-            WHERE id = $4 AND status = 'pending' AND signature = $5 RETURNING ${columnList}`,
-          [receipt.status === "reported-success" ? "succeeded" : "failed", sql.json(receipt as JSONValue), now(), id, row.signature]);
+            WHERE id = $4 AND environment = $6 AND status = 'pending' AND signature = $5 RETURNING ${columnList}`,
+          [receipt.status === "reported-success" ? "succeeded" : "failed", sql.json(receipt as JSONValue), now(), id, row.signature, environment]);
           if (updated) {
             logExternal(row.id, { stage: "reconciliation" },
               receipt.status === "reported-success" ? "succeeded" : receipt.status === "expired" ? "expired" : "failed");
@@ -619,8 +636,8 @@ export function createJupiterManagedTrading(input: {
           };
           await sql.unsafe(`UPDATE debro_transactions.jupiter_managed_orders SET status = $1, signature = $2,
             execute_result = $3::jsonb, updated_at_ms = $4
-            WHERE id = $5 AND status IN ('pending', 'unresolved')`,
-          [resolvedStatus, lookedUpSignature, sql.json(result as JSONValue), now(), id]);
+            WHERE id = $5 AND environment = $6 AND status IN ('pending', 'unresolved')`,
+          [resolvedStatus, lookedUpSignature, sql.json(result as JSONValue), now(), id, environment]);
           const updatedRow: OrderRow = { ...row, status: resolvedStatus as OrderRow["status"], signature: lookedUpSignature, execute_result: result };
           return operationStatus(updatedRow, verified.sessionId);
         }
@@ -630,15 +647,15 @@ export function createJupiterManagedTrading(input: {
   }
 
   async function current(token: string, wallet: string, assetId: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
-    const verified = await authorize(token, wallet, identity);
+    const verified = await authorize(token, wallet, identity, true);
     await releaseExpiredOrders({ userId: verified.userId, wallet });
-    await releaseExpiredApproval(sql, input.rpc, wallet, now);
+    await releaseExpiredApproval(sql, input.rpc, wallet, now, environment);
     // Discovery is owner+wallet scoped so a new session can see an outstanding
     // order. Signing and submission still load by the original session.
     const [row] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-      WHERE environment = 'gecko-mainnet' AND user_id = $1 AND wallet = $2 AND asset_id = $3
+      WHERE environment = $4 AND user_id = $1 AND wallet = $2 AND asset_id = $3
         AND status IN ('approved', 'pending', 'unresolved')
-      ORDER BY submission_id IS NOT NULL DESC, created_at_ms DESC LIMIT 1`, [verified.userId, wallet, assetId]);
+      ORDER BY submission_id IS NOT NULL DESC, created_at_ms DESC LIMIT 1`, [verified.userId, wallet, assetId, environment]);
     return row ? operationStatus(row, verified.sessionId) : { operationId: null };
   }
 
@@ -650,13 +667,13 @@ export function createJupiterManagedTrading(input: {
     const verified = await authorize(token, wallet, identity);
     const [row] = await sql.unsafe<OrderRow[]>(`UPDATE debro_transactions.jupiter_managed_orders SET
       status = 'unavailable', order_error = 'Order dismissed before submission.', updated_at_ms = $1
-      WHERE id = $2 AND environment = 'gecko-mainnet' AND user_id = $3 AND wallet = $4
+      WHERE id = $2 AND environment = $5 AND user_id = $3 AND wallet = $4
         AND status IN ('reviewed', 'approved') AND submission_id IS NULL
-      RETURNING ${columnList}`, [now(), id, verified.userId, wallet]);
+      RETURNING ${columnList}`, [now(), id, verified.userId, wallet, environment]);
     if (row) return operationStatus(row, verified.sessionId);
     const [existing] = await sql.unsafe<OrderRow[]>(`SELECT ${columnList} FROM debro_transactions.jupiter_managed_orders
-      WHERE id = $1 AND environment = 'gecko-mainnet' AND user_id = $2 AND wallet = $3`,
-    [id, verified.userId, wallet]);
+      WHERE id = $1 AND environment = $4 AND user_id = $2 AND wallet = $3`,
+    [id, verified.userId, wallet, environment]);
     if (!existing) throw new JupiterManagedTradingFailure("Jupiter order is no longer available.", 409);
     if (existing.submission_id !== null) {
       throw new JupiterManagedTradingFailure("A submitted Jupiter order cannot be dismissed.", 409);

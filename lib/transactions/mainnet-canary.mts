@@ -100,11 +100,14 @@ function routeDiagnostic(plan: { reason: string; attempts: readonly AttemptLike[
     ? last : lastMeaningfulDiagnostic(plan.attempts);
 }
 
-type Configuration = NonNullable<ReturnType<typeof readCanaryConfiguration>>;
+export type MainnetReaderConfiguration = Pick<NonNullable<ReturnType<typeof readCanaryConfiguration>>,
+  "network" | "appId" | "appSecret" | "rpcUrl" | "tradingEnabled" | "jupiterApiKey"> & {
+  environment: "development" | "gecko-mainnet";
+};
 type CanaryRpc = Parameters<typeof planManagedInvestment>[0]["rpc"];
-type Reservations = (input: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) => Promise<string>;
+type Reservations = (input: { environment: MainnetReaderConfiguration["environment"]; network: "mainnet"; account: string; observedAt: number }) => Promise<string>;
 
-export function createCanaryReader(config: Configuration, heldAtoms: Reservations, {
+export function createCanaryReader(config: MainnetReaderConfiguration, heldAtoms: Reservations, {
   rpc = createSolanaRpc(config.rpcUrl), now = Date.now, latestFinalizedSlot = async () => null,
   verify = createIdentityVerifier({ appId: config.appId, appSecret: config.appSecret }),
   associated = createWalletKindResolver({ appId: config.appId, appSecret: config.appSecret }),
