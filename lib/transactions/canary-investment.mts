@@ -90,11 +90,13 @@ export function createCanaryInvestment(config: Pick<MainnetReaderConfiguration, 
       authorized();
       const review = await fresh(token, wallet, id, commitment, authorization);
       if (!review.refreshed) throw new Error("canary-refreshed-simulation-required");
+      authorized();
       return storage.reserveApproved(review.owner, id, commitment, review.balance, review.refreshed.simulation);
     },
     async startSigning(token: string, wallet: string, id: string, authorization?: Identity) {
       authorized();
       const review = await fresh(token, wallet, id, undefined, authorization, true);
+      authorized();
       await storage.startSigning(review.owner, id, review.commitment);
       const { wire } = review;
       return { transaction: review.transaction, expiresAt: review.deadline, messageCommitment: wire.messageCommitment,
@@ -107,6 +109,7 @@ export function createCanaryInvestment(config: Pick<MainnetReaderConfiguration, 
       const slots = await validateWalletSignature(decodeTransactionBase64(review.transaction),
         decodeTransactionBase64(signedTransaction), wallet);
       if (now() >= review.deadline) throw new Error("expired-canary-order");
+      authorized();
       const claim = await storage.claimSubmission(review.owner, id, review.commitment, slots);
       if (now() >= claim.expiresAt) return { status: "pending" as const };
       const outcome = await executeMeasured({ requestId: claim.providerRequestId, signedTransaction,

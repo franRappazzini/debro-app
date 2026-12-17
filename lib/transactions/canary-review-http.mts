@@ -110,6 +110,7 @@ export async function handleCanaryReview(
     // review and is never stored, committed or used to authorize anything.
     attempts = "attempts" in order ? order.attempts : undefined;
     try {
+      if (!runtime.investment.canConfirm()) return json({ error: "unavailable" }, 404);
       review = await runtime.storage.saveReview(order, key, slippage);
     } catch (error) {
       const diagnostic = canaryReviewFailure(error, "db_review_save");
