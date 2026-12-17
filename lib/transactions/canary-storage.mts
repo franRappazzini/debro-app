@@ -18,10 +18,12 @@ import { automaticSlippage, normalizeSlippageSetting, slippageCeilingBps, type S
 import { approvalProjection, approvalProjectionCommitment, verifyApprovalSeal, verifyLegacyProvenance,
   type ApprovalSeal, type LegacyProvenance, type RefreshedSimulation } from "./canary-consent.mts";
 
-const environment = "gecko-mainnet";
+export type MainnetTransactionEnvironment = "gecko-mainnet" | "development";
+type StorageBalance = Omit<CanaryBalance, "environment"> & { environment: MainnetTransactionEnvironment };
+type StorageOrder = Omit<GeneralCanaryOrder, "evidence"> & { evidence: StorageBalance };
 type JSONValue = Parameters<Sql["json"]>[0];
 
-export async function assertCanarySchema(sql: Sql | TransactionSql, financial: boolean) {
+export async function assertCanarySchema(sql: Sql | TransactionSql, financial: boolean, environment: MainnetTransactionEnvironment = "gecko-mainnet") {
   const [schema] = await sql`
     SELECT EXISTS (
       SELECT 1 FROM pg_index WHERE indexrelid = to_regclass('debro_transactions.canary_one_unresolved')
@@ -36,12 +38,14 @@ export async function assertCanarySchema(sql: Sql | TransactionSql, financial: b
     ) AS general_ready,
     (SELECT has_table_privilege(oid, 'SELECT') AND has_table_privilege(oid, 'INSERT') AND has_table_privilege(oid, 'UPDATE')
       FROM pg_class WHERE oid = to_regclass('debro_transactions.jupiter_main_quota')) AS quota_ready,
-    (SELECT has_table_privilege(c.oid, 'SELECT') AND has_table_privilege(c.oid, 'INSERT') AND has_table_privilege(c.oid, 'UPDATE')
+    (SELECT has_table_privilege(c.oid, 'SELECT') AND has_table_privilege(c.oid, 'INSERT')
+        AND (CASE WHEN ${environment} = 'development' THEN has_column_privilege(c.oid, 'status', 'UPDATE')
+          ELSE has_table_privilege(c.oid, 'UPDATE') END)
         AND EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'message_commitment' AND NOT a.attisdropped)
       FROM pg_class c WHERE c.oid = to_regclass('debro_transactions.jupiter_managed_orders')) AS managed_orders_ready
   `;
   if (!schema?.ready || (financial && !schema.general_ready)) throw new Error("canary-journal-migration-required");
-  if (!schema.quota_ready) throw new Error("canary-quota-migration-or-grants-required");
+  if (environment === "gecko-mainnet" && !schema.quota_ready) throw new Error("canary-quota-migration-or-grants-required");
   if (financial && !schema.managed_orders_ready) throw new Error("jupiter-managed-orders-migration-or-grants-required");
   const [consent] = await sql`
     SELECT
@@ -118,7 +122,8 @@ export async function assertCanarySchema(sql: Sql | TransactionSql, financial: b
 }
 
 /** The operator enrolls a dedicated database once. No implicit connection or enrollment. */
-export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date.now, rpc?: ReturnType<typeof createSolanaRpc>) {
+export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date.now,
+  rpc?: ReturnType<typeof createSolanaRpc>, environment: MainnetTransactionEnvironment = "gecko-mainnet") {
   const [enrolled] = await sql`
     SELECT id FROM debro_transactions.canary_environment
     WHERE id = ${environment} AND genesis = ${walletNetworks.mainnet.genesis} AND privy_app_id = ${privyAppId}
@@ -306,7 +311,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
     }
     return released;
   }
-  function authorizeFresh(owner: Owner, review: StoredReview, balance: CanaryBalance, approved = false) {
+  function authorizeFresh(owner: Owner, review: StoredReview, balance: StorageBalance, approved = false) {
     const { order, execution, transaction, providerRequestId, slippage } = review.payload;
     if (!execution || execution.leg.kind !== "direct" || order.policy !== investmentTerms.version ||
         execution.policyCommitment !== digest(investmentTerms) || !("settlement" in order.inspection) ||
@@ -376,20 +381,20 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           (SELECT max((reconciliation->>'slot')::numeric) FROM debro_transactions.intents
             WHERE wallet = ${wallet} AND canary_policy IS NOT NULL AND status IN ('finalized', 'failed')),
           (SELECT max((execute_result->>'slot')::numeric) FROM debro_transactions.jupiter_managed_orders
-            WHERE wallet = ${wallet} AND economics->>'executionMode' = 'build' AND status IN ('succeeded', 'failed'))
+            WHERE environment = ${environment} AND wallet = ${wallet} AND economics->>'executionMode' = 'build' AND status IN ('succeeded', 'failed'))
         )::text AS slot
       `;
       return slot === null ? null : u64(slot) as Slot;
     },
     investmentHistory: (owner: Pick<Owner, "userId" | "wallet">, mint: string | null, before: Parameters<typeof readInvestmentHistory>[3]) =>
-      readInvestmentHistory(sql, owner, mint, before),
+      readInvestmentHistory(sql, owner, mint, before, environment),
     /**
      * Whether the wallet still has an unresolved reservation. Releases only
      * provably unclaimed expired rows first; a submitted or pending action keeps
      * the reservation and blocks an independent outgoing transfer.
      */
     async hasHeldReservations(wallet: string) {
-      if (rpc) await releaseExpiredApproval(sql, rpc, wallet, now);
+      if (rpc) await releaseExpiredApproval(sql, rpc, wallet, now, environment);
       const at = now();
       return sql.begin(async tx => {
         const candidates = await tx<{ id: string }[]>`
@@ -406,13 +411,13 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
             WHERE network = 'mainnet' AND wallet = ${wallet} AND canary_policy IS NOT NULL
               AND reservation = 'held'
             UNION ALL SELECT 1 FROM debro_transactions.jupiter_managed_orders
-              WHERE wallet = ${wallet} AND economics->>'executionMode' = 'build' AND status IN ('approved', 'pending')
+              WHERE environment = ${environment} AND wallet = ${wallet} AND economics->>'executionMode' = 'build' AND status IN ('approved', 'pending')
           ) AS held
         `;
         return row?.held === true;
       });
     },
-    async heldAtoms(scope: { environment: "gecko-mainnet"; network: "mainnet"; account: string; observedAt: number }) {
+    async heldAtoms(scope: { environment: MainnetTransactionEnvironment; network: "mainnet"; account: string; observedAt: number }) {
       if (scope.environment !== environment || scope.network !== "mainnet") throw new Error("wrong-reservation-environment");
       const at = now();
       return sql.begin(async tx => {
@@ -427,7 +432,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         return heldForAccount(tx, scope.account, scope.observedAt);
       });
     },
-    async saveReview(order: GeneralCanaryOrder, idempotencyKey: string, slippage: SlippageSetting = automaticSlippage) {
+    async saveReview(order: StorageOrder, idempotencyKey: string, slippage: SlippageSetting = automaticSlippage) {
       const { evidence, expiresAt, policy, inspection } = order;
       if (evidence.environment !== environment || evidence.network !== "mainnet" ||
           now() >= expiresAt || expiresAt > evidence.expiresAt || !/^[A-Za-z0-9_-]{1,128}$/u.test(idempotencyKey)) {
@@ -487,7 +492,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
       }
       return present(review, approved);
     },
-    async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: CanaryBalance, simulation: RefreshedSimulation) {
+    async reserveApproved(owner: Owner, operationId: string, commitment: string, balance: StorageBalance, simulation: RefreshedSimulation) {
       const review = currentReview(await loadReview(owner, operationId));
       if (review.commitment !== commitment) throw new Error("changed-canary-review");
       return sql.begin(async tx => {
@@ -513,7 +518,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
           SELECT 1 FROM debro_transactions.intents
           WHERE wallet = ${owner.wallet} AND canary_policy IS NOT NULL AND reservation = 'held'
           UNION ALL SELECT 1 FROM debro_transactions.jupiter_managed_orders
-            WHERE wallet = ${owner.wallet} AND economics->>'executionMode' = 'build' AND status IN ('approved', 'pending')
+            WHERE environment = ${environment} AND wallet = ${owner.wallet} AND economics->>'executionMode' = 'build' AND status IN ('approved', 'pending')
         `;
         if (unresolved) throw new Error("unresolved-wallet-operation");
         const { order, execution, at, spend, deadline: reviewDeadline } = authorizeFresh(owner, review, balance);
@@ -591,7 +596,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
         return { operationId, status: "prepared" as const };
       });
     },
-    async getExecutionEvidence(owner: Owner, operationId: string, balance: CanaryBalance, approved = false) {
+    async getExecutionEvidence(owner: Owner, operationId: string, balance: StorageBalance, approved = false) {
       const review = currentReview(await loadReview(owner, operationId));
       const { order, deadline, execution } = authorizeFresh(owner, review, balance, approved);
       let reservationDeadline: number | undefined;
@@ -851,7 +856,7 @@ export async function openCanaryStorage(sql: Sql, privyAppId: string, now = Date
             p.original_checkpoint AS legacy_checkpoint, p.checkpoint_commitment, p.checkpoint_revision
           FROM debro_transactions.intents i JOIN debro_transactions.canary_reviews r ON i.canary_review_id = r.id
           LEFT JOIN debro_transactions.canary_legacy_provenance p ON p.operation_id = i.id
-          WHERE i.id = ${operationId}
+          WHERE i.id = ${operationId} AND r.environment = ${environment}
           FOR UPDATE OF i
         `;
         if (!consent) return false;
