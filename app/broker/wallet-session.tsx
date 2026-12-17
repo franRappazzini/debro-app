@@ -14,6 +14,17 @@ import Button from "@/components/ui/Button";
 import TransferDialog from "./transfer-dialog";
 import { useDevelopmentMainnetReads } from "@/app/auth/chain";
 
+function initialWalletPreference(
+  wallets: readonly string[], embedded: readonly string[], preference: string | null,
+) {
+  // Retain an invalidated choice so a later association change cannot pick
+  // a different wallet on the user's behalf.
+  if (preference !== null) return preference;
+  if (wallets.length === 1) return wallets[0];
+  const candidates = wallets.filter(wallet => embedded.includes(wallet));
+  return candidates.length === 1 ? candidates[0] : null;
+}
+
 const currentTime = () => Date.now();
 const fundingExitGraceMs = 5_000;
 const fundingErrors = {
@@ -49,7 +60,8 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   }, [queryClient, sessionValid, walletLinkKey]);
   const mainnetReads = useDevelopmentMainnetReads();
   const addresses = mainnetReads
-    ? sessionValid && !association.isError ? association.data?.associatedWallets.filter(wallet => walletLinkKey.split(",").includes(wallet)) : undefined
+    ? sessionValid && !association.isError && association.data?.network === "mainnet" &&
+      association.data.sessionScope === sessionScope ? Array.from(new Set(association.data.associatedWallets)).filter(wallet => walletLinkKey.split(",").includes(wallet)) : undefined
     : association.data?.associatedWallets;
   const verifiedWalletSet = addresses && [...addresses].sort().join(",");
   const previousWalletSet = useRef<string | undefined>(undefined);
@@ -82,7 +94,32 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   // the client received it so valid new evidence does not close the dialog.
   const associationTime = Math.max(now, association.dataUpdatedAt || 0);
   const associationFresh = associationFreshAt(associationTime);
-  const address = mainnetReads ? preference && addresses?.includes(preference) ? preference : null
+  const preferenceKey = mainnetReads && sessionValid && user ? `debro:development:wallet:${user.id}` : null;
+  const [storedChoice, setStoredChoice] = useState<{ key: string; scope: string; address: string | null }>();
+  useEffect(() => {
+    if (!preferenceKey) return;
+    let address = null;
+    try { address = window.localStorage.getItem(preferenceKey); } catch { /* Storage may be blocked. */ }
+    // Storage is read only after hydration and only for the current user.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setStoredChoice({ key: preferenceKey, scope: sessionScope, address });
+  }, [preferenceKey, sessionScope]);
+  const choice = preferenceKey && storedChoice?.key === preferenceKey && storedChoice.scope === sessionScope
+    ? storedChoice : undefined;
+  const embedded = user?.linkedAccounts?.flatMap(account => account.type === "wallet" &&
+    account.chainType === "solana" && account.connectorType === "embedded" &&
+    (account.walletClientType === "privy" || account.walletClientType === "privy-v2") ? [account.address] : []) ?? [];
+  const initialChoice = choice && addresses && (associationFresh || choice.address !== null)
+    ? initialWalletPreference(addresses, embedded, choice.address) : undefined;
+  if (choice && typeof initialChoice === "string" && choice.address !== initialChoice) {
+    setStoredChoice({ ...choice, address: initialChoice });
+  }
+  useEffect(() => {
+    if (!choice?.address) return;
+    try { window.localStorage.setItem(choice.key, choice.address); } catch { /* Selection still works in memory. */ }
+  }, [choice]);
+  const selectionReady = initialChoice !== undefined;
+  const address = mainnetReads ? initialChoice && addresses?.includes(initialChoice) ? initialChoice : null
     : selectedAddress((addresses ?? []).map(address => ({ address })), preference);
   const portfolioWallet = mainnet ? address ?? undefined : undefined;
   const portfolio = selectedPortfolioOptions(portfolioWallet);
@@ -91,7 +128,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   // gates every action; it no longer discards the last read on ordinary aging.
   // Wait for association before opening the no-wallet query so the first
   // Mainnet paint is a loading state, not a false "unavailable".
-  const portfolioEnabled = sessionValid && (!mainnet || address !== null || addresses !== undefined);
+  const portfolioEnabled = sessionValid && (mainnetReads ? selectionReady : !mainnet || address !== null || addresses !== undefined);
   const query = useQuery({ ...portfolio, ...portfolioRefreshOptions(mainnet && address !== null), enabled: portfolioEnabled });
   const wallets = (addresses ?? []).map(address => ({ address, ...query.data?.walletBalances?.find(item => item.address === address) }));
   const selected = wallets.find(wallet => wallet.address === address) ?? null;
@@ -101,7 +138,8 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
   const balanceFreshness = snapshot && portfolioDisplayFreshness(snapshot.fundsFetchedAt ?? snapshot.fetchedAt,
     observedAt, now, query.isError || snapshot.fundsStatus === "stale");
   const canCopy = associationFresh && selected !== null;
-  const state = !snapshot ? query.isError ? "unavailable" : "loading"
+  const state = !snapshot ? query.isError || mainnetReads && association.isError ? "unavailable" :
+    mainnetReads && selectionReady && !address ? (addresses?.length ? "select" : "noWallet") : "loading"
     : snapshot.fundsStatus === "disabled" ? fundsFresh(snapshot.fetchedAt, now, query.isError) ? "disabled" : "unavailable"
     : snapshot.walletCount === 0 ? "noWallet"
     : !selected ? "select"
@@ -349,15 +387,16 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
     void refreshPortfolio(queryClient, launch.address).catch(() => undefined);
   };
 
-  if (addresses && preference && !addresses.includes(preference)) setPreference(null);
+  if (!mainnetReads && addresses && preference && !addresses.includes(preference)) setPreference(null);
   const select = (value: string) => {
     setWithdrawError(null);
     setWithdraw(null);
-    if (value !== address && associationFreshAt(currentTime()) && wallets.some(wallet => wallet.address === value)) {
+    if ((!mainnetReads || choice) && value !== address && associationFreshAt(currentTime()) && wallets.some(wallet => wallet.address === value)) {
       if (mainnetReads && address) void queryClient.cancelQueries({ queryKey: selectedPortfolioOptions(address).queryKey, exact: true });
-      setPreference(value);
+      if (mainnetReads && choice) setStoredChoice({ ...choice, address: value });
+      else setPreference(value);
       launchState.current = { ...launchState.current, address: value };
-      void refreshPortfolio(queryClient, mainnet ? value : undefined).catch(() => undefined);
+      if (!mainnetReads) void refreshPortfolio(queryClient, mainnet ? value : undefined).catch(() => undefined);
     }
   };
   const copySelected = async () => {
@@ -429,7 +468,7 @@ export function WalletSession({ children, sessionValid, expiresAt, walletLinkKey
         ? "sdk-funding-disabled" : "sdk-launch");
     }
   };
-  const associationState = associationFresh ? "verified" : association.isError || association.data ? "unavailable" : "loading";
+  const associationState = associationFresh ? mainnetReads && !choice ? "loading" : "verified" : association.isError || association.data ? "unavailable" : "loading";
   const wallet = { sessionScope, associationState, wallets, selected, select, canCopy, copySelected, canFund, openFunding, canWithdraw, openWithdraw, state } satisfies WalletContext;
   return <WalletSessionContext value={wallet}>
     {children}
