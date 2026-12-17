@@ -40,6 +40,9 @@ export function verifyDevelopmentMarketRole(sql: postgres.Sql) {
         AND has_schema_privilege(c.relnamespace, 'USAGE')
         AND NOT has_schema_privilege(c.relnamespace, 'USAGE WITH GRANT OPTION')
         AND NOT EXISTS (SELECT FROM pg_namespace WHERE has_schema_privilege(oid, 'CREATE'))
+        AND NOT EXISTS (SELECT FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace
+          WHERE n.nspname NOT IN ('pg_catalog', 'information_schema') AND p.prosecdef
+            AND has_function_privilege(p.oid, 'EXECUTE') AND has_schema_privilege(n.oid, 'USAGE'))
         AND to_regnamespace('debro_edgar') IS NULL
         AND c.relowner <> r.oid AND c.relkind = 'r' AND c.relpersistence = 'p' AND NOT c.relispartition
         AND NOT c.relrowsecurity AND NOT c.relhasrules
