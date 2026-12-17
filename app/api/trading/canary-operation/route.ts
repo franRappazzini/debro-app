@@ -65,6 +65,16 @@ export async function POST(request: NextRequest) {
   if (!identity) return json({ error: "unauthorized" }, 401);
   if (!allow(identity.userId, action)) return json({ error: "rate_limited" }, 429);
   const requestTraceId = isSigningTraceId(traceId) ? traceId : null;
+  const externalOrLegacyManaged = development ? identity.walletKind === "external" :
+    typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment);
+  if (development && (action === "approve" || action === "sign" || action === "submit") &&
+      (identity.walletKind === null || (action === "approve" && externalOrLegacyManaged))) {
+    return json({ error: "unavailable" }, 404);
+  }
+  if (externalOrLegacyManaged && (action === "sign" || action === "submit") &&
+      (typeof commitment !== "string" || !/^[a-f\d]{64}$/u.test(commitment))) {
+    return json({ error: "invalid_request" }, 400);
+  }
   try {
     if (action === "signing-diagnostic") {
       const diagnostic = parseSigningDiagnostic(body);
@@ -84,7 +94,7 @@ export async function POST(request: NextRequest) {
     }
     if (action === "sign") {
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "packet-preparation-requested");
-      const packet = typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment)
+      const packet = externalOrLegacyManaged && typeof commitment === "string"
         ? await runtime.managedTrading.startSigning(token, wallet, operationId, commitment, identity)
         : await runtime.investment.startSigning(token, wallet, operationId, identity);
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "packet-preparation-accepted");
@@ -92,7 +102,7 @@ export async function POST(request: NextRequest) {
     }
     if (action === "submit" && typeof signedTransaction === "string") {
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "submission-requested");
-      const result = typeof commitment === "string" && /^[a-f\d]{64}$/u.test(commitment)
+      const result = externalOrLegacyManaged && typeof commitment === "string"
         ? await runtime.managedTrading.submit(token, wallet, operationId, commitment, signedTransaction, identity)
         : await runtime.investment.submit(token, wallet, operationId, signedTransaction, identity);
       if (requestTraceId) logSigningDiagnostic(requestTraceId, "submission-accepted");

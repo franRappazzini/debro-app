@@ -180,8 +180,8 @@ export function createJupiterManagedTrading(input: {
     };
   }
 
-  async function authorize(token: string, wallet: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
-    if (!config.tradingEnabled) throw new Error("mainnet-trading-disabled");
+  async function authorize(token: string, wallet: string, identity?: Awaited<ReturnType<Reader["authorize"]>>, recovery = false) {
+    if (!config.tradingEnabled && !(config.environment === "development" && recovery)) throw new Error("mainnet-trading-disabled");
     const verified = identity ?? await reader.authorize(token, wallet);
     if (verified.selectedWallet !== wallet || verified.expiresAt * 1000 <= now()) throw new Error("unauthorized-wallet");
     return verified;
@@ -224,6 +224,7 @@ export function createJupiterManagedTrading(input: {
       throw new JupiterManagedTradingFailure("Could not verify the selected wallet type. Reconnect it and review again.");
     }
     const build = verified.walletKind === "external";
+    if (config.environment === "development" && !build) throw new Error("development-external-wallet-required");
     const amount = u64(inputAtoms);
     if (amount <= BigInt(0)) throw new JupiterManagedTradingFailure("Enter a positive amount.", 400);
     const balance = await reader.balance(token, wallet, asset, signal, verified);
@@ -370,6 +371,9 @@ export function createJupiterManagedTrading(input: {
       throw new JupiterManagedTradingFailure("Jupiter order expired. Review again for a current order.", 409);
     }
     const build = row.economics?.executionMode === "build";
+    if (config.environment === "development" && (!build || verified.walletKind !== "external")) {
+      throw new Error("development-external-wallet-required");
+    }
     if (build && !await externalLifetimeValid(input.rpc, row)) {
       logExternal(row.id, { stage: "lifetime", reason: "expired-blockhash" }, "rejected");
       return rejectUnsigned(row, "The transaction expired. Nothing was submitted. Review again.");
@@ -422,6 +426,9 @@ export function createJupiterManagedTrading(input: {
     }
     if (!row.message_commitment) {
       throw new JupiterManagedTradingFailure("Jupiter order is missing message commitment. Please restart signing.", 409);
+    }
+    if (config.environment === "development" && (row.economics?.executionMode !== "build" || verified.walletKind !== "external")) {
+      throw new Error("development-external-wallet-required");
     }
     if (row.economics?.executionMode === "build") {
       const check: ExternalCheck = { stage: "wallet-validation" };
@@ -562,7 +569,7 @@ export function createJupiterManagedTrading(input: {
       summary: { direction: row.direction, input, ...(output === undefined ? {} : { output }) },
       submittedAt: row.submission_at_ms === null ? undefined : Number(row.submission_at_ms),
       uncertain: row.status === "pending" || row.status === "unresolved",
-      canResumeSigning: row.status === "approved" && (sessionId === undefined || row.session_id === sessionId) &&
+      canResumeSigning: (config.environment !== "development" || config.tradingEnabled) && row.status === "approved" && (sessionId === undefined || row.session_id === sessionId) &&
         (row.provider_expires_at_ms === null || now() < Number(row.provider_expires_at_ms)),
       commitment: row.commitment,
       messageCommitment: row.message_commitment,
@@ -575,7 +582,7 @@ export function createJupiterManagedTrading(input: {
   }
 
   async function status(token: string, wallet: string, id: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
-    const verified = await authorize(token, wallet, identity);
+    const verified = await authorize(token, wallet, identity, true);
     await releaseExpiredApproval(sql, input.rpc, wallet, now, environment);
     // Allow cross-session status read for the same authenticated user and wallet.
     // Signing/submission still require the original session (enforced in startSigning/submit).
@@ -632,7 +639,7 @@ export function createJupiterManagedTrading(input: {
   }
 
   async function current(token: string, wallet: string, assetId: string, identity?: Awaited<ReturnType<Reader["authorize"]>>) {
-    const verified = await authorize(token, wallet, identity);
+    const verified = await authorize(token, wallet, identity, true);
     await releaseExpiredOrders({ userId: verified.userId, wallet });
     await releaseExpiredApproval(sql, input.rpc, wallet, now, environment);
     // Discovery is owner+wallet scoped so a new session can see an outstanding
