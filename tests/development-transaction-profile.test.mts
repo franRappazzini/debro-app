@@ -64,3 +64,35 @@ test("a held financial RPC can reconcile finalized evidence without simulating o
   assert.equal(await rpc.getGenesisHash().send(), "fixture-genesis");
   assert.deepEqual(methods, ["getGenesisHash"]);
 });
+
+test("the held external service can read operation status but cannot obtain a quote or dispatch", async () => {
+  const { createJupiterManagedTrading } = await import("../lib/transactions/jupiter-managed-trading.mts");
+  type Input = Parameters<typeof createJupiterManagedTrading>[0];
+  const sqlQueries: string[] = [];
+  const sql = Object.assign(async (parts: TemplateStringsArray) => {
+    sqlQueries.push(parts.join("?"));
+    return [];
+  }, {
+    async unsafe(query: string) { sqlQueries.push(query); return []; },
+  }) as unknown as Input["sql"];
+  const issue = createJupiterManagedTrading({
+    config: { environment: "development", network: "mainnet", tradingEnabled: false, jupiterApiKey: "" },
+    sql, rpc: {} as Input["rpc"], now: () => 100,
+    reader: {
+      async authorize(token: string, wallet: string) {
+        if (token !== "development-session") throw new Error("unexpected-session");
+        return { selectedWallet: wallet, expiresAt: 60, userId: "development-user", sessionId: "development-session", walletKind: "external" };
+      },
+    } as Input["reader"],
+    orderGet: () => { assert.fail("held recovery cannot get an order"); },
+    execute: async () => { assert.fail("held recovery cannot dispatch"); },
+    statusLookup: async () => { assert.fail("no known submission"); },
+  });
+  assert.deepEqual(await issue.current("development-session", "fixture-wallet", "aaplx"), { operationId: null });
+  assert.equal(await issue.status("development-session", "fixture-wallet", "operation"), null);
+  assert.ok(sqlQueries.some(query => query.includes("jupiter_managed_orders")));
+  const before = sqlQueries.length;
+  await assert.rejects(issue.status("other-app", "fixture-wallet", "operation"), /unexpected-session/u);
+  await assert.rejects(issue.startSigning("development-session", "fixture-wallet", "operation", "fixture"), /mainnet-trading-disabled/u);
+  assert.equal(sqlQueries.length, before);
+});
