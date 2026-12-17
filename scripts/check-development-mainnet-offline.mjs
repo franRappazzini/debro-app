@@ -13,7 +13,7 @@ if (!browser && !(mode === "--backend-only" && !args.length)) {
 
 const cwd = fileURLToPath(new URL("../", import.meta.url));
 // Child processes get neither provider bindings nor overrides for the local fixture vendors.
-const env = { PATH: process.env.PATH ?? "", NEXT_TELEMETRY_DISABLED: "1" };
+const env = { PATH: process.env.PATH ?? "", LC_ALL: "C", NEXT_TELEMETRY_DISABLED: "1" };
 const steps = [
   ["Offline repository tests", process.execPath, "--test"],
   ["Development transaction journal", "bash", "scripts/check-transaction-postgres.sh", "tests/development-transaction-postgres.test.mts"],
