@@ -34,6 +34,12 @@ For each phase use the immutable generated Development Preview URL and compare f
 
 For each approved trade, check selected wallet, verified asset/mint and direction, exact input debit and enforceable output minimum, explicit consent, quote/slippage/fee disclosure and expiry, packet identity, single dispatch, finalized effects and append-only receipt. Check reservation release and scoped refresh after finalization. A lost response, provider success or unverified signature is neither settlement nor safe expiry. Keep the unresolved hold until the existing authorized reconciliation path can establish a disposition.
 
+## Exact revision gap at activation
+
+[#330](https://github.com/franRappazzini/debro-app/issues/330) covers the quota-only schema with wallet reads off or wallet reads alone. It rejects market/trading flags and an expanded database schema. A staging step with a capability switch on and the signed activation grant absent must stay held. Before any grant or live validation on that snapshot, review and approve a separate exact-runtime phase that can attest the immutable held deployment with those switches and the applicable database profile, including the split roles after transaction migration. Verify the held state and zero provider dispatch along with the first-party revision, Privy/RPC pins, and effective database identity and grants. An earlier flags-off verdict belongs to its earlier deployment.
+
+Record the later grant for only the deployment that passed that phase. If changing the grant, flags or bindings creates another deployment, keep it held and require fresh evidence for its actual deployment ID and SHA before traffic. Leave the affected phase open until the reviewed verifier and exact evidence exist.
+
 ## Evidence and rollback
 
 - Record only phase, revision/deployment identity, UTC time, operator approval reference, sanitized verdict and next action in private evidence. Record corresponding sanitized verdicts on the issue. Keep actual wallets, signatures, credential references, endpoint values, provider payloads and transaction records out of GitHub.
