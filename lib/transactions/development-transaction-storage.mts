@@ -116,7 +116,12 @@ async function assertRoleGrants(query: TransactionSql) {
         AND NOT EXISTS (SELECT 1 FROM relations WHERE relnamespace <> to_regnamespace(${schema})
           OR relkind <> 'r' OR relowner IN (SELECT oid FROM roles)) AS inventory_ok,
       NOT EXISTS (SELECT * FROM actual EXCEPT SELECT * FROM expected)
-        AND NOT EXISTS (SELECT * FROM expected EXCEPT SELECT * FROM actual) AS grants_ok
+        AND NOT EXISTS (SELECT * FROM expected EXCEPT SELECT * FROM actual)
+        AND NOT EXISTS (
+          SELECT 1 FROM pg_proc p JOIN pg_namespace ns ON ns.oid = p.pronamespace CROSS JOIN roles r
+          WHERE p.prosecdef AND ns.nspname NOT IN ('pg_catalog', 'information_schema')
+            AND has_schema_privilege(r.oid, ns.oid, 'USAGE') AND has_function_privilege(r.oid, p.oid, 'EXECUTE')
+        ) AS grants_ok
   `;
   if (!access?.identity_ok) throw new Error("development-transaction-database-identity");
   if (!access.roles_ok || !access.inventory_ok || !access.grants_ok) {
@@ -130,16 +135,20 @@ async function assertEnrollmentAndConstraints(query: TransactionSql, appId: stri
       AND privy_app_id = ${appId}) FROM debro_transactions.canary_environment) AS enrolled,
       (
         SELECT count(*) = 6 FROM pg_constraint c JOIN (VALUES
-          ('canary_environment', 'development_environment_id', 'c'),
-          ('canary_environment', 'canary_environment_genesis_check', 'c'),
-          ('canary_reviews', 'development_review_identity', 'c'),
-          ('intents', 'development_intent_requires_review', 'c'),
-          ('jupiter_managed_orders', 'development_managed_order_environment', 'c'),
-          ('jupiter_managed_orders', 'development_managed_order_enrollment', 'f')
-        ) AS required(relation, constraint_name, constraint_type)
+          ('canary_environment', 'development_environment_id', 'CHECK (id = ''development''::text)'),
+          ('canary_environment', 'canary_environment_genesis_check', 'CHECK (genesis = ' ||
+            quote_literal(${walletNetworks.mainnet.genesis}::text) || '::text)'),
+          ('canary_reviews', 'development_review_identity',
+            'CHECK (format = ''current-v2''::text AND NOT (payload ->> ''environment''::text) IS DISTINCT FROM environment' ||
+            ' AND NOT (payload ->> ''network''::text) IS DISTINCT FROM ''mainnet''::text)'),
+          ('intents', 'development_intent_requires_review', 'CHECK (canary_policy IS NOT NULL)'),
+          ('jupiter_managed_orders', 'development_managed_order_environment', 'CHECK (environment = ''development''::text)'),
+          ('jupiter_managed_orders', 'development_managed_order_enrollment',
+            'FOREIGN KEY (environment) REFERENCES debro_transactions.canary_environment(id)')
+        ) AS required(relation, constraint_name, definition)
         ON c.conrelid = to_regclass(${schema} || '.' || required.relation)
-          AND c.conname = required.constraint_name AND c.contype::text = required.constraint_type
-          AND c.convalidated
+          AND c.conname = required.constraint_name AND c.convalidated
+          AND pg_get_constraintdef(c.oid, true) = required.definition
       ) AND (
         SELECT count(*) = 2 FROM pg_trigger t JOIN (VALUES
           ('canary_intent_consent_provenance', 'canary_require_consent_provenance'),

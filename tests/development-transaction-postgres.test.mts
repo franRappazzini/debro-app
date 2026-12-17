@@ -159,6 +159,17 @@ test("Development journal bootstrap and recovery on disposable PostgreSQL", { sk
       await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
         /development-transaction-database-schema/u);
       await admin`ALTER TABLE debro_transactions.intents ENABLE TRIGGER canary_intent_finalized_receipt`;
+      await admin`ALTER TABLE debro_transactions.intents DROP CONSTRAINT development_intent_requires_review,
+        ADD CONSTRAINT development_intent_requires_review CHECK (true)`;
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-schema/u);
+      await admin`ALTER TABLE debro_transactions.intents DROP CONSTRAINT development_intent_requires_review,
+        ADD CONSTRAINT development_intent_requires_review CHECK (canary_policy IS NOT NULL)`;
+      await admin`CREATE FUNCTION debro_transactions.fixture_definer() RETURNS integer
+        LANGUAGE sql SECURITY DEFINER AS 'SELECT 1'`;
+      await assert.rejects(assertDevelopmentTransactionDatabase(runtime, "fixture-development"),
+        /development-transaction-database-grants/u);
+      await admin`DROP FUNCTION debro_transactions.fixture_definer()`;
       await assertDevelopmentTransactionDatabase(runtime, "fixture-development");
       const storage = await openCanaryStorage(runtime, "fixture-development", Date.now, undefined, "development");
       await assert.rejects(storage.heldAtoms({ environment: "gecko-mainnet", network: "mainnet", account: key(8), observedAt: 1 }),
