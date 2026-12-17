@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { selectedPortfolioOptions, refreshPortfolio } from "@/lib/data/portfolio.mts";
+import { associationOptions, selectedPortfolioOptions, refreshPortfolio } from "@/lib/data/portfolio.mts";
 import { refreshMarketData } from "@/lib/data/queries.mts";
 import { marketRetentionMs, marketValuationRetentionMs, type MarketDataResult } from "@/lib/market-data/contract.mts";
 import { compatibleMarketAsset, compatibleMarketValuation, estimatedTotal, estimatedValue, lastKnownValuation, portfolioState, positionMarketChange } from "@/lib/portfolio/view.mts";
@@ -86,9 +86,12 @@ export function usePortfolio() {
   const staleTimes = rows.filter(row => row.valuationLastKnown).map(row => row.valuationAt).filter((at): at is number => at !== null);
   const lastKnown = rows.some(row => row.valuationLastKnown) ? { at: staleTimes.length ? Math.min(...staleTimes) : null } : undefined;
   function refresh() {
-    if (mainnetReads && !wallet) return;
+    if (mainnetReads && !wallet) {
+      if (state === "unavailable") void client.invalidateQueries({ queryKey: associationOptions.queryKey, exact: true });
+      return;
+    }
     void refreshPortfolio(client, wallet).catch(() => undefined);
     if (mainnet && positions.length > 0 && candidateValues === undefined) void refreshMarketData(client).catch(() => undefined);
   }
-  return { query, state, mainnet, rows, refresh, total: candidateValues ? totalJupiterPositionValues(candidateValues) : estimatedTotal(rows.map(row => row.value)), lastKnown, now } as const;
+  return { query, state, mainnet, rows, refresh, retry: mainnetReads ? refresh : query.refetch, total: candidateValues ? totalJupiterPositionValues(candidateValues) : estimatedTotal(rows.map(row => row.value)), lastKnown, now } as const;
 }

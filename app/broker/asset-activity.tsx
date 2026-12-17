@@ -10,9 +10,9 @@ import ActivityTabs from "./activity-tabs";
 
 export default function AssetActivity({ assetId, mint, developmentHistory = false }: { assetId: string; mint: string | null; developmentHistory?: boolean }) {
   const { t, currency } = getI18n();
-  const { query, state, mainnet, rows } = usePortfolio();
+  const { query, state, mainnet, rows, retry: retryHoldings } = usePortfolio();
   const positions = mint === null ? [] : rows.filter(row => row.asset.id === assetId && row.asset.mint === mint);
-  const retry = <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void query.refetch(); }}>{t("broker.retry")}</Button>;
+  const retry = <Button variant="secondary" size="sm" loading={query.isFetching} onClick={() => { void retryHoldings(); }}>{t("broker.retry")}</Button>;
   const content = () => {
     if (state === "loading") return <Skeleton height="56px" label={t(mainnet ? "broker.portfolio.mainnetLoading" : "broker.portfolio.loading")} />;
     if (state === "select") return <StateMessage kind="empty" title={t("wallet.selectPrompt")} />;
