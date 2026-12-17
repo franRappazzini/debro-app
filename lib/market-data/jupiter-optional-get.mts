@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { env } from "node:process";
-import { jupiterReadAllowed, usesJupiterFixtureFetch } from "../transactions/jupiter-preview-policy.mts";
+import { jupiterReadAllowed, developmentJupiterContext, usesJupiterFixtureFetch } from "../transactions/jupiter-preview-policy.mts";
+import type { DevelopmentJupiterAccess } from "../transactions/development-jupiter";
 import { setTimeout as wait } from "node:timers/promises";
 import {
   jupiterGetDeadlineMs,
@@ -23,13 +24,15 @@ type OptionalMarketGetResult<T> = { kind: "ok"; value: T; retrievedAt: number } 
  * transport never creates a local fallback or uses interactive admission.
  */
 export function createJupiterOptionalGet({
-  coordinator,
+  coordinator: suppliedCoordinator,
+  development,
   fetcher: suppliedFetch,
   now = Date.now,
   delay = (ms, signal) => wait(ms, undefined, { signal }),
   jitter = () => Math.floor(Math.random() * 80),
 }: {
   coordinator: ReturnType<typeof createJupiterCoordinator>;
+  development?: DevelopmentJupiterAccess;
   fetcher?: typeof fetch;
   now?: () => number;
   delay?: (ms: number, signal: AbortSignal) => Promise<void>;
@@ -37,6 +40,10 @@ export function createJupiterOptionalGet({
 }) {
   const fixture = usesJupiterFixtureFetch(suppliedFetch);
   const fetcher = suppliedFetch ?? fetch;
+  const coordinator = development?.coordinator ?? suppliedCoordinator;
+  const mayDispatch = () => development
+    ? development.use === "market" && Boolean(developmentJupiterContext(env, "market")) && development.allowsDispatch()
+    : jupiterReadAllowed(env, fixture);
 
   async function attempt<T>(
     url: URL,
@@ -44,6 +51,7 @@ export function createJupiterOptionalGet({
     signal: AbortSignal,
     parse: (response: Response) => Promise<T>,
   ): Promise<OptionalMarketGetResult<T>> {
+    if (!mayDispatch()) return { kind: "unavailable", reason: "coordination" };
     const id = randomUUID();
     try {
       const deferral = await coordinator.acquire(id, true, signal);
@@ -58,8 +66,10 @@ export function createJupiterOptionalGet({
     let result: OptionalMarketGetResult<T>;
     try {
       signal.throwIfAborted();
+      if (!mayDispatch()) throw new Error("jupiter-deployment-held");
       dispatched = true;
-      response = await fetcher(url, { method: "GET", headers, signal, redirect: "error", cache: "no-store" });
+      response = await fetcher(url, { method: "GET", headers: development ? { "x-api-key": development.apiKey } : headers,
+        signal, redirect: "error", cache: "no-store" });
       retrievedAt = now();
       if (response.status === 200) {
         try {
@@ -78,7 +88,8 @@ export function createJupiterOptionalGet({
         }
       }
     } catch {
-      result = { kind: "unavailable", reason: "provider", retryAt: now() };
+      result = !mayDispatch() && !dispatched ? { kind: "unavailable", reason: "coordination" }
+        : { kind: "unavailable", reason: "provider", retryAt: now() };
     } finally {
       if (response?.body) void response.body.cancel().catch(() => {});
     }
@@ -98,10 +109,8 @@ export function createJupiterOptionalGet({
 
   return async function optionalGet<T>(url: URL, headers: HeadersInit, caller: AbortSignal,
     parse: (response: Response) => Promise<T>): Promise<OptionalMarketGetResult<T>> {
-    // A Development credential or a local coordinator does not establish
-    // an enforceable share of the frozen canary's Jupiter allocation.
     if (caller.aborted) return { kind: "unavailable", reason: "aborted" };
-    if (!jupiterReadAllowed(env, fixture)) return { kind: "unavailable", reason: "coordination" };
+    if (!mayDispatch()) return { kind: "unavailable", reason: "coordination" };
     if (url.origin !== "https://api.jup.ag" || url.username || url.password || url.hash || !paths.has(url.pathname)) {
       return { kind: "unavailable", reason: "provider" };
     }
