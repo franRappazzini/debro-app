@@ -10,7 +10,6 @@ import { createPortfolioHandler, createAssociatedPortfolioLoader, createRequestL
 import { investmentAsset } from "@/lib/transactions/mainnet-canary.mts";
 import { developmentPrivyOptions, readDevelopmentMainnetConfiguration } from "@/lib/portfolio/development-mainnet.mts";
 import { createDevelopmentPortfolioHandler } from "@/lib/portfolio/development-portfolio.mts";
-import { developmentTradingMode, getMainnetTradingRuntime } from "@/lib/transactions/mainnet-trading-runtime";
 
 let resolveWallets: ReturnType<typeof createWalletResolver> | undefined;
 let resolveMainnetWallets: ReturnType<typeof createWalletResolver> | undefined;
@@ -65,7 +64,8 @@ export async function GET(request: NextRequest) {
       return json({ error: "association_unavailable" }, 503);
     }
   }
-  const developmentRecovery = developmentMainnet && developmentTradingMode() !== null;
+  const developmentRuntime = developmentMainnet ? await import("@/lib/transactions/mainnet-trading-runtime") : null;
+  const developmentRecovery = developmentRuntime?.developmentTradingMode() != null;
   if (developmentMainnet && !developmentRecovery) {
     handleDevelopment ??= createDevelopmentPortfolioHandler(development, {
       verify: verifyIdentity,
@@ -79,7 +79,7 @@ export async function GET(request: NextRequest) {
   const assetId = request.nextUrl.searchParams.get("asset") ?? undefined;
   const handleCanary = createPortfolioHandler({ verify: verifyIdentity, allow: allowCanary, selectedWallet, minSlot, assetId,
     load: async userId => {
-      const runtime = await (developmentRecovery ? getMainnetTradingRuntime("recovery") : getCanaryRuntime());
+      const runtime = await (developmentRecovery ? developmentRuntime!.getMainnetTradingRuntime("recovery") : getCanaryRuntime());
       if (!runtime) throw new Error("canary-runtime-unavailable");
       if (!selectedWallet) return { cluster: "mainnet", walletCount: (await runtime.resolveWallets(userId)).length,
         positions: [], fetchedAt: Date.now(), status: "fresh", fundsStatus: "unavailable", positionsStatus: "unavailable" };
