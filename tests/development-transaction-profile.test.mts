@@ -45,3 +45,21 @@ test("a separately bound recovery mode never grants intake and does not depend o
   assert.equal(readDevelopmentTransactionProfile(held, approval, 1), null);
   assert.equal(readDevelopmentTransactionProfile(env, recovery, 1), null);
 });
+
+test("a held financial RPC can reconcile finalized evidence without simulating or sending a packet", async () => {
+  const { createDevelopmentTransactionRpc } = await import("../lib/transactions/development-transaction-rpc.mts");
+  const methods: string[] = [];
+  const rpc = createDevelopmentTransactionRpc(url, () => false, async (target, options) => {
+    assert.equal(target, url);
+    assert.equal(options?.redirect, "error");
+    const { id, method } = JSON.parse(String(options?.body));
+    methods.push(method);
+    return Response.json({ jsonrpc: "2.0", id, result: "fixture-genesis" });
+  });
+  await assert.rejects(rpc.sendTransaction("packet" as Parameters<typeof rpc.sendTransaction>[0]).send(),
+    /unsupported-development-rpc-method/u);
+  await assert.rejects(rpc.simulateTransaction("packet" as Parameters<typeof rpc.simulateTransaction>[0]).send(),
+    /unsupported-development-rpc-method/u);
+  assert.equal(await rpc.getGenesisHash().send(), "fixture-genesis");
+  assert.deepEqual(methods, ["getGenesisHash"]);
+});
