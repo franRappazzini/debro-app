@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import type { Base64EncodedWireTransaction } from "@solana/kit";
 import { readDevelopmentTransactionProfile } from "../lib/transactions/development-transaction-profile.mts";
 import type { DevelopmentTransactionApproval } from "../lib/transactions/development-transaction-profile.mts";
 
@@ -58,7 +59,7 @@ test("a held financial RPC can reconcile finalized evidence without simulating o
   });
   await assert.rejects(rpc.sendTransaction("packet" as Parameters<typeof rpc.sendTransaction>[0]).send(),
     /unsupported-development-rpc-method/u);
-  await assert.rejects(rpc.simulateTransaction("packet" as Parameters<typeof rpc.simulateTransaction>[0]).send(),
+  await assert.rejects(rpc.simulateTransaction("packet" as Base64EncodedWireTransaction, { encoding: "base64" }).send(),
     /unsupported-development-rpc-method/u);
   assert.equal(await rpc.getGenesisHash().send(), "fixture-genesis");
   assert.deepEqual(methods, ["getGenesisHash"]);
