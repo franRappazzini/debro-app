@@ -5,7 +5,11 @@ type Environment = Readonly<Record<string, string | undefined>>;
 
 export function readDevelopmentMainnetConfiguration(env: Environment) {
   const flag = env.DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED;
-  if (flag === undefined || flag === "false") return { status: "off" } as const;
+  const trading = env.DEBRO_DEVELOPMENT_TRADING_ENABLED;
+  const market = env.DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED;
+  if (flag === undefined || flag === "false") {
+    return trading === undefined || trading === "false" ? { status: "off" } as const : { status: "invalid" } as const;
+  }
   const invalid = { status: "invalid" } as const;
   if (flag !== "true" || env.NODE_TLS_REJECT_UNAUTHORIZED === "0" || env.VERCEL !== "1" || env.VERCEL_ENV !== "preview" ||
       (env.VERCEL_TARGET_ENV !== undefined && env.VERCEL_TARGET_ENV !== "preview") ||
@@ -13,8 +17,8 @@ export function readDevelopmentMainnetConfiguration(env: Environment) {
       env.VERCEL_GIT_REPO_OWNER?.toLowerCase() !== "franrappazzini" ||
       env.VERCEL_GIT_REPO_SLUG !== "debro-app" || env.NEXT_PUBLIC_DEBRO_CANARY === "true" ||
       env.DEBRO_ENVIRONMENT !== undefined || env.DEBRO_CANARY_NETWORK !== undefined ||
-      [env.DEBRO_DEVELOPMENT_TRADING_ENABLED, env.DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED,
-        env.DEBRO_MAINNET_TRADING_ENABLED].some(value => value !== undefined && value !== "false")) return invalid;
+      (env.DEBRO_MAINNET_TRADING_ENABLED !== undefined && env.DEBRO_MAINNET_TRADING_ENABLED !== "false") ||
+      [trading, market].some(value => value !== undefined && value !== "false" && value !== "true")) return invalid;
 
   const appId = env.DEBRO_DEVELOPMENT_PRIVY_APP_ID;
   const clientId = env.DEBRO_DEVELOPMENT_PRIVY_CLIENT_ID;

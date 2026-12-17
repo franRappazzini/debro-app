@@ -23,6 +23,11 @@ test("Development uses the isolated profile only on the exact Preview ref with m
   assert.equal(config.status === "ready" && config.network, "mainnet");
   assert.equal(readCanaryConfiguration(env), null);
   assert.equal(readDevelopmentMainnetConfiguration({ ...env, DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED: undefined }).status, "off");
+  for (const flag of ["DEBRO_DEVELOPMENT_TRADING_ENABLED", "DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED"]) {
+    assert.equal(readDevelopmentMainnetConfiguration({ ...env, [flag]: "true" }).status, "ready");
+  }
+  assert.equal(readDevelopmentMainnetConfiguration({ ...env, DEBRO_DEVELOPMENT_MAINNET_READS_ENABLED: "false",
+    DEBRO_DEVELOPMENT_TRADING_ENABLED: "true" }).status, "invalid");
   for (const override of [
     { VERCEL: undefined }, { VERCEL_ENV: "production" }, { VERCEL_TARGET_ENV: "custom" },
     { VERCEL_GIT_COMMIT_REF: "gecko-mainnet" }, { VERCEL_GIT_COMMIT_REF: "fork/development" },
@@ -33,8 +38,8 @@ test("Development uses the isolated profile only on the exact Preview ref with m
     { NEXT_PUBLIC_PRIVY_APP_ID: "canary-app" }, { NEXT_PUBLIC_PRIVY_CLIENT_ID: "canary-client" },
     { DEBRO_DEVELOPMENT_PRIVY_APP_SECRET: undefined }, { DEBRO_CANARY_PRIVY_APP_ID: "development-app" },
     { NODE_TLS_REJECT_UNAUTHORIZED: "0" },
-    { NEXT_PUBLIC_DEBRO_CANARY: "true" }, { DEBRO_DEVELOPMENT_TRADING_ENABLED: "true" },
-    { DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED: "true" },
+    { NEXT_PUBLIC_DEBRO_CANARY: "true" }, { DEBRO_DEVELOPMENT_TRADING_ENABLED: "on" },
+    { DEBRO_DEVELOPMENT_JUPITER_MARKET_ENABLED: "on" },
   ]) assert.equal(readDevelopmentMainnetConfiguration({ ...env, ...override }).status, "invalid");
 });
 

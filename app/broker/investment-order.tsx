@@ -152,12 +152,13 @@ type Props = {
   referenceCostProvider: ReferenceCostProvider;
   logo: ReactNode;
   balanceEvidence?: BalanceEvidence;
+  developmentTrading?: boolean;
 };
 
 export default function InvestmentOrder(props: Props) {
   const session = useWalletSession();
   const selectedWallet = session?.selected?.address ?? null;
-  const canary = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true";
+  const canary = process.env.NEXT_PUBLIC_DEBRO_CANARY === "true" || props.developmentTrading === true;
   const balancesQuery = useQuery({
     queryKey: ["private", "investment-balances", selectedWallet, props.asset.assetId],
     queryFn: ({ signal }): Promise<InvestmentBalances> => privateJson(`/api/trading/canary-balance?${new URLSearchParams({ wallet: selectedWallet ?? "", assetId: props.asset.assetId })}`, signal),

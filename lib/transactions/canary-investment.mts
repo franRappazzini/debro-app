@@ -4,11 +4,11 @@ import { u64 } from "./amounts.mts";
 import type { openCanaryStorage } from "./canary-storage.mts";
 import { createManagedJupiterExecute } from "./jupiter-adapter.mts";
 import { advanceManagedRecovery } from "./jupiter-recovery.mts";
-import { investmentAsset, type createCanaryReader, type readCanaryConfiguration } from "./mainnet-canary.mts";
+import { investmentAsset, type createCanaryReader, type MainnetReaderConfiguration } from "./mainnet-canary.mts";
 import { decodeTransactionBase64, decodeV0Transaction, inspectV0Transaction, validateWalletSignature } from "./wire.mts";
 import { historicalCampaignVersion, investmentTerms, isD4aAuthorization, isD4aManagedSaleAuthorization } from "./investment-execution-policy.mts";
 
-export function createCanaryInvestment(config: NonNullable<ReturnType<typeof readCanaryConfiguration>>,
+export function createCanaryInvestment(config: Pick<MainnetReaderConfiguration, "tradingEnabled" | "jupiterApiKey">,
   reader: ReturnType<typeof createCanaryReader>, storage: Awaited<ReturnType<typeof openCanaryStorage>>,
   rpc: ReturnType<typeof createSolanaRpc>, execute = createManagedJupiterExecute(config.jupiterApiKey), now = Date.now) {
   function timed<A extends unknown[], R>(stage: string, action: (...args: A) => Promise<R>) {

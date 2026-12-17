@@ -5,6 +5,7 @@ import { getI18n } from "@/lib/i18n/index.mts";
 import { Suspense } from "react";
 import { referenceCostProvider } from "@/lib/market-data/reference-cost-provider";
 import AuthStatus from "@/app/auth/status";
+import { developmentTradingMode } from "@/lib/transactions/mainnet-trading-runtime";
 export async function generateMetadata({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await requireAssetIfKnown(id);
@@ -18,5 +19,5 @@ async function AssetEntry({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   await requireAssetIfKnown(id);
   await requireIdentity(`/assets/${id}`);
-  return <AssetContent id={id} referenceCostProvider={referenceCostProvider} />;
+  return <AssetContent id={id} referenceCostProvider={referenceCostProvider} developmentTrading={developmentTradingMode() === "intake"} />;
 }
