@@ -8,7 +8,7 @@ import AssetIdentity from "./asset-identity";
 import TokenAccountLinks from "./token-account-links";
 import ActivityTabs from "./activity-tabs";
 
-export default function AssetActivity({ assetId, mint }: { assetId: string; mint: string | null }) {
+export default function AssetActivity({ assetId, mint, developmentHistory = false }: { assetId: string; mint: string | null; developmentHistory?: boolean }) {
   const { t, currency } = getI18n();
   const { query, state, mainnet, rows } = usePortfolio();
   const positions = mint === null ? [] : rows.filter(row => row.asset.id === assetId && row.asset.mint === mint);
@@ -27,6 +27,6 @@ export default function AssetActivity({ assetId, mint }: { assetId: string; mint
     ]}/><div className="detail-holdings-mobile">{positions.map(row => <div key={row.asset.id}><AssetIdentity asset={row.asset} /><span className="detail-holdings-mobile__amount"><span>{exactQuantity(row.quantity)}</span><span>{row.value === null ? <span aria-label={t("broker.unavailable")}>—</span> : <>{currency(row.value)}{row.valuationLastKnown ? <span className="ds-visually-hidden"> {t("home.invested.lastKnown")}</span> : null}</>}</span></span><TokenAccountLinks accounts={row.tokenAccounts} cluster={row.network} /></div>)}</div></> : state !== "stale" && <StateMessage kind="empty" title={t(mainnet ? "detail.noMainnetPosition" : "detail.noPosition")} />}</>;
   };
   return <div className="detail-activity">
-    <Surface padding="md"><ActivityTabs label={t("detail.activity")} primaryLabel={t("detail.positions")} primary={content()} history={mint ? <InvestmentHistory assetId={assetId} /> : undefined} /></Surface>
+    <Surface padding="md"><ActivityTabs label={t("detail.activity")} primaryLabel={t("detail.positions")} primary={content()} developmentHistory={developmentHistory} history={mint ? <InvestmentHistory assetId={assetId} developmentHistory={developmentHistory} /> : undefined} /></Surface>
   </div>;
 }
